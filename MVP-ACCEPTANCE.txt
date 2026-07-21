@@ -1,0 +1,76 @@
+============================================================
+ job-radar-beta v4.2.1-mvp 候选发布包验收结果
+ 生成时间: 2026-07-21
+============================================================
+
+发布包: job-radar-beta-v4.2.1-mvp.tar.gz (2.6M)
+SHA-256: 233e6a1d3bdf94eec27e20ccda74c41dae9d9fccf7960016b0d03312c6c8e556
+
+一、打包门禁 (全部通过)
+  [OK] 路径穿越检查 — 无穿越/符号链接
+  [OK] 秘密扫描 — 无真实密钥/Mac路径泄露
+  [OK] 静态验收 — compose/app/Caddy/域名/CORS 全绿
+  [OK] 本地功能验收 — 86 项全部通过
+  [OK] 浏览器 E2E — 12 项全部通过
+  [OK] 真实 HTTP 安全回归 — 27 项全部通过 (v4.2.1 新增)
+
+二、v4.2.1 Codex 复核 4 项安全阻断修复
+
+  1. [OK] 修复读取限流真实计数
+     - _rate 方法改为"检查+消费"一体化(允许后立即 rate_record)
+     - 覆盖 /api/jobs /api/job/* /api/today /api/sources /api/recommend
+       及对应 HTML 页面 /jobs /for_me /closing_soon /job/* /today /sources
+     - /api/sync/upload 限流也由 _rate 自动消费
+     - 登录/注册/写接口成功路径不重复计数(失败路径保留额外计数防爆破)
+     - 真实测试: /api/jobs 40次后429, /api/job/* 61次后429
+     - 修改 page/page_size 不能绕过, 伪造 XFF 不能改变限流身份
+
+  2. [OK] 实现标准根路径 robots.txt
+     - GET /robots.txt 返回 "User-agent: *\nDisallow: /"
+     - 未登录返回 200, 不跳转 /login
+     - /api/robots.txt 保留但不替代
+
+  3. [OK] 修复 X-Forwarded-For 信任链
+     - _client_ip 仅在 TCP 对端 127.0.0.1/::1 时信任 XFF
+     - Nginx $proxy_add_x_forwarded_for → $remote_addr (覆盖非拼接)
+     - 伪造 XFF 不能改变限流身份(读取端点 key=uid)
+
+  4. [OK] 添加隐私缓存响应头 + 最小化 health/meta
+     - _send_json/_send_html 增加 Cache-Control: private, no-store + Pragma: no-cache
+     - _send_html 增加 X-Robots-Tag: noindex,nofollow,noarchive,nosnippet
+     - 静态 CSS/JS 保留普通缓存
+     - /api/health 只返回 ok/mode/version (移除 sqlite_rw/deepseek_configured/deploy_kind/db)
+     - /api/meta 移除 deepseek_configured/allowed_origin
+
+三、P0 四来源每日更新闭环 (已冻结, 继承自 v4.2.0-mvp)
+  [OK] 首次真实快照 push_new=0, push_changed=0
+  [OK] 第二次相同快照 new=0, changed=0, gone=0
+  [OK] 失败来源不关闭岗位, 多来源 sources 集合并集
+  [OK] 报告统计基于对齐后 17,827 条岗位池
+
+四、MVP 功能 (10 项, 继承自 v4.2.0-mvp)
+  邀请码注册/登录退出/个人画像/按画像独立排序/今日新增+推荐+全部岗位
+  /七态投递/五维筛选/响应式/用户隔离/10人统一开放
+
+五、最小反爬 (8 项, 继承自 v4.2.0-mvp + v4.2.1 加固)
+  A. 强制登录  B. 无痕不可读  C. API分页50  D. 禁止导出
+  E. 前端不嵌池  F. noindex+noarchive+robots  G. 429限流  H. 用户水印
+  (v4.2.1 新增: /robots.txt 根路径 + 隐私缓存头 + XFF信任链)
+
+六、纪律声明
+  - 不收费、不接支付、不区分 Free/Trial/VIP
+  - 不发送真实邮件 (shadow_push 仅写审计)
+  - 不触达腾讯云、不自动部署
+  - 未包含真实 DB/日志/密钥
+
+七、测试套件结果 (6 套全绿)
+  test_accept.py              — 86 项功能验收
+  test_reconcile_real.py      — 真实快照三次序列回归
+  test_sources_merge.py       — 来源合并 5 项回归
+  test_browser_e2e.py         — 12 项浏览器 E2E
+  gen_p0_acceptance_report.py — P0 报告 10 项
+  test_security_regression.py — 27 项真实 HTTP 安全回归 (v4.2.1 新增)
+
+============================================================
+ 验收结论: 通过 — 可交由 Codex 做最后一次快速复核
+============================================================

@@ -1,0 +1,30 @@
+# ============================================================
+# job-radar-beta v4.1.1 · Nginx 候选【http 上下文共享限速区】
+# ------------------------------------------------------------
+# 本文件中的所有 limit_req_zone 必须位于主 nginx.conf 的 http { } 上下文内,
+# 绝不能放在 server { } 或 location { } 中, 否则 `nginx -t` 会报:
+#   "limit_req_zone" directive is not allowed here
+#
+# 部署方式(候选, 暂不激活):
+#   1) 将本文件放到 /etc/nginx/conf.d/ 或 include 进 http 块:
+#        http {
+#            include /etc/nginx/conf.d/http-zones.conf.example;
+#            ...
+#        }
+#   2) 在 jobradar.rice.vin 的 server 配置中仅用 limit_req 引用这些 zone(见
+#      job-radar-beta.https.conf)。
+#   3) 激活前必须 `nginx -t` 通过; 本阶段不修改现有 rice 服务、不签发证书、
+#      不启用 systemd。
+# ============================================================
+
+# 登录/注册: 重点防护爆破
+limit_req_zone $binary_remote_addr zone=login_zone:10m  rate=5r/s;
+limit_req_zone $binary_remote_addr zone=reg_zone:10m    rate=3r/s;
+
+# 读取类接口: 分别限速, 降低批量抓取/连续遍历风险
+# (应用层另有基于 SQLite 的计数限流与异常审计, 二者互补, 不重复声称可完全阻断)
+limit_req_zone $binary_remote_addr zone=jobs_zone:10m    rate=10r/s;
+limit_req_zone $binary_remote_addr zone=detail_zone:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=today_zone:10m   rate=5r/s;
+limit_req_zone $binary_remote_addr zone=sources_zone:10m rate=5r/s;
+limit_req_zone $binary_remote_addr zone=write_zone:10m   rate=5r/s;

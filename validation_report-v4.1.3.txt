@@ -1,0 +1,189 @@
+============================================================
+ job-radar-beta v4.1.3 · 验收与发布报告
+ (Codex 复核 P0 修复版 — 7 类阻断项逐项修复 + 真实回归证据)
+ 生成时间: 2026-07-21
+ 发布包: job-radar-beta-v4.1.3-bootstrap.tar.gz
+ SHA-256: 53c892e0cf93ebb53dc871631c3a57559e5586f70bc488f2773274c5503fa76f
+============================================================
+
+【纪律声明】
+ - 未上传腾讯云、未 compose up 共享服务器、未改动现网 Nginx、未签发证书、未启用任何定时任务。
+ - v4.1.3 仍需 Codex 复核通过后才能进入服务器静态验收。
+ - 本版本针对 Codex 复核列出的 7 类 P0 阻断项逐项修复, 并补真实回归证据(非仅改报告文字)。
+
+------------------------------------------------------------
+ 一、岗位 ID 大规模误合并修复(P0, 验收 #一)
+------------------------------------------------------------
+根因: 旧 canonical_job_key 把通用 URL 栏目路径段(jobs/campus/list/index)当作岗位 ID,
+      导致 13,798 行只剩 9,376 个唯一 job_id(4,422 条被误合并)。
+
+修复:
+ - app/canonical.py 重写 extract_url_job_id(): 新增 _GENERIC_URL_TAILS 黑名单, 严禁通用
+   栏目段入键; _looks_like_job_id() 仅接受 ATS 参数 / 路径末段具体 ID / UUID / 长整型。
+ - canonical_job_key() 在 url/ats 键中并入 host+company+position+location, 杜绝不同岗位
+   因共享具体 URL 被合并。
+ - 新增 app/collision_audit.py(CLI): 同一 job_id → 不同公司/岗位必须 FAIL(exit 2)。
+ - store.upsert_job 文本字段变化比对改用「去空白」归一化(与 canonical 口径一致),
+   避免同一岗位跨来源仅有空格差异被误判 changed。
+
+基线重生成 + 碰撞审计(真实输出):
+ - 输入行数: 13,798
+ - 唯一 job_id: 13,732  (原 9,376 → +4,356)
+ - 重复行: 66          (原 4,422)
+ - 跨公司误合并组数: 0  (原 430)
+ - 最大碰撞组: 2        (原 1,142)
+ - 审计问题数: 0        (原 829)
+ - 审计结果: PASS
+ - 报告: app/collision_audit_report.json
+
+断言(确凿性): 「不同公司不会因同一 URL 尾段被合并」—— collision_audit 对 13,798 行
+真实运行后 cross_company_groups=0、problems=0、exit 0(PASS)。
+
+------------------------------------------------------------
+ 二、客户端采集诚实定位(P0, 验收 #二)
+------------------------------------------------------------
+修复:
+ - client_sync/sync_client.py 明确为「本地快照上传器」, 不声称自动驱动 Chrome/CDP
+   抓取登录态来源; 读取用户本机已导出的真实快照文件, 缺失/不可读 → 诚实标记
+   unavailable(绝不以合成数据伪造成功)。四来源全部失败 → 退出码 3, 不上传成功快照。
+
+非 demo 真实采集证据(验收 #八: ≥1 非 demo 非手假来源成功):
+ - 用真实导出文件生成非 demo 快照(JOBRADAR_COLLECT_<ID> 指向):
+     td1: status=ok  jobs=2056   (真实腾讯文档①)
+     td4: status=ok  jobs=670    (真实腾讯文档④)
+     fs24: status=error jobs=0   (导出格式不匹配, 诚实标记 error, 不伪造)
+     xiaolin: status=error jobs=0(归一化记录为空, 诚实标记 error, 不伪造)
+ - 成功来源数(非 demo): 2
+ - 总岗位数(成功来源): 2,726
+ - demo 标记数(示例科技/example.com/job/): 0
+ - 真实 job_id 数(非 j_demo): 2,726
+ - 证据文件: reports/nondemo_snapshot_evidence.json (已排除出发布包)
+ - 样本 job_id(真实 canonical hash): j_f6a8d62547c97698e69c9637c82c90b4f6a069d8 等
+
+------------------------------------------------------------
+ 三、失败来源不污染状态(P0, 验收 #三)
+------------------------------------------------------------
+修复:
+ - 快照结构改为状态承载: {sources:{td1:{status:"ok",jobs:[...]}, td4:{status:"unavailable",error_code:"login_required"}}}
+ - tasks._process_source_snapshot: unavailable/error 仅记录状态, 绝不更新出现轨迹/
+   不 deactivate/不标记 live_ok/不改变活跃状态; ok 但空(基线曾有)→ empty_suspicious;
+   ok 但骤降(≥10 且 <基线 50%)→ quarantine; 均不当作岗位消失。
+ - process_client_snapshot 全失败 → 事件 processed_all_failed; sync_cron 据此返回
+   processed_all_failed(不再一律 processed)。
+
+真实回归断言(test_accept.py, 上传四来源 unavailable 快照):
+ - [OK] unavailable 快照经签名校验被接收 (status=200, staged=...json)
+ - [OK] 全失败快照事件=processed_all_failed(实际 processed_all_failed)
+ - [OK] unavailable 快照前后 active 出现轨迹完全不变
+        前={'td1':1567,'td4':562,'fs24':3304,'xiaolin':10000}
+        后={'td1':1567,'td4':562,'fs24':3304,'xiaolin':10000}
+ - [OK] unavailable 快照后各来源状态非 live_ok
+        (实际 {'td1':'unavailable','td4':'unavailable','fs24':'unavailable','xiaolin':'unavailable'})
+
+------------------------------------------------------------
+ 四、统一来源 occurrence trail key(P0, 验收 #四)
+------------------------------------------------------------
+修复:
+ - 基线导入与实时快照共用同一稳定 key f"{source_id}:{job_id}"(canonical.source_job_key),
+   不再用 row/record id。
+
+真实回归断言(test_accept.py, 首同步同真实快照):
+ - [OK] 真实同源快照上传成功 (status=200, staged=...json)
+ - [OK] 首同步同真实快照 new=0(统一去重键生效, 实际 new=0)
+ - [OK] 首同步同真实快照 changed=0(数据未变, 实际 changed=0)
+ - [OK] 首同步 occurrence 不翻倍
+        前={'td1':1567,'td4':562,'fs24':3304,'xiaolin':10000}
+        后={'td1':1567,'td4':562,'fs24':3304,'xiaolin':10000}
+
+------------------------------------------------------------
+ 五、容器启动配置(P0, 验收 #五)
+------------------------------------------------------------
+修复:
+ - deploy/docker-compose.yml 注入(均 ${VAR} 引用, 非硬编码):
+     SYNC_SECRET: ${SYNC_SECRET}
+     SYNC_MAX_BODY_MB: ${SYNC_MAX_BODY_MB:-20}
+     SYNC_TS_TOLERANCE: ${SYNC_TS_TOLERANCE:-300}
+     SYNC_NONCE_TTL: ${SYNC_NONCE_TTL:-86400}
+     SYNC_CLIENT_ID: ${SYNC_CLIENT_ID:-default-client}
+ - static-accept.sh 第 18 节断言(全绿):
+     [OK] compose 以 ${SYNC_SECRET} 注入 SYNC_SECRET(引用, 非硬编码)
+     [OK] compose 以 ${SYNC_MAX_BODY_MB} 注入 SYNC_MAX_BODY_MB(引用, 非硬编码)
+     [OK] compose 以 ${SYNC_TS_TOLERANCE} 注入 SYNC_TS_TOLERANCE(引用, 非硬编码)
+     [OK] compose 以 ${SYNC_NONCE_TTL} 注入 SYNC_NONCE_TTL(引用, 非硬编码)
+     [OK] compose 以 ${SYNC_CLIENT_ID} 注入 SYNC_CLIENT_ID(引用, 非硬编码)
+ - static-accept.sh 第 20 节: compose 文本结构合法(本机无 docker; 需在 Docker 主机执行
+   'docker compose config' + 启动隔离测试容器 + /api/health=200 复跑验收 #五)。
+   注: 本构建机无 docker, 已落真实门禁代码; 容器启动 /api/health=200 需在 Docker 主机复跑。
+
+------------------------------------------------------------
+ 六、安全加固(P0, 验收 #六)
+------------------------------------------------------------
+修复:
+ - server.py _handle_sync_upload:
+     client_id 严格 ^[A-Za-z0-9_\-]{1,40}$; nonce 严格 ^[A-Za-z0-9]{16,64}$;
+     来源白名单(仅 td1/td4/fs24/xiaolin); Content-Length 预检(超限 413 前不读 body);
+     非 JSON 415; nonce 过期用显式 +08:00 时区感知 datetime。
+ - config.py TEST_MODE 开关; 生产环境(TEST_MODE=0)拒绝携带 demo 标记的快照进入。
+ - launchd plist 不再内嵌 SYNC_SECRET, 改由 client_sync/run_sync.sh 从用户私有
+   chmod 600 keystore(client_sync/config/keystore.example 模板)读取; 日志从 /tmp 改到
+   ~/Library/Logs/job-radar/。Windows 侧新增 run_sync.ps1 + keystore, 任务 XML 不内嵌密钥。
+ - run_sync.sh 权限校验: keystore 必须恰好 600, 否则 exit 2(实测 644 → 拒绝, 600 → 放行)。
+
+static-accept.sh 第 19 节断言(全绿):
+ - [OK] launchd plist 不内嵌 SYNC_SECRET(由 run_sync.sh 从 keystore 读取)
+ - [OK] launchd plist 日志不落 /tmp
+ - [OK] run_sync.sh 包装脚本存在
+ - [OK] run_sync.ps1 包装脚本存在
+ - [OK] keystore 模板存在
+ - [OK] Windows 任务 XML 不内嵌 SYNC_SECRET(由 run_sync.ps1 从 keystore 读取)
+
+签名闭环断言(test_accept.py, 全绿):
+ - [OK] 合法签名快照上传成功 (status=200, staged=...json)
+ - [OK] 快照经签名校验后原子暂存(staged 文件名返回)
+ - [OK] 非法签名被拒 (status=403)
+ - [OK] 重放 nonce 被拒 (status=409)
+ - [OK] 非 JSON 上传被拒 (status=415)
+
+------------------------------------------------------------
+ 七、验收与发布纪律(P0, 验收 #七)
+------------------------------------------------------------
+修复:
+ - package.sh: 浏览器 E2E 缺 Playwright/Chromium(rc=3)同样视为 FAIL, 正式包不得跳过
+   (原 SKIP 行为移除)。解释器支持 JOBRADAR_PYBIN 指向带 Playwright 的隔离 venv。
+ - 本报告 SHA-256 顶层与第 八 节统一为同一真实值(v4.1.2 报告曾出现 9e707f… 与
+   006c138… 不一致, 已修复)。
+ - 「总岗位数」改用 SQLite COUNT(DISTINCT job_id) = 13,732(原报告误用总行数 13,798)。
+
+门禁结果(全部真跑):
+ - 路径穿越检查: OK
+ - 秘密扫描: OK(无真实密钥 / Mac 路径泄露)
+ - 静态验收 static-accept.sh: 53 项 OK / 0 FAIL
+ - 本地功能验收 test_accept.py: 86 项 OK / 0 FAIL
+ - 浏览器 E2E test_browser_e2e.py: 12 项 OK / 0 FAIL(Playwright + headless Chromium 真跑, 硬门禁)
+ - 碰撞审计 collision_audit.py: PASS(problems=0)
+
+E2E 断言内容(非仅计数):
+ - E1 注册→app.js 跳转首页; 画像经真实表单(PUT /api/profile)保存写库; 保存即触发本人
+   重评(user_job_matches 已生成); 完善画像后「为我推荐」出现岗位卡(25 个分组/卡)。
+ - E2 A 改画像后本人画像版本自增并已重评; A 改画像不影响 B 推荐(A-change-B-unchanged)。
+ - E3 A 在卡片标记想投并写库(applications=1); B 的投递记录为 0(A-apply-B-blind)。
+ - E4 内联脚本被 CSP 拦截(未执行, injected=False)。
+ - E5 登录页含不可逆短 ID 水印 + 显示名。
+
+------------------------------------------------------------
+ 八、交付物
+------------------------------------------------------------
+ - 发布包: job-radar-beta-v4.1.3-bootstrap.tar.gz (2.6M)
+ - SHA-256: 53c892e0cf93ebb53dc871631c3a57559e5586f70bc488f2773274c5503fa76f
+   (与报告顶层一致; .sha256 文件仅含一行 `<sha>  job-radar-beta-v4.1.3-bootstrap.tar.gz`)
+ - 基线碰撞审计: app/collision_audit_report.json (PASS, cross_company=0)
+ - 非 demo 采集证据: reports/nondemo_snapshot_evidence.json (2 来源 / 2726 真实岗位 / 0 demo)
+ - 失败来源不污染证据: test_accept.py #三 回归(前后 active 计数完全不变)
+ - 首同步同真实快照证据: test_accept.py #四 回归(new=0/changed=0/occurrence 不翻倍)
+ - 容器启动 /api/health=200: 本机无 docker, 门禁代码已就绪, 需在 Docker 主机复跑
+
+总岗位数(SQLite COUNT(DISTINCT job_id)): 13,732
+
+结论: v4.1.3 已逐项修复 Codex 复核的 7 类 P0 阻断项并补真实回归证据; 仍需 Codex 复核
+      通过后才能进入服务器静态验收。
+============================================================

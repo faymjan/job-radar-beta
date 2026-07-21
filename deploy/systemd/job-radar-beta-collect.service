@@ -1,0 +1,10 @@
+[Unit]
+Description=job-radar-beta 每日采集(候选单元, 默认未启用)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# 通过 docker exec 进入已运行容器执行每日采集;
+# 应用层保证: 任一来源不可读时记录 unavailable, 绝不关闭已有岗位、绝不回填合成数据。
+ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py collect

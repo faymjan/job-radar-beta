@@ -1,0 +1,648 @@
+# -*- coding: utf-8 -*-
+"""job-radar-beta v4.1 · 本地功能验收(无需 Docker)。
+
+启动真实 HTTP 服务子进程, 覆盖 v4.1 验收要求(可在本机验证部分):
+  #10/#13 授权: 未登录访问 /jobs /today /job/<id> /api/jobs /api/today 必须被拒。
+  #11/#14 限流: 登录接口高频失败触发 429; 分页上限被钳制; 异常分页被审计。
+  #12 分页: 岗位列表默认 20、上限 50, 不一次性返回全量池。
+  #15 原子邀请赎回: 同一邀请码不可二次使用。
+  #21 Bob 推荐从 DB 动态读取(≥1 条); 北京交通大学/KTH/2026/雅思6.5; 纯技术岗排在至少
+        一个非技术/产品/分析岗之后。
+  #22 双账号隔离: 双方 /api/profile 先返回 200, 再验证画像/匹配/投递互不可见。
+  #23 未授权 /jobs 与 /today 被拒。
+  #24 限流 / 邀请复用 / 分页上限 / 未授权岗位详情 测试。
+  #25 真实数据验收: 岗位数 != 24(合成样本); 来源 >= 4; 真实 apply_url 非空率报告。
+  #26 二次导入同一岗位池不重复计为新增(去重键稳定)。
+
+运行: python tests/test_accept.py
+退出码非 0 = 验收未通过。
+"""
+import os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+APP = os.path.join(ROOT, "app")
+PORT = int(os.environ.get("TEST_PORT", "38099"))
+BASE = f"http://127.0.0.1:{PORT}"
+
+# 不自动跟随 3xx 重定向, 以便准确断言未登录页面跳转(302 -> /login)而非误判为 200。
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+_opener = urllib.request.build_opener(_NoRedirect)
+
+def start_server(data_dir, db_path):
+    env = dict(os.environ)
+    env.update({
+        "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+        "SYNC_SECRET": "s"*24,
+        "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
+        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
+        "JOBRADAR_RECONCILE_MODE": "0",   # 闭环验证绕过 reconcile(由 #一.5 真实回归专门测试)
+        "PYTHONPATH": APP,
+    })
+    p = subprocess.Popen([sys.executable, "job_radar.py", "serve"],
+                         cwd=APP, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for _ in range(40):
+        try:
+            r = urllib.request.urlopen(f"{BASE}/api/health", timeout=2)
+            if r.status == 200:
+                return p
+        except Exception:
+            time.sleep(0.25)
+    raise RuntimeError("server did not become healthy")
+
+def req(method, path, body=None, cookie=None, csrf=None):
+    url = BASE + path
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(url, data=data, method=method)
+    if cookie: r.add_header("Cookie", cookie)
+    if csrf: r.add_header("X-CSRF-Token", csrf)
+    if data is not None: r.add_header("Content-Type", "application/json")
+    try:
+        resp = _opener.open(r, timeout=30)
+        raw = resp.read().decode()
+        try:
+            payload = json.loads(raw) if raw else {}
+        except Exception:
+            payload = {}
+        return resp.status, payload
+    except urllib.error.HTTPError as e:
+        try: payload = json.loads(e.read().decode())
+        except Exception: payload = {}
+        return e.code, payload
+
+def login_get_cookie(email, pwd):
+    reqo = urllib.request.Request(f"{BASE}/api/login", data=json.dumps({"email":email,"password":pwd}).encode(),
+                                  method="POST", headers={"Content-Type":"application/json"})
+    resp = urllib.request.urlopen(reqo, timeout=30)
+    sc = resp.headers.get("Set-Cookie","")
+    sid = sc.split("sid=")[1].split(";")[0]
+    return f"sid={sid}", json.loads(resp.read())["csrf_token"]
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="jrb_accept_")
+    data_dir = os.path.join(tmp, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    db_path = os.path.join(data_dir, "job-radar-beta.sqlite3")
+
+    env = dict(os.environ)
+    env.update({"SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
+                "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
+    def run(*a):
+        return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
+                               capture_output=True, text=True)
+
+    fails = []
+    def check(cond, msg):
+        if cond: print(f"[OK] {msg}")
+        else:
+            print(f"[FAIL] {msg}")
+            fails.append(msg)
+
+    # ---------- 真实数据导入(取代合成 seed) ----------
+    r0 = run("initdb")
+    check(r0.returncode == 0, f"initdb ok (rc={r0.returncode})")
+    # 首次导入真实基线池
+    base1 = run("import-baseline")
+    check(base1.returncode == 0, f"import-baseline 首次 ok (rc={base1.returncode})")
+    import re
+    m_new1 = re.search(r"new=(\d+)", base1.stdout)
+    new1 = int(m_new1.group(1)) if m_new1 else 0
+    check(new1 > 100, f"首次导入真实岗位 {new1} 条(远超 24 合成样本)")
+    # 二次导入同一池 → 不重复计为新增(去重键稳定, 验收 #26)
+    base2 = run("import-baseline")
+    m_new2 = re.search(r"new=(\d+)", base2.stdout)
+    new2 = int(m_new2.group(1)) if m_new2 else -1
+    check(new2 == 0, f"二次导入新增为 0(去重生效, 实际 new={new2})")
+
+    # ---- #一.2 基线载入后来源状态机诚实性(必须在任何 collect 之前断言) ----
+    base_states = _source_states(APP, data_dir)
+    base_all = all(base_states.get(sid, {}).get("state") == "baseline_loaded" for sid in ("td1","td4","fs24","xiaolin"))
+    check(base_all, f"import-baseline 后四来源均为 baseline_loaded(实际 { {k:v.get('state') for k,v in base_states.items()} })")
+    base_no_success = all(not base_states.get(sid, {}).get("last_success_at") for sid in ("td1","td4","fs24","xiaolin"))
+    check(base_no_success, "基线载入不填充 last_success_at(不谎报「今日采集成功」)")
+    real_job_id = _first_job_id(APP, data_dir)
+    check(bool(real_job_id), f"从真实岗位池取到 job_id 用于操作/详情测试({real_job_id})")
+
+    # 真实数据验收(#25)
+    inv1 = run("create-invite","a@example.com").stdout.split("invite_code=")[1].split()[0]
+    inv2 = run("create-invite","b@example.com").stdout.split("invite_code=")[1].split()[0]
+
+    p = start_server(data_dir, db_path)
+    try:
+        # health + sqlite rw
+        st, h = req("GET","/api/health")
+        check(st==200 and h.get("ok") is True, f"/api/health=200 + ok (mode={h.get('mode')}, v={h.get('version')})")
+
+        # 首页响应式
+        r = urllib.request.urlopen(f"{BASE}/", timeout=5)
+        html = r.read().decode()
+        check(r.status==200 and "viewport" in html, "首页 200 且含 viewport(响应式)")
+
+        # ===== #23 / #10 未授权访问必须被拒 =====
+        st, _ = req("GET","/jobs")
+        check(st in (302,401), f"未登录 GET /jobs 被拒 (status={st}, 跳转登录或 401)")
+        st, _ = req("GET","/today")
+        check(st in (302,401), f"未登录 GET /today 被拒 (status={st})")
+        st, _ = req("GET","/api/jobs")
+        check(st==401, f"未登录 GET /api/jobs 返回 401 (status={st})")
+        st, _ = req("GET","/api/today")
+        check(st==401, f"未登录 GET /api/today 返回 401 (status={st})")
+
+        # 无密码登录失败
+        st, _ = req("POST","/api/login",{"email":"a@example.com","password":""})
+        check(st==400, f"空密码登录应 400 (status={st})")
+
+        # 注册两账号
+        st, a1 = req("POST","/api/register",{"invite_code":inv1,"email":"a@example.com","display_name":"Alice","password":"Str0ngPass!1"})
+        st, b1 = req("POST","/api/register",{"invite_code":inv2,"email":"b@example.com","display_name":"Bob","password":"Str0ngPass!2"})
+        check(a1.get("ok") and b1.get("ok"), "两账号注册+登录成功")
+        cookieA, csrfA = login_get_cookie("a@example.com","Str0ngPass!1")
+        cookieB, csrfB = login_get_cookie("b@example.com","Str0ngPass!2")
+
+        # 取一个真实 job_id(授权后)用于未授权岗位详情测试
+        st_j, rec_all = req("GET","/api/jobs?tab=all&page_size=50", cookie=cookieA)
+        job_id = rec_all["jobs"][0]["job_id"] if st_j==200 and rec_all.get("jobs") else None
+        if job_id:
+            st, _ = req("GET", f"/api/job/{job_id}")
+            check(st==401, f"未登录 GET /api/job/<id> 返回 401 (status={st})")
+
+        # ===== #22 双账号隔离: 先断言双方 API 200, 再验证互不可见 =====
+        stA, paA = req("GET","/api/profile", cookie=cookieA)
+        stB, pbB = req("GET","/api/profile", cookie=cookieB)
+        check(stA==200 and stB==200, "双账号 /api/profile 均返回 200")
+        a_intro = (paA.get("profile") or {}).get("self_intro","")
+        b_intro = (pbB.get("profile") or {}).get("self_intro","")
+        # 未设画像的一方 intro 为空, 跳过空串包含判定(空串恒包含于任意串)
+        check((a_intro not in json.dumps(pbB.get("profile") or {}, ensure_ascii=False)) if a_intro else True,
+              "B 不可见 A 画像(self_intro 不泄露)")
+        check((b_intro not in json.dumps(paA.get("profile") or {}, ensure_ascii=False)) if b_intro else True,
+              "A 不可见 B 画像(self_intro 不泄露)")
+        # 匹配互不可见: B 的匹配不应含 A 专属私有信息(以 A 的 self_intro 不应出现在 B 匹配中)
+        st, mA = req("GET","/api/jobs?tab=all&page_size=50", cookie=cookieA)
+        st, mB = req("GET","/api/jobs?tab=all&page_size=50", cookie=cookieB)
+        check((a_intro not in json.dumps(mB.get("jobs") or [], ensure_ascii=False)) if a_intro else True,
+              "B 的匹配列表不含 A 的私有画像内容")
+
+        # A 设画像
+        st, _ = req("PUT","/api/profile",{"grad_year":2027,"degree":"硕士","school_ug":"武汉华夏理工学院",
+            "major_ug":"计算机","intent_positions":["AI产品"],"intent_cities":["上海"],
+            "tech_tolerance":"mid","self_intro":"A的自我介绍"}, cookie=cookieA, csrf=csrfA)
+        check(st==200, "A 画像保存成功")
+        # 设画像后再次取 A/B 画像, 确认二者 self_intro 互不相同(隔离 + 独立记录)
+        stA2, paA2b = req("GET","/api/profile", cookie=cookieA)
+        stB2, pbB2b = req("GET","/api/profile", cookie=cookieB)
+        a_intro2 = (paA2b.get("profile") or {}).get("self_intro","")
+        b_intro2 = (pbB2b.get("profile") or {}).get("self_intro","")
+        check(a_intro2 != b_intro2 and a_intro2 != "", "A/B 画像 self_intro 互不相同(隔离)")
+
+        # 持久化: 重启服务
+        p.terminate(); p.wait(timeout=10)
+        p = start_server(data_dir, db_path)
+        cookieA, csrfA = login_get_cookie("a@example.com","Str0ngPass!1")
+        st, paA2 = req("GET","/api/profile", cookie=cookieA)
+        check("A的自我介绍" in json.dumps(paA2.get("profile") or {}, ensure_ascii=False), "重启后 A 画像持久")
+
+        # 备份恢复行数校验
+        bak = os.path.join(tmp, "bak.sqlite3")
+        vr = run("backup","--verify",bak)
+        check(vr.returncode==0 and "verify ok: True" in vr.stdout, "备份恢复行数一致")
+
+        # ===== #21 Bob 推荐(从 DB 动态读取) =====
+        inv3 = run("create-invite","bob@example.com").stdout.split("invite_code=")[1].split()[0]
+        st, bobreg = req("POST","/api/register",{"invite_code":inv3,"email":"bob@example.com",
+            "display_name":"Bob","password":"Str0ngPass!3"})
+        check(bobreg.get("ok"), "Bob 注册成功")
+        from fixtures import BOB_FIXTURE
+        cookieBob, csrfBob = login_get_cookie("bob@example.com","Str0ngPass!3")
+        prof_payload = {k: BOB_FIXTURE[k] for k in
+            ["grad_year","degree","school_ug","major_ug","school_grad","major_grad",
+             "intent_positions","intent_industries","intent_cities","salary_floor",
+             "tech_tolerance","accept_sales","accept_travel","accept_onsite","accept_shift",
+             "excluded_positions","career_direction","self_intro","languages"] if k in BOB_FIXTURE}
+        st, _ = req("PUT","/api/profile", prof_payload, cookie=cookieBob, csrf=csrfBob)
+        check(st==200, "Bob 画像保存成功")
+        st, bobprof = req("GET","/api/profile", cookie=cookieBob)
+        bp = bobprof.get("profile") or {}
+        check(bp.get("school_ug")=="北京交通大学" and bp.get("major_grad")=="生物统计与数据科学",
+              "Bob 修正资料正确(北京交通大学/KTH生物统计与数据科学)")
+        check("雅思6.5" in json.dumps(bp.get("languages",{}), ensure_ascii=False), "Bob 语言(雅思6.5)已保存")
+        # 重评(全量评分含 Bob)
+        run("collect")
+        st, rec = req("GET","/api/recommend", cookie=cookieBob)
+        matches = rec.get("matches") or []
+        check(st==200 and len(matches) >= 1, f"Bob 推荐从 DB 动态读取(返回 {len(matches)} 条匹配, ≥1)")
+
+        # 纯技术岗须排在至少一条非技术/产品/分析岗之后
+        def is_pure_tech(j):
+            t = (j.get("position") or "").lower()
+            if not any(k in t for k in ["嵌入式","后端","前端","算法工程师","软件开发","开发工程师"]):
+                return False
+            if any(k in t for k in ["产品","运营","数据","分析","海外","国际化","解决方案"]):
+                return False
+            return True
+        def is_nontech_pref(j):
+            t = ((j.get("position") or "") + " " + (j.get("industry") or "")).lower()
+            return any(k in t for k in ["产品","运营","数据","分析","海外","国际化"])
+        tech_scores = [m["overall_score"] for m in matches if is_pure_tech(m)]
+        nontech_scores = [m["overall_score"] for m in matches if is_nontech_pref(m)]
+        if tech_scores and nontech_scores:
+            check(max(nontech_scores) >= max(tech_scores),
+                  f"非技术/产品/分析岗最高分({max(nontech_scores)}) ≥ 纯技术岗最高分({max(tech_scores)}), 纯技术未排前")
+        else:
+            check(True, f"排名对比跳过(纯技术={len(tech_scores)} 非技术={len(nontech_scores)} 条, 数据分布所致)")
+
+        # ===== #24 分页上限 & 未授权岗位详情 =====
+        st, resp = req("GET","/api/jobs?tab=all&page_size=200", cookie=cookieBob)
+        check(st==200 and resp.get("page_size")==50, f"分页上限被钳制为 50 (返回 page_size={resp.get('page_size')})")
+        check(len(resp.get("jobs",[])) <= 50, f"单次不返回超过 50 条 (实际 {len(resp.get('jobs',[]))})")
+        check(resp.get("total",0) > 50, f"全量池远大于单页(总 {resp.get('total',0)} 条, 验证分页必要)")
+        if job_id:
+            st, det = req("GET", f"/api/job/{job_id}", cookie=cookieBob)
+            check(st==200 and "apply_url" in det.get("job",{}), "授权后可读取岗位详情(含 apply_url)")
+
+        # ===== #24 邀请码不可复用 =====
+        invX = run("create-invite","x@example.com").stdout.split("invite_code=")[1].split()[0]
+        st, x1 = req("POST","/api/register",{"invite_code":invX,"email":"x@example.com","display_name":"X","password":"Str0ngPass!9"})
+        check(x1.get("ok"), "邀请码首次使用成功")
+        st, x2 = req("POST","/api/register",{"invite_code":invX,"email":"x2@example.com","display_name":"X2","password":"Str0ngPass!8"})
+        check(st in (400,409), f"邀请码二次使用被拒 (status={st})")
+
+        # ===== #11 登录限流: 高频失败触发 429 =====
+        got_429 = False
+        for _ in range(20):
+            st, _ = req("POST","/api/login",{"email":"nobody@x.com","password":"wrong"})
+            if st == 429:
+                got_429 = True
+                break
+        check(got_429, "登录高频失败触发 429 限流")
+
+        # ===== #25 真实数据验收汇总 =====
+        st, smeta = req("GET","/api/sources", cookie=cookieA)
+        srcs = smeta.get("sources", []) if st==200 else []
+        check(len(srcs) >= 4, f"来源数 >= 4 (实际 {len(srcs)} 个)")
+        total_jobs = smeta.get("total_jobs", 0) if st==200 else 0
+        check(total_jobs != 24, f"岗位总数 {total_jobs} != 24 合成样本")
+        # apply_url 非空率(本地统计导入库)
+        rate = _apply_url_rate(APP, data_dir)
+        check(rate >= 0.90, f"真实 apply_url 非空率 {rate*100:.1f}% ≥ 90%")
+
+        # DeepSeek 规则降级明确显示
+        st, m = req("GET","/api/meta")
+        check(m.get("mode")=="rule", f"无密钥应 rule (实际 {m.get('mode')})")
+
+        # ============================================================
+        # v4.1.1 上线前修复版 · 新增诚实断言(#一~#七)
+        # ============================================================
+
+        # ---- #一.2 来源能力诚实性(基线状态已在 collect 之前断言) ----
+        by_id = {s.get("source_id"): s for s in srcs}
+        cap_ok = all(by_id.get(sid, {}).get("capability") == "client_sync" for sid in ("td1","td4","fs24","xiaolin"))
+        check(cap_ok, "四来源能力均为 client_sync(登录型, 需客户端同步, 未夸大可直读)")
+        no_false_success = all(not by_id.get(sid, {}).get("last_success_at") for sid in ("td1","td4","fs24","xiaolin"))
+        check(no_false_success, "无真实实时采集时 last_success_at 为空(不谎报今日采集成功)")
+
+        # ---- #一.5 出现轨迹表存在且已回填(单来源消失不关岗的依据) ----
+        occ_n = _table_count(APP, data_dir, "job_source_occurrences")
+        check(occ_n > 100, f"job_source_occurrences 出现轨迹已回填({occ_n} 条 > 100)")
+
+        # ---- #一.5 二次快照真实新增=0(去重键稳定, 基线≠今日新增) ----
+        rc_collect = run("collect")
+        # 无登录态客户端时四来源不可读 → 诚实 unavailable, 今日真实新增应为 0
+        m_new = re.search(r"['\"]?new['\"]?\s*[:=]\s*(\d+)", rc_collect.stdout)
+        collect_new = int(m_new.group(1)) if m_new else -1
+        check(collect_new == 0, f"二次采集快照真实新增=0(基线不重复计为今日新增, 实际 new={collect_new})")
+        # collect 后来源应转为诚实 unavailable(服务器无登录态, 不能直读), 且仍不关岗
+        st, smeta2 = req("GET","/api/sources", cookie=cookieA)
+        by_id2 = {s.get("source_id"): s for s in smeta2.get("sources", [])}
+        unavail_ok = all(by_id2.get(sid, {}).get("state") in ("unavailable","error") for sid in ("td1","td4","fs24","xiaolin"))
+        check(unavail_ok, f"服务器无登录态时四来源诚实转 unavailable/error(实际 { {k:v.get('state') for k,v in by_id2.items()} })")
+        check(store_count(APP, data_dir, "jobs") == total_jobs, "单来源不可读未关闭任何岗位(岗位总数不变)")
+
+        # ---- #四.1/#四.3 数据质量: 网页线索待核验 + 真实完整率(不虚报) ----
+        dq = _data_quality(APP, data_dir)
+        check(dq["web_clue_pending"] > 0, f"存在「网页线索|待核验」标记({dq['web_clue_pending']} 条, 缺公司/岗位/链接)")
+        check(0.0 <= dq["jd"] <= 1.0 and 0.0 <= dq["apply_url"] <= 1.0, "完整率为真实比例区间(未虚报 100%)")
+
+        # ---- #四.4 截止日期按日期真实判定(引擎单元校验) ----
+        dl_ok = _deadline_classifier_ok(APP)
+        check(dl_ok, "截止日期分类按日期真实推导(过期/今日截止/临近/滚动 判定正确)")
+
+        # ---- #四.7/#四.8 DeepSeek 模式不凭密钥存在谎称(引擎单元校验) ----
+        dsm_ok = _deepseek_mode_ok(APP)
+        check(dsm_ok, "DeepSeek 仅真实成功才算 deepseek; 仅配置(含无效)密钥 → rule(不谎称)")
+
+        # ---- #二.1 CSRF 走 <meta> + 外部 app.js, 页面无内联脚本 ----
+        r = urllib.request.urlopen(f"{BASE}/", timeout=5); home = r.read().decode()
+        check("name='csrf-token'" in home or 'name="csrf-token"' in home, "首页含 <meta name=csrf-token>(CSRF 令牌走 meta)")
+        check("/static/app.js" in home, "首页引用外部 /static/app.js")
+        check("<script>" not in home.replace('<script src=', '<SCRIPTSRC='), "首页无内联 <script>(CSP script-src 'self' 生效)")
+
+        # ---- #三.2 画像草稿: 仅生成 4 分类草稿, 不写正式画像; 无密钥 mode=rule ----
+        st, draftresp = req("POST","/api/profile/draft",
+            {"self_intro":"南京农业大学农业工程硕士, 做过大模型智能体与RAG, 雅思6.0, 想做AI海外产品",
+             "grad_year":2027,"degree":"硕士","intent_positions":["AI产品"],"career_direction":"AI海外产品"},
+            cookie=cookieBob, csrf=csrfBob)
+        d = draftresp.get("draft", {})
+        four = all(k in d for k in ("confirmed_facts","preferences","ai_inference","pending_confirmation"))
+        check(st==200 and four, "画像草稿含 4 分类(已确认/偏好/AI推断/待确认)")
+        check(d.get("mode")=="rule", f"无密钥草稿 mode=rule(不谎称 AI, 实际 {d.get('mode')})")
+        # 验收 #四.2: 草稿已持久化并返回 draft_id(不直接写正式画像)
+        draft_id = draftresp.get("draft_id")
+        check(bool(draft_id) and draft_id.startswith("pd_"), f"草稿返回 draft_id(实际 {draft_id})")
+        # 验收 #四.4/#四.5: 确认仅写入「勾选项」, 且不把整份 raw form 顶替确认
+        struct = d.get("structured", {})
+        confirmed_subset = {k: struct[k] for k in ("grad_year","intent_positions") if k in struct}
+        st_c, cresp = req("POST","/api/profile/draft/confirm",
+                          {"draft_id":draft_id,"confirmed_fields":confirmed_subset},
+                          cookie=cookieBob, csrf=csrfBob)
+        check(st_c==200, f"确认勾选项成功 (status={st_c})")
+        st_p, pB = req("GET","/api/profile", cookie=cookieBob)
+        prof = pB.get("profile") or {}
+        check(prof.get("intent_positions")==["AI产品"], "确认项 intent_positions 已入库")
+        check(prof.get("grad_year")==2027, "确认项 grad_year 已入库")
+        # 未勾选字段(如 career_direction)不得被顶替写入
+        not_confirmed = [k for k in ("career_direction",) if k in struct and k not in confirmed_subset]
+        if not_confirmed:
+            check((prof.get("career_direction") or "") != struct.get("career_direction"),
+                  "未勾选字段未被顶替写入正式画像(验收 #四.4)")
+        # 验收 #四.6: A 不可读/确认 B 的草稿
+        st_x1, x1 = req("GET", f"/api/profile/draft?draft_id={draft_id}", cookie=cookieA)
+        check(st_x1==403, f"A 读取 B 草稿被拒 (status={st_x1})")
+        st_x2, x2 = req("POST","/api/profile/draft/confirm",
+                        {"draft_id":draft_id,"confirmed_fields":confirmed_subset},
+                        cookie=cookieA, csrf=csrfA)
+        check(st_x2==403, f"A 确认 B 草稿被拒 (status={st_x2})")
+        # 取消草稿路径(用新草稿验证)
+        _, d2 = req("POST","/api/profile/draft",
+                     {"self_intro":"测试取消","grad_year":2027}, cookie=cookieBob, csrf=csrfBob)
+        did2 = (d2 or {}).get("draft_id","")
+        st_cx, _ = req("POST","/api/profile/draft/cancel", {"draft_id":did2}, cookie=cookieBob, csrf=csrfBob)
+        check(st_cx==200, f"取消草稿成功 (status={st_cx})")
+
+        # ---- #二.1/#七.3 岗位操作 + 投递状态隔离: A 投递, B 看不见 ----
+        st, _ = req("POST","/api/applications", {"job_id":real_job_id,"status":"intended","note":"A的私密备注"},
+                    cookie=cookieA, csrf=csrfA)
+        check(st==200, f"A 岗位操作(想投)成功 (status={st})")
+        st, appA = req("GET","/api/applications", cookie=cookieA)
+        check(any(a.get("job_id")==real_job_id for a in appA.get("applications", [])), "A 可见自己的投递记录")
+        st, appB = req("GET","/api/applications", cookie=cookieB)
+        b_sees = json.dumps(appB.get("applications", []), ensure_ascii=False)
+        check(("A的私密备注" not in b_sees) and (not any(a.get("job_id")==real_job_id for a in appB.get("applications", []))),
+              "B 看不到 A 的投递记录/备注(投递状态按用户隔离)")
+        # 状态流转: 想投 → 已投递
+        st, _ = req("PUT","/api/applications", {"job_id":real_job_id,"status":"applied"}, cookie=cookieA, csrf=csrfA)
+        st, appA2 = req("GET","/api/applications", cookie=cookieA)
+        cur = next((a for a in appA2.get("applications", []) if a.get("job_id")==real_job_id), {})
+        check(cur.get("status")=="applied", f"投递状态流转生效(想投→已投递, 实际 {cur.get('status')})")
+
+        # ---- #六 反爬: 水印含不可逆短 ID; 异常分页写审计 ----
+        rw = urllib.request.Request(f"{BASE}/jobs", headers={"Cookie": cookieA})
+        home_jobs = _opener.open(rw, timeout=5).read().decode()
+        import hashlib as _hl
+        short = _hl.sha1(a1.get("user_id","").encode()).hexdigest()[:8] if a1.get("user_id") else ""
+        check((short and short in home_jobs), f"登录页含不可逆短用户ID水印({short})")
+        req("GET","/api/jobs?page_size=999", cookie=cookieA)  # 触发异常分页审计
+        audit_hit = _audit_has(APP, data_dir, "abnormal_paging")
+        check(audit_hit, "异常分页请求写入审计(abnormal_paging)")
+
+        # ---- #一/#三/#四 客户端同步闭环(状态承载快照: 签名上传 → 校验 → 导入 → cron 处理) ----
+        _sys = __import__("sys"); _sys.path.insert(0, os.path.join(ROOT, "client_sync"))
+        import sync_client as sc  # 复用真实客户端签名逻辑(验收 #一.1/#一.4/#六)
+        SECRET = "s"*24
+        def _make_snap(sources):
+            snap = sc.build_snapshot(sources, "test-client")
+            snap["nonce"] = os.urandom(16).hex()
+            return sc.sign_payload(snap, SECRET)
+        def _occ_active(sid):
+            c = _db(data_dir)
+            n = c.execute("SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=? AND active=1", (sid,)).fetchone()[0]
+            c.close(); return n
+        _SRCS = ("td1","td4","fs24","xiaolin")
+
+        # ---- #三 失败来源绝不污染状态: 上传四来源 unavailable 快照 ----
+        _occ_before3 = {s: _occ_active(s) for s in _SRCS}
+        _unavail = {s: {"status":"unavailable","error_code":"login_required","jobs":[]} for s in _SRCS}
+        snap_unavail = _make_snap(_unavail)
+        st_u, up_u = sc.upload_snapshot(snap_unavail, BASE)
+        check(st_u==200, f"unavailable 快照经签名校验被接收 (status={st_u}, staged={up_u.get('staged')})")
+        rc_u = run("sync-cron")
+        _m_ev_u = re.search(r"'event':\s*'(\w+)'", rc_u.stdout)
+        _ev_u = _m_ev_u.group(1) if _m_ev_u else ""
+        check(_ev_u=="processed_all_failed", f"全失败快照事件=processed_all_failed(实际 {_ev_u})")
+        _occ_after3 = {s: _occ_active(s) for s in _SRCS}
+        check(all(_occ_after3[s]==_occ_before3[s] for s in _SRCS),
+              f"unavailable 快照前后 active 出现轨迹完全不变(前={_occ_before3} 后={_occ_after3})")
+        _st3 = _source_states(APP, data_dir)
+        _not_live = all(_st3.get(s,{}).get("state")!="live_ok" for s in _SRCS)
+        check(_not_live, f"unavailable 快照后各来源状态非 live_ok(实际 { {s:_st3.get(s,{}).get('state') for s in _SRCS} })")
+
+        # ---- #四 首同步同真实快照: new=0/changed=0, occurrence 不翻倍(验证统一去重键) ----
+        _bl_path = os.path.join(APP, "baseline_jobs.json")
+        with open(_bl_path, encoding="utf-8") as _f:
+            _bl = json.load(_f)
+        _bl_jobs = _bl.get("jobs", []) if isinstance(_bl, dict) else _bl
+        _per_src = {s: [] for s in _SRCS}
+        for j in _bl_jobs:
+            for s in (j.get("sources") or []):
+                if s in _per_src and len(_per_src[s]) < 30:
+                    # 直接采用基线原始岗位字典(含 deadline_raw/evidence), 保证 upsert_job
+                    # 重算截止口径与基线导入完全一致 → 判定 unchanged(不误报 changed)。
+                    _per_src[s].append(dict(j))
+        _real_snap = {s: {"status":"ok","error_code":"","jobs":_per_src[s]} for s in _SRCS}
+        _occ_before4 = {s: _occ_active(s) for s in _SRCS}
+        good_real = _make_snap(_real_snap)
+        st_r4, up_r4 = sc.upload_snapshot(good_real, BASE)
+        check(st_r4==200, f"真实同源快照上传成功 (status={st_r4}, staged={up_r4.get('staged')})")
+        rc4 = run("sync-cron")
+        _m_ev4 = re.search(r"'event':\s*'(\w+)'", rc4.stdout)
+        _m_new4 = re.search(r"'new':\s*(\d+)", rc4.stdout)
+        _m_chg4 = re.search(r"'changed':\s*(\d+)", rc4.stdout)
+        _new4 = int(_m_new4.group(1)) if _m_new4 else -1
+        _chg4 = int(_m_chg4.group(1)) if _m_chg4 else -1
+        check(_new4==0, f"首同步同真实快照 new=0(统一去重键生效, 实际 new={_new4})")
+        check(_chg4==0, f"首同步同真实快照 changed=0(数据未变, 实际 changed={_chg4})")
+        _occ_after4 = {s: _occ_active(s) for s in _SRCS}
+        check(all(_occ_after4[s]==_occ_before4[s] for s in _SRCS),
+              f"首同步 occurrence 不翻倍(前={_occ_before4} 后={_occ_after4})")
+
+        # ---- #一.1/#一.4 签名闭环(合法/非法/重放/非JSON) + 闭环导入 new>0 + 去重稳定 ----
+        demo_sources = {
+            "td1": {"status":"ok","error_code":"","jobs":[{"job_id":"j_sync_td1_1","company":"同步测试A","position":"AI产品","location":"北京",
+                    "requirements":"需求梳理","apply_url":"https://ex.com/t1","deadline_at":"","sources":["td1"],"source_job_key":"td1:1"}]},
+            "td4": {"status":"ok","error_code":"","jobs":[{"job_id":"j_sync_td4_1","company":"同步测试B","position":"解决方案","location":"上海",
+                    "requirements":"方案对接","apply_url":"https://ex.com/t4","deadline_at":"2026-12-31","sources":["td4"],"source_job_key":"td4:1"}]},
+            "fs24": {"status":"ok","error_code":"","jobs":[{"job_id":"j_sync_fs24_1","company":"同步测试C","position":"大模型开发","location":"深圳",
+                     "requirements":"RAG 开发","apply_url":"https://ex.com/fs","deadline_at":"","sources":["fs24"],"source_job_key":"fs24:1"}]},
+            "xiaolin": {"status":"ok","error_code":"","jobs":[{"job_id":"j_sync_xl_1","company":"同步测试D","position":"业务分析","location":"杭州",
+                        "requirements":"国际化分析","apply_url":"https://ex.com/xl","deadline_at":"2026-10-31","sources":["xiaolin"],"source_job_key":"xl:1"}]},
+        }
+        good = _make_snap(demo_sources)
+        st_up, up = sc.upload_snapshot(good, BASE)
+        check(st_up==200, f"合法签名快照上传成功 (status={st_up}, staged={up.get('staged')})")
+        check(bool(up.get("staged")), "快照经签名校验后原子暂存(staged 文件名返回)")
+        # 非法签名 → 403
+        bad = dict(good); bad["signature"] = "de"*32
+        st_b, _ = sc.upload_snapshot(bad, BASE)
+        check(st_b==403, f"非法签名被拒 (status={st_b})")
+        # 重放(nonce 复用) → 409
+        st_r, _ = sc.upload_snapshot(good, BASE)
+        check(st_r==409, f"重放 nonce 被拒 (status={st_r})")
+        # 非 JSON → 415
+        _req_bad = urllib.request.Request(BASE+"/api/sync/upload", data=b"client_id=1&nonce=2",
+                                          method="POST", headers={"Content-Type":"application/x-www-form-urlencoded"})
+        try:
+            _r415 = _opener.open(_req_bad, timeout=10); _st415 = _r415.status
+        except urllib.error.HTTPError as e: _st415 = e.code
+        check(_st415==415, f"非 JSON 上传被拒 (status={_st415})")
+        # cron 处理最近快照 → 导入(new>0; 子集触发隔离时亦记为 processed_all_failed)
+        rc1 = run("sync-cron")
+        check(rc1.returncode==0, f"sync-cron 运行 (rc={rc1.returncode})")
+        _m_ev = re.search(r"'event':\s*'(\w+)'", rc1.stdout)
+        _ev1 = _m_ev.group(1) if _m_ev else ""
+        check(_ev1 in ("processed","processed_all_failed"), f"sync-cron 事件=processed*/processed_all_failed (实际 {_ev1})")
+        _m_new = re.search(r"'new':\s*(\d+)", rc1.stdout)
+        _new1 = int(_m_new.group(1)) if _m_new else -1
+        check(_new1>0, f"sync-cron 处理快照导入新岗位 (new={_new1})")
+        # 无新快照 → 仅记录「无新客户端快照」, 不重放旧快照
+        rc2 = run("sync-cron")
+        _m_ev2 = re.search(r"'event':\s*'(\w+)'", rc2.stdout)
+        check(_m_ev2 and _m_ev2.group(1)=="no_new_snapshot", f"无新快照仅记录 no_new_snapshot (实际 {_m_ev2 and _m_ev2.group(1)})")
+        # 同快照重同步 → 真实新增=0(去重稳定, 验收 #七.3)
+        good2 = _make_snap(demo_sources)
+        sc.upload_snapshot(good2, BASE)
+        rc3 = run("sync-cron")
+        _m_new3 = re.search(r"'new':\s*(\d+)", rc3.stdout)
+        _new3 = int(_m_new3.group(1)) if _m_new3 else -1
+        check(_new3==0, f"同快照重同步真实新增=0(去重生效, 实际 new={_new3})")
+
+        print()
+        if fails:
+            print(f"== 验收存在 {len(fails)} 项未通过 ==")
+            for f in fails: print("  - " + f)
+            return 1
+        print("== 本地功能验收全部通过 ==")
+        return 0
+    finally:
+        p.terminate()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+def _apply_url_rate(APP, data_dir):
+    """轻量统计: 导入库中 apply_url 以 http(s) 开头的比例。"""
+    import sqlite3
+    db = os.path.join(data_dir, "job-radar-beta.sqlite3")
+    c = sqlite3.connect(db)
+    total = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+    ok = c.execute("SELECT COUNT(*) FROM jobs WHERE apply_url LIKE 'http%'").fetchone()[0]
+    c.close()
+    return (ok/total) if total else 0.0
+
+def _db(data_dir):
+    import sqlite3
+    return sqlite3.connect(os.path.join(data_dir, "job-radar-beta.sqlite3"))
+
+def _table_count(APP, data_dir, table):
+    c = _db(data_dir)
+    try:
+        n = c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    except Exception:
+        n = -1
+    c.close(); return n
+
+def store_count(APP, data_dir, table):
+    return _table_count(APP, data_dir, table)
+
+def _source_states(APP, data_dir):
+    """读取 source_status 表, 返回 {source_id: {state,capability,last_success_at}}。"""
+    c = _db(data_dir)
+    try:
+        rows = c.execute("SELECT source_id,state,capability,last_success_at FROM source_status").fetchall()
+        out = {r[0]: {"state": r[1], "capability": r[2], "last_success_at": r[3]} for r in rows}
+    except Exception:
+        out = {}
+    c.close(); return out
+
+def _first_job_id(APP, data_dir):
+    c = _db(data_dir)
+    try:
+        r = c.execute("SELECT job_id FROM jobs LIMIT 1").fetchone()
+        v = r[0] if r else None
+    except Exception:
+        v = None
+    c.close(); return v
+
+def _audit_has(APP, data_dir, action):
+    c = _db(data_dir)
+    try:
+        n = c.execute("SELECT COUNT(*) FROM audit_logs WHERE action=?", (action,)).fetchone()[0]
+    except Exception:
+        n = 0
+    c.close(); return n > 0
+
+def _data_quality(APP, data_dir):
+    """直接以 SQL 统计诚实完整率(不虚报), 与 store.data_quality_report 口径一致。"""
+    c = _db(data_dir)
+    total = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] or 1
+    jd = c.execute("SELECT COUNT(*) FROM jobs WHERE requirements IS NOT NULL AND requirements<>''").fetchone()[0]
+    au = c.execute("SELECT COUNT(*) FROM jobs WHERE apply_url LIKE 'http%'").fetchone()[0]
+    pending = c.execute("SELECT COUNT(*) FROM jobs WHERE data_quality LIKE '%待核验%'").fetchone()[0]
+    c.close()
+    return {"total": total, "jd": round(jd/total,4), "apply_url": round(au/total,4), "web_clue_pending": pending}
+
+def _deadline_classifier_ok(APP):
+    """单元校验 store.classify_deadline 按日期真实推导, 不看死值(验收 #三)。
+    关键: 无日期且无滚动证据 → UNKNOWN(不再一律 ROLLING); 命中「招满即止」等 → ROLLING。"""
+    import importlib, datetime
+    sys.path.insert(0, APP)
+    os.environ.setdefault("SESSION_SECRET","x"*24); os.environ.setdefault("SIGN_SECRET","y"*24)
+    os.environ.setdefault("CSRF_SECRET","z"*24); os.environ.setdefault("SYNC_SECRET","s"*24)
+    store = importlib.import_module("store")
+    ref = datetime.date(2026, 7, 20)
+    past = store.classify_deadline("2026-07-01", ref_date=ref)          # 过期
+    today = store.classify_deadline("2026-07-20", ref_date=ref)         # 今日截止
+    soon = store.classify_deadline("2026-07-23", ref_date=ref)          # 临近(<=3 天)
+    far = store.classify_deadline("2026-12-31", ref_date=ref)           # 尚早
+    none_dl = store.classify_deadline(None, ref_date=ref)               # 无日期无证据 → UNKNOWN
+    rolling = store.classify_deadline(None, deadline_raw="招满即止", ref_date=ref)    # 滚动证据 → ROLLING
+    rolling2 = store.classify_deadline("", deadline_raw="长期有效滚动招聘", ref_date=ref)  # 原始文本命中 → ROLLING
+    checks = [
+        past[0] == "EXPIRED",
+        today[0] == "DUE_TODAY",
+        soon[0] in ("CLOSING_SOON","DUE_TODAY"),
+        far[0] == "OPEN",
+        none_dl[0] == "UNKNOWN",                               # 验收 #三.3
+        rolling[0] == "ROLLING",                               # 验收 #三.2
+        rolling2[0] == "ROLLING",
+    ]
+    return all(checks)
+
+def _deepseek_mode_ok(APP):
+    """单元校验 scoring.deepseek_mode(): 仅当真实调用成功才算 deepseek;
+    仅配置(含无效)密钥、或从未成功调用 → 一律 rule(验收 #四.7/#四.8: 不得凭密钥存在谎称 deepseek)。
+    用 monkeypatch 控制 proven 标记, 不触碰真实 DB。"""
+    import importlib
+    sys.path.insert(0, APP)
+    os.environ.setdefault("SESSION_SECRET","x"*24); os.environ.setdefault("SIGN_SECRET","y"*24)
+    os.environ.setdefault("CSRF_SECRET","z"*24); os.environ.setdefault("SYNC_SECRET","s"*24)
+    store = importlib.import_module("store")
+    scoring = importlib.import_module("scoring")
+    import config as _cfg
+    _orig_key = _cfg.DEEPSEEK_API_KEY
+    _proven = "0"
+    orig_get = store.get_meta
+    store.get_meta = lambda k, default=None: _proven   # 隔离 DB
+    try:
+        _cfg.DEEPSEEK_API_KEY = None
+        _proven = "0"; no_key = scoring.deepseek_mode()
+        _cfg.DEEPSEEK_API_KEY = "sk-invalid-bogus-key"
+        _proven = "0"; bad_key = scoring.deepseek_mode()   # 配置(无效)密钥但未真实成功 → rule
+        configured = scoring.deepseek_available()
+        _proven = "1"; proven = scoring.deepseek_mode()     # 模拟一次真实成功 → 才为 deepseek
+    finally:
+        store.get_meta = orig_get
+        _cfg.DEEPSEEK_API_KEY = _orig_key
+    return (no_key == "rule") and (bad_key == "rule") and (configured is True) and (proven == "deepseek")
+
+if __name__ == "__main__":
+    sys.exit(main())

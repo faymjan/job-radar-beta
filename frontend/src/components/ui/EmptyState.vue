@@ -1,0 +1,1 @@
+<script setup lang="ts">defineProps<{title:string;description:string}>();</script><template><div class="state"><h2>{{title}}</h2><p>{{description}}</p><slot/></div></template><style scoped>.state{text-align:center;padding:56px 20px;border:1px dashed var(--border);border-radius:12px;background:var(--surface)}.state p{color:var(--text-muted)}</style>

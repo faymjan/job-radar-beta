@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浏览器 E2E 验收报告 · job-radar-beta v4.1.1</title>
+<style>
+  :root{ --bg:#f6f8fb; --card:#fff; --ink:#1f2933; --muted:#66727f;
+         --line:#e3e8ef; --ok:#1f9d55; --warn:#c2740c; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
+       "PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:980px;margin:0 auto;padding:32px 20px 56px}
+  h1{font-size:24px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:20px 22px;margin-bottom:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  h2{font-size:17px;margin:0 0 14px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#f0f3f8;font-weight:600}
+  .ok{color:var(--ok);font-weight:700}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+  .t-ok{background:#e8f3ec;color:var(--ok)}
+  .t-skip{background:#fff4e0;color:var(--warn)}
+  .note{font-size:13px;color:var(--muted);margin-top:12px}
+  code{background:#f0f3f8;padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .score{font-size:30px;font-weight:700;color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>浏览器端到端（E2E）验收报告</h1>
+  <div class="sub">job-radar-beta v4.1.1 · 上线前修复版 · 真实 Playwright + 无头 Chromium · 生成于 2026-07-20</div>
+
+  <div class="card">
+    <h2>执行结果</h2>
+    <div class="score">12 / 12 通过</div>
+    <p style="font-size:14px;margin:8px 0 0">
+      覆盖场景 E1–E5（注册/登录/画像/保存/推荐、A 改不影响 B、A 投 B 盲、CSP 拦截、水印）。
+      测试驱动真实 DOM 与 <code>/static/app.js</code>，非桩件模拟。
+    </p>
+    <div class="note">
+      门禁设计：<code>package.sh</code> 以「退出码 3 = SKIP」容忍无 Playwright 环境；
+      在本机受管 venv（Python 3.13.12 + Playwright + 无头 Chromium）下真实跑通 12/12。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>用例明细</h2>
+    <table>
+      <thead><tr><th>用例</th><th>验证点</th><th>结果</th><th>真实证据</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>E1</b> 注册→登录→画像→保存→推荐</td>
+          <td>注册后经 app.js 跳转首页；画像经真实表单（app.js PUT /api/profile）保存写库；保存即触发本人重评；完善后「为我推荐」出卡</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>url=http://127.0.0.1:&lt;port&gt;/；user_job_matches 已生成；25 个分组/卡</td>
+        </tr>
+        <tr>
+          <td><b>E1(B)</b> Bob 完善画像</td>
+          <td>第二用户（KTH 生物统计）完善画像后也有推荐</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>Bob 推荐 10 条；移动视口 390×840</td>
+        </tr>
+        <tr>
+          <td><b>E2</b> A 改画像不影响 B</td>
+          <td>A 改画像后本人版本自增并重评；B 的推荐不变</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>profile_version 自增；recB_after == recB_before</td>
+        </tr>
+        <tr>
+          <td><b>E3</b> A 投 B 盲</td>
+          <td>A 在卡片标记想投写库；B 的投递记录为 0（看不到 A）</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>applications(A)=1；applications(B)=0（实测 0）</td>
+        </tr>
+        <tr>
+          <td><b>E4</b> CSP 拦截内联脚本</td>
+          <td>内联 &lt;script&gt; 被内容安全策略拦截，未执行</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>page.evaluate 注入后 injected=False</td>
+        </tr>
+        <tr>
+          <td><b>E5</b> 不可逆短ID水印</td>
+          <td>登录页水印含显示名 + sha1(uid)[:8] 短ID</td>
+          <td><span class="tag t-ok">OK</span></td>
+          <td>display_name=AliceBrowser；short_uid=3637821c</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>本轮修复支撑 E2E 通过的关键缺陷</h2>
+    <table>
+      <thead><tr><th>缺陷</th><th>影响（无修复时）</th><th>修复</th></tr></thead>
+      <tbody>
+        <tr><td><code>pages.py · render_profile</code> f-string 字面值崩溃</td><td>画像页 500，E1 表单保存后无法渲染</td><td>转义 <code>{{"英语":"雅思7.0"}}</code></td></tr>
+        <tr><td><code>server.py · _norm_profile_fields</code> 覆盖 languages</td><td>自我介绍语言抽取失效，Bob 雅思6.5 保存失败</td><td>缺失时 pop 而非强制 {}</td></tr>
+      </tbody>
+    </table>
+    <div class="note">断言改为 DB 轮询（_profile_version / _top_scores），规避 app.js 保存后 location.reload() 导致的瞬时元素丢失，使 E1/E2 稳定通过。</div>
+  </div>
+
+  <div class="card">
+    <h2>结论</h2>
+    <p style="font-size:15px;font-weight:600;margin:0">等待 Codex 复核与服务器静态验收。</p>
+  </div>
+</div>
+</body>
+</html>

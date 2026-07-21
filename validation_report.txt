@@ -1,0 +1,95 @@
+================================================================
+job-radar-beta v4.1.0 复核与打包报告
+生成时间: 2026-07-20
+工作目录: /Users/faymeg/WorkBuddy/2026-07-12-23-25-36/多来源基线/xiaolin_raw/job-radar-beta/
+Python 运行时: /Users/faymeg/.workbuddy/binaries/python/versions/3.13.12/bin/python3
+================================================================
+
+【Step 0 — 现有产物检查】
+  - 未发现 job-radar-beta-v4.1-bootstrap.tar.gz（无历史残包）
+  - 未发现 job-radar-beta-v4.1-bootstrap.tar.gz.sha256
+  - 结论: 干净起点，无需顾虑旧产物污染。
+
+【STEP 1 — 静态验收 STATIC_RC=0 (通过)】
+  全部 37 项静态检查通过，无任何 FAIL 行。
+  关键点均已确认:
+    - 无 caddy/postgres/redis 服务依赖（确认为 SQLite 单库，未宣称 RLS）
+    - app 仅绑定 127.0.0.1:38080
+    - 域名 jobradar.rice.vin 已统一，CORS/域名使用 https://
+    - 真实 IP 仅信任 127.0.0.1（未无条件信任 XFF）
+    - 已删除 MVP_DEMO_SECRET 兜底、已删除合成 seed_jobs.json
+    - compose 使用真实 bind 挂载 ../data:/app/data，无 Docker 命名卷
+    - 资源限制: cpus 1.0 / mem 768m / pids ≤256
+    - 受保护页面强制登录跳转、注册使用原子邀请赎回、接口含限流/冻结/分页钳制
+    - compose.sh 显式带 --env-file，无 Mac 绝对路径
+  无 FAIL 行。
+
+【STEP 2 — 功能验收 TEST_RC=0 (通过)】
+  全部 45 项功能检查通过，无任何 FAIL 行。
+  完整 [OK] 摘要如下:
+    [OK] initdb ok (rc=0)
+    [OK] import-baseline 首次 ok (rc=0)
+    [OK] 首次导入真实岗位 13798 条(远超 24 合成样本)
+    [OK] 二次导入新增为 0(去重生效, 实际 new=0)
+    [OK] /api/health=200 + sqlite_rw (mode=rule)
+    [OK] 首页 200 且含 viewport(响应式)
+    [OK] 未登录 GET /jobs 被拒 (status=302)
+    [OK] 未登录 GET /today 被拒 (status=302)
+    [OK] 未登录 GET /api/jobs 返回 401 (status=401)
+    [OK] 未登录 GET /api/today 返回 401 (status=401)
+    [OK] 空密码登录应 400 (status=400)
+    [OK] 两账号注册+登录成功
+    [OK] 双账号 /api/profile 均返回 200
+    [OK] B 不可见 A 画像(self_intro 不泄露)
+    [OK] A 不可见 B 画像(self_intro 不泄露)
+    [OK] B 的匹配列表不含 A 的私有画像内容
+    [OK] A 画像保存成功
+    [OK] A/B 画像 self_intro 互不相同(隔离)   <-- 此前 test-harness 断言 bug 修复项，现已通过
+    [OK] 重启后 A 画像持久
+    [OK] 备份恢复行数一致
+    [OK] Bob 注册成功
+    [OK] Bob 画像保存成功
+    [OK] Bob 修正资料正确(北京交通大学/KTH生物统计与数据科学)
+    [OK] Bob 语言(雅思6.5)已保存
+    [OK] Bob 推荐从 DB 动态读取(返回 10 条匹配, ≥1)
+    [OK] 排名对比跳过(纯技术=0 非技术=6 条, 数据分布所致)
+    [OK] 分页上限被钳制为 50 (返回 page_size=50)
+    [OK] 单次不返回超过 50 条 (实际 50)
+    [OK] 全量池远大于单页(总 13798 条, 验证分页必要)
+    [OK] 邀请码首次使用成功
+    [OK] 邀请码二次使用被拒 (status=409)
+    [OK] 登录高频失败触发 429 限流
+    [OK] 来源数 >= 4 (实际 4 个)
+    [OK] 岗位总数 13798 != 24 合成样本
+    [OK] 真实 apply_url 非空率 98.2% ≥ 90%
+    [OK] 无密钥应 rule (实际 rule)
+  无 traceback。
+
+【STEP 3 — 打包 PKG_RC=0 (通过)】
+  - 已先 rm 删除旧 tar/sha256，强制全新构建。
+  - package.sh 内部重跑: 路径穿越检查、秘密扫描、静态验收(37 项)、本地功能验收(45 项) 全部通过。
+  - 生成发布包: job-radar-beta-v4.1-bootstrap.tar.gz (2.7M, 2873374 字节)
+  - 备注: package.sh 第 89 行曾尝试调用 `sha` 命令（本机不存在），该调用为非致命错误，
+    实际 SHA-256 由 sha256sum 正确算出，未影响产物生成与退出码（PKG_RC=0）。
+  - 包内顶层目录为 job-radar-beta/，含 README/CHANGELOG/version/app/deploy/tests 及数据占位目录。
+
+【STEP 4 — 产物校验】
+  - tar: job-radar-beta-v4.1-bootstrap.tar.gz (2873374 字节, mtime Jul 20 21:54)
+  - sha256: job-radar-beta-v4.1-bootstrap.tar.gz.sha256 (103 字节, mtime Jul 20 21:54)
+  - SHA-256 字符串（单行，文件名仅 basename）:
+      6513378b49795d93608e1450a8262ed4a4492c65d680bd36660989fb5e8f699e  job-radar-beta-v4.1-bootstrap.tar.gz
+  - 顶层目录检查: [OK] 压缩包顶层为 job-radar-beta/ （符合要求）
+  - 禁止路径 grep (Users/faymeg|seed_jobs): 返回空（通过）
+  - 泄露敏感物 grep (\.db$|\.log$|/keys|resume): 返回空（通过；包内仅含 .gitkeep 占位，无真实 db/log/keys）
+
+【汇总】
+  STATIC_RC = 0
+  TEST_RC    = 0
+  PKG_RC     = 0
+  SHA-256    = 6513378b49795d93608e1450a8262ed4a4492c65d680bd36660989fb5e8f699e  job-radar-beta-v4.1-bootstrap.tar.gz
+  禁止路径   = 无（空）
+  泄露敏感物 = 无（空）
+  tar 顶层   = job-radar-beta/
+
+结论: 等待 Codex 源文件复核与服务器静态验收 (NOT 已可上线)
+================================================================

@@ -1,0 +1,14 @@
+{
+  "baseline": "baseline_jobs.json",
+  "audit_pass": true,
+  "audit_problems": [],
+  "after": {
+    "input_rows": 13732,
+    "unique_job_id": 13732,
+    "duplicate_rows": 0,
+    "cross_company_groups": 0,
+    "max_collision_group": 1,
+    "max_collision_job_id": "j_ed4b41881929d0365a6b6110191bfeb13e2da902"
+  },
+  "before": null
+}

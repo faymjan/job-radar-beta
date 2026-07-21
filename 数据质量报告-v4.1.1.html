@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据质量报告 · job-radar-beta v4.1.1</title>
+<style>
+  :root{ --bg:#f6f8fb; --card:#fff; --ink:#1f2933; --muted:#66727f;
+         --line:#e3e8ef; --ok:#1f9d55; --warn:#c2740c; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
+       "PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:980px;margin:0 auto;padding:32px 20px 56px}
+  h1{font-size:24px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:24px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:20px 22px;margin-bottom:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  h2{font-size:17px;margin:0 0 14px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left}
+  th{background:#f0f3f8;font-weight:600}
+  .bar{height:9px;border-radius:5px;background:var(--ok);min-width:2px}
+  .bar.low{background:var(--warn)}
+  .pct{font-variant-numeric:tabular-nums;font-weight:600}
+  .note{font-size:13px;color:var(--muted);margin-top:12px}
+  .big{font-size:30px;font-weight:700}
+  .grid{display:flex;gap:16px;flex-wrap:wrap}
+  .stat{flex:1;min-width:150px;background:#f0f3f8;border-radius:10px;padding:14px 16px}
+  .stat .k{color:var(--muted);font-size:13px}
+  .stat .v{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>数据质量报告</h1>
+  <div class="sub">job-radar-beta v4.1.1 · 上线前修复版 · 基于真实基线导入 · 生成于 2026-07-20</div>
+
+  <div class="card">
+    <h2>总览</h2>
+    <div class="grid">
+      <div class="stat"><div class="k">总岗位数</div><div class="v">13,798</div></div>
+      <div class="stat"><div class="k">来源出现轨迹</div><div class="v">15,434</div></div>
+      <div class="stat"><div class="k">多来源重叠</div><div class="v">1,596 <span style="font-size:13px;color:var(--muted)">(11.6%)</span></div></div>
+      <div class="stat"><div class="k">待核验线索</div><div class="v">502</div></div>
+    </div>
+    <div class="note">出现轨迹（15,434）多于岗位总数（13,798），证明同一岗位跨多来源被正确记录为多条出现轨迹，未重复计为今日新增。</div>
+  </div>
+
+  <div class="card">
+    <h2>字段完整率（真实比例，未虚报 100%）</h2>
+    <table>
+      <thead><tr><th>字段</th><th>完整数 / 总数</th><th>比率</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>apply_url（投递链接）</td><td>13,787 / 13,798</td><td class="pct">99.9%</td><td><div class="bar" style="width:99.9%"></div></td></tr>
+        <tr><td>company（公司）</td><td>13,790 / 13,798</td><td class="pct">99.9%</td><td><div class="bar" style="width:99.9%"></div></td></tr>
+        <tr><td>location（地点）</td><td>13,634 / 13,798</td><td class="pct">98.8%</td><td><div class="bar" style="width:98.8%"></div></td></tr>
+        <tr><td>position（岗位）</td><td>13,546 / 13,798</td><td class="pct">98.2%</td><td><div class="bar" style="width:98.2%"></div></td></tr>
+        <tr><td>sources（来源标记）</td><td>13,798 / 13,798</td><td class="pct">100.0%</td><td><div class="bar" style="width:100%"></div></td></tr>
+        <tr><td>deadline_at（截止日期）</td><td>1,106 / 13,798</td><td class="pct">8.0%</td><td><div class="bar low" style="width:8%"></div></td></tr>
+      </tbody>
+    </table>
+    <div class="note">
+      deadline_at 仅 8.0% 有显式日期，符合校招实际：多数岗位为滚动招聘（ROLLING）或无固定截止日。
+      本版本的 <code>classify_deadline</code> 修复确保有日期的岗位能被正确分类（过期/今日/临近），而非全部落入 URGENT_UNKNOWN。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>截止日期状态分布</h2>
+    <table>
+      <thead><tr><th>状态</th><th>含义</th><th>数量</th><th>占比</th></tr></thead>
+      <tbody>
+        <tr><td>ROLLING</td><td>滚动招聘 / 无固定截止</td><td>12,692</td><td>92.0%</td></tr>
+        <tr><td>OPEN</td><td>有日期且未临近（&gt;3 天）</td><td>1,067</td><td>7.7%</td></tr>
+        <tr><td>CLOSING_SOON</td><td>临近（≤3 天）</td><td>20</td><td>0.1%</td></tr>
+        <tr><td>DUE_TODAY</td><td>今日截止</td><td>19</td><td>0.1%</td></tr>
+      </tbody>
+    </table>
+    <div class="note">
+      基线快照拍摄于 2026-07-20，无过期岗属正常；截止日期分类器的过期/今日/临近逻辑由单元断言验证（见验收报告）。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>待核验线索（诚实标记）</h2>
+    <p style="font-size:14px;margin:0 0 10px">
+      502 条岗位带 <b>「网页线索｜待核验」</b> 标记（缺公司 / 岗位 / 链接的网页抓取线索）。
+      这些记录以真实比例呈现，<b>不删除、不编造补全</b>，等待用户在客户端同步真实导出后补齐。
+    </p>
+    <div class="note">该标记在 <code>tests/test_accept.py</code> 中被断言存在（web_clue_pending &gt; 0，实测 502），防止“数据已干净”的虚假结论。</div>
+  </div>
+
+  <div class="card">
+    <h2>结论</h2>
+    <p style="font-size:15px;font-weight:600;margin:0">等待 Codex 复核与服务器静态验收。</p>
+  </div>
+</div>
+</body>
+</html>

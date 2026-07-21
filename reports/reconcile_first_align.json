@@ -1,0 +1,132 @@
+{
+  "snapshot_tag": "20260721T024538",
+  "event": "live_baseline_established",
+  "actual_new": 4095,
+  "actual_changed": 12881,
+  "push_new": 0,
+  "push_changed": 0,
+  "classification": {
+    "truly_new": {
+      "count": 2585,
+      "samples": [
+        {
+          "job_id": "j_4368aedbc0ced94b0b90bd",
+          "company": "中国邮政储蓄银行甘肃省分行",
+          "position": "经营管理实习生",
+          "apply_url": "https://psbcgssx.zhaopin.com/job/index.html"
+        },
+        {
+          "job_id": "j_92a203647301673f8519c1",
+          "company": "攀枝花农商银行",
+          "position": "市场部门实习岗 支行网点实习岗",
+          "apply_url": "https://mp.weixin.qq.com/s/-dVHC_MSfLyGCeKbls3pHg"
+        },
+        {
+          "job_id": "j_a7ce29dbb2e0e681bce341",
+          "company": "罗兰贝格-秋季PTA项目",
+          "position": "罗兰贝格2026秋季PTA项目",
+          "apply_url": "https://jobs.smartrecruiters.com/ni/RolandBerger/aa97e7f7-4c"
+        }
+      ]
+    },
+    "field_parse_improvement": {
+      "count": 15,
+      "samples": [
+        {
+          "job_id": "j_0d8cee625413bf8ada1761",
+          "company": "协同国际物流",
+          "position": "国际/供应链管培生,AI工程师,海外营销/运营,商务专员,海",
+          "apply_url": "https://mp.weixin.qq.com/s/0xePJLw8g1USE3DM5WUZLQ"
+        },
+        {
+          "job_id": "j_60d99f62f089a1c461d5b3",
+          "company": "中国航发北京航科",
+          "position": "控制类电气类机械类动力类其他工学类;",
+          "apply_url": "https://mp.weixin.qq.com/s/yRBrTn53nbU1xqegNqs6Jw"
+        },
+        {
+          "job_id": "j_1d00e24fa6eb0bae0641a3",
+          "company": "南京市市政设计研究院",
+          "position": "给排水设计师结构设计师动力设计师道桥隧设计师造价工程师 项目",
+          "apply_url": "https://mp.weixin.qq.com/s/-LrYvcWHSKnpaA8ja1QOSg"
+        }
+      ]
+    },
+    "canonical_id_drift": {
+      "count": 30,
+      "samples": [
+        {
+          "job_id": "j_ab5868f70d4dea7ee24434",
+          "company": "欧莱雅百库",
+          "position": "电商运营方向",
+          "apply_url": "http://bkhr.hotjob.cn/"
+        },
+        {
+          "job_id": "j_8390926551272c3fb1de1d",
+          "company": "蒙玺投资",
+          "position": "量化策略研究员 AI算法研究员 算法开发工程师；",
+          "apply_url": "https://mp.weixin.qq.com/s/759FY6OvtY3lVdFdnZxR_w"
+        },
+        {
+          "job_id": "j_756d1e9a3fe603ba137a32",
+          "company": "唯品会",
+          "position": "产品类 技术类 职能类 人工智能类",
+          "apply_url": "https://app-tc.mokahr.com/campus-recruitment/vipshophr/8015#"
+        }
+      ]
+    },
+    "historical": {
+      "count": 528,
+      "samples": [
+        {
+          "job_id": "j_c9874c7172f8149c11a5e9",
+          "company": "超越科技",
+          "position": "财务会计岗、会计、审计、财务管理",
+          "apply_url": "http://gzw.shandong.gov.cn/articles/ch00223/202607/e08b7024-"
+        },
+        {
+          "job_id": "j_22d5be4bee5f8d95d1ac85",
+          "company": "浙江省自由贸易发展中心",
+          "position": "数字经济研究岗,数据研究岗\\\\管理学、经济学、工学、电子信息",
+          "apply_url": "https://mp.weixin.qq.com/s/D6fPHcRP7vIjkUzopAsIuw"
+        },
+        {
+          "job_id": "j_fd49556dd67398427eb625",
+          "company": "宁海农商银行",
+          "position": "支行综合实习生、经济、金融、财会、统计",
+          "apply_url": "https://mp.weixin.qq.com/s/w2fpHQqJN0P3Ah368lbEzA"
+        }
+      ]
+    },
+    "duplicate": {
+      "count": 937,
+      "samples": [
+        {
+          "job_id": "j_7cfbd3552bd1fb08f58957",
+          "company": "柏楚电子",
+          "position": "软件开发 数控系统 营销推广 传感器 设计 运动控制 研究员",
+          "apply_url": "https://fscut.zhiye.com/campus/jobs"
+        },
+        {
+          "job_id": "j_afda92e8e4d85eaa4526e1",
+          "company": "蔚来",
+          "position": "数字技术类 工程技术类 动力电池类 产品类 项目管理类 用户",
+          "apply_url": "https://nio.jobs.feishu.cn/campus/?keywords=&category=&locat"
+        },
+        {
+          "job_id": "j_455a80d919a7de33e3fe8b",
+          "company": "腾讯-青云计划",
+          "position": "腾讯2027青云计划校招。具体岗位见投递方式链接",
+          "apply_url": "https://join.qq.com/post.html?query=p_14"
+        }
+      ]
+    }
+  },
+  "sources_seen": [
+    "td1",
+    "td4",
+    "fs24",
+    "xiaolin"
+  ],
+  "note": "首次真实快照只对齐+审计, 不写今日新增/不通知用户; 连续稳定后才开启新增推送"
+}

@@ -1,0 +1,1 @@
+<script setup lang="ts">import{onMounted}from'vue';import AppShell from'../components/layout/AppShell.vue';import ToastCenter from'../components/ui/ToastCenter.vue';import{useUiStore}from'../stores/ui';const ui=useUiStore();onMounted(()=>document.documentElement.dataset.theme=ui.theme);</script><template><AppShell><RouterView/></AppShell><ToastCenter/></template>

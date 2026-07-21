@@ -1,0 +1,58 @@
+# ============================================================
+# job-radar-beta v4.1 · SQLite 单容器灰度内测
+# 仅含 app 服务。数据持久化(真实 bind 挂载): 宿主机 /opt/job-radar-beta/data <--> 容器 /app/data
+# 端口: 仅回环 127.0.0.1:38080(由 Nginx 反代, 不直暴露公网)
+# 本版本为 SQLite 单文件库。
+# 所有资源使用 job-radar-beta 前缀, 避免与其他服务冲突。
+# 资源限制: cpus≤1.0 / mem≤768m / pids≤256 / 日志 10m×5(防止占用共享服务器资源)。
+# ============================================================
+name: job-radar-beta
+
+services:
+  app:
+    container_name: job-radar-beta-app
+    build:
+      context: ../app
+      dockerfile: ../deploy/Dockerfile
+    image: job-radar-beta:latest
+    restart: unless-stopped
+    # 资源限制(共享服务器隔离, 验收 #17)
+    cpus: "1.0"
+    mem_limit: "768m"
+    pids_limit: 256
+    # 必需密钥(在服务器 .env 中提供, 各 ≥16 位随机值); 缺失/演示值会导致容器启动即退出。
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET}
+      SIGN_SECRET: ${SIGN_SECRET}
+      CSRF_SECRET: ${CSRF_SECRET}
+      SYNC_SECRET: ${SYNC_SECRET}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      JOBRADAR_DOMAIN: https://jobradar.rice.vin
+      JOBRADAR_DATA_DIR: /app/data
+      JOBRADAR_PORT: "38080"
+      SECURE_COOKIE: "1"
+      # 客户端同步上传安全参数(验收 #五: 必须随 SYNC_SECRET 一起注入 app 容器)
+      SYNC_MAX_BODY_MB: ${SYNC_MAX_BODY_MB:-20}
+      SYNC_TS_TOLERANCE: ${SYNC_TS_TOLERANCE:-300}
+      SYNC_NONCE_TTL: ${SYNC_NONCE_TTL:-86400}
+      SYNC_CLIENT_ID: ${SYNC_CLIENT_ID:-default-client}
+    # 仅回环端口; 公网经 Nginx(HTTPS)进入, 不在本映射暴露 0.0.0.0
+    ports:
+      - "127.0.0.1:38080:38080"
+    # 真实 bind 挂载(验收 #16): 宿主机 ../data(即 /opt/job-radar-beta/data) -> /app/data
+    # 不使用 Docker 命名卷, 便于运维直接在宿主机备份 /opt/job-radar-beta/data。
+    volumes:
+      - ../data:/app/data
+    healthcheck:
+      # 探活必须打到 /api/health 且要求 SQLite 可读写
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:38080/api/health',timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

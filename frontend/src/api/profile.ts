@@ -1,0 +1,1 @@
+import{api}from'./client';export const getProfile=()=>api<{profile:Record<string,unknown>|null;hasProfile:boolean}>('/api/v2/profile');export const updateProfile=(profile:Record<string,unknown>)=>api<{profile:Record<string,unknown>}>('/api/v2/profile',{method:'PUT',body:JSON.stringify(profile)});

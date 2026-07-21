@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  job-radar-beta v4.1.3 · macOS 客户端同步定时任务(候选配置, 默认【禁用】)。
+
+  启用方法(由用户在本机手动决定, 发布包不自动启用):
+    1) 先创建私有 keystore(模板见 client_sync/config/keystore.example):
+         mkdir -p "$HOME/.config/job-radar"
+         cp client_sync/config/keystore.example "$HOME/.config/job-radar/sync.env"
+         # 编辑 sync.env 填入 SYNC_SECRET(与服务端一致) 与 SYNC_CLIENT_ID
+         chmod 600 "$HOME/.config/job-radar/sync.env"
+    2) 编辑下方 ProgramArguments: 把 run_sync.sh 路径改为本机实际路径;
+       (可选)设置 JOBRADAR_PYTHON 指向本机 python3, JOBRADAR_SERVER 指向服务端。
+    3) 放进 ~/Library/LaunchAgents/ 并加载:
+         launchctl load ~/Library/LaunchAgents/com.job-radar.client-sync.plist
+
+  安全纪律(验收 #六):
+    * 本 plist【不】内嵌 SYNC_SECRET。密钥由 run_sync.sh 从 chmod 600 的 keystore 读取。
+    * 日志写入用户目录 ~/Library/Logs/job-radar/, 不长期落在 /tmp。
+    * 本任务仅在“本机开机 + 本地 Chrome 已登录相关来源”时才能真正同步; Chrome 登录态
+      过期则对应来源跳过(unavailable), 服务端不会独立读取登录型来源。
+    * 本配置不含任何 Cookie/密码/Token; 仅依赖本机 Chrome 登录态。
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.job-radar.client-sync</string>
+    <key>Disabled</key>
+    <true/>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StartCalendarInterval</key>
+    <dict>
+      <key>Hour</key><integer>8</integer>
+      <key>Minute</key><integer>0</integer>
+    </dict>
+    <key>EnvironmentVariables</key>
+    <dict>
+      <!-- 仅留 PATH; SYNC_SECRET/SYNC_CLIENT_ID 由 run_sync.sh 从 keystore 导出, 不在此内嵌 -->
+      <key>PATH</key><string>/usr/bin:/usr/local/bin:/opt/homebrew/bin</string>
+    </dict>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/sh</string>
+      <string>/PATH/TO/client_sync/run_sync.sh</string>
+    </array>
+    <key>StandardOutPath</key>
+    <string>/Users/REPLACE_WITH_USERNAME/Library/Logs/job-radar/sync.out</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/REPLACE_WITH_USERNAME/Library/Logs/job-radar/sync.err</string>
+  </dict>
+</plist>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-16"?>
+<!--
+  job-radar-beta v4.1.3 · Windows 客户端同步定时任务(候选配置, 默认【禁用】)。
+
+  启用方法(由用户在本机手动决定, 发布包不自动启用):
+    1) 先创建私有 keystore(模板见 client_sync\config\keystore.example):
+         mkdir "%USERPROFILE%\.config\job-radar"
+         copy client_sync\config\keystore.example "%USERPROFILE%\.config\job-radar\sync.env"
+         :: 编辑 sync.env 填入 SYNC_SECRET(与服务端一致) 与 SYNC_CLIENT_ID
+         icacls "%USERPROFILE%\.config\job-radar\sync.env" /inheritance:r /grant:r "%USERNAME%:R"
+    2) 以管理员身份打开“任务计划程序”→“导入任务”, 选择本文件;
+    3) 在“操作”里把 powershell 与 run_sync.ps1 路径改为本机实际路径;
+       (可选)设置 JOBRADAR_PYTHON / JOBRADAR_SERVER 环境变量。
+    4) 默认 Disabled, 需手动改为启用并设定触发时间。
+
+  安全纪律(验收 #六):
+    * 本 XML【不】内嵌 SYNC_SECRET。密钥由 run_sync.ps1 从用户私有 keystore 读取。
+    * 本任务仅在“本机开机 + 本地 Chrome 已登录相关来源”时才能真正同步; Chrome 登录态
+      过期则对应来源跳过(unavailable), 服务端不会独立读取登录型来源。
+    * 本配置不含任何 Cookie/密码/Token; 仅依赖本机 Chrome 登录态。
+-->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Date>2026-07-20</Date>
+    <Author>job-radar-beta</Author>
+    <Description>客户端同步: 读取本机四来源快照并安全上传(默认禁用; 密钥从 keystore 读取)</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-07-20T08:00:00</StartBoundary>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries>
+    <Enabled>false</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>powershell.exe</Command>
+      <Arguments>-NoProfile -ExecutionPolicy Bypass -File "C:\job-radar-beta\client_sync\run_sync.ps1"</Arguments>
+    </Exec>
+  </Actions>
+  <!-- SYNC_SECRET / SYNC_CLIENT_ID 由 run_sync.ps1 从 %USERPROFILE%\.config\job-radar\sync.env 读取, 不写在此文件 -->
+</Task>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>四来源每日更新闭环 P0 真实验收报告</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--line:#e4e7ec;--text:#1a1a1a;--muted:#667085;--green:#12b76a;--red:#f04438;--amber:#f79009;--blue:#2d7ff9}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;padding:20px}
+h1{font-size:22px;margin-bottom:8px}
+.sub{color:var(--muted);font-size:14px;margin-bottom:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+h2{font-size:17px;margin:0 0 14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{background:#f9fafb;font-weight:600;color:var(--muted);font-size:13px}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:500;background:#eef2ff;color:#4f46e5}
+.tag.green{background:#ecfdf3;color:#027a48}
+.tag.red{background:#fef3f2;color:#b42318}
+.tag.amber{background:#fffaeb;color:#b54708}
+.pass{background:#ecfdf3} .fail{background:#fef3f2}
+.stat{display:flex;flex-wrap:wrap;gap:16px}
+.stat-item{flex:1;min-width:120px;text-align:center;padding:12px;background:#f9fafb;border-radius:8px}
+.stat-num{font-size:24px;font-weight:700;color:var(--blue)}
+.stat-label{font-size:12px;color:var(--muted);margin-top:4px}
+.warn{color:var(--amber);font-weight:500}
+.summary{padding:16px 20px;border-radius:10px;font-size:16px;font-weight:600;text-align:center;margin-bottom:20px}
+.summary.pass{background:#ecfdf3;color:#027a48;border:1px solid #abefc6}
+.summary.fail{background:#fef3f2;color:#b42318;border:1px solid #fecdca}
+</style></head><body>
+<h1>四来源每日更新闭环 P0 真实验收报告</h1>
+<p class="sub">生成时间: 2026-07-21 05:13:36 +08:00 · job-radar-beta v4.2 · 真实快照回归(非合成数据)</p>
+
+<div class="summary pass'>
+  ✅ P0 闭环验收全部通过
+</div>
+
+<div class="card"><h2>1. 四来源本轮抓取状态(首次真实快照)</h2>
+<table><thead><tr><th>来源</th><th>状态</th><th>岗位数</th><th>详情</th></tr></thead><tbody><tr><td>fs24</td><td><span class='tag'>live_baseline</span></td><td>4116</td><td>客户端快照 4116 条(对齐/稳定确认期, 未 deactivate, 不通知)</td></tr><tr><td>td1</td><td><span class='tag'>live_baseline</span></td><td>2049</td><td>客户端快照 2049 条(对齐/稳定确认期, 未 deactivate, 不通知)</td></tr><tr><td>td4</td><td><span class='tag'>live_baseline</span></td><td>668</td><td>客户端快照 668 条(对齐/稳定确认期, 未 deactivate, 不通知)</td></tr><tr><td>xiaolin</td><td><span class='tag'>live_baseline</span></td><td>11873</td><td>客户端快照 11873 条(对齐/稳定确认期, 未 deactivate, 不通知)</td></tr></tbody></table></div>
+
+<div class="card"><h2>2. 首次基线结果</h2>
+<div class="stat">
+  <div class="stat-item"><div class="stat-num">13,732</div><div class="stat-label">基线岗位(导入前)</div></div>
+  <div class="stat-item"><div class="stat-num">17,827</div><div class="stat-label">对齐后岗位池</div></div>
+  <div class="stat-item"><div class="stat-num">4,095</div><div class="stat-label">首次对齐 actual_new</div></div>
+  <div class="stat-item"><div class="stat-num">0</div><div class="stat-label">push_new(不通知)</div></div>
+  <div class="stat-item"><div class="stat-num">0</div><div class="stat-label">push_changed(不通知)</div></div>
+</div>
+<p style="margin-top:12px"><b>事件</b>: live_baseline_established<br>
+<b>首次对齐不 deactivate 基线轨迹</b>: ✅ 是(前={'td1': 1567, 'td4': 562, 'fs24': 3304, 'xiaolin': 10000} → 后={'td1': 2106, 'td4': 678, 'fs24': 4647, 'xiaolin': 12479})<br>
+<b>审计日志</b>: live_baseline_established 1 条 · source_job_gone 0 条(gone=0)<br>
+<b>基线建立时间</b>: 2026-07-21T05:14:07+08:00
+</p></div>
+
+<div class="card"><h2>首次对齐分类审计</h2>
+<table><thead><tr><th>分类</th><th>数量</th></tr></thead><tbody><tr><td>truly_new</td><td>2585</td></tr><tr><td>field_parse_improvement</td><td>15</td></tr><tr><td>canonical_id_drift</td><td>30</td></tr><tr><td>historical</td><td>528</td></tr><tr><td>duplicate</td><td>937</td></tr></tbody></table>
+<p class="sub" style="margin-top:8px">分类总数: 4095 = actual_new 4095</p></div>
+
+<div class="card"><h2>3. 第二次相同快照差异结果</h2>
+<div class="stat">
+  <div class="stat-item"><div class="stat-num">0</div><div class="stat-label">new(应为0)</div></div>
+  <div class="stat-item"><div class="stat-num">0</div><div class="stat-label">changed(应为0)</div></div>
+  <div class="stat-item"><div class="stat-num">0</div><div class="stat-label">gone审计(应为0)</div></div>
+  <div class="stat-item"><div class="stat-num">✅</div><div class="stat-label">occurrence不翻倍</div></div>
+</div>
+<p style="margin-top:12px"><b>事件</b>: processed<br>
+<b>occurrence</b>: 前={'td1': 2106, 'td4': 678, 'fs24': 4647, 'xiaolin': 12479} → 后={'td1': 2106, 'td4': 678, 'fs24': 4647, 'xiaolin': 12479}<br>
+<b>总岗位数</b>: 17,827(与首次对齐后一致)
+</p></div>
+
+<div class="card"><h2>4. 新增/变化/关闭数量(三次序列)</h2>
+<table><thead><tr><th>序列</th><th>事件</th><th>new</th><th>changed</th><th>push_new</th><th>push_changed</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td>① 首次真实快照</td><td>live_baseline_established</td><td>4,095</td><td>12,881</td><td>0</td><td>0</td><td>对齐审计,不通知</td></tr>
+<tr><td>② 相同快照</td><td>processed</td><td>0</td><td>0</td><td>0</td><td>0</td><td>稳定确认</td></tr>
+<tr><td>③ 受控回归样本</td><td>processed</td><td>1</td><td>0</td><td>1</td><td>0</td><td class="warn">受控回归样本/人为注入测试岗位(非来源自然新增)</td></tr>
+</tbody></table></div>
+
+<div class="card"><h2>5. 数据质量统计(基于首次对齐后 17,827 条岗位池)</h2>
+<table><thead><tr><th>指标</th><th>数量</th><th>比率</th></tr></thead>
+<tbody>
+<tr><td>可点击投递链接(http/https)</td><td>16,301</td><td>91.4%</td></tr>
+<tr><td>非链接投递说明(扫码/邮箱/公众号)</td><td>0</td><td>0.0%</td></tr>
+<tr><td>官方公告链接(notice_url http)</td><td>0</td><td>0.0%</td></tr>
+<tr><td>完整JD(requirements 非空)</td><td>0</td><td>0.0%</td></tr>
+<tr><td>届别明确(jiebie_years 非空)</td><td>13,062</td><td>73.3%</td></tr>
+</tbody></table>
+<p class="warn" style="margin-top:8px">⚠ 完整JD率为 0.0%：当前四来源均未提供 requirements 字段，AI 仅给出初步匹配，不显示高置信度精准推荐。</p>
+</div>
+
+<div class="card"><h2>6. 招聘项目/岗位合集 vs 具体岗位(基于 17,827 条岗位池)</h2>
+<div class="stat">
+  <div class="stat-item"><div class="stat-num">17,241</div><div class="stat-label">具体岗位</div></div>
+  <div class="stat-item"><div class="stat-num">586</div><div class="stat-label">招聘项目/岗位合集</div></div>
+  <div class="stat-item"><div class="stat-num">1,526</div><div class="stat-label">网页线索待核验</div></div>
+  <div class="stat-item"><div class="stat-num">16,301</div><div class="stat-label">信息充分度低</div></div>
+</div></div>
+
+<div class="card"><h2>7. 跨来源重复与来源保留(基于 17,827 条岗位池)</h2>
+<table><thead><tr><th>指标</th><th>数量</th></tr></thead>
+<tbody>
+<tr><td>多来源合并岗位(sources 含 ≥2 来源)</td><td>1,987</td></tr>
+<tr><td>job_source_records 来源级原始字段保留</td><td>✅ 每来源独立保存(不被最后写入者覆盖)</td></tr>
+<tr><td>来源优先级合并(td1>td4>fs24>xiaolin)</td><td>✅ 字段冲突按优先级取首个非空</td></tr>
+<tr><td>空格差异不触发 changed</td><td>✅ _norm_ws 去空白比对</td></tr>
+</tbody></table></div>
+
+<div class="card"><h2>8. 失败来源不误关岗位的证据</h2>
+<div class="stat">
+  <div class="stat-item"><div class="stat-num">✅</div><div class="stat-label">失败来源不关岗</div></div>
+  <div class="stat-item"><div class="stat-num">17,828</div><div class="stat-label">失败前岗位数</div></div>
+  <div class="stat-item"><div class="stat-num">17,828</div><div class="stat-label">失败后岗位数</div></div>
+  <div class="stat-item"><div class="stat-num">processed_all_failed</div><div class="stat-label">事件</div></div>
+</div>
+<p style="margin-top:12px"><b>occurrence</b>: 前={'td1': 2046, 'td4': 660, 'fs24': 4105, 'xiaolin': 11873} → 后={'td1': 2046, 'td4': 660, 'fs24': 4105, 'xiaolin': 11873}<br>
+<b>来源状态</b>: {'fs24': 'unavailable', 'td1': 'unavailable', 'td4': 'unavailable', 'xiaolin': 'unavailable'}<br>
+<b>结论</b>: 全来源 unavailable 时，事件=processed_all_failed，不标记 live_ok，不 deactivate 任何出现轨迹，不关闭任何岗位。
+</p></div>
+
+<div class="card"><h2>9. 通过条件验收</h2>
+<table><thead><tr><th></th><th>条件</th><th>结果</th></tr></thead><tbody><tr class='pass'><td>✅</td><td>第二次相同快照 new=0</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>第二次相同快照 changed=0</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>第二次 occurrence 不翻倍</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>首次接入不产生今日新增(push_new=0)</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>首次接入不产生今日变更(push_changed=0)</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>来源失败不关闭岗位</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>多来源信息不被覆盖(sources 合并)</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>第三次人为新增 push_new>=1</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>首次对齐不 deactivate 基线轨迹</td><td>通过</td></tr><tr class='pass'><td>✅</td><td>首次基线动作写审计</td><td>通过</td></tr></tbody></table></div>
+
+<div class="card"><h2>10. 影子运行声明</h2>
+<p>✅ 本次验收全程未发送真实邮件、未发送微信/短信通知、未部署服务器。<br>
+✅ 所有推送均为 shadow(仅写审计日志，不触达用户)。<br>
+✅ 可使用 <code>python job_radar.py shadow-run 3</code> 进行 2~3 次影子运行验证。
+</p></div>
+</body></html>
