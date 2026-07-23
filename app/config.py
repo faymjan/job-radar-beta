@@ -18,7 +18,7 @@ PROJECT_DIR = os.path.dirname(APP_DIR)                         # .../job-radar-b
 # 容器内默认 /app/data; 宿主机通过卷挂载 /opt/job-radar-beta/data -> /app/data
 DATA_DIR = os.environ.get("JOBRADAR_DATA_DIR", "/app/data")
 DB_PATH = os.path.join(DATA_DIR, "job-radar-beta.sqlite3")
-# 真实基线岗位池(已验收的四来源合并去重结果); 取代旧的合成种子样本。
+# 真实基线岗位池（历史四来源合并去重结果）；新增文档源通过客户端导出增量进入。
 # 正式岗位数据只允许来自此真实池, 绝不使用合成岗位。
 BASELINE_PATH = os.environ.get("JOBRADAR_BASELINE_PATH", os.path.join(APP_DIR, "baseline_jobs.json"))
 # 真实池原始文件(服务器运维可用 import-baseline --path 指定); 不随包发布。
@@ -103,10 +103,14 @@ def require_secrets():
 # ---------- DeepSeek(可选; 缺失则规则降级) ----------
 DEEPSEEK_API_KEY = (os.environ.get("DEEPSEEK_API_KEY") or "").strip()
 DEEPSEEK_BASE = os.environ.get("DEEPSEEK_BASE", "https://api.deepseek.com").rstrip("/")
-DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
+# 2026-07-23 官方价格页：v4-flash 适合高频结构化/短建议，v4-pro 只处理模糊边界。
+# 旧别名 deepseek-chat/reasoner 官方将于 2026-07-24 废弃，因此默认不再使用旧名。
+DEEPSEEK_MODEL_FAST = os.environ.get("DEEPSEEK_MODEL_FAST", "deepseek-v4-flash")
+DEEPSEEK_MODEL_QUALITY = os.environ.get("DEEPSEEK_MODEL_QUALITY", "deepseek-v4-pro")
+DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", DEEPSEEK_MODEL_FAST)
 
 # 评分模型版本(变更触发全量重评)
-MODEL_VERSION = "score-v4.1"
+MODEL_VERSION = "score-v4.3-profile-decision"
 
 # 测试模式(仅单元测试/本地闭环验证时置 1)。生产环境必须为 0/未设置,
 # 此时服务端拒绝任何携带 demo 标记的快照数据进入生产库(验收 #六)。
@@ -123,14 +127,51 @@ STABLE_SNAPSHOTS_BEFORE_PUSH = int(os.environ.get("JOBRADAR_STABLE_BEFORE_PUSH",
 # 单容器离线运行模式标记(便于健康/状态接口展示)
 DEPLOY_KIND = "sqlite-single-container"
 
-# ---------- 真实来源(四来源; 均需登录态, 服务器端不可直读) ----------
+# ---------- 登录型文档来源（用户提交 9 行链接，去重和短链解析后共 8 个） ----------
 # requires_login=True 的来源在服务器无登录态时, collect 必须明确记录 unavailable 状态,
 # 绝不回填合成数据、绝不伪造成功。
 SOURCES = [
+    {"id": "wps_summary", "name": "WPS·求职信息汇总表", "requires_login": True, "kind": "wps_sheet"},
     {"id": "td1",     "name": "腾讯文档·2027届校招信息汇总表", "requires_login": True, "kind": "tencent_doc"},
+    {"id": "td_spring26", "name": "腾讯文档·2026届春招汇总表", "requires_login": True, "kind": "tencent_doc"},
+    {"id": "wps_foreign_june", "name": "WPS·校招外企岗位六月指南", "requires_login": True, "kind": "wps_sheet"},
     {"id": "td4",     "name": "腾讯文档·2027秋招提前批+正式批", "requires_login": True, "kind": "tencent_doc"},
     {"id": "fs24",    "name": "飞书·24–26届校招",              "requires_login": True, "kind": "feishu"},
     {"id": "xiaolin", "name": "飞书·小林多附表",                "requires_login": True, "kind": "feishu"},
+    {"id": "wps_foreign_july", "name": "WPS·校招外企岗位7月指南", "requires_login": True, "kind": "wps_sheet"},
+]
+
+# 权威公开岗位来源候选清单。状态只表示适配器进度，不把“计划接入”
+# 冒充为已采集。普通用户不会获取该目录或内部来源标识。
+PUBLIC_SOURCE_CATALOG = [
+    {"id": "ncss", "name": "国家大学生就业服务平台", "authority": "教育部",
+     "url": "https://www.ncss.cn/", "status": "active", "scope": "高校毕业生单岗位"},
+    {"id": "ats:greenhouse:figma", "name": "Figma 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://www.figma.com/careers/", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:greenhouse:canonical", "name": "Canonical 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://canonical.com/careers", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:greenhouse:coinbase", "name": "Coinbase 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://www.coinbase.com/careers", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:greenhouse:dropbox", "name": "Dropbox 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://jobs.dropbox.com/", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:greenhouse:coreweave", "name": "CoreWeave 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://www.coreweave.com/careers", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:greenhouse:appian", "name": "Appian 官方职位板", "authority": "Greenhouse 公开 API",
+     "url": "https://careers.appian.com/", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:lever:shieldai", "name": "Shield AI 官方职位板", "authority": "Lever 公开 API",
+     "url": "https://shield.ai/careers/", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:ashby:linear", "name": "Linear 官方职位板", "authority": "Ashby 公开 API",
+     "url": "https://linear.app/careers", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "ats:ashby:ashby", "name": "Ashby 官方职位板", "authority": "Ashby 公开 API",
+     "url": "https://www.ashbyhq.com/careers", "status": "active", "scope": "企业官网单岗位"},
+    {"id": "mohrss-public", "name": "中国公共招聘网·招聘岗位", "authority": "人力资源社会保障部",
+     "url": "https://job.mohrss.gov.cn/cjobs/jobinfolist/listJobinfolistIndex", "status": "adapter_planned", "scope": "社会招聘"},
+    {"id": "mohrss-institution", "name": "中国公共招聘网·事业单位公开招聘", "authority": "人力资源社会保障部",
+     "url": "https://job.mohrss.gov.cn/cjobs/institution/listInstitution", "status": "adapter_planned", "scope": "事业单位公告"},
+    {"id": "newjobs", "name": "中国国家人才网", "authority": "人社部相关公共服务",
+     "url": "https://www.newjobs.com.cn/", "status": "research", "scope": "综合招聘"},
+    {"id": "jobonline", "name": "就业在线", "authority": "人社部公开就业服务体系",
+     "url": "https://www.jobonline.cn/", "status": "research", "scope": "综合招聘"},
 ]
 
 # ---------- 限流 / 冻结(基于 SQLite 计数, 无 Redis) ----------
@@ -153,6 +194,11 @@ FREEZE_SECONDS = 1800
 # 异常分页/批量读取判定: 单次请求 page_size 触顶且短时间内高频翻页
 ABUSE_PAGE_SIZE = 50        # 单次最大页
 DEFAULT_PAGE_SIZE = 20      # 默认每页
+# 连续批量翻页保护。按用户统计“筛选组合 + 页码”的不同读取目标，防止登录后整库遍历。
+# 管理员不受此限制；正常查看第一页、重复刷新同一页不会重复占用额度。
+JOB_BROWSE_WINDOW_SECONDS = 900
+JOB_BROWSE_DISTINCT_LIMIT_FREE = 24
+JOB_BROWSE_DISTINCT_LIMIT_VIP = 48
 
 def schema_path():
     return os.path.join(APP_DIR, "schema.sql")

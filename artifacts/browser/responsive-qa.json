@@ -1,0 +1,69 @@
+{
+  "baseUrl": "http://127.0.0.1:38080",
+  "chrome": "system Google Chrome",
+  "results": [
+    {
+      "viewport": "1440x900",
+      "theme": "light",
+      "horizontalOverflow": 0,
+      "visibleItems": 7,
+      "firstItemTop": 236,
+      "passed": true
+    },
+    {
+      "viewport": "1024x768",
+      "theme": "light",
+      "horizontalOverflow": 0,
+      "visibleItems": 3,
+      "firstItemTop": 195,
+      "passed": true
+    },
+    {
+      "viewport": "768x1024",
+      "theme": "light",
+      "horizontalOverflow": 0,
+      "visibleItems": 4,
+      "firstItemTop": 192,
+      "passed": true
+    },
+    {
+      "viewport": "390x844",
+      "theme": "light",
+      "horizontalOverflow": 0,
+      "visibleItems": 2,
+      "firstItemTop": 192,
+      "passed": true
+    },
+    {
+      "viewport": "390x844",
+      "feature": "filter-sheet",
+      "applyButtonVisible": true,
+      "passed": true
+    },
+    {
+      "viewport": "390x844",
+      "feature": "direct-detail-refresh",
+      "url": "http://127.0.0.1:38080/jobs-next/job/j_6128f98c5e0f14fb1131e64de056488dfce60919",
+      "passed": true
+    },
+    {
+      "viewport": "320x568",
+      "theme": "light",
+      "horizontalOverflow": 0,
+      "visibleItems": 2,
+      "firstItemTop": 192,
+      "passed": true
+    },
+    {
+      "viewport": "1440x900",
+      "theme": "dark",
+      "horizontalOverflow": 0,
+      "visibleItems": 7,
+      "firstItemTop": 236,
+      "passed": true
+    }
+  ],
+  "consoleProblems": [],
+  "missingResources": [],
+  "passed": true
+}

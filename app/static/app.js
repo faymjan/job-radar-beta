@@ -8,7 +8,7 @@
       credentials: "include", body: body ? JSON.stringify(body) : undefined
     }).then(async r => {
       let data = {}; try { data = await r.json(); } catch (e) {}
-      return { ok: r.ok, data };
+      return { ok: r.ok, status: r.status, data };
     });
   }
   function qs(form) {
@@ -21,10 +21,33 @@
     toast.timer = setTimeout(() => { el.hidden = true; }, 3200);
   }
 
+  const themeButton = document.getElementById("theme-toggle");
+  function syncThemeButton() {
+    if (!themeButton) return;
+    const dark = document.documentElement.dataset.theme === "dark";
+    themeButton.setAttribute("aria-label", dark ? "切换到亮色主题" : "切换到暗色主题");
+    themeButton.title = dark ? "切换到亮色主题" : "切换到暗色主题";
+    const icon = themeButton.querySelector("span");
+    if (icon) icon.textContent = dark ? "☾" : "☀";
+  }
+  syncThemeButton();
+  if (themeButton) themeButton.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("theme", next);
+    syncThemeButton();
+  });
+
   const account = document.querySelector(".account-trigger");
   if (account) account.addEventListener("click", () => {
     const menu = document.getElementById("account-menu"), open = account.getAttribute("aria-expanded") === "true";
     account.setAttribute("aria-expanded", String(!open)); if (menu) menu.hidden = open;
+  });
+  document.addEventListener("click", e => {
+    if (!account || account.parentElement.contains(e.target)) return;
+    const menu = document.getElementById("account-menu");
+    account.setAttribute("aria-expanded", "false");
+    if (menu) menu.hidden = true;
   });
 
   // 标签页切换(登录/注册)
@@ -40,16 +63,25 @@
   const fl = document.getElementById("f-login");
   if (fl) fl.addEventListener("submit", async e => {
     e.preventDefault();
-    const { ok, data } = await api("/api/login", "POST", qs(fl));
-    if (ok) location.href = "/";
-    else msg("登录失败:邮箱或密码错误");
+    const { ok, status, data } = await api("/api/login", "POST", qs(fl));
+    if (ok) location.href = "/jobs-next";
+    else if (status === 429) {
+      const seconds = Number(data.retry_after || 60);
+      msg(`登录尝试过于频繁，请在 ${Math.max(1, Math.ceil(seconds / 60))} 分钟后再试`);
+    } else if (status === 403) {
+      msg((data.error && data.error.message) || "该账号当前不可登录，请联系管理员");
+    } else if (status === 401) {
+      msg("邮箱或密码错误，请检查后重试");
+    } else {
+      msg("登录失败，请确认邮箱和密码均已填写");
+    }
   });
   // 注册
   const fr = document.getElementById("f-reg");
   if (fr) fr.addEventListener("submit", async e => {
     e.preventDefault();
     const { ok, data } = await api("/api/register", "POST", qs(fr));
-    if (ok) location.href = "/";
+    if (ok) location.href = "/jobs-next";
     else msg("注册失败:" + (data.error || "检查邀请码与邮箱"));
   });
   // 退出

@@ -1,0 +1,10 @@
+[Unit]
+Description=JobRadar VIP 高匹配岗位邮件队列与发送
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# 先按用户画像、提醒阈值和频率生成 HTML 邮件，再发送已经到期的队列项。
+# 未配置 SMTP 时发送命令会返回 smtp_not_configured，不会伪造发送成功。
+ExecStart=/usr/bin/docker exec job-radar-beta-app sh -c "python job_radar.py prepare-notifications --limit-per-user 5 && python job_radar.py send-notifications --limit 100"

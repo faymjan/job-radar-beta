@@ -1,0 +1,11 @@
+[Unit]
+Description=JobRadar VIP 岗位邮件提醒定时器
+
+[Timer]
+# 每 15 分钟处理一次；daily/weekly 队列仍由应用内 available_at 控制实际发送时间。
+OnCalendar=*:0/15
+Persistent=true
+Unit=job-radar-beta-notifications.service
+
+[Install]
+WantedBy=timers.target

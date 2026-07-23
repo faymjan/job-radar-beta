@@ -1,0 +1,23 @@
+{
+  "feeds": [
+    {
+      "id": "mckinsey_business_analyst_cn",
+      "name": "McKinsey 官方商业分析师职位",
+      "company": "麦肯锡中国区",
+      "industry": "商务服务/咨询/财务/审计/税务/人力/法律/翻译/知识产权",
+      "url": "https://www.mckinsey.com/careers/search-jobs/jobs/businessanalyst-15136",
+      "allowWhenRobotsUnavailable": false
+    },
+    {
+      "id": "openai_public_careers",
+      "name": "OpenAI 官方职位列表",
+      "company": "OpenAI",
+      "industry": "互联网/人工智能/软件/网络安全/游戏",
+      "url": "https://openai.com/careers/search/",
+      "discoverJobLinks": true,
+      "linkPattern": "^/careers/(?!search(?:/|$))[a-z0-9-]+/?$",
+      "maxPages": 20,
+      "allowWhenRobotsUnavailable": false
+    }
+  ]
+}

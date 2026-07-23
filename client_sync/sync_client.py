@@ -2,7 +2,7 @@
 """job-radar-beta v4.1.3 · 本地快照上传器(客户端, 诚实定位)。
 
 诚实定位(验收要求 #二):
-  本工具是「本地快照上传器」, 不是「自动客户端采集器」。四个真实来源(td1/td4/fs24/xiaolin)
+  本工具是「本地快照上传器」, 不是「自动客户端采集器」。八个登录型文档来源
   均为登录态来源, 浏览器侧的真实抓取由用户在本机完成(导出真实快照文件)。本工具的职责是:
     1) 读取用户本机已导出的真实快照文件(经环境变量 JOBRADAR_COLLECT_<ID> 指向);
     2) 用 SYNC_SECRET 对快照做 HMAC 签名(时间戳 + nonce 防重放);
@@ -21,7 +21,7 @@
 安全纪律(验收 #一.2/#一.4/#六):
   * 绝不把 Cookie / 密码 / Token 写入本工具、日志或发布包; 仅依赖本机导出的真实快照文件。
   * 日志只记录计数与元数据, 绝不记录 Cookie / 快照全文 / SYNC_SECRET。
-  * 四来源全部失败时, 不得上传「成功快照」(退出码 3, 不伪造成功)。
+  * 全部来源失败时, 不得上传「成功快照」(退出码 3, 不伪造成功)。
   * 不支持任何 --demo 数据进入生产服务器(仅供本地闭环验证; 服务端会拒绝 demo 标记)。
 
 用法:
@@ -57,7 +57,10 @@ DEMO_SNIPPET = {
     ],
 }
 
-SOURCE_IDS = ["td1", "td4", "fs24", "xiaolin"]
+SOURCE_IDS = [
+    "wps_summary", "td1", "td_spring26", "wps_foreign_june",
+    "fs24", "xiaolin", "td4", "wps_foreign_july",
+]
 
 
 def _load_collectors(app_dir):
@@ -82,7 +85,7 @@ def _to_v4(collectors, raw, source_id):
 
 
 def collect_all(app_dir, demo=False):
-    """生成本机四来源【状态承载】快照。
+    """生成本机八个去重文档来源的【状态承载】快照。
 
     真实模式(demo=False): 逐个来源读取本机已导出的真实快照文件(JOBRADAR_COLLECT_<ID>);
       成功 → {"status":"ok","jobs":[...]};
@@ -169,7 +172,7 @@ def upload_snapshot(payload, server, timeout=30):
 
 
 def _all_failed(sources_spec):
-    """四来源是否全部 unavailable/error(没有任何 ok)。"""
+    """全部登记来源是否 unavailable/error(没有任何 ok)。"""
     for sid, spec in sources_spec.items():
         if isinstance(spec, dict) and spec.get("status") == "ok":
             return False
@@ -204,7 +207,7 @@ def run_cmd(args):
             del sources[sid]
     # 全失败 → 不得上传「成功快照」(验收 #三)
     if _all_failed(sources):
-        _log("[fatal] 四来源全部 unavailable/error, 不上传成功快照(请先在本机完成真实导出)。")
+        _log("[fatal] 全部登记来源 unavailable/error, 不上传成功快照(请先在本机完成真实导出)。")
         sys.exit(3)
     snap = build_snapshot(sources, args.client_id)
     snap["nonce"] = os.urandom(16).hex()
@@ -227,7 +230,7 @@ def upload_cmd(args):
             _log(f"[warn] 忽略未知来源 {sid}")
             del sources[sid]
     if _all_failed(sources):
-        _log("[fatal] 快照四来源全部失败, 不视为成功快照, 拒绝上传。")
+        _log("[fatal] 快照全部来源失败, 不视为成功快照, 拒绝上传。")
         sys.exit(3)
     snap["nonce"] = os.urandom(16).hex()
     secret = (os.environ.get("SYNC_SECRET") or "").strip()

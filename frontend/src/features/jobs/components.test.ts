@@ -1,2 +1,243 @@
-import{describe,it,expect}from'vitest';import{mount}from'@vue/test-utils';import JobCard from'./JobCard.vue';import JobDetailPanel from'./JobDetailPanel.vue';
-describe('job components',()=>{it('does not render empty optional fields',()=>{const w=mount(JobCard,{props:{job:{job_id:'j1',company:'3M',position:'Engineer'},selected:false}});expect(w.text()).not.toContain('undefined');expect(w.find('.tags').text()).toBe('');expect(w.findComponent({name:'MapPin'}).exists()).toBe(false)});it('renders a disabled external action when URL is absent',()=>{const w=mount(JobDetailPanel,{props:{loading:false,detail:{job:{job_id:'j1',company:'3M',position:'Engineer'}}}});const disabled=w.findAll('button').find(b=>b.text().includes('暂无官网链接'));expect(disabled?.attributes('disabled')).toBeDefined()})});
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import JobCard from './JobCard.vue'
+import JobBrowseList from './JobBrowseList.vue'
+import JobDetailPanel from './JobDetailPanel.vue'
+import FilterSidebar from './FilterSidebar.vue'
+
+describe('job components', () => {
+  it('does not render raw empty optional values', () => {
+    const wrapper = mount(JobCard, { props: { job: { job_id: 'j1', company: '3M', position: 'Engineer' }, selected: false } })
+    expect(wrapper.text()).not.toContain('undefined')
+    expect(wrapper.text()).not.toContain('null')
+    expect(wrapper.text()).toContain('工作地点未公开')
+    expect(wrapper.text()).toContain('岗位详情')
+    expect(wrapper.find('.match').exists()).toBe(false)
+  })
+
+  it('keeps company and job title visually separate without exposing sources', () => {
+    const wrapper = mount(JobCard, { props: { job: { job_id: 'j1', company: '示例公司', position: '产品经理', sources: ['internal-source'] }, selected: false } })
+    expect(wrapper.find('.company-line').text()).toContain('示例公司')
+    expect(wrapper.find('h3').text()).toBe('产品经理')
+    expect(wrapper.text()).not.toContain('internal-source')
+    expect(wrapper.text()).not.toContain('信息源')
+  })
+
+  it('shows industry, company nature, batch and recruitment target as separate facts', () => {
+    const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', company_nature: '民营企业', batch: '秋招', jiebie_years: [2027] }, selected: false } })
+    expect(wrapper.findAll('.company-facts span').map(item => item.text())).toEqual(['所属行业互联网', '企业性质民营企业'])
+    expect(wrapper.text()).toContain('秋招')
+    expect(wrapper.text()).toContain('2027 届')
+  })
+
+  it('keeps every advanced filter in one consolidated panel', () => {
+    const wrapper = mount(FilterSidebar, { props: {
+      modelValue: { page: 1, pageSize: 40 },
+      options: { industries: ['互联网'], companyNatures: ['央国企'], batches: ['秋招'], recruitmentTargets: [2027], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
+      isVip: true,
+    } })
+    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '招聘对象', '薪资关键词', '学历要求', '用工类型', '截止时间', '投递状态']) {
+      expect(wrapper.text()).toContain(label)
+    }
+    expect(wrapper.text()).not.toContain('多岗位合集')
+  })
+
+  it('renders a disabled external action when URL is absent', () => {
+    const wrapper = mount(JobDetailPanel, { props: { loading: false, detail: { job: { job_id: 'j1', company: '3M', position: 'Engineer' } } } })
+    const disabled = wrapper.findAll('button').find(button => button.text().includes('暂无公开链接'))
+    expect(disabled?.attributes('disabled')).toBeDefined()
+  })
+
+  it('shows a clear VIP boundary without exposing match data to a free account', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        isVip: false,
+        detail: { job: { job_id: 'j-free', company: '示例公司', position: '产品经理' } },
+      },
+    })
+    expect(wrapper.text()).toContain('个性化匹配为 VIP 功能')
+    expect(wrapper.text()).toContain('普通账号仍可查看完整岗位库')
+    expect(wrapper.find('.score-board').exists()).toBe(false)
+  })
+
+  it('renders matching analysis for a VIP account when the API supplies it', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        isVip: true,
+        detail: {
+          job: { job_id: 'j-vip', company: '示例公司', position: 'AI 产品经理' },
+          match: {
+            overall_score: 88,
+            action_suggestion: '优先投递',
+            decision_summary: '优先投递：岗位方向精准命中，能力仍需补证。',
+            next_actions: ['按岗位关键词定制简历后优先投递'],
+            confidence_reasons: ['岗位职责不完整，当前结论仅用于初筛'],
+            fit_dimensions: {
+              direction: { score: 92, label: '精准命中' },
+              capability: { score: 68, label: '仍需补证' },
+              preference: { score: 82, label: '偏好契合' },
+            },
+            capability_evidence: { ai_inferred: ['方向契合:AI 产品', '岗位要求不足，能力判断置信度低'] },
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('88%')
+    expect(wrapper.text()).toContain('优先投递')
+    expect(wrapper.text()).toContain('岗位决策分析')
+    expect(wrapper.text()).toContain('建议按这个顺序行动')
+    expect(wrapper.text()).toContain('按岗位关键词定制简历后优先投递')
+    expect(wrapper.find('.positive').text()).toContain('方向契合:AI 产品')
+    expect(wrapper.find('.negative').text()).not.toContain('方向契合:AI 产品')
+    expect(wrapper.find('.negative').text()).toContain('岗位要求不足')
+    expect(wrapper.find('.vip-locked').exists()).toBe(false)
+  })
+
+  it('renders verified enriched job facts without inventing missing fields', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        detail: {
+          job: {
+            job_id: 'j-enriched',
+            company: '示例科技',
+            position: 'AI 产品经理',
+            salary_text: 'CNY 200–300 DAY',
+            education_text: '本科及以上',
+            experience_text: '经验不限',
+            employment_type: '实习',
+            skills: ['产品规划', '数据分析'],
+            requirements: '岗位职责：负责 AI 产品规划。',
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('CNY 200–300 DAY')
+    expect(wrapper.text()).toContain('本科及以上')
+    expect(wrapper.text()).toContain('产品规划')
+    expect(wrapper.find('.description-group h4').text()).toBe('岗位职责')
+    expect(wrapper.find('.description-group p').text()).toBe('负责 AI 产品规划。')
+    expect(wrapper.text()).not.toContain('官网可能写了')
+  })
+
+  it('hides source metadata from normal detail views', () => {
+    const wrapper = mount(JobDetailPanel, { props: { loading: false, isAdmin: false, detail: { job: { job_id: 'j1', company: '3M', position: 'Engineer', sources: ['internal-source'], requirements: '负责产品规划' } } } })
+    expect(wrapper.text()).toContain('职位描述与任职要求')
+    expect(wrapper.text()).not.toContain('internal-source')
+    expect(wrapper.text()).not.toContain('来源归并')
+  })
+
+  it('keeps internal collection governance copy out of the public job detail', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        detail: {
+          job: {
+            job_id: 'j2',
+            company: '示例公司',
+            position: '产品经理、算法工程师',
+            record_kind: 'collection',
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('多岗位招聘合集')
+    expect(wrapper.text()).not.toContain('当前按一条招聘信息展示')
+    expect(wrapper.text()).not.toContain('数据治理')
+  })
+
+  it('shows only explicitly verified child openings as independent jobs', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        detail: {
+          job: { job_id: 'j3', company: '示例公司', position: '产品经理、算法工程师', record_kind: 'collection' },
+          verifiedOpenings: [{ opening_id: 'op1', parent_job_id: 'j3', company: '示例公司', position: '产品经理', review_status: 'verified' }],
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('已核验独立岗位')
+    expect(wrapper.text()).toContain('以下子岗位已经拆分和人工核验')
+  })
+
+  it('explains a VIP opening target without exposing its parent source record', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        isVip: true,
+        detail: {
+          job: {
+            job_id: 'op-1',
+            parent_job_id: 'private-parent-id',
+            company: '示例公司',
+            position: 'AI 产品经理',
+            record_kind: 'atomic',
+            recommendation_target: 'opening',
+            opening_quality: 'source_extracted',
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('用我的简历匹配并优化这个岗位')
+    expect(wrapper.text()).not.toContain('原招聘主题')
+    expect(wrapper.text()).not.toContain('private-parent-id')
+    expect(wrapper.text()).not.toContain('多岗位合集')
+  })
+
+  it('keeps browse results scannable without exposing internal sources or fake scores', () => {
+    const wrapper = mount(JobBrowseList, {
+      props: {
+        jobs: [{
+          job_id: 'j4',
+          company: '示例科技',
+          position: '产品经理',
+          direction: 'AI 产品',
+          location: '上海',
+          sources: ['private-feed'],
+        }],
+      },
+    })
+    expect(wrapper.find('.company-row').text()).toContain('示例科技')
+    expect(wrapper.find('h2').text()).toBe('产品经理')
+    expect(wrapper.text()).toContain('AI 产品')
+    expect(wrapper.text()).not.toContain('private-feed')
+    expect(wrapper.find('.score').exists()).toBe(false)
+  })
+
+  it('renders an extracted opening as one independent job instead of its parent collection', () => {
+    const wrapper = mount(JobBrowseList, {
+      props: {
+        jobs: [{
+          job_id: 'opening-j5-product',
+          parent_job_id: 'j5',
+          company: '示例集团',
+          position: '产品经理',
+          record_kind: 'atomic',
+          recommendation_target: 'opening',
+          opening_quality: 'verified',
+        }],
+      },
+    })
+    expect(wrapper.find('h2').text()).toBe('产品经理')
+    expect(wrapper.text()).not.toContain('算法工程师')
+    expect(wrapper.find('.record').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('部分字段未公开')
+  })
+
+  it('keeps an unpublished recruitment record visible but disables job-level tracking', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        isVip: true,
+        detail: { job: { job_id: 'j-unpublished', company: '示例企业', position: '具体岗位未公开', position_scope: '2027 届校园招聘', opening_quality: 'unpublished' } },
+      },
+    })
+    expect(wrapper.text()).toContain('2027 届校园招聘')
+    expect(wrapper.text()).toContain('暂不能记录投递状态')
+    expect(wrapper.text()).toContain('这条招聘信息没有被删除')
+    expect(wrapper.find('.resume-optimize').exists()).toBe(false)
+    expect(wrapper.find('textarea').exists()).toBe(false)
+  })
+})

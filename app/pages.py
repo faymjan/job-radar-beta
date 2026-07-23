@@ -55,19 +55,20 @@ def _watermark(user):
 
 def _layout(title, body, user=None, csrf="", current=""):
     uname = esc(user["display_name"]) if user else ""
+    is_admin = bool(user and user.get("role") == "admin")
     nav = ""
     if user:
         def nl(href, label, key):
             cur = " aria-current='page' class='active'" if current == key else ""
             return f"<a href='{href}'{cur}>{label}</a>"
         nav = f"""<nav class='nav' aria-label='主导航'>
-          {nl('/jobs','找职位','jobs')}{nl('/for_me','为我推荐','recommend')}
-          {nl('/applications','投递进度','applications')}{nl('/profile','我的','profile')}
+          {nl('/jobs-next','招聘信息','jobs')}{nl('/for_me','为我推荐','recommend')}
+          {nl('/applications','投递进度','applications')}{nl('/profile','我的画像','profile')}
         </nav>
         <div class='account'>
           <button class='account-trigger' type='button' aria-expanded='false' aria-controls='account-menu'>{uname}<span aria-hidden='true'>⌄</span></button>
           <div class='account-menu' id='account-menu' hidden>
-            <a href='/profile'>我的画像</a><a href='/sources'>来源状态</a><button type='button' id='logout'>退出登录</button>
+            <a href='/'>工作台首页</a><a href='/jobs-next'>招聘信息总表</a>{("<a href='/sources'>数据管理</a>") if is_admin else ''}<button type='button' id='logout'>退出登录</button>
           </div>
         </div>"""
     else:
@@ -79,16 +80,25 @@ def _layout(title, body, user=None, csrf="", current=""):
 <meta name='robots' content='noindex,nofollow,noarchive,nosnippet'>
 <meta name='csrf-token' content='{esc(csrf)}'>
 <title>{esc(title)} · job-radar-beta</title>
+<script src='/static/theme-init.js'></script>
 <link rel='stylesheet' href='/static/style.css'>
 </head><body>
-<header class='top'><a class='brand' href='/jobs' aria-label='JobRadar 首页'>JobRadar</a>{nav}<button class='menu-toggle' type='button' aria-label='打开菜单' aria-expanded='false'>☰</button></header>
+<a class='skip-link' href='#main-content'>跳到主内容</a>
+<header class='top'><a class='brand' href='/' aria-label='岗见首页'><span class='brand-mark' aria-hidden='true'>岗</span><span>岗见</span></a>{nav}<button class='theme-toggle' id='theme-toggle' type='button' aria-label='切换深浅主题' title='切换深浅主题'><span aria-hidden='true'>◐</span></button><button class='menu-toggle' type='button' aria-label='打开菜单' aria-expanded='false'>☰</button></header>
 <main class='container' id='main-content'>{body}</main>
-<nav class='mobile-nav' aria-label='移动端导航'>{('<a href="/jobs">职位</a><a href="/for_me">推荐</a><a href="/applications">进度</a><a href="/profile">我的</a>') if user else ''}</nav>
+<nav class='mobile-nav' aria-label='移动端导航'>{('<a href="/jobs-next">信息</a><a href="/for_me">推荐</a><a href="/applications">进度</a><a href="/profile">我的</a>') if user else ''}</nav>
 <div id='toast' class='toast' role='status' aria-live='polite' hidden></div>
-<footer class='foot'>JobRadar · 仅限受邀账号 · 数据按账号隔离</footer>
+<footer class='foot'>岗见 · 招聘信息逐岗拆分 · 数据按账号隔离</footer>
 {_watermark(user)}
 <script src='/static/app.js'></script>
 </body></html>"""
+
+def _page_head(kicker, title, description="", actions=""):
+    """统一业务页标题区：邮件式层级 + 可选的右侧操作。"""
+    return f"""<section class='page-head'>
+      <div class='page-head-copy'><p class='page-kicker'>{esc(kicker)}</p><h1>{esc(title)}</h1>{("<p class='page-description'>"+esc(description)+"</p>") if description else ''}</div>
+      {("<div class='page-actions'>"+actions+"</div>") if actions else ''}
+    </section>"""
 
 def _filter_form(filters, action, extra=None, total=None):
     """通用过滤条(公司/地点/岗位方向/届别/推荐级别/截止状态/投递状态)。GET 提交, 可书签/可 curl。"""
@@ -102,16 +112,16 @@ def _filter_form(filters, action, extra=None, total=None):
     ap = "".join(f"<option value='{esc(a[0])}' {'selected' if f.get('app_status')==a[0] else ''}>{esc(a[1])}</option>" for a in app_opts)
     jiebie = f"<label>届别<input name='jiebie' value='{v('jiebie')}'></label>" if extra and "jiebie" in extra else ""
     return f"""<form class='filters' id='job-filters' method='get' action='{esc(action)}'>
-      <div class='filter-head'><h2>筛选职位</h2><button class='icon-btn filter-close' type='button' aria-label='关闭筛选'>×</button></div>
-      <label>关键词<input name='company' value='{v('company')}' placeholder='公司名称'></label>
+      <div class='filter-head'><h2>筛选招聘信息</h2><button class='icon-btn filter-close' type='button' aria-label='关闭筛选'>×</button></div>
+      <label>公司<input name='company' value='{v('company')}' placeholder='输入公司名称'></label>
       <label>地点<input name='location' value='{v('location')}' placeholder='城市或地区'></label>
-      <label>岗位方向<input name='position' value='{v('position')}' placeholder='岗位或技能'></label>
+      <label>招聘岗位 / 技能<input name='position' value='{v('position')}' placeholder='例如：产品经理、AI 算法'></label>
       {jiebie}
       <label>推荐级别<select name='rec_level'><option value=''>不限</option>{rec_opts}</select></label>
       <label>截止状态<select name='deadline_status'><option value=''>不限</option>{dl}</select></label>
       <label>投递状态<select name='app_status'>{ap}</select></label>
       <input type='hidden' name='sort' value='{v('sort')}'>
-      <div class='filter-actions'><a class='btn ghost' href='{esc(action)}'>重置</a><button class='btn' type='submit'>查看 {esc(total or 0)} 个结果</button></div>
+      <div class='filter-actions'><a class='btn ghost' href='{esc(action)}'>重置</a><button class='btn' type='submit'>查看 {esc(total or 0)} 条信息</button></div>
     </form>"""
 
 def _job_card(m, app_status=""):
@@ -128,13 +138,14 @@ def _job_card(m, app_status=""):
     low_conf = m.get("info_confidence") == "低" or not m.get("location")
     tags = [m.get("industry"), m.get("batch")]
     tags = [esc(x) for x in tags if x][:3]
-    tag_html = "".join(f"<span class='tag'>{x}</span>" for x in tags)
+    action_html = f"<span class='act {ACTION_COLORS.get(action, 'a-backup')}'>{esc(action)}</span>" if action != "—" else ""
+    tag_html = action_html + "".join(f"<span class='tag'>{x}</span>" for x in tags)
     label = f"{m.get('company','')} {m.get('position','')}"
     card = f"""
     <article class='card job-card' data-detail='/job/{jid}'>
       <a class='c-main' href='/job/{jid}' aria-label='查看{esc(label)}详情'>
-        <div class='pos'>{esc(m['position'])}</div>
-        <div class='c-top'><span class='co'>{esc(m['company'])}</span>{("<span aria-hidden='true'>·</span><span class='loc'>"+esc(m.get('location'))+"</span>") if m.get('location') else ''}</div>
+        <div class='c-title'><span class='co'>{esc(m['company'])}</span><span aria-hidden='true'>·</span><span class='pos'>{esc(m['position'])}</span></div>
+        <div class='c-top'>{("<span class='loc'>"+esc(m.get('location'))+"</span>") if m.get('location') else "<span class='loc'>地点待核验</span>"}</div>
       </a>
       <div class='job-tags'>{tag_html}</div>
       <div class='meta'>
@@ -168,51 +179,53 @@ def _cards_grouped(matches):
 def render_index(user, today_run, top_matches, sources=None):
     if not user:
         body = """
-        <section class='hero'>
-          <h1>校招岗位雷达 · 灰度内测</h1>
-          <p>AI 个性化校招岗位推荐。当前为受邀灰度内测,需邀请码注册。</p>
+        <section class='hero hero-public'>
+          <p class='page-kicker'>岗见 · 全网岗位工作台</p>
+          <h1>把分散的招聘信息<br>拆成看得懂的单岗位</h1>
+          <p>按岗位、公司、地点、方向、届别与截止时间逐列筛选，再基于你的画像给出可追溯的匹配建议。</p>
           <a class='btn' href='/login'>登录 / 注册</a>
         </section>
-        <section class='note'>本服务不公开注册;岗位推荐基于你填写的画像动态计算,不承诺任何录取或投中。</section>
+        <section class='note'>当前为受邀内测。岗位推荐来自你确认的画像与可核验岗位数据，不以虚构百分比代替事实。</section>
         """
         return _layout("首页", body)
     t = today_run or {}
-    summary = f"今日采集: 新增 <b>{t.get('new_jobs',0)}</b> / 变更 <b>{t.get('changed_jobs',0)}</b> 岗位 · 评分模式 <b>{esc(t.get('mode','rule'))}</b>" if t else "今日尚无采集运行"
+    new_jobs = t.get('new_jobs', 0) if t else 0
+    changed_jobs = t.get('changed_jobs', 0) if t else 0
+    is_admin = user.get("role") == "admin"
+    healthy = sum(1 for s in (sources or []) if s.get('state') in ('baseline_loaded', 'live_ok'))
     src_line = ""
-    if sources:
-        parts = [f"{esc(s.get('source_id',''))}:{esc(s.get('state','?'))}" for s in sources]
+    if is_admin and sources:
+        parts = [f"<span class='status-pill'>{esc(s.get('source_id',''))}<b>{esc(s.get('state','?'))}</b></span>" for s in sources]
         if parts:
-            src_line = "<div class='summary'>来源状态: " + " · ".join(parts) + "</div>"
-    cards = _cards_grouped((top_matches or [])[:12]) if (top_matches or []) else "<p class='muted'>暂无推荐。请先到「我的画像」完善信息,并等待每日采集评分。</p>"
+            src_line = "<div class='source-strip'><span>信息源</span>" + "".join(parts) + "<a href='/sources'>查看状态 →</a></div>"
+    cards = _cards_grouped((top_matches or [])[:12]) if (top_matches or []) else """<div class='empty-state empty-state-compact'>
+      <span class='empty-mark' aria-hidden='true'>01</span><div><h3>还没有生成优先推荐</h3><p>先确认求职画像，系统才会按你的目标筛选；你也可以直接浏览全部招聘信息。</p></div>
+      <div class='empty-actions'><a class='btn ghost' href='/profile'>完善我的画像</a><a class='btn' href='/jobs-next'>浏览招聘信息</a></div>
+    </div>"""
     body = f"""
-      <h1>你好,{esc(user['display_name'])}</h1>
-      <div class='summary'>{summary}</div>
+      {_page_head('校招岗位雷达 · 求职工作台', '你好，'+str(user['display_name']), '今天先处理高优先级招聘信息，再检查截止日期和投递进度。', "<a class='btn ghost' href='/today'>查看今日更新</a><a class='btn' href='/jobs-next'>打开招聘信息总表</a>")}
+      <section class='metric-grid {"" if is_admin else "metric-grid-3"}' aria-label='今日工作台摘要'>
+        <article class='metric metric-blue'><span>今日新增</span><strong>{esc(new_jobs)}</strong><small>条招聘信息</small></article>
+        <article class='metric metric-orange'><span>今日变更</span><strong>{esc(changed_jobs)}</strong><small>条招聘信息</small></article>
+        <article class='metric metric-green'><span>优先推荐</span><strong>{len(top_matches or [])}</strong><small>条结果</small></article>
+        {("<article class='metric'><span>正常数据源</span><strong>"+str(healthy)+"</strong><small>/ "+str(len(sources or []))+"</small></article>") if is_admin else ''}
+      </section>
       {src_line}
-      <h2>今日优先推荐</h2>
-      <div class='cards'>{cards}</div>
+      <section class='content-section'><div class='section-head'><div><p class='section-index'>01</p><h2>今日优先推荐</h2><p>按公司分组，便于比较同一公司的不同岗位</p></div><a href='/for_me'>查看完整推荐 →</a></div>
+        <div class='cards'>{cards}</div>
+      </section>
     """
     return _layout("首页", body, user=user, csrf=user.get("csrf_token",""))
 
 def render_login(error=""):
     body = f"""
-    <h1>登录 / 注册</h1>
-    <div id='msg' class='msg'>{esc(error)}</div>
-    <div class='tabs'>
-      <button class='tab active' data-tab='login'>已有账号登录</button>
-      <button class='tab' data-tab='reg'>邀请码注册</button>
-    </div>
-    <form id='f-login' class='card'>
-      <label>邮箱<input name='email' type='email' required></label>
-      <label>密码<input name='password' type='password' required></label>
-      <button class='btn' type='submit'>登录</button>
-    </form>
-    <form id='f-reg' class='card' style='display:none'>
-      <label>邀请码<input name='invite_code' required></label>
-      <label>邮箱<input name='email' type='email' required></label>
-      <label>显示名<input name='display_name' required></label>
-      <label>设置密码<input name='password' type='password' required minlength='8'></label>
-      <button class='btn' type='submit'>注册并设置密码</button>
-    </form>
+    <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>岗见 · PRIVATE BETA</p><h1>让每一条岗位信息<br>都有清晰去处</h1><p>整理校招岗位，统一字段、筛选、匹配与投递跟进。</p><ul><li>岗位与公司分列展示</li><li>关键条件清晰易读</li><li>个人投递数据按账号隔离</li></ul></div>
+    <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>岗</span><div><h2>欢迎回来</h2><p>登录后继续管理你的求职进度</p></div></div>
+      <div id='msg' class='msg'>{esc(error)}</div>
+      <div class='tabs' role='tablist'><button class='tab active' data-tab='login' role='tab'>已有账号</button><button class='tab' data-tab='reg' role='tab'>邀请码注册</button></div>
+      <form id='f-login' class='auth-form'><label>邮箱<input name='email' type='email' autocomplete='email' required></label><label>密码<input name='password' type='password' autocomplete='current-password' required></label><button class='btn' type='submit'>登录</button></form>
+      <form id='f-reg' class='auth-form' style='display:none'><label>邀请码<input name='invite_code' required></label><label>邮箱<input name='email' type='email' autocomplete='email' required></label><label>显示名<input name='display_name' autocomplete='name' required></label><label>设置密码<input name='password' type='password' autocomplete='new-password' required minlength='8'></label><button class='btn' type='submit'>注册并设置密码</button></form>
+    </div></section>
     """
     return _layout("登录", body)
 
@@ -220,14 +233,14 @@ def render_jobs(user, jobs, page=1, total=0, page_size=20, filters=None):
     pager_html = _pager("/jobs", page, total, page_size, filters)
     f = filters or {}; active = [(k,v) for k,v in f.items() if v and k not in ('sort','group')]
     chips = "".join(f"<span class='filter-chip'>{esc(v)} <span aria-hidden='true'>×</span></span>" for _,v in active)
-    cards = "<div class='job-list'>"+"".join(_job_card(j) for j in jobs)+"</div>" if jobs else "<div class='empty-state'><h2>没有找到符合条件的岗位</h2><p>尝试减少筛选条件，或清除全部筛选。</p><a class='btn' href='/jobs'>清除筛选</a></div>"
+    cards = "<div class='job-list'>"+"".join(_job_card(j) for j in jobs)+"</div>" if jobs else "<div class='empty-state'><h2>没有找到符合条件的招聘信息</h2><p>尝试减少筛选条件，或清除全部筛选。</p><a class='btn' href='/jobs'>清除筛选</a></div>"
     sort = esc(f.get('sort','recommended'))
-    body = f"""<div class='jobs-page-head'><h1>找职位</h1><p>发现适合你的校招、实习和应届岗位</p>
+    body = f"""<div class='jobs-page-head'><div><p class='page-kicker'>LEGACY WORKSPACE · 可回退版本</p><h1>招聘信息库</h1><p>这里按招聘信息计数，不将未拆分的合集冒充独立岗位</p></div><a class='btn' href='/jobs-next'>试用新版招聘信息总表</a>
       <div class='quick-filters'><a href='/for_me'>为我推荐</a><a href='/today'>今日更新</a><a href='/jobs?deadline_status=CLOSING_SOON'>3天内截止</a><a href='/jobs?deadline_status=ROLLING'>长期有效</a></div></div>
       <div class='mobile-search'><label class='sr-only' for='mobile-keyword'>搜索公司、岗位或技能</label><input id='mobile-keyword' placeholder='搜索公司、岗位或技能'><button class='filter-open btn ghost' type='button'>筛选 {len(active) or ''}</button></div>
       <div class='jobs-workspace'>
         <aside class='filter-panel'>{_filter_form(f, '/jobs', extra=['jiebie'], total=total)}</aside>
-        <section class='results' id='job-results' aria-labelledby='results-title'><div class='results-toolbar'><div><h2 id='results-title'>共 {total:,} 个岗位</h2><p>持续更新并核验岗位信息</p></div><label>排序<select id='sort-select'><option value='recommended' {'selected' if sort=='recommended' else ''}>推荐优先</option><option value='updated' {'selected' if sort=='updated' else ''}>最近更新</option><option value='deadline' {'selected' if sort=='deadline' else ''}>即将截止</option><option value='complete' {'selected' if sort=='complete' else ''}>信息最完整</option><option value='company' {'selected' if sort=='company' else ''}>公司名称</option></select></label></div>
+        <section class='results' id='job-results' aria-labelledby='results-title'><div class='results-toolbar'><div><h2 id='results-title'>共 {total:,} 条招聘信息</h2><p>持续更新、拆分并核验招聘信息</p></div><label>排序<select id='sort-select'><option value='recommended' {'selected' if sort=='recommended' else ''}>推荐优先</option><option value='updated' {'selected' if sort=='updated' else ''}>最近更新</option><option value='deadline' {'selected' if sort=='deadline' else ''}>即将截止</option><option value='complete' {'selected' if sort=='complete' else ''}>信息最完整</option><option value='company' {'selected' if sort=='company' else ''}>公司名称</option></select></label></div>
         <div class='active-filters'>{chips}{("<a href='/jobs'>清除全部</a>") if active else ''}</div>{cards}{pager_html}</section>
         <aside class='detail-preview' aria-label='职位详情预览'><div class='preview-empty'><span aria-hidden='true'>▤</span><h2>选择一个职位查看详情</h2><p>不会离开当前筛选结果</p></div><iframe title='职位详情预览' hidden></iframe></aside>
       </div><div class='drawer-backdrop' hidden></div>"""
@@ -236,12 +249,13 @@ def render_jobs(user, jobs, page=1, total=0, page_size=20, filters=None):
 def render_matches(user, matches, page, total, page_size, tab, filters=None):
     title = "为我推荐" if tab == "for_me" else "即将截止"
     pager_html = _pager(f"/{tab}", page, total, page_size, filters)
-    cards = _cards_grouped(matches) if matches else "<p class='muted'>暂无匹配岗位。请先完善画像,或放宽筛选。</p>"
-    body = f"""<h1>{title}</h1>
-      <p class='muted'>按账号隔离的个性化推荐; 按公司分组。</p>
-      {_filter_form(filters, f'/{tab}')}
-      <div class='cards'>{cards}</div>
-      {pager_html}"""
+    cards = _cards_grouped(matches) if matches else """<div class='empty-state empty-state-compact'>
+      <span class='empty-mark' aria-hidden='true'>0</span><div><h3>当前条件下没有推荐结果</h3><p>完善画像可以提高匹配准确度；已有画像时，可减少左侧筛选条件。</p></div>
+      <div class='empty-actions'><a class='btn ghost' href='/profile'>调整我的画像</a><a class='btn' href='/jobs-next'>浏览全部信息</a></div>
+    </div>"""
+    body = f"""{_page_head('个性化招聘信息雷达', title, '结果仅基于当前账号确认的画像，并按公司分组展示。', "<a class='btn ghost' href='/profile'>调整我的画像</a><a class='btn' href='/jobs-next'>查看全部招聘信息</a>")}
+      <div class='mobile-recommend-tools'><span>{total:,} 条匹配信息</span><button class='filter-open btn ghost' type='button'>筛选招聘信息</button></div>
+      <div class='recommend-layout'><aside class='filter-panel'>{_filter_form(filters, f'/{tab}', total=total)}</aside><section class='recommend-results'><div class='section-head compact'><div><p class='section-index'>RESULTS</p><h2>{total:,} 条匹配招聘信息</h2><p>同一岗位名称会分别展示不同公司的结果</p></div></div><div class='cards'>{cards}</div>{pager_html}</section></div>"""
     return _layout(title, body, user=user, csrf=user.get("csrf_token",""), current="recommend")
 
 def _pager(base, page, total, page_size, filters=None):
@@ -254,7 +268,7 @@ def _pager(base, page, total, page_size, filters=None):
     def link(p):
         return f"{base}?" + "&".join(qs + [f"page={p}"])
     start = (page-1)*page_size+1 if total else 0; end = min(page*page_size,total)
-    p = f"<nav class='pager' aria-label='职位分页'><span>显示 {start}–{end} / 共 {total} 个岗位</span><div>"
+    p = f"<nav class='pager' aria-label='招聘信息分页'><span>显示 {start}–{end} / 共 {total} 条招聘信息</span><div>"
     if page > 1:
         p += f" <a class='pg' href='{esc(link(page-1))}'>上一页</a>"
     if page < total_pages:
@@ -265,10 +279,8 @@ def _pager(base, page, total, page_size, filters=None):
 def render_today(user, diffs, run=None, sources=None):
     items = ""
     for d in diffs:
-        items += f"""<li><span class='tag tag-{esc(d['change_type'])}'>{esc(d['change_type'])}</span>
-          <b>{esc(d['company'])}</b> · {esc(d['position'])} <span class='muted'>{esc(d['location'])}</span></li>"""
-    if not items:
-        items = "<li class='muted'>今日暂无更新。运行每日采集后将在此显示新增/变更岗位。</li>"
+        items += f"""<tr><td data-label='变化'><span class='tag tag-{esc(d['change_type'])}'>{esc(d['change_type'])}</span></td><td data-label='公司'><b>{esc(d['company'])}</b></td><td data-label='岗位'>{esc(d['position'])}</td><td data-label='地点'>{esc(d['location']) or '未标注'}</td></tr>"""
+    empty = not items
     src_line = ""
     if sources:
         parts = [f"{esc(s.get('source_id',''))}:{esc(s.get('state','?'))}(连失{esc(s.get('consecutive_failures',0))})" for s in sources]
@@ -276,7 +288,9 @@ def render_today(user, diffs, run=None, sources=None):
     run_line = ""
     if run:
         run_line = f"<div class='summary'>最近采集: {esc(run.get('collected_at',''))} · 新增{esc(run.get('new_jobs',0))}/变更{esc(run.get('changed_jobs',0))} · 模式{esc(run.get('mode','rule'))}</div>"
-    body = f"<h1>今日更新</h1>{run_line}{src_line}<ul class='diff'>{items}</ul>"
+    head = _page_head('招聘信息 · 每日更新', '今日新增与变更', '把招聘信息变化拆成公司、招聘岗位与地点，方便快速判断。', "<a class='btn' href='/jobs-next'>进入招聘信息总表</a>")
+    content = ("<div class='empty-state empty-state-table'><span class='empty-mark' aria-hidden='true'>✓</span><div><h3>今天还没有新增或变更</h3><p>这里仅展示当天发生变化的招聘信息，完整岗位库仍可继续筛选。</p></div><div class='empty-actions'><a class='btn' href='/jobs-next'>查看全部招聘信息</a></div></div>" if empty else f"<div class='table-scroll'><table class='tbl responsive-table'><thead><tr><th>变化</th><th>公司</th><th>招聘岗位 / 方向</th><th>地点</th></tr></thead><tbody>{items}</tbody></table></div>")
+    body = f"{head}{run_line}{src_line}<section class='table-card'><div class='table-title'><div><p class='section-index'>TODAY</p><h2>招聘信息更新清单</h2></div><span>{len(diffs)} 条记录</span></div>{content}</section>"
     return _layout("今日更新", body, user=user, csrf=user.get("csrf_token",""))
 
 def render_profile(user, profile, draft=None):
@@ -286,36 +300,31 @@ def render_profile(user, profile, draft=None):
     langs = p.get("languages") or {}
     weights = p.get("pref_weights") or {}
     body = f"""
-    <h1>我的画像</h1>
-    <div id='msg' class='msg'></div>
-    <form id='f-profile' class='card'>
-      <label>毕业年份<input name='grad_year' type='number' value='{v('grad_year')}'></label>
-      <label>学历<input name='degree' value='{v('degree')}'></label>
-      <label>本科院校<input name='school_ug' value='{v('school_ug')}'></label>
-      <label>本科专业<input name='major_ug' value='{v('major_ug')}'></label>
-      <label>研究生院校<input name='school_grad' value='{v('school_grad')}'></label>
-      <label>研究生专业<input name='major_grad' value='{v('major_grad')}'></label>
-      <label>项目/实习经历(每行一条)<textarea name='experiences' rows='4'>{esc(chr(10).join(exps))}</textarea></label>
-      <label>语言能力(JSON, 如 {{"英语":"雅思7.0"}} )<textarea name='languages' rows='3'>{esc(json.dumps(langs, ensure_ascii=False))}</textarea></label>
-      <label>意向岗位(逗号分隔)<input name='intent_positions' value='{esc(', '.join(p.get('intent_positions',[]) or []))}'></label>
-      <label>意向行业(逗号分隔)<input name='intent_industries' value='{esc(', '.join(p.get('intent_industries',[]) or []))}'></label>
-      <label>意向城市(逗号分隔)<input name='intent_cities' value='{esc(', '.join(p.get('intent_cities',[]) or []))}'></label>
-      <label>薪资底线<input name='salary_floor' type='number' value='{v('salary_floor')}'></label>
-      <label>技术接受度
-        <select name='tech_tolerance'>
-          {''.join(f"<option value='{o}' {'selected' if p.get('tech_tolerance')==o else ''}>{o}</option>" for o in ['low','mid','high'])}
-        </select></label>
-      <label>排除岗位(逗号分隔)<input name='excluded_positions' value='{esc(', '.join(p.get('excluded_positions',[]) or []))}'></label>
-      <label>职业方向<input name='career_direction' value='{v('career_direction')}'></label>
-      <label>偏好权重(JSON, 可选 career_weight/overseas_weight 等)<textarea name='pref_weights' rows='3'>{esc(json.dumps(weights, ensure_ascii=False))}</textarea></label>
-      <label>自我介绍
-        <textarea name='self_intro' rows='5'>{v('self_intro')}</textarea></label>
-      <div class='row'>
-        <button class='btn' type='button' id='btn-draft'>先用 AI 生成画像草稿</button>
-        <button class='btn sm' type='submit'>直接保存画像</button>
-      </div>
-    </form>
-    <div id='draft-panel' class='card' style='display:none'></div>
+    {_page_head('个人求职画像', '让推荐更接近你真实的选择', '所有事实与偏好均由你确认；AI 只生成可编辑草稿，不会直接覆盖正式画像。')}
+    <div id='msg' class='msg sticky-msg'></div>
+    <div class='profile-layout'><aside class='profile-guide'><p class='section-index'>PROFILE</p><h2>画像如何使用</h2><ol><li><b>事实</b><span>学历、院校、经历与语言</span></li><li><b>目标</b><span>岗位、行业、城市与薪资</span></li><li><b>边界</b><span>排除岗位与技术接受度</span></li></ol><p class='guide-note'>保存后会重新计算当前账号的推荐，不影响其他用户。</p></aside>
+    <div class='profile-main'><form id='f-profile' class='profile-form'>
+      <fieldset><legend><span>01</span>教育背景</legend><p class='fieldset-help'>用于判断届别、学历和专业要求</p><div class='form-grid'>
+        <label>毕业年份<input name='grad_year' type='number' value='{v('grad_year')}' placeholder='例如：2027'></label><label>学历<input name='degree' value='{v('degree')}' placeholder='本科 / 硕士'></label>
+        <label>本科院校<input name='school_ug' value='{v('school_ug')}'></label><label>本科专业<input name='major_ug' value='{v('major_ug')}'></label>
+        <label>研究生院校<input name='school_grad' value='{v('school_grad')}'></label><label>研究生专业<input name='major_grad' value='{v('major_grad')}'></label>
+      </div></fieldset>
+      <fieldset><legend><span>02</span>能力与经历</legend><p class='fieldset-help'>一条一行，方便将经历与岗位要求逐项对照</p><div class='form-grid single'>
+        <label>项目 / 实习经历<textarea name='experiences' rows='5'>{esc(chr(10).join(exps))}</textarea></label>
+        <label>语言能力 <small>JSON，例如 {{"英语":"雅思7.0"}}</small><textarea name='languages' rows='3'>{esc(json.dumps(langs, ensure_ascii=False))}</textarea></label>
+      </div></fieldset>
+      <fieldset><legend><span>03</span>求职目标</legend><p class='fieldset-help'>多个条件使用逗号分隔</p><div class='form-grid'>
+        <label>意向岗位<input name='intent_positions' value='{esc(', '.join(p.get('intent_positions',[]) or []))}' placeholder='产品经理，AI 解决方案'></label><label>职业方向<input name='career_direction' value='{v('career_direction')}'></label>
+        <label>意向行业<input name='intent_industries' value='{esc(', '.join(p.get('intent_industries',[]) or []))}'></label><label>意向城市<input name='intent_cities' value='{esc(', '.join(p.get('intent_cities',[]) or []))}'></label>
+        <label>薪资底线<input name='salary_floor' type='number' value='{v('salary_floor')}'></label><label>技术接受度<select name='tech_tolerance'>{''.join(f"<option value='{o}' {'selected' if p.get('tech_tolerance')==o else ''}>{o}</option>" for o in ['low','mid','high'])}</select></label>
+        <label class='span-2'>排除岗位<input name='excluded_positions' value='{esc(', '.join(p.get('excluded_positions',[]) or []))}'></label>
+      </div></fieldset>
+      <fieldset><legend><span>04</span>补充与权重</legend><p class='fieldset-help'>可直接保存，也可先让 AI 整理成待确认草稿</p><div class='form-grid single'>
+        <label>偏好权重 <small>JSON，可选 career_weight / overseas_weight 等</small><textarea name='pref_weights' rows='3'>{esc(json.dumps(weights, ensure_ascii=False))}</textarea></label>
+        <label>自我介绍<textarea name='self_intro' rows='6'>{v('self_intro')}</textarea></label>
+      </div></fieldset>
+      <div class='profile-actions'><button class='btn ghost' type='button' id='btn-draft'>先用 AI 生成画像草稿</button><button class='btn' type='submit'>保存并更新推荐</button></div>
+    </form><div id='draft-panel' class='card draft-panel' style='display:none'></div></div></div>
     """
     return _layout("我的画像", body, user=user, csrf=user.get("csrf_token",""), current="profile")
 
@@ -342,17 +351,15 @@ def render_applications(user, apps):
     rows = ""
     for a in apps:
         st = a.get("status","")
-        rows += f"""<li><b>{esc(a['company'])}</b> · {esc(a['position'])} <span class='tag'>{esc(APP_STATUS_LABELS.get(st,st))}</span>
-          <span class='muted'>{esc(a.get('location',''))}</span>
-          <span class='muted'>更新 {esc(a.get('updated_at',''))}</span>
-          {esc(a.get('note','')) and ('<span class="note">'+esc(a.get('note',''))+'</span>') or ''}
-          <a class='btn sm ghost' href='/job/{esc(a['job_id'])}'>详情</a></li>"""
-    if not rows:
-        rows = "<li class='muted'>暂无投递记录。在岗位卡片或详情页标记状态后会出现在这里。</li>"
-    body = f"<h1>投递记录</h1><ul class='diff'>{rows}</ul>"
+        rows += f"""<tr><td data-label='公司'><b>{esc(a['company'])}</b></td><td data-label='岗位'><a class='table-link' href='/job/{esc(a['job_id'])}'>{esc(a['position'])}</a></td><td data-label='地点'>{esc(a.get('location','')) or '未标注'}</td><td data-label='状态'><span class='tag status-{esc(st)}'>{esc(APP_STATUS_LABELS.get(st,st))}</span></td><td data-label='备注' class='note-cell'>{esc(a.get('note','')) or '—'}</td><td data-label='更新'>{esc(a.get('updated_at',''))}</td><td data-label='操作'><a class='btn sm ghost' href='/job/{esc(a['job_id'])}'>查看</a></td></tr>"""
+    empty = not rows
+    head = _page_head('投递管道', '投递进度', '把公司、岗位、状态、备注和更新时间放在同一张跟进表中。', "<a class='btn' href='/jobs-next'>继续查找岗位</a>")
+    content = ("<div class='empty-state empty-state-table'><span class='empty-mark' aria-hidden='true'>→</span><div><h3>还没有投递记录</h3><p>在招聘信息列表或详情页标记“想投”“已投递”等状态后，会自动进入这张跟进表。</p></div><div class='empty-actions'><a class='btn' href='/jobs-next'>开始查找招聘信息</a></div></div>" if empty else f"<div class='table-scroll'><table class='tbl responsive-table applications-table'><thead><tr><th>公司</th><th>岗位</th><th>地点</th><th>状态</th><th>备注</th><th>最近更新</th><th><span class='sr-only'>操作</span></th></tr></thead><tbody>{rows}</tbody></table></div>")
+    body = f"{head}<section class='table-card'><div class='table-title'><div><p class='section-index'>PIPELINE</p><h2>全部投递记录</h2></div><span>{len(apps)} 条记录</span></div>{content}</section>"
     return _layout("投递记录", body, user=user, csrf=user.get("csrf_token",""), current="applications")
 
 def render_job(user, job, app=None):
+    is_admin = bool(user and user.get("role") == "admin")
     srcs = job.get("sources")
     if isinstance(srcs, str):
         try: srcs = json.loads(srcs)
@@ -404,6 +411,8 @@ def render_job(user, job, app=None):
     deadline_label = {"ROLLING":"长期有效","UNKNOWN":"截止日期未知","OPEN":"正常开放","CLOSING_SOON":"即将截止","DUE_TODAY":"今日截止","EXPIRED":"已截止","OFFICIAL_CLOSED":"已关闭"}.get(job.get('deadline_status'), job.get('deadline_status') or '截止日期未知')
     ext = f"<a class='btn primary external-apply' data-job='{esc(job['job_id'])}' href='{apply}' target='_blank' rel='noopener noreferrer'>去官网投递 ↗</a><span class='external-hint'>将打开 {esc(domain)}</span>" if valid_apply else "<button class='btn primary' disabled>暂无官网投递链接</button>"
     req = job.get('requirements') or job.get('description') or ''
+    source_section = f"<section class='detail-section'><h2>数据来源</h2><p>{src_line}</p></section>" if is_admin else ""
+    instruction_section = f"<section class='detail-section'><h2>投递说明</h2><p>{apply_instruction}</p></section>" if apply_instruction else ""
     body = f"""<article class='job-detail-page'>
       <header class='detail-header'><p class='eyebrow'>{esc(job['company'])}</p><h1>{esc(job['position'])}</h1><p class='subtitle'>{esc(job.get('location',''))}{(' · '+esc(job.get('industry'))) if job.get('industry') else ''}</p>{dq_html}
         <div class='detail-actions'>{ext}<button class='btn ghost quick-intend' data-job='{esc(job['job_id'])}' type='button'>加入想投</button></div>
@@ -417,7 +426,7 @@ def render_job(user, job, app=None):
       {("<section class='detail-section'><h2>岗位描述与任职要求</h2><p>"+esc(req)+"</p></section>") if req else ''}
       {judges}
       <section class='detail-section'><h2>截止日期</h2><p>{esc(job.get('deadline_at') or deadline_label)}</p></section>
-      <section class='detail-section'><h2>信息来源</h2><p>{src_line}</p>{('<p>'+apply_instruction+'</p>') if apply_instruction else ''}</section>
+      {instruction_section}{source_section}
       <section class='detail-section'><h2>我的投递状态</h2><label for='detail-status'>更新{esc(job['company'])} {esc(job['position'])}投递状态</label><select id='detail-status' class='app-sel' data-job='{esc(job['job_id'])}'>{app_sel}</select></section>
       <section class='detail-section detail-note'><h2>备注</h2><label for='app-note'>记录面试安排、联系人或待办</label><textarea id='app-note' name='note' rows='4'>{esc((app or {}).get('note','') if app else '')}</textarea><button class='btn sm' type='button' id='btn-app-note'>保存备注</button></section>
       <details class='detail-section data-details'><summary>数据说明</summary><p class='muted'>岗位 ID：{esc(job['job_id'])}</p></details>
@@ -452,11 +461,9 @@ def render_sources(user, sources, last_run=None):
     run_line = ""
     if last_run:
         run_line = f"<div class='summary'>最近采集: {esc(last_run.get('collected_at',''))} · 新增{esc(last_run.get('new_jobs',0))}/变更{esc(last_run.get('changed_jobs',0))} · 模式{esc(last_run.get('mode','rule'))}</div>"
-    body = f"""
-    <h1>来源状态</h1>
-    <p class='muted'>登录型来源(腾讯文档/飞书)需浏览器登录态, 服务器端不可直读时如实显示 unavailable/client_sync, 绝不回填合成数据、绝不因此关闭岗位。本服务不谎称「服务端自动监控」。</p>
+    body = f"""{_page_head('数据可靠性', '信息来源状态', '如实展示每个来源的能力、最近尝试与快照，不用合成数据填补暂时不可读的来源。', "<a class='btn ghost' href='/today'>查看今日变更</a>")}
+    <section class='notice'><b>登录型来源说明</b><p>腾讯文档、飞书等来源需要浏览器登录态。服务器不可直读时会明确标记 unavailable / client_sync，不因此自动关闭已有岗位。</p></section>
     {run_line}
-    <table class='tbl'><thead><tr><th>来源</th><th>状态</th><th>能力</th><th>说明</th><th>最近成功</th><th>最近尝试</th><th>最近成功快照</th><th>连续失败</th><th>条数</th></tr></thead>
-    <tbody>{rows}</tbody></table>
+    <section class='table-card'><div class='table-title'><div><p class='section-index'>SOURCES</p><h2>来源运行明细</h2></div><span>{len(sources or [])} 个来源</span></div><div class='table-scroll'><table class='tbl sources-table'><thead><tr><th>来源</th><th>状态</th><th>能力</th><th>说明</th><th>最近成功</th><th>最近尝试</th><th>最近成功快照</th><th>连续失败</th><th>条数</th></tr></thead><tbody>{rows}</tbody></table></div></section>
     """
     return _layout("来源状态", body, user=user, csrf=user.get("csrf_token",""))

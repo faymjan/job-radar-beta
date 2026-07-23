@@ -1,0 +1,15 @@
+{
+  "feeds": [
+    {
+      "id": "example_employer_careers",
+      "name": "示例雇主官方招聘页",
+      "company": "示例公司",
+      "industry": "示例行业",
+      "url": "https://careers.example.com/jobs",
+      "discoverJobLinks": true,
+      "linkPattern": "^/jobs/[a-z0-9-]+$",
+      "maxPages": 20,
+      "allowWhenRobotsUnavailable": false
+    }
+  ]
+}

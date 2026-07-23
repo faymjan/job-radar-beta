@@ -22,6 +22,8 @@ import os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, te
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 APP = os.path.join(ROOT, "app")
+sys.path.insert(0, APP)
+import store as _store
 PORT = int(os.environ.get("TEST_PORT", "38099"))
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -37,13 +39,16 @@ def start_server(data_dir, db_path):
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
+        "JOBRADAR_BIND": "127.0.0.1",
         "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
         "JOBRADAR_RECONCILE_MODE": "0",   # 闭环验证绕过 reconcile(由 #一.5 真实回归专门测试)
         "PYTHONPATH": APP,
     })
     p = subprocess.Popen([sys.executable, "job_radar.py", "serve"],
                          cwd=APP, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for _ in range(40):
+    # 真实基线已超过 1.3 万条，重启时需要完成存量结构标记；
+    # 验收窗口覆盖慢机器，不把正常启动误判为端口失败。
+    for _ in range(120):
         try:
             r = urllib.request.urlopen(f"{BASE}/api/health", timeout=2)
             if r.status == 200:
@@ -99,6 +104,12 @@ def main():
         else:
             print(f"[FAIL] {msg}")
             fails.append(msg)
+
+    # 招聘信息结构分类不得把常见复合职位名误判为多岗位合集。
+    check(_store.classify_record_kind("产品经理") == "atomic", "产品经理识别为结构清晰的单职位信息")
+    check(_store.classify_record_kind("销售管培生") == "atomic", "销售管培生不因业务词+职级词被误判为合集")
+    check(_store.classify_record_kind("产品经理、算法工程师") == "collection", "两个明确职位识别为多岗位合集")
+    check(_store.classify_record_kind("具体参见官网") == "unresolved", "无具体职位的线索保持待整理")
 
     # ---------- 真实数据导入(取代合成 seed) ----------
     r0 = run("initdb")
@@ -158,6 +169,9 @@ def main():
         st, a1 = req("POST","/api/register",{"invite_code":inv1,"email":"a@example.com","display_name":"Alice","password":"Str0ngPass!1"})
         st, b1 = req("POST","/api/register",{"invite_code":inv2,"email":"b@example.com","display_name":"Bob","password":"Str0ngPass!2"})
         check(a1.get("ok") and b1.get("ok"), "两账号注册+登录成功")
+        c = _db(data_dir)
+        c.execute("UPDATE users SET membership_tier='vip' WHERE email IN (?,?)", ("a@example.com", "b@example.com"))
+        c.commit(); c.close()
         cookieA, csrfA = login_get_cookie("a@example.com","Str0ngPass!1")
         cookieB, csrfB = login_get_cookie("b@example.com","Str0ngPass!2")
 
@@ -214,6 +228,9 @@ def main():
         st, bobreg = req("POST","/api/register",{"invite_code":inv3,"email":"bob@example.com",
             "display_name":"Bob","password":"Str0ngPass!3"})
         check(bobreg.get("ok"), "Bob 注册成功")
+        c = _db(data_dir)
+        c.execute("UPDATE users SET membership_tier='vip' WHERE email=?", ("bob@example.com",))
+        c.commit(); c.close()
         from fixtures import BOB_FIXTURE
         cookieBob, csrfBob = login_get_cookie("bob@example.com","Str0ngPass!3")
         prof_payload = {k: BOB_FIXTURE[k] for k in
@@ -228,11 +245,23 @@ def main():
         check(bp.get("school_ug")=="北京交通大学" and bp.get("major_grad")=="生物统计与数据科学",
               "Bob 修正资料正确(北京交通大学/KTH生物统计与数据科学)")
         check("雅思6.5" in json.dumps(bp.get("languages",{}), ensure_ascii=False), "Bob 语言(雅思6.5)已保存")
+        # 个性化推荐现在是显式 VIP 能力；本用例将 Bob 开通为 VIP 后再验收评分。
+        c = _db(data_dir)
+        c.execute("UPDATE users SET membership_tier='vip' WHERE email=?", ("bob@example.com",))
+        c.commit(); c.close()
         # 重评(全量评分含 Bob)
         run("collect")
         st, rec = req("GET","/api/recommend", cookie=cookieBob)
         matches = rec.get("matches") or []
         check(st==200 and len(matches) >= 1, f"Bob 推荐从 DB 动态读取(返回 {len(matches)} 条匹配, ≥1)")
+        st, rec_v2 = req("GET", "/api/v2/recommendations?pageSize=3", cookie=cookieBob)
+        rec_v2_items = rec_v2.get("items") or []
+        check(st==200 and len(rec_v2_items)>=1 and all(item.get("match") for item in rec_v2_items) and
+              rec_v2.get("countUnit")=="personalized_job_target" and
+              all(item.get("record_kind")=="atomic" for item in rec_v2_items),
+              f"VIP 推荐 API 只返回岗位级精选，不混入父招聘合集"
+              f"(status={st}, count={len(rec_v2_items)}, unit={rec_v2.get('countUnit')}, "
+              f"kinds={[item.get('record_kind') for item in rec_v2_items]})")
 
         # 纯技术岗须排在至少一条非技术/产品/分析岗之后
         def is_pure_tech(j):
@@ -277,6 +306,101 @@ def main():
                 got_429 = True
                 break
         check(got_429, "登录高频失败触发 429 限流")
+
+        # ===== 将 B 恢复为普通会员，验证免费功能边界 =====
+        c = _db(data_dir)
+        c.execute("UPDATE users SET membership_tier='free',membership_expires_at=NULL WHERE email=?", ("b@example.com",))
+        c.commit(); c.close()
+        # 普通用户不可见内部来源，管理员才可访问
+        st, normal_jobs = req("GET","/api/v2/jobs?pageSize=1", cookie=cookieB)
+        normal_item = (normal_jobs.get("items") or [{}])[0]
+        internal_keys = {"sources","source_id","source_job_key","job_key","job_version","notice_url","direction_inferred"}
+        check(st==200 and not (internal_keys & set(normal_item.keys())), "普通用户岗位 API 不返回来源标识和内部字段")
+        check(normal_item.get("match") is None, "普通非VIP账号的岗位 API 不返回个性化匹配数据")
+        check(normal_jobs.get("countUnit")=="job",
+              "岗位库 API 明确使用单岗位计数口径")
+        check(normal_item.get("record_kind")=="atomic",
+              "用户岗位库每一行都代表一个岗位")
+        st, normal_filters = req("GET","/api/v2/job-filters", cookie=cookieB)
+        check(st==200 and "sources" not in normal_filters and
+              normal_filters.get("recordKinds")==["atomic"] and
+              normal_filters.get("industries") and normal_filters.get("batches") and
+              isinstance(normal_filters.get("companyNatures"), list) and normal_filters.get("recruitmentTargets") and
+              normal_filters.get("countUnit")=="job",
+              "普通用户筛选 API 不返回数据源，并返回行业、企业性质、批次和招聘对象")
+        st, _ = req("GET","/api/sources", cookie=cookieB)
+        check(st==403, f"普通用户访问来源状态 API 被拒 (status={st})")
+        st, free_recommend = req("GET", "/api/recommend", cookie=cookieB)
+        check(st==403 and (free_recommend.get("error") or {}).get("code")=="vip_required",
+              "普通非VIP账号不可调用个性化推荐接口")
+        st, free_recommend_v2 = req("GET", "/api/v2/recommendations", cookie=cookieB)
+        check(st==403 and (free_recommend_v2.get("error") or {}).get("code")=="vip_required",
+              "普通非VIP账号不可读取新版推荐决策清单")
+        st, _ = req("GET","/sources", cookie=cookieB)
+        check(st==403, f"普通用户访问来源管理页被拒 (status={st})")
+        st, _ = req("GET","/api/v2/admin/openings", cookie=cookieB)
+        check(st==403, f"普通用户不可读取岗位拆分证据 (status={st})")
+        st, _ = req("POST", "/api/v2/admin/openings/ai-extract", {"limit":1}, cookie=cookieB, csrf=csrfB)
+        check(st==403, f"普通用户不可运行AI岗位提取 (status={st})")
+
+        # A 提升为管理员后继续执行真实来源状态验收，验证不是全局删除能力。
+        c = _db(data_dir)
+        c.execute("UPDATE users SET role='admin' WHERE email=?", ("a@example.com",))
+        c.commit(); c.close()
+        st, admin_session = req("GET","/api/v2/session", cookie=cookieA)
+        check(st==200 and (admin_session.get("user") or {}).get("role")=="admin" and
+              (admin_session.get("user") or {}).get("membershipTier")=="vip" and
+              (admin_session.get("features") or {}).get("vipMatching") is True,
+              "管理员角色与VIP能力由会话接口明确返回")
+
+        # ===== 招聘信息→独立岗位候选：仅管理员生成/审核 =====
+        st, generated = req("POST", "/api/v2/admin/openings/extract", {"limit": 100}, cookie=cookieA, csrf=csrfA)
+        opening_result = generated.get("result") or {}
+        check(st==200 and (generated.get("stats") or {}).get("candidates",0)>0,
+              f"系统已生成待审核子岗位(本次新增 {opening_result.get('newCandidates',0)} 个)")
+        check((generated.get("stats") or {}).get("verified",0)==0,
+              "生成候选后不自动计为已核验独立岗位")
+        opening_stats = generated.get("stats") or {}
+        check("duplicateGroups" in opening_stats and opening_stats.get("aiAvailable") is False,
+              "管理员统计明确返回疑似重复组和AI服务可用状态")
+        before_ai_candidates = opening_stats.get("candidates", 0)
+        st, ai_unavailable = req("POST", "/api/v2/admin/openings/ai-extract", {"limit":1},
+                                 cookie=cookieA, csrf=csrfA)
+        st_stats, after_ai = req("GET", "/api/v2/admin/openings/stats", cookie=cookieA)
+        check(st==503 and (ai_unavailable.get("error") or {}).get("code")=="ai_not_configured" and
+              st_stats==200 and (after_ai.get("stats") or {}).get("candidates")==before_ai_candidates,
+              "AI未配置时返回可理解的503且不写入候选")
+        st, review_list = req("GET", "/api/v2/admin/openings?status=candidate&keyword=%E4%BA%A7%E5%93%81&pageSize=50", cookie=cookieA)
+        review_items = review_list.get("items") or []
+        opening_item = next((item for item in review_items if (item.get("duplicate_count") or 0) <= 1
+                             and item.get("company") and item.get("position")),
+                            review_items[0] if review_items else {})
+        check(st==200 and opening_item.get("evidence",{}).get("source_text") and opening_item.get("parent_job_id"),
+              "管理员审核 API 返回父记录和字符级证据")
+        st, duplicate_list = req("GET", "/api/v2/admin/openings?status=candidate&duplicatesOnly=true&pageSize=10", cookie=cookieA)
+        check(st==200 and all((item.get("duplicate_count") or 0)>1 for item in duplicate_list.get("items", [])),
+              "疑似重复筛选只返回跨父记录重复候选")
+        opening_id = opening_item.get("opening_id")
+        parent_id = opening_item.get("parent_job_id")
+        if opening_id:
+            verified_before = (review_list.get("stats") or {}).get("verified", 0)
+            st, reviewed = req("PUT", f"/api/v2/admin/openings/{opening_id}",
+                               {"reviewStatus":"verified","fields":{"company":opening_item.get("company", ""),
+                                "position":opening_item.get("position", "")}}, cookie=cookieA, csrf=csrfA)
+            check(st==200 and (reviewed.get("stats") or {}).get("verified",0)==verified_before+1,
+                  f"管理员核验后已核验岗位数才增加(status={st}, response={reviewed})")
+            st, parent_detail = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
+            verified_children = parent_detail.get("verifiedOpenings") or []
+            check(st==200 and any(x.get("opening_id")==opening_id for x in verified_children),
+                  f"父招聘信息详情仅展示已核验独立岗位(status={st}, children={len(verified_children)})")
+            st, opening_application = req("POST", "/api/v2/applications",
+                                          {"jobId":opening_id,"status":"intended","note":"岗位级验收"},
+                                          cookie=cookieA, csrf=csrfA)
+            check(st==201 and (opening_application.get("application") or {}).get("job_id")==opening_id,
+                  "VIP 可对合集内具体岗位独立记录想投与备注")
+            st, parent_after_opening = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
+            check(st==200 and not parent_after_opening.get("application"),
+                  "具体岗位投递状态不会写到父招聘合集")
 
         # ===== #25 真实数据验收汇总 =====
         st, smeta = req("GET","/api/sources", cookie=cookieA)

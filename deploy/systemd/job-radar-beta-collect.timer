@@ -1,10 +1,9 @@
 [Unit]
-Description=job-radar-beta 每日采集定时(候选定时器, 默认未启用)
-Documentation=等待服务器端人工复核后再 enable
+Description=JobRadar 来源增量监控定时器
 
 [Timer]
-# 每日固定时间执行(示例 03:17, 可按运维窗口调整)
-OnCalendar=*-*-* 03:17:00
+# 每 6 小时运行一次，避开整点高峰。
+OnCalendar=*-*-* 02,08,14,20:17:00
 Persistent=true
 Unit=job-radar-beta-collect.service
 

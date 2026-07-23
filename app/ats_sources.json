@@ -1,0 +1,85 @@
+{
+  "feeds": [
+    {
+      "id": "figma",
+      "provider": "greenhouse",
+      "board": "figma",
+      "company": "Figma",
+      "industry": "互联网/软件",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://www.figma.com/careers/"
+    },
+    {
+      "id": "canonical",
+      "provider": "greenhouse",
+      "board": "canonical",
+      "company": "Canonical",
+      "industry": "云计算/开源软件",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://canonical.com/careers"
+    },
+    {
+      "id": "coinbase",
+      "provider": "greenhouse",
+      "board": "coinbase",
+      "company": "Coinbase",
+      "industry": "金融科技/区块链",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://www.coinbase.com/careers"
+    },
+    {
+      "id": "dropbox",
+      "provider": "greenhouse",
+      "board": "dropbox",
+      "company": "Dropbox",
+      "industry": "云存储/企业软件",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://jobs.dropbox.com/"
+    },
+    {
+      "id": "coreweave",
+      "provider": "greenhouse",
+      "board": "coreweave",
+      "company": "CoreWeave",
+      "industry": "人工智能/云计算",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://www.coreweave.com/careers"
+    },
+    {
+      "id": "appian",
+      "provider": "greenhouse",
+      "board": "appian",
+      "company": "Appian",
+      "industry": "企业软件/人工智能",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://careers.appian.com/"
+    },
+    {
+      "id": "shieldai",
+      "provider": "lever",
+      "board": "shieldai",
+      "company": "Shield AI",
+      "industry": "人工智能/航空航天",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://shield.ai/careers/"
+    },
+    {
+      "id": "linear",
+      "provider": "ashby",
+      "board": "Linear",
+      "company": "Linear",
+      "industry": "企业软件/项目管理",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://linear.app/careers"
+    },
+    {
+      "id": "ashby",
+      "provider": "ashby",
+      "board": "ashby",
+      "company": "Ashby",
+      "industry": "企业软件/人力资源科技",
+      "companyNature": "外资企业",
+      "evidenceUrl": "https://www.ashbyhq.com/careers"
+    }
+  ]
+}

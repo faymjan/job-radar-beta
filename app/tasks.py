@@ -49,6 +49,7 @@ def pool_job_to_v4(j):
         "position": position,
         "location": location,
         "industry": (j.get("industry") or "").strip(),
+        "company_nature": (j.get("company_nature") or j.get("nature") or "").strip(),
         "batch": batch,
         "jiebie_years": jiebie,
         "requirements": (j.get("requirements") or "").strip(),
@@ -106,7 +107,7 @@ def import_baseline(path=None):
     return new_n, unchanged_n, skipped
 
 def collect(snapshot_tag=None):
-    """每日采集监控: 读取四来源 → 差异 → 全量重评 → shadow 推送。
+    """每日采集监控: 读取全部登记来源 → 差异 → 全量重评 → shadow 推送。
     诚实状态机(验收 #一.2/#一.3/#一.5):
       - 来源可直读(客户端已同步真实快照) → live_ok + 记录出现轨迹
       - 来源不可读(无登录态/无导入文件) → unavailable, 绝不关岗
@@ -178,8 +179,8 @@ def collect(snapshot_tag=None):
     return {"new": new_n, "changed": changed_n, "scored_users": scored_users, "mode": mode}
 
 # ============ 客户端同步处理(验收 #一.7 / #三 / #四) ============
-# 允许的来源集合(验收 #六: 仅 td1/td4/fs24/xiaolin)。
-ALLOWED_SOURCES = ("td1", "td4", "fs24", "xiaolin")
+# 允许的来源集合只来自服务端静态登记，不接受客户端自报的新来源。
+ALLOWED_SOURCES = tuple(source["id"] for source in config.SOURCES)
 
 # demo 标记(仅 TEST_MODE 闭环验证用; 生产环境禁止进入, 验收 #六)。
 _DEMO_MARKERS = ("示例科技", "example.com/job/")
@@ -335,7 +336,11 @@ def _build_reconcile_report(new_n, changed_n, cats, seen_sources, snapshot_tag):
     }
 
 
-SOURCE_PRIORITY = {"td1": 1, "td4": 2, "fs24": 3, "xiaolin": 4}
+SOURCE_PRIORITY = {
+    "td1": 1, "td4": 2, "fs24": 3, "xiaolin": 4,
+    "wps_summary": 5, "td_spring26": 6,
+    "wps_foreign_june": 7, "wps_foreign_july": 8,
+}
 _MERGE_FIELDS = ("company", "position", "location", "industry", "batch", "jiebie_years",
                  "requirements", "apply_url", "apply_instruction", "notice_url",
                  "deadline_at", "deadline_raw", "deadline_evidence", "recruit_status")
@@ -535,4 +540,3 @@ def sync_cron():
     if report is not None:
         out["classification"] = {k: v["count"] for k, v in report["classification"].items()}
     return out
-

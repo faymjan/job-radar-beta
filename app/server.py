@@ -13,11 +13,38 @@
 import json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import config, store, auth, scoring, pages
+import config, store, auth, scoring, pages, job_translation
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
 
-def _job_public(job):
+def _infer_job_direction(job):
+    """Fill a missing direction with a transparent, deterministic text classification."""
+    industry = str(job.get("industry") or "").strip()
+    if industry:
+        return industry, False
+    text = " ".join(str(job.get(key) or "") for key in ("company", "position", "requirements")).lower()
+    groups = (
+        ("AI / 算法", ("ai", "人工智能", "大模型", "算法", "机器学习", "深度学习")),
+        ("产品", ("产品经理", "产品运营", "产品策划", "product")),
+        ("财务 / 审计", ("审计", "税务", "会计", "财务", "投融资")),
+        ("金融", ("银行", "证券", "保险", "金融", "投行")),
+        ("咨询 / 解决方案", ("咨询", "解决方案", "售前", "顾问")),
+        ("软件 / 研发", ("开发", "软件", "前端", "后端", "java", "python", "测试工程师")),
+        ("硬件 / 工程", ("硬件", "芯片", "半导体", "电机", "机械", "工程技术")),
+        ("市场 / 营销", ("市场", "营销", "销售", "商务", "渠道")),
+        ("运营", ("运营", "发行", "商业化", "用户增长")),
+        ("设计 / 内容", ("设计", "美术", "动画", "视频", "内容创作")),
+        ("供应链 / 制造", ("供应链", "生产", "制造", "工艺", "品质")),
+        ("生物 / 医药", ("生物", "医药", "制药", "临床", "化学")),
+        ("游戏", ("游戏", "关卡策划", "ue开发")),
+        ("职能 / 管理", ("管培", "人力", "行政", "综合管理", "法务")),
+    )
+    for label, keywords in groups:
+        if any(keyword in text for keyword in keywords):
+            return label, True
+    return "综合岗位", True
+
+def _job_public(job, include_internal=False):
     """Stable v2 representation; never includes user data from another account."""
     if not job: return None
     out = dict(job)
@@ -25,6 +52,82 @@ def _job_public(job):
         if isinstance(out.get(key), str):
             try: out[key] = json.loads(out[key] or "[]")
             except Exception: out[key] = fallback
+    if not str(out.get("requirements") or "").strip() and out.get("enriched_requirements"):
+        out["requirements"] = out.get("enriched_requirements")
+    out.pop("enriched_requirements", None)
+    if isinstance(out.get("skills"), str):
+        try: out["skills"] = json.loads(out.get("skills") or "[]")
+        except Exception: out["skills"] = []
+    out["company_nature"] = store.extract_company_nature(out.get("industry") or "", out.get("company_nature") or "")
+    out["industry"] = store.clean_industry_label(out.get("industry") or "")
+    out["facts_verified"] = bool(
+        str(out.get("industry") or "").strip()
+        and str(out.get("company_nature") or "").strip()
+        and str(out.get("industry_basis") or "").strip()
+        and str(out.get("company_nature_basis") or "").strip()
+    )
+    out["direction"], out["direction_inferred"] = _infer_job_direction(out)
+    # 推荐查询可能在缓存任务完成前返回刚同步的英文岗位；标题词典可即时提供
+    # 保守中文检索层。完整官网要求译文仍只读取带哈希的持久缓存。
+    if not str(out.get("company_zh") or "").strip():
+        out["company_zh"] = job_translation.company_translation(out.get("company"))
+    if not str(out.get("position_zh") or "").strip():
+        out["position_zh"] = job_translation.title_translation(out.get("position"))
+    out["translation_available"] = bool(
+        str(out.get("company_zh") or "").strip()
+        or str(out.get("position_zh") or "").strip()
+        or str(out.get("requirements_zh") or "").strip()
+    )
+    # VIP 推荐已经在岗位级质量门槛处确认了目标边界；不要在序列化时把
+    # “研究岗/业务方向”等非典型岗位名重新降回待整理。
+    if out.get("recommendation_target") in ("atomic", "opening"):
+        out["record_kind"] = "atomic"
+    else:
+        out["record_kind"] = store.classify_record_kind(out.get("position"), out.get("company"))
+    out.pop("job_collection", None)
+    if not include_internal:
+        # 来源标识、合并键和内部推断标记仅限管理员。
+        # 这里在 API 边界删除，不依赖前端隐藏。
+        for key in ("sources", "source_id", "source_job_key", "job_key", "job_version",
+                    "deadline_raw", "deadline_evidence", "notice_url", "direction_inferred",
+                    "enrichment_source_url", "enrichment_status", "enrichment_error",
+                    "company_nature_basis", "industry_basis"):
+            out.pop(key, None)
+    return out
+
+def _jobs_public(items, include_internal=False):
+    return [_job_public(item, include_internal=include_internal) for item in (items or [])]
+
+def _admin_user_public(item):
+    """管理员用户目录的唯一输出契约；不返回密码、画像或简历正文。"""
+    item = item or {}
+    return {
+        "userId": item.get("user_id"),
+        "email": item.get("email"),
+        "displayName": item.get("display_name"),
+        "role": item.get("role"),
+        "membershipTier": item.get("membership_tier"),
+        "membershipExpiresAt": item.get("membership_expires_at"),
+        "membershipActive": bool(item.get("membership_active")),
+        "accountStatus": item.get("account_status"),
+        "createdAt": item.get("created_at"),
+        "lastActiveAt": item.get("last_active_at"),
+        "applicationCount": int(item.get("application_count") or 0),
+        "resumeCount": int(item.get("resume_count") or 0),
+    }
+
+def _match_public(match):
+    """Return the signed-in user's structured match result in a frontend-safe shape."""
+    if not match: return None
+    out = dict(match)
+    for key, fallback in (("reasons", []), ("gaps", []),
+                          ("capability_evidence", {}), ("preference_evidence", {})):
+        if isinstance(out.get(key), str):
+            try: out[key] = json.loads(out[key] or ("[]" if isinstance(fallback, list) else "{}"))
+            except Exception: out[key] = fallback
+    # These versions are internal cache controls rather than product information.
+    for key in ("user_id", "job_version", "profile_version", "preference_version", "model_version"):
+        out.pop(key, None)
     return out
 
 def _send_json(h, code, obj, extra=None):
@@ -55,6 +158,22 @@ def _draft_public(d):
         "structured": structured,
         "created_at": d.get("created_at"),
     }
+
+
+def _profile_payload(uid, is_vip):
+    """Current-user-only profile plus an explainable readiness diagnosis."""
+    profile = store.get_profile(uid)
+    recommendations = []
+    if profile and is_vip:
+        recommendations, _, _, _ = scoring.search_vip_recommendations(uid, page=1, page_size=40)
+    insights = scoring.build_profile_insights(profile, recommendations, vip_unlocked=is_vip)
+    if not is_vip:
+        # 证据级优势/缺口诊断属于 VIP 决策能力，在 API 边界脱敏。
+        insights = dict(insights)
+        insights["strengths"] = []
+        insights["blindSpots"] = []
+        insights["premiumLocked"] = True
+    return {"profile":profile, "hasProfile":profile is not None, "insights":insights}
 
 def _send_html(h, html, code=200):
     body = html.encode("utf-8")
@@ -119,9 +238,13 @@ class Handler(BaseHTTPRequestHandler):
     # ---- 鉴权辅助 ----
     def _require_session(self):
         sid = _session_of(self)
-        if not sid: return None, _send_json(self, 401, {"error": "no_session"})
+        if not sid:
+            _send_json(self, 401, {"error": "no_session"})
+            return None, True
         s = store.get_session(sid)
-        if not s: return None, _send_json(self, 403, {"error": "session_invalid"})
+        if not s:
+            _send_json(self, 403, {"error": "session_invalid"})
+            return None, True
         return s, None
 
     def _require_csrf(self, s):
@@ -224,9 +347,113 @@ class Handler(BaseHTTPRequestHandler):
                 s, err = self._require_session()
                 if err: return
                 uid = s["user_id"]
+                actor = store.get_user_by_id(uid)
+                is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
+                is_superadmin = bool(actor and actor.get("role") == "superadmin")
+                is_vip = store.is_vip_user(actor)
                 if u.path == "/api/v2/session":
-                    user = store.get_user_by_id(uid)
-                    return _send_json(self, 200, {"user":{"displayName":user.get("display_name","") if user else ""},"csrfToken":s.get("csrf_token","")})
+                    return _send_json(self, 200, {
+                        "user": {
+                            "displayName": actor.get("display_name", "") if actor else "",
+                            "email": actor.get("email", "") if actor else "",
+                            "role": actor.get("role", "user") if actor else "user",
+                            "membershipTier": "vip" if is_vip else "free",
+                            "membershipExpiresAt": actor.get("membership_expires_at") if actor else None,
+                        },
+                        "features": {"admin": is_admin, "vipMatching": is_vip, "profileIntelligence": is_vip,
+                                     "resumeManagement": is_vip, "targetedResume": is_vip,
+                                     "superadmin": is_superadmin, "sourceManagement": is_superadmin,
+                                     "companyMonitoring": True, "emailAlerts": is_vip},
+                        "csrfToken": s.get("csrf_token", ""),
+                    })
+                if u.path == "/api/v2/admin/sources":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看来源链接与授权健康状态"}})
+                    return _send_json(self, 200, {
+                        "items": store.get_source_management_rows(),
+                        "security": {
+                            "credentialsStored": False,
+                            "message": "服务端不保存第三方文档明文密码或浏览器 Cookie；登录型来源失效后需重新授权并上传新快照。",
+                        },
+                    })
+                if u.path == "/api/v2/admin/users":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可查看用户与权限"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["30"])[0] or 30), 100))
+                    except ValueError: page_size = 30
+                    items, total, page, page_size = store.list_users_for_admin(
+                        q.get("keyword", [""])[0], page, page_size)
+                    public_items = [_admin_user_public(item) for item in items]
+                    return _send_json(self, 200, {"items":public_items,"page":page,"pageSize":page_size,
+                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                if u.path == "/api/v2/companies":
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["24"])[0] or 24), 50))
+                    except ValueError: page_size = 24
+                    items, total, page, page_size = store.list_companies(
+                        uid, keyword=q.get("keyword", [""])[0],
+                        industry=q.get("industry", [""])[0],
+                        company_nature=q.get("companyNature", [""])[0],
+                        watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
+                        page=page, page_size=page_size, sort=q.get("sort", ["jobs"])[0])
+                    return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
+                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                if u.path.startswith("/api/v2/companies/"):
+                    company_key = urllib.parse.unquote(u.path[len("/api/v2/companies/"):]).strip("/")
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["40"])[0] or 40), 50))
+                    except ValueError: page_size = 40
+                    payload = store.get_company_catalog(uid, company_key, page, page_size)
+                    if not payload:
+                        return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在或暂无可展示岗位"}})
+                    app_map = store.get_application_status_map(uid)
+                    match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in payload["items"]]) if is_vip else {}
+                    public_jobs = []
+                    for row in payload["items"]:
+                        item = _job_public(row, include_internal=is_admin)
+                        item["applicationStatus"] = app_map.get(row["job_id"], "")
+                        item["match"] = _match_public(match_map.get(row["job_id"]))
+                        public_jobs.append(item)
+                    payload["items"] = public_jobs
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/recommendation-chat":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"对话式岗位精选为 VIP 功能"}})
+                    return _send_json(self, 200, {
+                        "messages": store.list_recommendation_messages(uid),
+                        "preferences": store.get_recommendation_preferences(uid),
+                    })
+                if u.path == "/api/v2/notification-preferences":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"岗位邮件提醒为 VIP 功能"}})
+                    return _send_json(self, 200, {"preferences":store.get_notification_preferences(uid)})
+                if u.path == "/api/v2/admin/openings/stats":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可查看岗位拆分统计"}})
+                    return _send_json(self, 200, {"stats":store.get_opening_stats()})
+                if u.path == "/api/v2/admin/openings":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可审核岗位拆分"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["30"])[0] or 30), 50))
+                    except ValueError: page_size = 30
+                    status = q.get("status", ["candidate"])[0]
+                    keyword = q.get("keyword", [""])[0]
+                    duplicates_only = q.get("duplicatesOnly", ["0"])[0] in ("1", "true", "yes")
+                    items, total, page, page_size = store.list_opening_candidates(
+                        status, keyword, page, page_size, duplicates_only=duplicates_only)
+                    return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
+                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size),"stats":store.get_opening_stats()})
                 if u.path == "/api/v2/jobs":
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
@@ -236,31 +463,119 @@ class Handler(BaseHTTPRequestHandler):
                     ok, retry = self._rate("api_jobs", uid)
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
                     page_size = max(1, min(req_ps, config.ABUSE_PAGE_SIZE))
-                    filters = {k: q.get(k, [""])[0] for k in ("keyword","company","location","position","jiebie","deadline_status","source","sort","app_status","rec_level")}
+                    filter_keys = ["keyword","company","location","position","industry","company_nature","batch","jiebie",
+                                   "salary","education","employment_type","deadline_status","sort","app_status","record_kind"]
+                    if is_vip: filter_keys.append("rec_level")
+                    if is_admin: filter_keys.append("source")
+                    filters = {k: q.get(k, [""])[0] for k in filter_keys}
                     filters["_uid"] = uid
-                    jobs, total, page, page_size = store.search_jobs(filters, page, page_size)
+                    requested_scope = q.get("scope", ["opportunities"])[0]
+                    # 求职者岗位库始终以单岗位为单位；原始招聘记录只保留给管理员治理。
+                    opportunity_scope = requested_scope != "records" or not is_admin
+                    scope_name = "opportunities" if opportunity_scope else "records"
+                    browse_ok, browse_retry = store.job_browse_allowed(
+                        uid, scope_name, page, page_size, filters, is_vip=is_vip, is_admin=is_admin)
+                    if not browse_ok:
+                        return _send_json(self, 429, {"error":{"code":"bulk_browse_paused",
+                            "message":"为保护招聘信息库，连续批量翻页已暂停。请稍后继续正常浏览。"},
+                            "retryAfter":browse_retry})
+                    jobs, total, page, page_size = (store.search_job_opportunities(filters, page, page_size)
+                        if opportunity_scope else store.search_jobs(filters, page, page_size))
                     app_map = store.get_application_status_map(uid)
+                    match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in jobs]) if is_vip else {}
                     items = []
                     for row in jobs:
-                        item = _job_public(row); item["applicationStatus"] = app_map.get(row["job_id"], "")
+                        item = _job_public(row, include_internal=is_admin); item["applicationStatus"] = app_map.get(row["job_id"], "")
+                        item["match"] = _match_public(match_map.get(row["job_id"]))
                         items.append(item)
-                    return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,"total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                    payload = {"items":items,"page":page,"pageSize":page_size,"total":total,
+                               "totalPages":max(1,(total+page_size-1)//page_size),
+                               "countUnit":"job" if opportunity_scope else "source_record",
+                               "scope":"opportunities" if opportunity_scope else "records"}
+                    if opportunity_scope:
+                        payload["catalogStats"] = store.get_job_catalog_stats()
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/recommendations":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"个性化推荐为 VIP 功能"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: req_ps = int(q.get("pageSize", q.get("page_size", ["20"]))[0] or 20)
+                    except ValueError: req_ps = 20
+                    ok, retry = self._rate("api_jobs", uid)
+                    if not ok:
+                        return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
+                    page_size = max(1, min(req_ps, 40))
+                    filters = {"tab":"for_me"}
+                    for key in ("keyword","company","location","position","rec_level","deadline_status","app_status"):
+                        filters[key] = q.get(key, [""])[0]
+                    matches, total, page, page_size = scoring.search_vip_recommendations(
+                        uid, filters=filters, page=page, page_size=page_size)
+                    items = []
+                    for target in matches:
+                        job = dict(target["job"])
+                        application_status = job.pop("app_status", "")
+                        item = _job_public(job, include_internal=is_admin)
+                        item["applicationStatus"] = application_status
+                        item["match"] = _match_public(target["match"])
+                        items.append(item)
+                    profile_insights = scoring.build_profile_insights(
+                        store.get_profile(uid), matches, vip_unlocked=True)
+                    return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
+                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
+                        "countUnit":"personalized_job_target","profileBasis":profile_insights["basis"],
+                        "methodology":{"scope":"job_opening","qualityGate":"direction_matched",
+                            "collectionsExcluded":True,"analysisMode":"explainable_profile_rules"}})
                 if u.path == "/api/v2/job-filters":
-                    return _send_json(self, 200, {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"sources":[{"value":x["id"],"label":x["name"]} for x in config.SOURCES],"pageSizes":[20,40]})
+                    payload = {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"recordKinds":["atomic"],"pageSizes":[20,40],"countUnit":"job",**store.get_job_filter_facets()}
+                    if is_admin:
+                        payload["sources"] = [
+                            {"value": x["id"], "label": x["name"]}
+                            for x in [*config.SOURCES, *config.PUBLIC_SOURCE_CATALOG]
+                            if x.get("status") in (None, "active")
+                        ]
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/resume-templates":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历模板与岗位定制建议为 VIP 功能"}})
+                    return _send_json(self, 200, {"items":store.get_resume_templates()})
+                if u.path == "/api/v2/resumes":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"多版简历管理为 VIP 功能"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    include_archived = q.get("includeArchived", ["0"])[0] in ("1", "true", "yes")
+                    return _send_json(self, 200, {"items":store.list_resumes(uid, include_archived=include_archived)})
+                if u.path.startswith("/api/v2/resumes/"):
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历管理为 VIP 功能"}})
+                    resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):])
+                    resume = store.get_resume(uid, resume_id, include_text=True)
+                    if not resume:
+                        return _send_json(self, 404, {"error":{"code":"resume_not_found","message":"简历不存在"}})
+                    return _send_json(self, 200, {"resume":resume})
                 if u.path.startswith("/api/v2/jobs/"):
                     job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):])
                     ok, retry = self._rate("api_job_detail", uid)
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
-                    job = store.get_job(job_id)
+                    job = store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)
+                    is_opening = False
+                    if not job:
+                        job = store.get_opening_target(job_id)
+                        is_opening = bool(job)
                     if not job: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
-                    match = store.get_user_match(uid, job_id)
-                    app = next((a for a in store.get_applications(uid) if a["job_id"] == job_id), None)
-                    return _send_json(self, 200, {"job":_job_public(job),"match":match,"application":app})
+                    profile = store.profile_to_scoring(uid) if is_vip else None
+                    target_match = scoring.score_vip_target(job, profile, store.get_primary_resume_text(uid)) if profile else None
+                    match = _match_public(target_match or store.get_user_match(uid, job_id)) if is_vip else None
+                    app = store.get_application(uid, job_id)
+                    return _send_json(self, 200, {"job":_job_public(job, include_internal=is_admin),"match":match,
+                        "application":app,"verifiedOpenings":[] if is_opening else store.get_verified_openings(job_id)})
                 if u.path == "/api/v2/applications":
                     return _send_json(self, 200, {"items":store.get_applications(uid)})
                 if u.path == "/api/v2/profile":
-                    profile = store.get_profile(uid)
-                    return _send_json(self, 200, {"profile":profile,"hasProfile":profile is not None})
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
+                    return _send_json(self, 200, _profile_payload(uid, is_vip))
                 if u.path == "/api/jobs":
                     q = urllib.parse.parse_qs(u.query)
                     tab = q.get("tab", ["for_me"])[0]
@@ -280,18 +595,23 @@ class Handler(BaseHTTPRequestHandler):
                         "deadline_status": q.get("deadline_status", [""])[0], "app_status": q.get("app_status", [""])[0],
                     }
                     matches, total, page, page_size = store.search_matches(uid, filters=filters, page=page, page_size=page_size)
-                    return _send_json(self, 200, {"jobs": matches, "tab": tab,
+                    return _send_json(self, 200, {"jobs": _jobs_public(matches, include_internal=is_admin), "tab": tab,
                                                   "page": page, "page_size": page_size, "total": total})
                 if u.path == "/api/today":
                     ok, retry = self._rate("api_today", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
-                    return _send_json(self, 200, {"diffs": store.get_today_diffs(), "run": store.get_latest_daily_run(),
-                                                  "sources": store.get_source_statuses()})
+                    payload = {"diffs": store.get_today_diffs(), "run": store.get_latest_daily_run()}
+                    if is_admin: payload["sources"] = store.get_source_statuses()
+                    return _send_json(self, 200, payload)
                 if u.path == "/api/profile":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                     p = store.get_profile(uid)
                     return _send_json(self, 200, {"profile": p, "has_profile": p is not None})
                 if u.path == "/api/profile/draft":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                     # GET: 按 draft_id 取回本人草稿(防跨用户读取, 验收 #四.6); 缺 draft_id 则返回最近草稿
                     q = urllib.parse.parse_qs(u.query)
                     did = q.get("draft_id", [""])[0]
@@ -313,10 +633,13 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/applications":
                     return _send_json(self, 200, {"applications": store.get_applications(uid)})
                 if u.path == "/api/sources":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error": "admin_required"})
                     ok, retry = self._rate("api_sources", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
                     return _send_json(self, 200, {"sources": store.get_source_statuses(),
+                                                  "public_source_catalog": config.PUBLIC_SOURCE_CATALOG,
                                                   "last_run": store.get_latest_daily_run(),
                                                   "total_jobs": store.count_jobs(),
                                                   "active_jobs": store.count_active_jobs()})
@@ -331,19 +654,24 @@ class Handler(BaseHTTPRequestHandler):
                                     detail=f"窗口内详情读取接近上限(疑似批量遍历)")
                     j = store.get_job(job_id)
                     if not j: return _send_json(self, 404, {"error": "job_not_found"})
-                    return _send_json(self, 200, {"job": j})
+                    return _send_json(self, 200, {"job": _job_public(j, include_internal=is_admin)})
                 if u.path == "/api/recommend":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"个性化匹配为 VIP 功能；全部招聘信息、筛选和投递跟进仍可使用"}})
                     ok, retry = self._rate("api_jobs", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
-                    return _send_json(self, 200, {"matches": store.get_user_matches(uid, tab="for_me", page_size=10)})
+                    matches = store.get_user_matches(uid, tab="for_me", page_size=10)
+                    return _send_json(self, 200, {"matches": _jobs_public(matches, include_internal=is_admin)})
                 return _send_json(self, 404, {"error": "not_found"})
             # ---- 页面(受保护页未登录跳转 /login) ----
             if u.path in ("/", "/index.html"):
                 s = self._optional_session()
+                if s:
+                    return self._redirect("/jobs-next")
                 user = store.get_user_by_id(s["user_id"]) if s else None
                 run = store.get_latest_daily_run()
-                sources = store.get_source_statuses()
+                sources = store.get_source_statuses() if user and user.get("role") in ("admin", "superadmin") else None
                 csrf = s.get("csrf_token", "") if s else ""
                 top = store.get_user_matches(user["user_id"], tab="for_me", page_size=12) if user else []
                 return _send_html(self, pages.render_index(user, run, top, sources))
@@ -374,6 +702,13 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_html(self, pages.render_jobs(user, jobs, page, total, page_size, filters=filters))
             if u.path in ("/for_me", "/closing_soon"):
                 tab = "for_me" if u.path == "/for_me" else "closing_soon"
+                if tab == "for_me" and not store.is_vip_user(user):
+                    return _send_html(self, pages._layout(
+                        "VIP 个性化推荐",
+                        "<section class='empty-state'><p class='eyebrow'>VIP MATCHING</p><h1>个性化推荐尚未开通</h1><p>当前账号为普通版。全部招聘信息、筛选、职位详情和投递跟进仍可正常使用。</p><a class='btn' href='/jobs-next'>浏览全部招聘信息</a></section>",
+                        user=user, csrf=csrf), code=403)
+                if tab == "for_me":
+                    return self._redirect("/jobs-next/recommendations")
                 q = urllib.parse.parse_qs(u.query)
                 page = int(q.get("page", ["1"])[0] or 1)
                 req_ps = int(q.get("page_size", ["30"])[0] or 30)
@@ -389,12 +724,17 @@ class Handler(BaseHTTPRequestHandler):
                 ok, retry = self._rate("api_today", s["user_id"])
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
-                return _send_html(self, pages.render_today(user, store.get_today_diffs(), store.get_latest_daily_run(), store.get_source_statuses()))
+                sources = store.get_source_statuses() if user.get("role") in ("admin", "superadmin") else None
+                return _send_html(self, pages.render_today(user, store.get_today_diffs(), store.get_latest_daily_run(), sources))
             if u.path == "/profile":
+                return self._redirect("/jobs-next/profile")
+            if u.path == "/profile-legacy":
                 return _send_html(self, pages.render_profile(user, store.get_profile(user["user_id"])))
             if u.path == "/applications":
                 return _send_html(self, pages.render_applications(user, store.get_applications(user["user_id"])))
             if u.path == "/sources":
+                if user.get("role") not in ("admin", "superadmin"):
+                    return _send_html(self, pages._layout("无权访问", "<section class='empty-state'><h1>无权访问</h1><p>该页面仅对管理员开放。</p><a class='btn' href='/jobs-next'>返回招聘信息库</a></section>", user=user, csrf=csrf), code=403)
                 ok, retry = self._rate("api_sources", s["user_id"])
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
@@ -462,6 +802,8 @@ class Handler(BaseHTTPRequestHandler):
                     store.rate_note_failure("login", ip, ip=ip)
                     store.audit(None, None, "login_fail", detail=f"email={email}")
                     return _send_json(self, 401, {"error": "invalid_credentials"})  # 真实验证失败, 不区分账号/密码
+                if user.get("account_status") != "active":
+                    return _send_json(self, 403, {"error":{"code":"account_disabled","message":"该账号已停用，请联系管理员"}})
                 # v4.2.1: 登录成功不再手动 rate_record(_rate 已消费)
                 signed, csrf = store.create_session(user["user_id"],
                     str(p.get("device_id","web"))[:40], ip, self.headers.get("User-Agent",""))
@@ -512,26 +854,234 @@ class Handler(BaseHTTPRequestHandler):
             ok, retry = self._rate("api_write", uid)
             if not ok:
                 return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
+            actor = store.get_user_by_id(uid)
+            is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
+            is_superadmin = bool(actor and actor.get("role") == "superadmin")
+            is_vip = store.is_vip_user(actor)
+            if u.path.startswith("/api/v2/admin/sources/") and self.command == "PUT":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可更换来源链接或更新授权状态"}})
+                source_id = urllib.parse.unquote(u.path[len("/api/v2/admin/sources/"):]).strip("/")
+                result, source = store.update_source_override(
+                    source_id, uid, source_url=p.get("sourceUrl"),
+                    enabled=p.get("enabled") if "enabled" in p else None,
+                    auth_state=p.get("authState"), operator_note=p.get("operatorNote"))
+                errors = {
+                    "not_found": (404, "source_not_found", "来源不存在"),
+                    "invalid_url": (400, "invalid_source_url", "来源地址必须使用 HTTPS"),
+                    "invalid_auth_state": (400, "invalid_auth_state", "授权状态无效"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors.get(result, (400, "source_update_failed", "来源更新失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "superadmin", "source_override_update",
+                            detail=f"source={source_id} enabled={p.get('enabled')} auth={p.get('authState')}")
+                return _send_json(self, 200, {"source":source})
+            if u.path.startswith("/api/v2/companies/") and u.path.endswith("/watch") and self.command == "PUT":
+                company_key = urllib.parse.unquote(
+                    u.path[len("/api/v2/companies/"):-len("/watch")]).strip("/")
+                company_payload = store.get_company_catalog(uid, company_key, 1, 1)
+                if not company_payload:
+                    return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在或暂无可展示岗位"}})
+                enabled = bool(p.get("enabled", True))
+                store.set_company_watch(uid, company_key, company_payload["company"]["company"],
+                                        enabled=enabled, email_enabled=bool(p.get("emailEnabled", True)))
+                store.audit(uid, actor.get("role", "user"), "company_watch_update",
+                            target_user_id=uid, detail=f"company={company_key} enabled={enabled}")
+                return _send_json(self, 200, {"ok":True,"watched":enabled})
+            if u.path == "/api/v2/recommendation-chat" and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"对话式岗位精选为 VIP 功能"}})
+                message = str(p.get("message") or "").strip()
+                if not 2 <= len(message) <= 3000:
+                    return _send_json(self, 400, {"error":{"code":"invalid_message","message":"请用 2 至 3000 个字符描述岗位偏好"}})
+                import recommendation_chat
+                previous = store.get_recommendation_preferences(uid)
+                result = recommendation_chat.parse(message, previous.get("structured"))
+                store.add_recommendation_message(uid, "user", message, result["parsed"])
+                store.save_recommendation_preferences(uid, message, result["structured"])
+                store.add_recommendation_message(uid, "assistant", result["assistant"], result["filters"])
+                store.audit(uid, "user", "recommendation_preference_chat", target_user_id=uid,
+                            detail=f"mode={result['mode']} keys={sorted(result['parsed'])}")
+                return _send_json(self, 200, {**result,
+                    "messages":store.list_recommendation_messages(uid)})
+            if u.path == "/api/v2/notification-preferences" and self.command == "PUT":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"岗位邮件提醒为 VIP 功能"}})
+                result = store.save_notification_preferences(
+                    uid, bool(p.get("emailEnabled", True)),
+                    str(p.get("frequency") or "daily"), p.get("minScore", 75))
+                if result != "ok":
+                    return _send_json(self, 400, {"error":{"code":result,"message":"提醒设置无效"}})
+                return _send_json(self, 200, {"preferences":store.get_notification_preferences(uid)})
+            if u.path.startswith("/api/v2/jobs/") and u.path.endswith("/feedback") and self.command == "PUT":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐学习反馈为 VIP 功能"}})
+                job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):-len("/feedback")]).strip("/")
+                result = store.set_job_feedback(uid, job_id, str(p.get("outcome") or ""),
+                                                str(p.get("reason") or ""), str(p.get("note") or ""))
+                if result == "not_found":
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
+                if result != "ok":
+                    return _send_json(self, 400, {"error":{"code":"invalid_feedback","message":"反馈类型无效"}})
+                return _send_json(self, 200, {"ok":True})
+            if u.path.startswith("/api/v2/admin/users/") and self.command == "PUT":
+                if not is_admin:
+                    return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可修改用户权限"}})
+                target_user_id = urllib.parse.unquote(u.path[len("/api/v2/admin/users/"):]).strip("/")
+                result, user = store.update_user_access(
+                    uid, target_user_id, role=p.get("role"), account_status=p.get("accountStatus"),
+                    grant_days=p.get("grantDays"), revoke_vip=bool(p.get("revokeVip")),
+                    permanent_vip=bool(p.get("permanentVip")),
+                    actor_is_superadmin=is_superadmin)
+                errors = {
+                    "not_found": (404, "user_not_found", "用户不存在"),
+                    "invalid_role": (400, "invalid_role", "角色值无效"),
+                    "invalid_status": (400, "invalid_account_status", "账号状态无效"),
+                    "invalid_days": (400, "invalid_grant_days", "会员天数必须在1至3650天之间"),
+                    "last_admin": (409, "last_admin_protected", "必须保留至少一个启用中的管理员"),
+                    "superadmin_required": (403, "superadmin_required", "只有超级管理员可以分配管理员角色"),
+                    "superadmin_protected": (403, "superadmin_protected", "超级管理员账号不能在此处降级或停用"),
+                    "nothing_to_update": (400, "nothing_to_update", "没有需要修改的权限"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors.get(result, (400, "user_access_update_failed", "权限更新失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "admin", "user_access_update", target_user_id=target_user_id,
+                    detail=f"role={p.get('role')} status={p.get('accountStatus')} grantDays={p.get('grantDays')} revoke={bool(p.get('revokeVip'))}")
+                return _send_json(self, 200, {"user":_admin_user_public(user)})
+            if u.path == "/api/v2/resumes" and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"上传与管理简历为 VIP 功能"}})
+                status, resume = store.create_resume(
+                    uid, p.get("name"), p.get("fileName"), p.get("fileBase64"),
+                    p.get("contentText", ""), p.get("selectedTemplateId", "classic"))
+                errors = {
+                    "unsupported_type": (415, "unsupported_resume_type", "仅支持 PDF、DOCX、TXT 和 Markdown 简历"),
+                    "file_too_large": (413, "resume_too_large", "简历文件不能超过 5MB"),
+                    "invalid_file": (400, "invalid_resume_file", "简历文件无法识别或已损坏"),
+                    "resume_limit": (409, "resume_limit", "最多同时保留 10 份在用简历，请先归档旧版本"),
+                }
+                if status != "ok":
+                    code, error_code, message = errors.get(status, (400, "resume_upload_failed", "简历上传失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "user", "resume_upload", target_user_id=uid,
+                            detail=f"resume={resume['resume_id']} size={resume['file_size']}")
+                return _send_json(self, 201, {"resume":resume})
+            if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/variants") and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"公司·岗位定制简历为 VIP 功能"}})
+                resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/variants")]).strip("/")
+                status, resume = store.create_resume_variant(
+                    uid, resume_id, str(p.get("jobId") or ""), str(p.get("name") or ""),
+                    str(p.get("selectedTemplateId") or ""))
+                errors = {
+                    "resume_not_found": (404, "resume_not_found", "源简历不存在"),
+                    "job_not_found": (404, "job_not_found", "目标岗位不存在"),
+                    "job_not_specific": (422, "job_not_specific", "请选择已公开具体岗位名称的单岗位"),
+                    "resume_text_required": (422, "resume_text_required", "请先补充可编辑的简历正文"),
+                    "resume_limit": (409, "resume_limit", "最多同时保留 10 份在用简历，请先归档旧版本"),
+                }
+                if status != "ok":
+                    code, error_code, message = errors.get(status, (400, "resume_variant_failed", "定制版本创建失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "user", "resume_variant_create", target_user_id=uid,
+                            detail=f"source={resume_id} variant={resume['resume_id']} job={p.get('jobId')}")
+                return _send_json(self, 201, {"resume":resume})
+            if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/analyze") and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"按岗位定制简历为 VIP 功能"}})
+                resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/analyze")]).strip("/")
+                status, result = store.analyze_resume_for_job(uid, resume_id, str(p.get("jobId") or ""))
+                errors = {
+                    "resume_not_found": (404, "resume_not_found", "简历不存在"),
+                    "job_not_found": (404, "job_not_found", "目标岗位不存在"),
+                    "resume_text_required": (422, "resume_text_required", "需要先补充可分析的简历正文"),
+                }
+                if status != "ok":
+                    code, error_code, message = errors.get(status, (400, "resume_analysis_failed", "简历分析失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "user", "resume_job_analysis", target_user_id=uid,
+                            detail=f"resume={resume_id} job={p.get('jobId')}")
+                return _send_json(self, 200, {"analysis":result})
+            if u.path.startswith("/api/v2/resumes/") and self.command == "PUT":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历管理为 VIP 功能"}})
+                resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):])
+                status, resume = store.update_resume(uid, resume_id, p)
+                if status == "not_found":
+                    return _send_json(self, 404, {"error":{"code":"resume_not_found","message":"简历不存在"}})
+                if status in ("invalid_name", "invalid_template"):
+                    return _send_json(self, 400, {"error":{"code":status,"message":"简历信息无效"}})
+                return _send_json(self, 200, {"resume":resume})
+            if u.path == "/api/v2/admin/openings/extract" and self.command == "POST":
+                if not is_admin:
+                    return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可生成拆分候选"}})
+                try: limit = max(0, min(int(p.get("limit", 200) or 200), 5000))
+                except (TypeError, ValueError): limit = 200
+                parent_job_id = str(p.get("parentJobId", "") or "").strip() or None
+                result = store.generate_opening_candidates(limit=limit, parent_job_id=parent_job_id)
+                store.audit(uid, "admin", "opening_candidates_generate",
+                            detail=f"limit={limit} parent={parent_job_id or '*'} new={result['newCandidates']}")
+                return _send_json(self, 200, {"result":result,"stats":store.get_opening_stats()})
+            if u.path == "/api/v2/admin/openings/ai-extract" and self.command == "POST":
+                if not is_admin:
+                    return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可运行AI岗位提取"}})
+                try: limit = max(1, min(int(p.get("limit", 30) or 30), 100))
+                except (TypeError, ValueError): limit = 30
+                parent_job_id = str(p.get("parentJobId", "") or "").strip() or None
+                result = store.generate_ai_opening_candidates(limit=limit, parent_job_id=parent_job_id)
+                if result["mode"] == "unavailable":
+                    return _send_json(self, 503, {"error":{"code":"ai_not_configured","message":"AI提取服务尚未配置，未生成任何候选"}})
+                if result["mode"] == "failed" and not result["validResponses"]:
+                    return _send_json(self, 502, {"error":{"code":"ai_extraction_failed","message":"AI提取请求失败，未写入未经验证的结果"}})
+                store.audit(uid, "admin", "opening_ai_extract",
+                            detail=f"limit={limit} parent={parent_job_id or '*'} valid={result['validResponses']} new={result['newCandidates']} rejected={result['rejectedOutputs']}")
+                return _send_json(self, 200, {"result":result,"stats":store.get_opening_stats()})
+            if u.path.startswith("/api/v2/admin/openings/") and self.command == "PUT":
+                if not is_admin:
+                    return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可审核岗位拆分"}})
+                opening_id = urllib.parse.unquote(u.path[len("/api/v2/admin/openings/"):])
+                status = str(p.get("reviewStatus", ""))
+                fields = p.get("fields") if isinstance(p.get("fields"), dict) else {}
+                result, opening = store.review_opening(opening_id, uid, status, fields)
+                if result == "not_found":
+                    return _send_json(self, 404, {"error":{"code":"opening_not_found","message":"候选岗位不存在"}})
+                if result == "invalid_status":
+                    return _send_json(self, 400, {"error":{"code":"invalid_review_status","message":"审核状态无效"}})
+                if result == "missing_required":
+                    return _send_json(self, 400, {"error":{"code":"missing_required_fields","message":"核验前必须补齐公司和岗位名称"}})
+                if result == "duplicate":
+                    return _send_json(self, 409, {"error":{"code":"duplicate_opening","message":"同一招聘信息下已存在相同岗位"}})
+                store.audit(uid, "admin", "opening_review", detail=f"opening={opening_id} status={status}")
+                return _send_json(self, 200, {"opening":opening,"stats":store.get_opening_stats()})
             if u.path == "/api/v2/applications" and self.command == "POST":
                 job_id = str(p.get("jobId", "")); status = str(p.get("status", "intended"))
-                if not store.get_job(job_id): return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
+                target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
+                if not target: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 store.add_application(uid, job_id, status=status, note=str(p.get("note", "")))
                 store.audit(uid,"user","application_add",target_user_id=uid,detail=f"job={job_id}")
-                return _send_json(self, 201, {"application":next(a for a in store.get_applications(uid) if a["job_id"]==job_id)})
+                return _send_json(self, 201, {"application":store.get_application(uid, job_id)})
             if u.path.startswith("/api/v2/applications/") and self.command == "PUT":
                 job_id = urllib.parse.unquote(u.path[len("/api/v2/applications/"):])
-                if not store.get_job(job_id): return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
+                target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
+                if not target: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 status = p.get("status"); note = p.get("note")
                 if status is None and note is None: return _send_json(self, 400, {"error":{"code":"nothing_to_update","message":"没有可更新内容"}})
                 if not store.update_application(uid,job_id,status=status,note=note): store.add_application(uid,job_id,status=status or "intended",note=note or "")
                 store.audit(uid,"user","application_update",target_user_id=uid,detail=f"job={job_id} status={status}")
-                return _send_json(self, 200, {"application":next(a for a in store.get_applications(uid) if a["job_id"]==job_id)})
+                return _send_json(self, 200, {"application":store.get_application(uid, job_id)})
             if u.path == "/api/v2/profile" and self.command == "PUT":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
                 fields = self._norm_profile_fields(dict(p))
                 pv = store.upsert_profile(uid, fields); scoring.rescore_user(uid)
                 store.audit(uid,"user","profile_update",target_user_id=uid,detail=f"profile_version={pv}")
-                return _send_json(self, 200, {"profile":store.get_profile(uid)})
+                return _send_json(self, 200, _profile_payload(uid, is_vip))
             if u.path == "/api/profile/draft":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                 # 验收 #四.2: 仅生成画像草稿(4 分类), 持久化到 profile_drafts, 绝不写入正式画像; 需用户确认
                 fields = {k: p.get(k) for k in
                     ["grad_year","degree","school_ug","major_ug","school_grad","major_grad",
@@ -548,6 +1098,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_json(self, 200, {"ok": True, "draft_id": draft_id,
                     "draft": {k: v for k, v in draft.items() if k != "raw_self_intro"}})
             if u.path == "/api/profile/draft/confirm":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                 # 验收 #四.4/#四.5: 仅把用户逐项确认的字段写入正式画像; 绝不接受“整份 raw form 顶替确认”
                 draft_id = str(p.get("draft_id", ""))
                 if not draft_id:
@@ -567,6 +1119,8 @@ class Handler(BaseHTTPRequestHandler):
                 scoring.rescore_user(uid)  # 确认入库即重评本人
                 return _send_json(self, 200, {"ok": True, "profile_version": pv})
             if u.path == "/api/profile/draft/cancel":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                 # 验收 #四.3: 用户取消草稿
                 draft_id = str(p.get("draft_id", ""))
                 if not draft_id:
@@ -580,6 +1134,8 @@ class Handler(BaseHTTPRequestHandler):
                 # v4.2.1: _rate 已消费 api_write 计数
                 return _send_json(self, 200, {"ok": True})
             if u.path == "/api/profile":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                 fields = {k: p.get(k) for k in
                     ["grad_year","degree","school_ug","major_ug","school_grad","major_grad",
                      "intent_positions","intent_industries","intent_cities","salary_floor",
@@ -619,7 +1175,10 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- 客户端同步上传处理(验收 #一.4 / #三 / #六) ----
     # client_id / nonce 严格字符集与长度, 来源仅允许白名单, 显式时区感知的 nonce 过期。
-    _ALLOWED_SOURCES = ("td1", "td4", "fs24", "xiaolin")
+    # Keep upload validation in lock-step with the single source registry in
+    # config.py.  A duplicated literal here previously rejected the four newly
+    # registered document feeds even though collectors/tasks accepted them.
+    _ALLOWED_SOURCES = tuple(source["id"] for source in config.SOURCES)
     _CID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,40}$")          # client_id 字符集 + 长度上限
     _NONCE_RE = re.compile(r"^[A-Za-z0-9]{16,64}$")          # nonce 必须为 16~64 位十六进制(由 os.urandom().hex())
     _TZ = datetime.timezone(datetime.timedelta(hours=8))
@@ -640,7 +1199,7 @@ class Handler(BaseHTTPRequestHandler):
             return _send_json(self, 400, {"error": "client_id_invalid"})
         if not self._NONCE_RE.match(nonce):
             return _send_json(self, 400, {"error": "nonce_invalid"})
-        # 来源白名单(验收 #六: 仅 td1/td4/fs24/xiaolin)
+        # 来源白名单(验收 #六: 只接收配置中明确登记的登录型文档源)
         for sid in sources.keys():
             if sid not in self._ALLOWED_SOURCES:
                 return _send_json(self, 400, {"error": "unknown_source", "source": sid})
@@ -704,6 +1263,8 @@ def serve():
             print(f"[job-radar-beta] 自动导入真实基线池: new={new_n} unchanged={unchanged_n} skipped={skipped}", flush=True)
         except Exception as e:
             print(f"[job-radar-beta] 基线导入跳过(将需手动 import-baseline): {e}", flush=True)
+    # 旧库与基线数据统一回填招聘信息结构类型；统计单位仍是“条招聘信息”。
+    store.flag_web_clue_jobs()
     srv = ThreadingHTTPServer((config.APP_BIND_HOST, config.APP_PORT), Handler)
     print(f"[job-radar-beta] serving on {config.APP_BIND_HOST}:{config.APP_PORT} db={config.DB_PATH}", flush=True)
     srv.serve_forever()

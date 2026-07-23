@@ -1,57 +1,59 @@
-# job-radar-beta v4.1 · SQLite 单容器灰度内测(真实岗位数据)
+# 岗见 JobRadar · Vue 3 灰度工作台
 
-5 人受邀灰度内测的校招岗位雷达。SQLite 单文件库 + 单容器部署, 先求安全、真实、可用。
-v4.1 在 v4 架构(仍 SQLite 单容器, 不重构)基础上接入真实四来源岗位数据并加固采集/授权。
+面向中国校招求职者的真实岗位库、公司监控、投递跟进、VIP 画像推荐和定向简历工作台。
+Python 继续负责鉴权、Cookie 会话、CSRF、SQLite、数据隔离、采集和评分；Vue 3 负责
+`/jobs-next` 及相关交互。正式 `/jobs` 在全部上线验收前继续保留旧版回退。
 
 ## 目录
 ```
 job-radar-beta/
-├── VERSION / CHANGELOG.md / README.md / README.upload.md
-├── app/                      # 应用代码(纯标准库)
-│   ├── job_radar.py          # CLI: serve / initdb / collect / import-baseline / create-invite / backup / health
-│   ├── config.py             # 路径/域名/密钥(强制)/来源/限流
-│   ├── store.py              # SQLite 数据访问(按 user_id 隔离)/分页/限流/来源状态
-│   ├── auth.py               # 密码哈希 / 会话签名 / CSRF
-│   ├── scoring.py            # 资格/能力/偏好三判断 + 可选 DeepSeek
-│   ├── tasks.py              # 基线导入 + 每日采集/差异/评分/shadow 推送
-│   ├── collectors/           # 四来源适配器(登录态; 不可直读时如实 unavailable)
-│   ├── backup.py             # VACUUM INTO 备份/恢复
-│   ├── server.py             # HTTP 服务(登录门禁/分页/限流/审计) + 页面渲染
-│   ├── pages.py              # 响应式网页(水印/分页/详情/来源状态)
-│   ├── schema.sql
-│   ├── baseline_jobs.json    # 已验收真实四来源基线池(13,798 条, 非合成)
-│   ├── build_baseline.py     # 由 pool_cleaned.json 生成基线数据
-│   └── static/               # CSS/JS
-├── deploy/
-│   ├── docker-compose.yml    # 仅 app 服务(真实 bind 挂载 + 资源限制)
-│   ├── Dockerfile
-│   ├── compose.sh            # 统一入口(显式 --env-file)
-│   ├── systemd/              # 每日采集候选单元(默认不启用)
-│   ├── nginx/                # http.conf(证书前) / https.conf(证书后)
-│   ├── env.template
-│   ├── static-accept.sh      # 纯静态验收(无 Docker)
-│   ├── package.sh            # 打包(严格失败 + 运行本地功能验收)
-│   └── verify.sh             # 运行验收(需 Docker 主机)
-├── tests/test_accept.py      # 本地功能验收(有效断言)
-└── tests/real_fixture.json   # 小型代表性样本(来自真实池)
+├── app/               # Python 服务、SQLite 数据层、采集、评分、邮件队列
+│   ├── collectors/    # 登录型文档快照适配器
+│   └── static/next/   # Vite 生产构建产物，只能由 pnpm build 生成
+├── frontend/          # Vue 3 + TypeScript + Vite + Router + Pinia + Vue Query
+│   └── src/
+│       ├── api/ components/ router/ stores/ styles/ types/
+│       └── features/  # jobs / companies / applications / profile / resumes / account
+├── client_sync/       # 授权电脑上的登录型文档签名同步桥
+├── deploy/            # Docker、Nginx、systemd 来源监控和邮件定时器
+├── tests/             # Python 安全、数据、接口与业务回归
+├── docs/              # 架构、覆盖率、监控、设计和定价说明
+├── artifacts/         # 浏览器截图及历史验收报告
+└── archive/releases/  # 旧发布包归档，不参与当前运行
 ```
 
 ## 快速开始(本地)
 ```bash
 cd app
-export SESSION_SECRET=$(openssl rand -hex 24) SIGN_SECRET=$(openssl rand -hex 24) CSRF_SECRET=$(openssl rand -hex 24)
+export SESSION_SECRET=$(openssl rand -hex 24) SIGN_SECRET=$(openssl rand -hex 24) CSRF_SECRET=$(openssl rand -hex 24) SYNC_SECRET=$(openssl rand -hex 24)
 export JOBRADAR_DATA_DIR=/tmp/jrb-data SECURE_COOKIE=0
-python job_radar.py initdb
-python job_radar.py import-baseline          # 导入真实四来源基线池(仅建基线)
-python job_radar.py create-invite you@x.com  # 生成一次性邀请码
-python job_radar.py serve                   # 访问 http://127.0.0.1:38080
+python3 job_radar.py initdb
+python3 job_radar.py import-baseline
+python3 job_radar.py normalize-openings
+python3 job_radar.py enrich-jobs --limit 20
+python3 job_radar.py monitor-ats
+python3 job_radar.py monitor-ncss --pages 2 --detail-limit 40
+python3 job_radar.py sync-cron
+python3 job_radar.py prepare-notifications
+python3 job_radar.py send-notifications
+python3 job_radar.py serve
 ```
 
+管理员在 `/jobs-next/review` 核验拆分候选。普通用户不可访问候选、原文证据和来源信息；正式 `/jobs` 仍保留为回退版本。
+
+`monitor-ats` 只读取企业公开发布的匿名 GET 职位接口，不调用候选人、投递或管理端接口。当前登记 Figma、Canonical、Coinbase、Dropbox、CoreWeave、Appian、Shield AI、Linear 和 Ashby 九个企业招聘源，实际覆盖 Greenhouse、Lever、Ashby 三种 ATS；适配层也支持 Workable。新增企业必须先完成官网归属、接口可访问性和返回字段审计。测试库从九个已核验源累计实际新增 1,625 条职位，不用估算数或重复展示数冒充新增。
+
+岗位库统一使用“可见招聘目标”计数：`直接单岗位 + 已拆分岗位 + 已明确岗位范围但仍待细分的招聘信息`。真正上游未公开具体岗位的源记录仅保留在治理层。接口明细、页面总数和分页使用同一条查询口径；默认排序优先信息完整、仍可投递的岗位，但不会隐藏真实低完整度记录。当前覆盖率与正式路由切换门槛见 [`docs/data-coverage.md`](docs/data-coverage.md)。
+
+免费用户保留完整岗位库、搜索筛选、岗位详情、想投、投递状态和备注。求职画像、岗位级智能精选、定向简历版本与岗位简历分析只对有效 VIP 开放；所有相关接口都在服务端校验会员状态，不能只靠前端隐藏。
+
+`enrich-jobs` 优先读取官网的 schema.org `JobPosting`，其次只截取同时匹配公司或岗位名称的职责/要求段落。补全结果单独保存在 `job_enrichments`，不会覆盖四来源原始记录；动态列表、登录页、问卷或无法核验的内容会记录失败状态，不会用通用文案填充。
+
 ## 关键安全点
-- 必需三个密钥; 缺失/演示值 → 拒绝启动。
+- 必需四个密钥（会话、签名、CSRF、同步）; 缺失/演示值 → 拒绝启动。
 - 登录真实验证密码; 邀请码一次性; 用户自设密码。
 - Cookie Secure/HttpOnly/SameSite; 登录响应不含 session_id。
 - 域名/CORS 统一 https://jobradar.rice.vin。
-- 推送 shadow: 仅记录, 不真实发送。
+- VIP 邮件先写队列；只有配置 SMTP 后才真实发送，未配置时明确返回 `smtp_not_configured`。
 
-详见 `CHANGELOG.md` 与 `README.upload.md`。
+详见 `CHANGELOG.md`、[`docs/document-source-monitoring.md`](docs/document-source-monitoring.md) 与 `docs/legacy/`。

@@ -7,7 +7,7 @@
 """
 import json, re, hashlib, datetime
 
-import config, store
+import config, store, opening_normalization
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 
@@ -68,6 +68,84 @@ def profile_keywords(P):
                        P.get("school_grad"), P.get("degree"), P.get("experiences")))
     return career, bg
 
+def _career_hits(career, text, position=""):
+    """画像短语与具体岗位双向包含，避免“海外AI产品经理”无法命中“AI产品经理”。"""
+    pos = str(position or "").lower().strip()
+    hits = []
+    for keyword in career:
+        word = str(keyword or "").lower().strip()
+        if not word:
+            continue
+        if word in text or (len(pos) >= 2 and pos in word) or (len(word) >= 2 and word in pos):
+            hits.append(keyword)
+    return hits
+
+def _career_text(job):
+    """合集内岗位只用岗位名与结构化分类判断方向，避免父合集其它岗位串分。"""
+    keys = ("position", "industry", "batch") if job.get("recommendation_target") == "opening" \
+        else ("position", "industry", "batch", "company", "location", "requirements")
+    return " ".join(str(job.get(key) or "") for key in keys).lower()
+
+def _normalized_role(value):
+    return re.sub(r"[\s·•（）()\-_/、,，;；|｜]+", "", str(value or "")).lower()
+
+
+def _role_family(value):
+    """Return the decision-relevant role family, preventing shared nouns from crossing jobs."""
+    text = _normalized_role(value)
+    families = (
+        "产品经理", "产品工程师", "解决方案工程师", "解决方案顾问", "解决方案",
+        "商业分析", "数据分析", "算法工程师", "开发工程师", "测试工程师",
+        "销售", "市场", "运营", "设计师", "研究员", "顾问", "会计", "财务", "法务",
+    )
+    return next((family for family in families if _normalized_role(family) in text), "")
+
+def _specific_role_title(job):
+    """VIP 只能接收一个可行动的岗位标题，拒绝仍包含多个岗位边界的伪单岗。"""
+    title = str(job.get("position") or "").strip()
+    if not 2 <= len(title) <= 80:
+        return False
+    if store.classify_record_kind(title, job.get("company")) != "atomic":
+        return False
+    if title.count("岗") >= 3 or len(re.findall(r"[、,，;；\n|｜]", title)) >= 2:
+        return False
+    role_families = re.findall(
+        r"产品经理|工程师|分析师|研究员|设计师|管培生|法务|财务|审计|行政|运营|市场|销售|顾问|专员|助理|教研|会计",
+        title)
+    if len(role_families) >= 2:
+        return False
+    return True
+
+def _target_direction_match(job, profile):
+    """岗位名必须直接命中意向岗位；行业、公司和经历不参与入选门槛。"""
+    title = _normalized_role(job.get("position"))
+    if not title:
+        return None
+    intents = [str(value).strip() for value in (profile.get("intent_positions") or []) if str(value).strip()]
+    if not intents and profile.get("career_direction"):
+        intents = [part.strip() for part in re.split(r"[/、,，;；|｜]+", str(profile["career_direction"]))
+                   if len(_normalized_role(part)) >= 4]
+    best = None
+    for intent in intents:
+        normalized = _normalized_role(intent)
+        if len(normalized) < 2:
+            continue
+        if normalized in title or (len(title) >= 4 and title in normalized):
+            candidate = (3, intent, 92)
+        else:
+            intent_family = _role_family(intent)
+            title_family = _role_family(job.get("position"))
+            if intent_family and title_family and intent_family != title_family:
+                continue
+            core = re.sub(r"(?:实习生|管培生|培训生|工程师|经理|分析师|顾问|专员|助理|岗位|职位)$", "", normalized)
+            # “产品”之类的单一业务名词不足以证明岗位族一致。
+            if len(core) < 3 or core in {"产品", "技术", "市场", "数据", "解决方案"} or core not in title:
+                continue
+            candidate = (2, intent, 80)
+        if best is None or candidate[0] > best[0] or (candidate[0] == best[0] and len(intent) > len(best[1])):
+            best = candidate
+    return best
+
 def judge_eligibility(job, P):
     st = job.get("deadline_status")
     if st in ("EXPIRED","OFFICIAL_CLOSED","INVALID"):
@@ -89,7 +167,7 @@ def judge_eligibility(job, P):
 
 def judge_capability(job, P):
     req = (job.get("requirements") or "").lower()
-    text = " ".join([str(job.get(k) or "") for k in ("position","industry","batch","company","location","requirements")]).lower()
+    text = _career_text(job)
     provided, inferred = [], []
     score = 50
     if not (job.get("requirements") or "").strip():
@@ -107,7 +185,7 @@ def judge_capability(job, P):
     if lang_hit:
         provided.append("语言要求匹配:" + "、".join(lang_hit)); score += 8
     career, bg = profile_keywords(P)
-    c_hits = [w for w in career if w and w.lower() in text]
+    c_hits = _career_hits(career, text, job.get("position"))
     if c_hits:
         inferred.append("方向契合:" + "、".join(c_hits[:3])); score += 12
     b_hits = [w for w in bg if w and (w.lower() in req or w.lower() in text)]
@@ -126,14 +204,15 @@ def judge_capability(job, P):
     return fit, ev
 
 def judge_preference(job, P):
-    text = " ".join([str(job.get(k) or "") for k in ("position","industry","batch","company","location","requirements")]).lower()
+    text = _career_text(job)
+    role_text = str(job.get("position") or "").lower() if job.get("recommendation_target") == "opening" else text
     w = dict(DEFAULT_WEIGHTS); w.update(P.get("weights") or {})
     career, bg = profile_keywords(P)
     career_w = w.get("career_weight", 1.0)
     overseas_w = w.get("overseas_weight", 1.0)
     tech_tol = w.get("tech_tolerance") or P.get("tech_tolerance")
     score = 60; best, conflict = [], []
-    c_hits = [kw for kw in career if kw and kw.lower() in text]
+    c_hits = _career_hits(career, text, job.get("position"))
     if c_hits:
         score += int(12 * career_w); best.append("方向契合:" + "、".join(c_hits[:3]))
     else:
@@ -148,7 +227,7 @@ def judge_preference(job, P):
     if any(s in text for s in overseas_sig):
         score += int(15 * overseas_w); best.append(f"含海外/国际化属性(权重×{overseas_w:.1f})")
     tech_signals = ["开发工程师","后端","前端","嵌入式","c++","java","算法工程师","python开发","纯算法","模型训练","软件开发"]
-    tech_hit = sum(1 for t in tech_signals if t in text)
+    tech_hit = sum(1 for t in tech_signals if t in role_text)
     if tech_hit:
         if tech_tol == "low":
             score -= 18; conflict.append("岗位偏纯技术开发,与你的技术接受度(低)冲突")
@@ -158,8 +237,13 @@ def judge_preference(job, P):
                                         ("驻场","accept_onsite","onsite_weight","驻场"),
                                         ("倒班","accept_shift","shift_weight","倒班")]:
         wt = w.get(wt_key, 1.0)
-        if kw in text and not P.get(acc_key):
+        if kw in role_text and not P.get(acc_key):
             score -= int(12 * wt); conflict.append(f"含{label}属性,与你的偏好不符")
+    excluded_hits = [kw for kw in (P.get("excluded_positions") or [])
+                     if kw and (str(kw).lower() in role_text or role_text in str(kw).lower())]
+    if excluded_hits:
+        score -= 45
+        conflict.append("命中排除岗位:" + "、".join(excluded_hits[:3]))
     score = max(0, min(100, score))
     fit = "high" if score >= 78 else ("medium" if score >= 58 else "low")
     return fit, {"best": best[:3], "conflict": conflict[:3], "preference_score": score}, score
@@ -200,9 +284,9 @@ def score_one(job, P):
                     reasons=[], gaps=["岗位已截止/关闭/无效,不进入推荐"])
     cap_fit, cap_ev = judge_capability(job, P)
     pref_fit, pref_ev, pref_score = judge_preference(job, P)
-    text = " ".join([str(job.get(k) or "") for k in ("position","industry","batch","company","location","requirements")]).lower()
+    text = _career_text(job)
     career, bg = profile_keywords(P)
-    cscore = 50; hit_c = [kw for kw in career if kw and kw.lower() in text]
+    cscore = 50; hit_c = _career_hits(career, text, job.get("position"))
     for kw in hit_c: cscore += 12
     for kw in bg:
         if kw and kw.lower() in text: cscore += 14
@@ -211,6 +295,13 @@ def score_one(job, P):
     else: gaps.append("岗位方向与你的意向关键词无明显重合")
     overall = int(0.4*cscore + 0.3*bg_score_floor(bg, job) + 0.3*pref_score)
     action = derive_action(eligibility, cap_fit, pref_fit)
+    excluded_hits = [kw for kw in (P.get("excluded_positions") or [])
+                     if kw and (str(kw).lower() in str(job.get("position") or "").lower()
+                                or str(job.get("position") or "").lower() in str(kw).lower())]
+    if excluded_hits:
+        overall = min(overall, 25)
+        action = "不建议"
+        gaps.append("命中画像排除岗位: " + "、".join(excluded_hits[:3]))
     if cap_fit == "gap": gaps.append("建议补充与目标方向直接相关的项目/实习经历")
     return dict(eligibility=eligibility, eligibility_basis=elig_basis,
                 eligible=1 if eligibility == "eligible" else 0,
@@ -235,6 +326,500 @@ def _info_conf(job):
     if have and st != "UNKNOWN": return "中"
     if not have: return "低（仅初步匹配）"
     return "低"
+
+
+def _as_list(value):
+    if isinstance(value, (list, tuple)):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if value:
+        return [str(value).strip()]
+    return []
+
+
+def _profile_section_score(checks):
+    """Return a weighted 0-100 score without treating a long biography as completeness."""
+    total = sum(weight for _, weight in checks) or 1
+    achieved = sum(weight for passed, weight in checks if passed)
+    return round(achieved / total * 100)
+
+
+def build_profile_insights(profile, recommendation_items=None, vip_unlocked=True):
+    """Turn the current user's confirmed fields into an explainable decision profile.
+
+    This is deliberately deterministic. It never labels rule-derived observations as
+    model inference, and it only uses data already isolated to the current account.
+    """
+    P = profile or {}
+    positions = _as_list(P.get("intent_positions"))
+    industries = _as_list(P.get("intent_industries"))
+    cities = _as_list(P.get("intent_cities"))
+    experiences = _as_list(P.get("experiences"))
+    languages = P.get("languages") if isinstance(P.get("languages"), dict) else {}
+    exclusions = _as_list(P.get("excluded_positions"))
+    school = P.get("school_grad") or P.get("school_ug") or ""
+    major = P.get("major_grad") or P.get("major_ug") or ""
+    has_quantified_evidence = any(re.search(r"\d|%|提升|增长|降低|上线|落地|负责|主导", item) for item in experiences)
+
+    sections = {
+        "identity": _profile_section_score([
+            (bool(P.get("grad_year")), 30), (bool(P.get("degree")), 20),
+            (bool(school), 25), (bool(major), 25),
+        ]),
+        "target": _profile_section_score([
+            (bool(positions), 35), (bool(P.get("career_direction")), 25),
+            (bool(industries), 20), (bool(cities), 20),
+        ]),
+        "evidence": _profile_section_score([
+            (bool(experiences), 40), (has_quantified_evidence, 20),
+            (bool(languages), 20), (len(str(P.get("self_intro") or "").strip()) >= 30, 20),
+        ]),
+        "boundaries": _profile_section_score([
+            (bool(P.get("tech_tolerance")), 30), (bool(exclusions), 30),
+            (P.get("accept_onsite") is not None, 20),
+            (P.get("accept_travel") is not None and P.get("accept_sales") is not None, 20),
+        ]),
+    }
+    overall = round(sections["identity"] * .2 + sections["target"] * .35
+                    + sections["evidence"] * .3 + sections["boundaries"] * .15)
+    readiness = "ready" if overall >= 82 and sections["target"] >= 80 else \
+        "improvable" if overall >= 55 else "insufficient"
+
+    identity_bits = []
+    if P.get("grad_year"): identity_bits.append(f"{P['grad_year']}届")
+    if P.get("degree"): identity_bits.append(str(P["degree"]))
+    if major: identity_bits.append(str(major))
+    target_bits = positions[:2] or ([str(P.get("career_direction"))] if P.get("career_direction") else [])
+    headline = " · ".join(identity_bits + ([" / ".join(target_bits)] if target_bits else [])) or "画像信息待完善"
+    target_summary = " · ".join(filter(None, [" / ".join(positions[:3]), " / ".join(industries[:2]), " / ".join(cities[:3])])) or "尚未形成清晰求职目标"
+
+    strengths = []
+    if positions:
+        strengths.append({"title":"目标岗位清晰", "evidence":f"已确认 {len(positions)} 个目标岗位：{'、'.join(positions[:3])}"})
+    if school or major:
+        strengths.append({"title":"教育背景可用于资格判断", "evidence":" · ".join(filter(None, [str(school), str(major), str(P.get('degree') or '')]))})
+    if experiences:
+        suffix = "，包含可验证成果表达" if has_quantified_evidence else "，但量化成果仍可加强"
+        strengths.append({"title":"已有经历证据", "evidence":f"{len(experiences)} 条项目或实习经历{suffix}"})
+    if languages:
+        strengths.append({"title":"语言能力已结构化", "evidence":"、".join(f"{name} {value}" for name, value in list(languages.items())[:3])})
+    if not strengths:
+        strengths.append({"title":"等待建立画像基线", "evidence":"先补充目标岗位、届别和一段真实经历"})
+
+    blind_spots = []
+    def gap(field, title, impact, priority="medium"):
+        blind_spots.append({"field":field, "title":title, "impact":impact, "priority":priority})
+    if not P.get("grad_year"): gap("grad_year", "确认毕业届别", "否则无法可靠判断岗位招聘对象", "high")
+    if not positions: gap("intent_positions", "明确 1–3 个目标岗位", "这是进入 VIP 岗位精选的首要条件", "high")
+    elif len(positions) > 4: gap("intent_positions", "收敛目标岗位", "目标超过 4 个会稀释推荐排序", "medium")
+    if not experiences: gap("experiences", "补充项目或实习证据", "缺少能力证据时只能做初步匹配", "high")
+    elif not has_quantified_evidence: gap("experiences", "补充成果与个人贡献", "写清结果、指标和你负责的部分，可提升能力判断置信度")
+    international_target = any(re.search(r"海外|国际|global|出海", item, re.I) for item in positions + [str(P.get("career_direction") or "")])
+    if international_target and not languages: gap("languages", "补充语言证明", "国际化岗位需要语言证据支撑", "high")
+    if not cities: gap("intent_cities", "设置地点边界", "避免把不接受的城市排到前面")
+    if not exclusions: gap("excluded_positions", "写明明确排除项", "系统才能主动拦截看似相关但不适合的岗位")
+    if len(str(P.get("self_intro") or "").strip()) < 30: gap("self_intro", "补充一段决策摘要", "用于串联教育、经历和长期方向")
+
+    recommendation_items = recommendation_items or []
+    priority_count = sum(1 for item in recommendation_items if (item.get("match") or {}).get("rec_level") == "优先投递")
+    worth_count = sum(1 for item in recommendation_items if (item.get("match") or {}).get("rec_level") == "值得尝试")
+    top = recommendation_items[0] if recommendation_items else None
+    recommendation_preview = {
+        "shortlistCount": len(recommendation_items) if vip_unlocked else 0,
+        "priorityCount": priority_count if vip_unlocked else 0,
+        "worthCount": worth_count if vip_unlocked else 0,
+        "topScore": int((top.get("match") or {}).get("overall_score") or 0) if top and vip_unlocked else None,
+        "topJob": ({"jobId":top["job"].get("job_id"), "company":top["job"].get("company"),
+                    "position":top["job"].get("position")} if top and vip_unlocked else None),
+        "locked": not vip_unlocked,
+    }
+    return {
+        "analysisMode":"explainable_profile_rules",
+        "headline":headline,
+        "targetSummary":target_summary,
+        "completion":overall,
+        "readiness":readiness,
+        "sections":sections,
+        "strengths":strengths[:4],
+        "blindSpots":blind_spots[:6],
+        "recommendationPreview":recommendation_preview,
+        "basis":{
+            "headline":headline, "targetPositions":positions[:4], "targetCities":cities[:4],
+            "evidenceCount":len(experiences), "completion":overall, "readiness":readiness,
+            "profileVersion":P.get("profile_version"),
+        },
+    }
+
+
+def _vip_next_actions(job, profile, match, intent):
+    actions = []
+    if match.get("eligibility") == "needs_verification":
+        actions.append("先核对届别、学历和招聘对象是否覆盖你")
+    cap_score = int((match.get("capability_evidence") or {}).get("capability_score") or 0)
+    if (match.get("capability_evidence") or {}).get("preliminary_only"):
+        actions.append("打开官网核对完整职责与任职要求，再决定是否投递")
+    if cap_score < 75:
+        actions.append(f"在简历前三条经历中补强与“{intent}”直接相关的成果证据")
+    conflicts = (match.get("preference_evidence") or {}).get("conflict") or []
+    if conflicts:
+        actions.append("投递前确认偏好冲突：" + str(conflicts[0]))
+    try:
+        days_left = int(job.get("days_left"))
+    except (TypeError, ValueError):
+        days_left = None
+    if days_left is not None and days_left <= 7:
+        actions.insert(0, f"岗位仅剩 {max(days_left, 0)} 天，优先在 24 小时内完成定制投递")
+    elif match.get("rec_level") == "优先投递":
+        actions.append("按岗位关键词定制简历标题与项目顺序后优先投递")
+    return list(dict.fromkeys(actions))[:3] or ["阅读完整 JD 后，决定是否加入想投清单"]
+
+
+def _vip_job_playbook(job, profile, match, intent):
+    """Build a grounded decision playbook without inventing experience.
+
+    The percentage is an explainable fit estimate, never an offer/interview
+    probability.  All recommendations are derived from the collected job text,
+    confirmed profile facts and the user's own primary resume.
+    """
+    overall = max(0, min(100, int(match.get("overall_score") or 0)))
+    preliminary = bool((match.get("capability_evidence") or {}).get("preliminary_only"))
+    radius = 18 if preliminary else 10
+    fit_estimate = {
+        "point": overall,
+        "low": max(0, overall - radius),
+        "high": min(100, overall + radius),
+        "label": "优先投入" if overall >= 78 else ("值得准备" if overall >= 64 else "谨慎评估"),
+        "confidence": "low" if preliminary else "medium",
+        "disclaimer": "这是岗位适配估计，不是简历通过、面试或录用概率。",
+    }
+
+    text = " ".join(str(job.get(key) or "") for key in
+                    ("position", "requirements", "industry", "education_text", "experience_text")).lower()
+    role = _role_family(job.get("position")) or str(job.get("position") or intent or "目标岗位")
+    if any(token in text for token in ("产品经理", "product manager", "用户研究", "需求分析", "prd")):
+        track = "产品与业务判断"
+        persona_signals = ["能把用户问题转成可执行需求", "能用数据或访谈证据说明取舍", "能推动跨团队交付"]
+        project = {
+            "title": "独立完成一个真实场景的产品闭环",
+            "goal": "选择一个你真实接触的问题，完成调研、需求、原型与指标设计。",
+            "deliverables": ["5–8 份真实访谈记录", "一页问题定义与优先级", "可操作原型或 PRD", "指标与复盘说明"],
+        }
+    elif any(token in text for token in ("工程师", "developer", "software", "算法", "machine learning", "数据")):
+        track = "技术交付与工程证据"
+        persona_signals = ["能独立拆解并实现核心功能", "能解释技术选择、测试与性能取舍", "有可运行、可复现的交付证据"]
+        project = {
+            "title": "完成一个可部署、可复现的岗位相关项目",
+            "goal": "围绕岗位公开技能构建最小可用产品，保留设计、代码、测试和复盘证据。",
+            "deliverables": ["原创 README 与架构说明", "可运行演示", "核心测试或评测结果", "你本人完成内容和改进记录"],
+        }
+    elif any(token in text for token in ("销售", "解决方案", "consult", "顾问", "客户", "business development")):
+        track = "客户问题与方案转化"
+        persona_signals = ["能识别客户问题和决策链", "能把产品能力转成业务价值", "能用案例、数字和沟通记录证明推进能力"]
+        project = {
+            "title": "完成一个行业客户解决方案案例",
+            "goal": "选择真实行业问题，形成客户画像、需求诊断、方案和价值测算。",
+            "deliverables": ["客户与场景假设", "需求访谈提纲", "方案演示稿", "ROI 或效果测算"],
+        }
+    else:
+        track = "岗位成果与可迁移能力"
+        persona_signals = ["能快速理解岗位目标", "能用真实经历证明负责范围", "能给出清晰、可核实的结果"]
+        project = {
+            "title": f"完成一个与“{role}”直接相关的独立案例",
+            "goal": "用公开问题或自建数据完成一项可核验成果，并写清你的判断、动作与结果。",
+            "deliverables": ["问题定义", "过程材料", "最终成果", "复盘与下一步优化"],
+        }
+
+    requirement_text = " ".join(str(job.get(key) or "") for key in ("position", "requirements"))
+    required = store.resume_required_skills(requirement_text)
+    resume_evidence = match.get("resume_evidence") or {}
+    covered = set(resume_evidence.get("covered") or [])
+    missing = set(resume_evidence.get("missing") or [])
+    knowledge_plan = []
+    for skill in required[:10]:
+        if skill in covered:
+            status, action = "covered", "保留最强成果证据，并量化使用场景与结果"
+        elif skill in missing:
+            status, action = "gap", "先学习并完成可验证练习，未掌握前不要写入简历"
+        else:
+            status, action = "verify", "结合完整官网要求与本人经历进一步核对"
+        knowledge_plan.append({"name": skill, "status": status, "action": action})
+    if not knowledge_plan:
+        knowledge_plan.append({
+            "name": "岗位要求待补全",
+            "status": "verify",
+            "action": "官网要求不足，暂不虚构知识清单；先打开官方职位页核对。",
+        })
+
+    experiences = [str(item).strip() for item in (profile.get("experiences") or []) if str(item).strip()]
+    experience_plan = []
+    if experiences:
+        experience_plan.append(f"从现有 {len(experiences)} 条经历中，只保留与“{intent}”最相关的 2–3 条放在首屏。")
+    else:
+        experience_plan.append("画像尚无可用经历证据，先补录真实实习、课程、研究或社团项目。")
+    if missing:
+        experience_plan.append("针对缺口完成练习或独立项目，再以过程材料和结果证明，而不是只补关键词。")
+    experience_plan.append("每条经历写清场景、个人动作、协作范围、量化结果和可核验材料。")
+
+    resume_focus = [
+        f"简历标题和摘要直接对齐“{job.get('position') or intent}”，但不改变真实身份与经历。",
+        "将最相关经历前置，用岗位原文关键词描述真实做过的动作。",
+        "删除与本岗位无关的长段落，把空间留给成果、范围和数字证据。",
+    ]
+    project["integrityRule"] = "可以学习和复现开源项目，但必须注明来源、独立完成改造并说明本人贡献；不得把他人项目冒充为本人原创。"
+    return {
+        "fit_estimate": fit_estimate,
+        "hiring_persona": {
+            "headline": f"该岗位更看重：{track}",
+            "signals": persona_signals,
+            "basis": "岗位公开要求 + 当前账号已确认画像；缺失要求不会被补写。",
+        },
+        "knowledge_plan": knowledge_plan,
+        "experience_plan": experience_plan,
+        "practice_project": project,
+        "resume_focus": resume_focus,
+    }
+
+def _primary_resume_evidence(job, resume_text):
+    """用主简历中的明确词面证据校准能力分；不把缺词解释为“不会”。"""
+    if not resume_text:
+        return None
+    requirement = " ".join(str(job.get(key) or "") for key in ("position", "requirements"))
+    required = store.resume_required_skills(requirement)
+    if not required:
+        return {"score": None, "covered": [], "missing": [], "label": "岗位要求不足，主简历仅作辅助证据"}
+    covered = [skill for skill in required if store.resume_has_skill(skill, resume_text)]
+    missing = [skill for skill in required if not store.resume_has_skill(skill, resume_text)]
+    score = round(100 * len(covered) / len(required))
+    return {"score": score, "covered": covered[:8], "missing": missing[:8],
+            "label": f"主简历覆盖 {len(covered)} / {len(required)} 个岗位明确技能"}
+
+
+def score_vip_target(job, profile, resume_text=""):
+    """对单个 VIP 岗位目标应用与列表完全一致的岗位边界和画像方向规则。"""
+    if not profile or not _specific_role_title(job):
+        return None
+    direction_match = _target_direction_match(job, profile)
+    if not direction_match:
+        return None
+    match = score_one(job, profile)
+    precision, intent, direction_score = direction_match
+    match["career_score"] = max(int(match.get("career_score") or 0), direction_score)
+    match["overall_score"] = round(int(match.get("overall_score") or 0) * 0.55 + direction_score * 0.45)
+    match["reasons"] = [f"目标岗位命中：{intent}"] + [reason for reason in (match.get("reasons") or [])
+                                                       if not str(reason).startswith("方向契合关键词")]
+    match["direction_precision"] = "exact" if precision == 3 else "role_family"
+    if job.get("recommendation_target") == "opening" and job.get("opening_quality") != "verified":
+        match["overall_score"] = max(0, int(match.get("overall_score") or 0) - 3)
+    capability_score = int((match.get("capability_evidence") or {}).get("capability_score") or 0)
+    resume_evidence = _primary_resume_evidence(job, resume_text)
+    if resume_evidence and resume_evidence.get("score") is not None:
+        capability_score = round(capability_score * .70 + int(resume_evidence["score"]) * .30)
+        match["overall_score"] = round(int(match.get("overall_score") or 0) * .85 + int(resume_evidence["score"]) * .15)
+        match["capability_evidence"]["capability_score"] = capability_score
+        if resume_evidence["covered"]:
+            match["reasons"].append("主简历已有证据：" + "、".join(resume_evidence["covered"][:4]))
+        if resume_evidence["missing"]:
+            match["gaps"].append("主简历待核对：" + "、".join(resume_evidence["missing"][:4]))
+    match["resume_evidence"] = resume_evidence
+    preference_score = int(match.get("pref_score") or 0)
+    match["fit_dimensions"] = {
+        "direction":{"score":direction_score, "label":"精准命中" if precision == 3 else "同岗位族"},
+        "capability":{"score":capability_score, "label":"证据较强" if capability_score >= 75 else "仍需补证"},
+        "preference":{"score":preference_score, "label":"契合" if preference_score >= 70 else "存在边界"},
+    }
+    confidence_note = "岗位信息完整，可进行较细判断" if not (match.get("capability_evidence") or {}).get("preliminary_only") \
+        else "岗位职责不完整，当前结论仅用于初筛"
+    match["confidence_reasons"] = [confidence_note, f"使用当前账号已确认的 {len(profile.get('experiences') or [])} 条经历证据"]
+    if resume_evidence:
+        match["confidence_reasons"].append(resume_evidence["label"])
+    match["decision_summary"] = (f"{match.get('rec_level', '待核验')}：岗位方向{match['fit_dimensions']['direction']['label']}，"
+                                 f"能力{match['fit_dimensions']['capability']['label']}，"
+                                 f"偏好{match['fit_dimensions']['preference']['label']}。")
+    match["next_actions"] = _vip_next_actions(job, profile, match, intent)
+    match.update(_vip_job_playbook(job, profile, match, intent))
+    match["analysis_mode"] = "explainable_profile_rules"
+    return match
+
+
+def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
+    """返回岗位级 VIP 精选：明确单岗位 + 从合集提取的岗位候选，绝不返回未拆分父合集。"""
+    filters = filters or {}
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 20), 40))
+    profile = store.profile_to_scoring(uid)
+    if profile is None:
+        return [], 0, page, page_size
+    store.ensure_opening_candidates()
+    primary_resume_text = store.get_primary_resume_text(uid)
+    preference_state = store.get_recommendation_preferences(uid).get("structured") or {}
+    suppressed_job_ids = store.feedback_job_ids(uid)
+    reputations = store.verified_company_reputations()
+    c = store.conn()
+    open_states = "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')"
+    enrichment = """e.description AS enriched_requirements,e.salary_text,e.education_text,
+        e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
+        CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at"""
+    atomic_rows = c.execute(f"""SELECT j.*,{enrichment},COALESCE(a.status,'') AS app_status
+        FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
+        LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+        LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=j.job_id
+        WHERE m.user_id=? AND m.eligible=1 AND j.record_kind='atomic'
+          AND j.deadline_status IN {open_states}""", (uid,)).fetchall()
+    opening_rows = c.execute(f"""SELECT j.*,{enrichment},
+        o.opening_id AS target_opening_id,o.parent_job_id AS target_parent_job_id,
+        o.company AS target_company,o.position AS target_position,o.location AS target_location,
+        o.industry AS target_industry,o.batch AS target_batch,o.jiebie_years AS target_jiebie_years,
+        o.requirements AS target_requirements,o.apply_url AS target_apply_url,
+        o.deadline_status AS target_deadline_status,o.deadline_at AS target_deadline_at,
+        o.review_status AS target_review_status,o.confidence AS target_confidence,
+        o.evidence AS target_evidence,o.extraction_method AS target_extraction_method,
+        o.extraction_version AS target_extraction_version,
+        COALESCE(a.status,'') AS app_status
+        FROM job_openings o JOIN jobs j ON j.job_id=o.parent_job_id
+        JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=? AND m.eligible=1
+        LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+        LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=o.opening_id
+        WHERE (o.review_status IN ('structured','verified') OR (
+                 o.review_status='candidate' AND o.extraction_version=?
+                 AND o.extraction_method IN ('delimiter_rule','whitespace_rule','grouped_whitespace_rule','concatenated_role_rule','classified_atomic')
+              ))
+          AND o.confidence>=0.84 AND TRIM(o.position)<>TRIM(COALESCE(j.position,''))
+          AND j.deadline_status IN {open_states}""", (uid, opening_normalization.EXTRACTION_VERSION)).fetchall()
+    c.close()
+
+    targets = []
+    for row in atomic_rows:
+        job = dict(row)
+        if not str(job.get("requirements") or "").strip() and job.get("enriched_requirements"):
+            job["requirements"] = job["enriched_requirements"]
+        job["recommendation_target"] = "atomic"
+        job["opening_quality"] = "verified_record"
+        targets.append(job)
+    for row in opening_rows:
+        job = dict(row)
+        opening = {key: job.pop(key) for key in list(job) if key.startswith("target_")}
+        if opening["target_review_status"] == "candidate":
+            try:
+                evidence = json.loads(opening.get("target_evidence") or "{}")
+            except Exception:
+                evidence = {}
+            quote = str(evidence.get("quote") or "").strip()
+            source_text = str(evidence.get("source_text") or "")
+            if (not quote or quote not in source_text
+                    or opening_normalization.normalize_position(quote) != opening_normalization.normalize_position(opening.get("target_position"))
+                    or not opening_normalization.is_single_position(opening.get("target_position"))):
+                continue
+        job.update({
+            "job_id": opening["target_opening_id"],
+            "parent_job_id": opening["target_parent_job_id"],
+            "company": opening["target_company"] or job.get("company") or "",
+            "position": opening["target_position"] or "",
+            "location": opening["target_location"] or job.get("location") or "",
+            "industry": opening["target_industry"] or job.get("industry") or "",
+            "batch": opening["target_batch"] or job.get("batch") or "",
+            "jiebie_years": opening["target_jiebie_years"] or job.get("jiebie_years") or "[]",
+            "requirements": (opening["target_requirements"] or job.get("requirements")
+                             or job.get("enriched_requirements") or ""),
+            "apply_url": opening["target_apply_url"] or job.get("apply_url") or "",
+            "deadline_status": opening["target_deadline_status"] or job.get("deadline_status") or "UNKNOWN",
+            "deadline_at": opening["target_deadline_at"] or job.get("deadline_at") or "",
+            "recommendation_target": "opening",
+            "opening_quality": "verified" if opening["target_review_status"] == "verified" else "source_extracted",
+            "opening_confidence": float(opening["target_confidence"] or 0),
+            "record_kind": "atomic",
+        })
+        targets.append(job)
+
+    def contains(value, needle):
+        return needle.lower() in str(value or "").lower()
+    def passes_filters(job, match):
+        if job.get("job_id") in suppressed_job_ids or job.get("app_status") == "ignored":
+            return False
+        if (not all(str(job.get(key) or "").strip()
+                    for key in ("company", "position", "location", "industry", "company_nature", "apply_url"))
+                or job.get("opening_quality") == "unpublished"):
+            return False
+        excluded = [str(value).lower() for value in preference_state.get("exclude_keywords", [])]
+        searchable = " ".join(str(job.get(key) or "") for key in ("company", "position", "industry")).lower()
+        if any(value and value in searchable for value in excluded):
+            return False
+        if filters.get("keyword") and not any(contains(job.get(k), filters["keyword"])
+                for k in ("company", "position", "industry", "requirements")):
+            return False
+        for key in ("company", "location", "position"):
+            if filters.get(key) and not contains(job.get(key), filters[key]):
+                return False
+        if filters.get("deadline_status"):
+            allowed = {v.strip() for v in filters["deadline_status"].split(",") if v.strip()}
+            if job.get("deadline_status") not in allowed:
+                return False
+        if filters.get("app_status"):
+            current = job.get("app_status") or "none"
+            if current != filters["app_status"]:
+                return False
+        # VIP 推荐不是“所有资格通过”的换皮列表。无论用户是否继续筛选，
+        # 都先通过方向命中、行动价值与综合分三重门槛。
+        quality_passed = (match.get("rec_level") in ("优先投递", "值得尝试")
+                          and int(match.get("overall_score") or 0) >= 60
+                          and int(match.get("career_score") or 0) >= 62)
+        if not quality_passed:
+            return False
+        if filters.get("rec_level"):
+            allowed = {v.strip() for v in filters["rec_level"].split(",") if v.strip()}
+            return match.get("rec_level") in allowed
+        return True
+
+    ranked = []
+    for job in targets:
+        match = score_vip_target(job, profile, primary_resume_text)
+        if not match:
+            continue
+        reputation = reputations.get(store.company_key(job.get("company")))
+        preference_bonus = 0
+        if any(contains(job.get("company"), value) for value in preference_state.get("companies", [])):
+            preference_bonus += 3
+        if any(contains(job.get("location"), value) for value in preference_state.get("locations", [])):
+            preference_bonus += 3
+        if preference_state.get("remote_preference") and re.search(
+                r"远程|remote|hybrid|混合办公", str(job.get("requirements") or ""), re.I):
+            preference_bonus += 3
+        if reputation:
+            if preference_state.get("worklife_priority") and reputation.get("worklife_score") is not None:
+                preference_bonus += max(-5, min(5, round((int(reputation["worklife_score"]) - 60) / 8)))
+            if preference_state.get("benefits_priority") and reputation.get("benefits_score") is not None:
+                preference_bonus += max(-4, min(4, round((int(reputation["benefits_score"]) - 60) / 10)))
+            if preference_state.get("avoid_overtime") and reputation.get("overtime_risk") == "high":
+                preference_bonus -= 8
+            match["company_reputation"] = reputation
+        if preference_bonus:
+            match["overall_score"] = max(0, min(100, int(match.get("overall_score") or 0) + preference_bonus))
+            match.setdefault("confidence_reasons", []).append(
+                f"已按对话偏好调整 {preference_bonus:+d} 分；企业风评仅使用已核验证据")
+        if not passes_filters(job, match):
+            continue
+        match["daily_tier"] = "pool"
+        ranked.append({"job": job, "match": match})
+    ranked.sort(key=lambda item: (
+        int(item["match"].get("overall_score") or 0),
+        1 if item["match"].get("direction_precision") == "exact" else 0,
+        1 if item["job"].get("opening_quality") in ("verified", "verified_record") else 0,
+        item["job"].get("company") or "",
+    ), reverse=True)
+    # 同一公司同一岗位只保留最高质量的一条，避免多个来源/批次让用户重复决策。
+    deduplicated = []
+    seen_targets = set()
+    for item in ranked:
+        key = (_normalized_role(item["job"].get("company")), _normalized_role(item["job"].get("position")))
+        if key in seen_targets:
+            continue
+        seen_targets.add(key)
+        deduplicated.append(item)
+    # 默认页是个人决策短名单，而不是招聘库的另一个入口。
+    ranked = deduplicated[:40]
+    for index, item in enumerate(ranked):
+        item["match"]["daily_tier"] = "prior" if index < 10 else "sprint" if index < 20 else "try" if index < 40 else "pool"
+    total = len(ranked)
+    start = (page - 1) * page_size
+    return ranked[start:start + page_size], total, page, page_size
 
 # ---------- 可选 DeepSeek 增强(真实调用, 失败则降级, 不伪称成功) ----------
 def deepseek_available():

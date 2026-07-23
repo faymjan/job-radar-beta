@@ -1,1 +1,11 @@
-import{afterEach}from'vitest';afterEach(()=>{localStorage.clear();document.documentElement.removeAttribute('data-theme')});
+import { afterEach } from 'vitest'
+import { config } from '@vue/test-utils'
+
+config.global.stubs = {
+  RouterLink: { template: '<a><slot /></a>' },
+}
+
+afterEach(() => {
+  localStorage.clear()
+  document.documentElement.removeAttribute('data-theme')
+})

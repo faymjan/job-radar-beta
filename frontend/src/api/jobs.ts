@@ -1,5 +1,15 @@
-import {api,toQuery} from './client'; import type{JobsResponse,JobDetailResponse,JobFilters,Application,ApplicationStatus}from'../types';
-export const getJobs=(filters:JobFilters,signal?:AbortSignal)=>api<JobsResponse>(`/api/v2/jobs?${toQuery({...filters})}`,{signal});
+import {api,toQuery} from './client'; import type{JobsResponse,JobDetailResponse,JobFilters,JobFilterOptions,Application,ApplicationStatus,RecommendationFilters,RecommendationsResponse,CompaniesResponse,CompanyJobsResponse,RecommendationChatResponse,NotificationPreferences}from'../types';
+export const getJobs=(filters:JobFilters,signal?:AbortSignal)=>api<JobsResponse>(`/api/v2/jobs?${toQuery({...filters,scope:'opportunities'})}`,{signal});
+export const getJobFilters=(signal?:AbortSignal)=>api<JobFilterOptions>('/api/v2/job-filters',{signal});
 export const getJob=(id:string,signal?:AbortSignal)=>api<JobDetailResponse>(`/api/v2/jobs/${encodeURIComponent(id)}`,{signal});
+export const getRecommendations=(filters:RecommendationFilters,signal?:AbortSignal)=>api<RecommendationsResponse>(`/api/v2/recommendations?${toQuery({...filters})}`,{signal});
+export const getCompanies=(params:Record<string,unknown>,signal?:AbortSignal)=>api<CompaniesResponse>(`/api/v2/companies?${toQuery(params)}`,{signal});
+export const getCompany=(companyKey:string,params:Record<string,unknown>={},signal?:AbortSignal)=>api<CompanyJobsResponse>(`/api/v2/companies/${encodeURIComponent(companyKey)}?${toQuery(params)}`,{signal});
+export const setCompanyWatch=(companyKey:string,enabled:boolean,emailEnabled=true)=>api<{ok:boolean;watched:boolean}>(`/api/v2/companies/${encodeURIComponent(companyKey)}/watch`,{method:'PUT',body:JSON.stringify({enabled,emailEnabled})});
+export const getRecommendationChat=(signal?:AbortSignal)=>api<RecommendationChatResponse>('/api/v2/recommendation-chat',{signal});
+export const sendRecommendationMessage=(message:string)=>api<RecommendationChatResponse>('/api/v2/recommendation-chat',{method:'POST',body:JSON.stringify({message})});
+export const sendJobFeedback=(jobId:string,outcome:'not_interested'|'poor_fit'|'applied_no_response'|'rejected'|'interviewed'|'offer',reason='',note='')=>api<{ok:boolean}>(`/api/v2/jobs/${encodeURIComponent(jobId)}/feedback`,{method:'PUT',body:JSON.stringify({outcome,reason,note})});
+export const getNotificationPreferences=(signal?:AbortSignal)=>api<{preferences:NotificationPreferences}>('/api/v2/notification-preferences',{signal});
+export const saveNotificationPreferences=(preferences:Pick<NotificationPreferences,'emailEnabled'|'frequency'|'minScore'>)=>api<{preferences:NotificationPreferences}>('/api/v2/notification-preferences',{method:'PUT',body:JSON.stringify(preferences)});
 export const createApplication=(jobId:string,status:ApplicationStatus='intended')=>api<{application:Application}>('/api/v2/applications',{method:'POST',body:JSON.stringify({jobId,status})});
 export const updateApplication=(jobId:string,patch:{status?:ApplicationStatus;note?:string})=>api<{application:Application}>(`/api/v2/applications/${encodeURIComponent(jobId)}`,{method:'PUT',body:JSON.stringify(patch)});

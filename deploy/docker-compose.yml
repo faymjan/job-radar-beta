@@ -36,6 +36,13 @@ services:
       SYNC_TS_TOLERANCE: ${SYNC_TS_TOLERANCE:-300}
       SYNC_NONCE_TTL: ${SYNC_NONCE_TTL:-86400}
       SYNC_CLIENT_ID: ${SYNC_CLIENT_ID:-default-client}
+      # VIP 高匹配岗位 HTML 邮件。未配置时明确返回 smtp_not_configured，不会伪造发送。
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_SSL: ${SMTP_SSL:-0}
     # 仅回环端口; 公网经 Nginx(HTTPS)进入, 不在本映射暴露 0.0.0.0
     ports:
       - "127.0.0.1:38080:38080"

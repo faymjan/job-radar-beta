@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, evidenceItems, positionFragments } from './presentation'
+
+describe('job presentation', () => {
+  it('labels a collection without presenting the whole source row as one job title', () => {
+    expect(displayPositionTitle({ job_id: '1', company: 'A', position: '产品经理，算法工程师', record_kind: 'collection' })).toBe('招聘岗位范围（待细分）')
+    expect(positionFragments('产品经理，算法工程师；运营实习生')).toEqual(['产品经理', '算法工程师', '运营实习生'])
+  })
+
+  it('turns matching evidence into short scan-friendly facts', () => {
+    expect(evidenceItems('方向契合关键词: 人工智能、AI、海外产品')).toEqual(['人工智能', 'AI', '海外产品'])
+  })
+
+  it('keeps company and position in separate display columns', () => {
+    expect(displayCompanyName({ company: '货拉拉管培生GMT', position: '管培生' })).toBe('货拉拉')
+    expect(displayCompanyName({ company: '拜耳', position: 'LEAP 管培生' })).toBe('拜耳')
+  })
+
+  it('does not repeat industry or company nature underneath the job title', () => {
+    expect(displayPositionSummary({ job_id: '1', company: 'A', position: '产品经理', direction: '互联网', industry: '互联网' })).toBe('')
+    expect(displayPositionSummary({ job_id: '2', company: 'A', position: '产品经理', direction: 'AI 产品', industry: '互联网' })).toBe('AI 产品')
+  })
+
+  it('keeps source wording while separating responsibilities and requirements', () => {
+    expect(descriptionBlocks('岗位职责：\n1. 负责产品规划；2. 推进上线\n任职要求：\n本科及以上')).toEqual([
+      { title: '岗位职责', items: ['负责产品规划', '推进上线'] },
+      { title: '任职要求', items: ['本科及以上'] },
+    ])
+  })
+
+  it('does not mistake graduation years for numbered list items', () => {
+    expect(descriptionBlocks('补充说明\n面向2025、2026届应届毕业生，专业不限。')).toEqual([
+      { title: '', items: ['补充说明', '面向2025、2026届应届毕业生，专业不限。'] },
+    ])
+  })
+})

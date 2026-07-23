@@ -1,0 +1,67 @@
+{
+  "sources": [
+    {
+      "id": "wps_summary",
+      "provider": "wps",
+      "title": "求职信息汇总表",
+      "url": "https://www.kdocs.cn/l/cgwTrw5tEYiR",
+      "capability": "client_sync",
+      "fieldsVerified": ["更新时间", "行业分类", "企业名称", "企业性质", "学历要求", "招聘地区", "招聘岗位"]
+    },
+    {
+      "id": "td1",
+      "provider": "tencent_docs",
+      "title": "2027届校招信息汇总表",
+      "url": "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK",
+      "capability": "client_sync"
+    },
+    {
+      "id": "td_spring26",
+      "provider": "tencent_docs",
+      "title": "2026届春招汇总表",
+      "url": "https://docs.qq.com/sheet/DQUZ5RUdFd2hveXJm",
+      "capability": "client_sync"
+    },
+    {
+      "id": "wps_foreign_june",
+      "provider": "wps",
+      "title": "校招外企岗位六月指南",
+      "url": "https://www.kdocs.cn/l/ck8dh6XKHmg9",
+      "capability": "client_sync"
+    },
+    {
+      "id": "fs24",
+      "provider": "feishu",
+      "title": "24-26届校招",
+      "url": "https://ncn75e3tpcgo.feishu.cn/share/base/view/shrcnSysjxPBwHaDwqnGK5btTad",
+      "capability": "client_sync"
+    },
+    {
+      "id": "xiaolin",
+      "provider": "feishu",
+      "title": "2027届校招/实习-小林",
+      "url": "https://ycnynolbv7lx.feishu.cn/base/M7p6bYxFWa3GcXscQ1HcHaAWnod?table=tbl9yRzedJi2IHX3&view=vewXjLcyvq",
+      "aliasUrl": "https://su121.top/dgvcX",
+      "capability": "client_sync"
+    },
+    {
+      "id": "td4",
+      "provider": "tencent_docs",
+      "title": "2027秋招提前批+正式批",
+      "url": "https://docs.qq.com/sheet/DRm1QbFBUeFFiakF1",
+      "capability": "client_sync"
+    },
+    {
+      "id": "wps_foreign_july",
+      "provider": "wps",
+      "title": "校招外企岗位7月指南",
+      "url": "https://www.kdocs.cn/l/csASwdBT78i0",
+      "capability": "client_sync"
+    }
+  ],
+  "deduplication": {
+    "submittedLinks": 9,
+    "uniqueSources": 8,
+    "duplicateUrl": "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK"
+  }
+}

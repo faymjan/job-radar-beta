@@ -108,7 +108,9 @@ def main():
                 pageA.click("#f-reg button[type='submit']")
             check(pageA.url.rstrip("/") == BASE, f"E1 注册后经 app.js 跳转首页(url={pageA.url})")
 
-            # 完善画像(走 /profile 真实表单 + app.js PUT)
+            # 画像为 VIP 专属；验收账号先由数据库发放 VIP，再走真实页面。
+            uid_a = _uid_by_email(data_dir, "ea@example.com")
+            _grant_vip(data_dir, uid_a)
             pageA.goto(f"{BASE}/profile", wait_until="networkidle")
             pageA.fill("input[name='grad_year']", "2027")
             pageA.fill("input[name='degree']", "硕士")
@@ -121,7 +123,6 @@ def main():
             pageA.select_option("select[name='tech_tolerance']", "mid")
             pageA.fill("textarea[name='self_intro']", "农业工程+AI海外产品方向, 做过大模型智能体/RAG/工具调用, 雅思6.0。")
             # 直接保存画像(type=submit) → app.js 拦截 PUT /api/profile → 成功后 reload
-            uid_a = _uid_by_email(data_dir, "ea@example.com")
             pageA.click("#f-profile button[type='submit']")
             # app.js: PUT 成功后 setTimeout(reload, 600); 等待重评落库(轮询 DB, 更可靠于读取瞬时 #msg)
             saved = _poll(lambda: _profile_version(data_dir, uid_a) >= 1, timeout=8)
@@ -167,6 +168,8 @@ def main():
             pageB.fill("#f-reg input[name='password']", "Str0ngPass!B2")
             with pageB.expect_navigation(wait_until="networkidle"):
                 pageB.click("#f-reg button[type='submit']")
+            uid_b = _uid_by_email(data_dir, "eb@example.com")
+            _grant_vip(data_dir, uid_b)
             pageB.goto(f"{BASE}/profile", wait_until="networkidle")
             pageB.fill("input[name='grad_year']", "2026")
             pageB.fill("input[name='degree']", "硕士")
@@ -175,7 +178,6 @@ def main():
             pageB.fill("input[name='intent_positions']", "生物统计,数据分析,海外数据产品")
             pageB.select_option("select[name='tech_tolerance']", "low")
             pageB.fill("textarea[name='self_intro']", "KTH生物统计与数据科学, 雅思6.5, 偏非技术数据产品/分析。")
-            uid_b = _uid_by_email(data_dir, "eb@example.com")
             pageB.click("#f-profile button[type='submit']")
             _poll(lambda: len(_top_scores(data_dir, uid_b)) >= 1, timeout=8)
             recB_before = _top_scores(data_dir, uid_b)
@@ -265,6 +267,11 @@ def _uid_by_email(data_dir, email):
     except Exception:
         v = None
     c.close(); return v
+
+def _grant_vip(data_dir, uid):
+    c = _db(data_dir)
+    c.execute("UPDATE users SET membership_tier='vip' WHERE user_id=?", (uid,))
+    c.commit(); c.close()
 
 def _top_scores(data_dir, uid, n=10):
     c = _db(data_dir)

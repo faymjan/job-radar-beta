@@ -16,6 +16,18 @@ CREATE TABLE IF NOT EXISTS system_meta (
   value TEXT
 );
 
+-- 登录用户招聘列表遍历轨迹；只存筛选指纹和页码，不存查询内容。
+-- 用于阻止短时间连续批量翻页抓取，7 天后由写入逻辑自动清理。
+CREATE TABLE IF NOT EXISTS job_browse_events (
+  user_id     TEXT NOT NULL,
+  scope       TEXT NOT NULL,
+  filter_hash TEXT NOT NULL,
+  page        INTEGER NOT NULL,
+  page_size   INTEGER NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_browse_user_time ON job_browse_events(user_id, created_at);
+
 -- 一次性邀请(首批账号创建用; 不硬编码 Alice/Bob/Carol)
 CREATE TABLE IF NOT EXISTS invites (
   invite_code   TEXT PRIMARY KEY,
@@ -31,6 +43,8 @@ CREATE TABLE IF NOT EXISTS users (
   email          TEXT UNIQUE NOT NULL,
   display_name   TEXT,
   role           TEXT NOT NULL DEFAULT 'user',   -- user / operator / admin
+  membership_tier TEXT NOT NULL DEFAULT 'free',  -- free / vip（与管理角色分离）
+  membership_expires_at TEXT,                    -- NULL=未设置到期/管理员永久；VIP 可按天发放
   account_status TEXT NOT NULL DEFAULT 'active', -- active / disabled / deleted
   pwd_hash       TEXT NOT NULL,
   pwd_salt       TEXT NOT NULL,
@@ -80,6 +94,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   position        TEXT,
   location        TEXT,
   industry        TEXT,
+  industry_basis  TEXT,                            -- source_explicit / verified_public_platform / verified_registry
+  company_nature  TEXT,                            -- 企业性质；仅保存来源明示或可审计提取值
+  company_nature_basis TEXT,                       -- source_explicit / same_company_source_consensus
   batch           TEXT,
   jiebie_years    TEXT,                            -- JSON
   requirements    TEXT,
@@ -97,21 +114,118 @@ CREATE TABLE IF NOT EXISTS jobs (
   sources         TEXT,                          -- JSON: 来源 id 列表(td1/td4/fs24/xiaolin) 集合合并, 不被最后来源覆盖
   data_quality    TEXT,                          -- JSON: 完整性标记(如 网页线索|待核验 / 岗位合集 / 信息充分度低)
   recruit_status  TEXT,                          -- 招聘状态(如 招聘中/已截止), 来自来源 网申状态 列
-  job_collection  INTEGER DEFAULT 0              -- 1=岗位合集/招聘项目(宽泛职位), 0=具体岗位
+  job_collection  INTEGER DEFAULT 0,             -- 1=多岗位招聘合集, 0=非合集或尚未判断
+  record_kind     TEXT DEFAULT 'unresolved'       -- atomic / collection / unresolved; 计量单位始终是招聘信息
 );
+
+-- 官网招聘页补全层：不覆盖四来源原始字段，避免下一次同步把补全内容当成来源原文。
+-- 普通用户只会看到经过校验的结构化字段；URL、页面证据、失败原因仅供内部审计。
+CREATE TABLE IF NOT EXISTS job_enrichments (
+  job_id          TEXT PRIMARY KEY,
+  source_url      TEXT NOT NULL,
+  page_title      TEXT,
+  description     TEXT,
+  salary_text     TEXT,
+  education_text  TEXT,
+  experience_text TEXT,
+  employment_type TEXT,
+  skills          TEXT,
+  date_posted     TEXT,
+  valid_through   TEXT,
+  status          TEXT NOT NULL,
+  http_status     INTEGER,
+  evidence        TEXT,
+  content_hash    TEXT,
+  fetched_at      TEXT NOT NULL,
+  error_code      TEXT,
+  FOREIGN KEY(job_id) REFERENCES jobs(job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_job_enrichments_status ON job_enrichments(status, fetched_at);
+
+-- 英文岗位的中文检索/阅读缓存。原始 company/position/requirements 永不被覆盖；
+-- source_hash 变化后重新生成，避免旧译文和官网新要求错位。
+CREATE TABLE IF NOT EXISTS job_translations (
+  job_id          TEXT PRIMARY KEY,
+  source_hash     TEXT NOT NULL,
+  company_zh      TEXT,
+  position_zh     TEXT,
+  requirements_zh TEXT,
+  translation_mode TEXT NOT NULL,                 -- glossary / ai_cached
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_translations_position ON job_translations(position_zh);
+
+-- 企业行业/性质核验证据。用户页面只显示核验后的字段，证据 URL 与核验人仅供管理员审计。
+CREATE TABLE IF NOT EXISTS company_verifications (
+  company_key    TEXT PRIMARY KEY,
+  company_name   TEXT NOT NULL,
+  industry       TEXT,
+  company_nature TEXT,
+  evidence_url   TEXT NOT NULL,
+  evidence_title TEXT,
+  verified_at    TEXT NOT NULL,
+  verified_by    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_company_verification_name ON company_verifications(company_name);
 
 -- 来源级原始字段记录(验收 #一.3): 每个来源对该岗位的原始字段快照, 支撑 sources 合并、
 -- 字段冲突审计(不无审计「最后写入者覆盖」)、来源消失不删已有来源证据。
 CREATE TABLE IF NOT EXISTS job_source_records (
   source_id     TEXT NOT NULL,
   job_id        TEXT NOT NULL,
-  company       TEXT, position TEXT, location TEXT, industry TEXT, batch TEXT,
+  company       TEXT, position TEXT, location TEXT, industry TEXT, company_nature TEXT, batch TEXT,
   jiebie_years  TEXT, requirements TEXT, apply_url TEXT, notice_url TEXT,
   deadline_at   TEXT, deadline_raw TEXT, recruit_status TEXT, apply_instruction TEXT,
   first_seen_at TEXT, last_seen_at TEXT,
   raw_json      TEXT,                            -- 该来源原始字段 JSON(审计用)
   PRIMARY KEY (source_id, job_id)
 );
+
+-- 岗位实体层：jobs 保留不可丢失的来源父记录；structured 表示岗位边界已有原文证据、
+-- 企业字段仍在补全，verified 表示岗位及企业字段均已完成证据校验。
+CREATE TABLE IF NOT EXISTS job_openings (
+  opening_id        TEXT PRIMARY KEY,
+  parent_job_id     TEXT NOT NULL,
+  company           TEXT,
+  position          TEXT NOT NULL,
+  normalized_position TEXT NOT NULL,
+  location          TEXT,
+  industry          TEXT,
+  batch             TEXT,
+  jiebie_years      TEXT,
+  requirements      TEXT,
+  apply_url         TEXT,
+  deadline_status   TEXT,
+  deadline_at       TEXT,
+  extraction_method TEXT NOT NULL,
+  extraction_version TEXT NOT NULL,
+  confidence        REAL NOT NULL DEFAULT 0,
+  evidence          TEXT NOT NULL,
+  duplicate_key     TEXT,
+  review_status     TEXT NOT NULL DEFAULT 'candidate',
+  reviewed_by       TEXT,
+  reviewed_at       TEXT,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  UNIQUE(parent_job_id, normalized_position),
+  FOREIGN KEY(parent_job_id) REFERENCES jobs(job_id)
+);
+
+CREATE TABLE IF NOT EXISTS opening_review_logs (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  opening_id      TEXT NOT NULL,
+  parent_job_id   TEXT NOT NULL,
+  actor_user_id   TEXT NOT NULL,
+  old_status      TEXT,
+  new_status      TEXT NOT NULL,
+  changed_fields  TEXT,
+  reviewed_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_openings_parent ON job_openings(parent_job_id);
+CREATE INDEX IF NOT EXISTS idx_openings_review ON job_openings(review_status, confidence DESC);
+CREATE INDEX IF NOT EXISTS idx_openings_company_position ON job_openings(company, normalized_position);
+CREATE INDEX IF NOT EXISTS idx_opening_reviews_opening ON opening_review_logs(opening_id, reviewed_at DESC);
 
 -- 用户-岗位匹配(按 user_id 隔离)
 CREATE TABLE IF NOT EXISTS user_job_matches (
@@ -151,6 +265,47 @@ CREATE TABLE IF NOT EXISTS applications (
   updated_at TEXT,
   PRIMARY KEY (user_id, job_id)
 );
+
+-- VIP 简历资产：文件与可检索正文都按 user_id 隔离。
+-- 原始文件只保存在服务端私有目录，storage_path 绝不返回前端。
+CREATE TABLE IF NOT EXISTS resumes (
+  resume_id     TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  file_name     TEXT,
+  file_type     TEXT,
+  file_size     INTEGER NOT NULL DEFAULT 0,
+  storage_path  TEXT,
+  content_text  TEXT,
+  parse_status  TEXT NOT NULL DEFAULT 'ready', -- ready / needs_text / invalid
+  selected_template_id TEXT NOT NULL DEFAULT 'classic',
+  source_resume_id TEXT,
+  target_job_id TEXT,
+  target_company TEXT,
+  target_position TEXT,
+  variant_kind TEXT NOT NULL DEFAULT 'base', -- base / targeted
+  is_primary    INTEGER NOT NULL DEFAULT 0,
+  archived      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_resumes_user ON resumes(user_id, archived, updated_at DESC);
+
+-- 简历与具体岗位的诊断快照。不共用跨用户分析，也不把建议写回原简历。
+CREATE TABLE IF NOT EXISTS resume_job_analyses (
+  analysis_id   TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  resume_id     TEXT NOT NULL,
+  job_id        TEXT NOT NULL,
+  job_signature TEXT NOT NULL,
+  result_json   TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  UNIQUE(user_id, resume_id, job_id, job_signature),
+  FOREIGN KEY(user_id) REFERENCES users(user_id),
+  FOREIGN KEY(resume_id) REFERENCES resumes(resume_id)
+);
+CREATE INDEX IF NOT EXISTS idx_resume_analysis_user ON resume_job_analyses(user_id, created_at DESC);
 
 -- 岗位差异日志(支撑“今日更新”页面; sh驱动每日采集)
 CREATE TABLE IF NOT EXISTS job_diff_log (
@@ -207,6 +362,113 @@ CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs(actor_user_id);
 CREATE INDEX IF NOT EXISTS idx_invites_email ON invites(email);
 CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs(company);
 CREATE INDEX IF NOT EXISTS idx_jobs_deadline ON jobs(deadline_status);
+
+-- 公司关注：用户按公司订阅当前在招岗位。公司键由规范化公司名稳定生成，
+-- 不暴露来源链接，也不保存第三方账号凭据。
+CREATE TABLE IF NOT EXISTS company_watches (
+  user_id       TEXT NOT NULL,
+  company_key   TEXT NOT NULL,
+  company_name  TEXT NOT NULL,
+  email_enabled INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (user_id, company_key),
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_watches_user ON company_watches(user_id, updated_at DESC);
+
+-- VIP 自然语言偏好与对话。structured_json 只保存受约束的筛选/偏好字段，
+-- 不允许模型写入任意 SQL 或覆盖用户已确认的人物画像。
+CREATE TABLE IF NOT EXISTS user_recommendation_preferences (
+  user_id        TEXT PRIMARY KEY,
+  preference_text TEXT,
+  structured_json TEXT NOT NULL DEFAULT '{}',
+  updated_at     TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE TABLE IF NOT EXISTS recommendation_messages (
+  message_id    TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  role          TEXT NOT NULL, -- user / assistant
+  content       TEXT NOT NULL,
+  parsed_json   TEXT,
+  created_at    TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_recommendation_messages_user
+  ON recommendation_messages(user_id, created_at DESC);
+
+-- 用户对具体岗位的结果反馈；与“被企业拒绝”区分开，
+-- 只有 not_interested / poor_fit 等明确偏好反馈参与后续降权。
+CREATE TABLE IF NOT EXISTS user_job_feedback (
+  user_id       TEXT NOT NULL,
+  job_id        TEXT NOT NULL,
+  outcome       TEXT NOT NULL,
+  reason        TEXT,
+  note          TEXT,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (user_id, job_id),
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_job_feedback_user ON user_job_feedback(user_id, updated_at DESC);
+
+-- 企业风评只接收可审计证据；pending 数据永不参与用户推荐。
+CREATE TABLE IF NOT EXISTS company_reputations (
+  company_key       TEXT PRIMARY KEY,
+  company_name      TEXT NOT NULL,
+  worklife_score    INTEGER,
+  benefits_score    INTEGER,
+  overtime_risk     TEXT,
+  summary           TEXT,
+  evidence_url      TEXT NOT NULL,
+  evidence_title    TEXT,
+  evidence_date     TEXT,
+  review_status     TEXT NOT NULL DEFAULT 'pending', -- pending / verified / rejected
+  verified_by       TEXT,
+  verified_at       TEXT,
+  updated_at        TEXT NOT NULL
+);
+
+-- 邮件提醒采用队列，数据同步事务不直接连接 SMTP。
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  user_id       TEXT PRIMARY KEY,
+  email_enabled INTEGER NOT NULL DEFAULT 1,
+  frequency     TEXT NOT NULL DEFAULT 'daily', -- instant / daily / weekly
+  min_score     INTEGER NOT NULL DEFAULT 75,
+  updated_at    TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE TABLE IF NOT EXISTS notification_queue (
+  notification_id TEXT PRIMARY KEY,
+  user_id          TEXT NOT NULL,
+  channel          TEXT NOT NULL DEFAULT 'email',
+  template_key     TEXT NOT NULL,
+  subject          TEXT NOT NULL,
+  payload_json     TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'pending', -- pending / sent / failed / suppressed
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  available_at     TEXT NOT NULL,
+  sent_at          TEXT,
+  last_error       TEXT,
+  created_at       TEXT NOT NULL,
+  UNIQUE(user_id, template_key, subject, available_at),
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notification_queue_status
+  ON notification_queue(status, available_at);
+
+-- 超级管理员来源中心：只保存来源 URL 覆盖、开关与授权健康状态，
+-- 不在数据库保存 WPS/腾讯文档/飞书的 Cookie 或明文密码。
+CREATE TABLE IF NOT EXISTS source_overrides (
+  source_id       TEXT PRIMARY KEY,
+  source_url      TEXT,
+  enabled         INTEGER NOT NULL DEFAULT 1,
+  auth_state      TEXT NOT NULL DEFAULT 'unknown', -- healthy / reauth_required / invalid / unknown
+  operator_note   TEXT,
+  updated_by      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
 
 -- 来源状态(每日采集对各来源的成功/失败记录; 登录型来源不可直读时明示 unavailable)
 -- state 诚实四态:

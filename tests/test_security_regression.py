@@ -39,14 +39,21 @@ def start_server(data_dir, db_path):
     })
     p = subprocess.Popen([sys.executable, "job_radar.py", "serve"],
                          cwd=APP, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    for _ in range(40):
+    # 首次启动会自动导入 1.3 万条真实基线，慢速磁盘上可能超过 10 秒。
+    # 这里等待服务真正就绪，避免把基线导入时间误报成安全回归失败。
+    for _ in range(120):
+        if p.poll() is not None:
+            output = p.stdout.read().decode(errors="replace") if p.stdout else ""
+            raise RuntimeError(f"server exited before health check: {output[-2000:]}")
         try:
             r = urllib.request.urlopen(f"{BASE}/api/health", timeout=2)
             if r.status == 200:
                 return p
         except Exception:
             time.sleep(0.25)
-    raise RuntimeError("server did not become healthy")
+    p.terminate()
+    output = p.stdout.read().decode(errors="replace") if p.stdout else ""
+    raise RuntimeError(f"server did not become healthy: {output[-2000:]}")
 
 def req(method, path, body=None, cookie=None, csrf=None, headers=None):
     url = BASE + path

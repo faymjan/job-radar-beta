@@ -1,0 +1,144 @@
+# -*- coding: utf-8 -*-
+"""VIP 推荐必须落到具体岗位，并与父招聘合集分开记录投递状态。"""
+import os
+import shutil
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app")
+TMP = tempfile.mkdtemp(prefix="jrb_vip_openings_")
+os.environ.update({
+    "SESSION_SECRET": "x" * 24,
+    "SIGN_SECRET": "y" * 24,
+    "CSRF_SECRET": "z" * 24,
+    "SYNC_SECRET": "s" * 24,
+    "JOBRADAR_DATA_DIR": TMP,
+})
+sys.path.insert(0, APP)
+
+import scoring
+import store
+import job_enrichment
+
+
+def check(value, message):
+    if not value:
+        raise AssertionError(message)
+    print("[OK]", message)
+
+
+def main():
+    try:
+        store.init_db()
+        uid = "vip-opening-user"
+        store.upsert_profile(uid, {
+            "grad_year": 2027,
+            "degree": "硕士",
+            "major_ug": "信息管理",
+            "major_grad": "人工智能",
+            "experiences": ["AI 产品需求分析", "海外用户研究"],
+            "languages": {"英语": "雅思 7.0"},
+            "intent_positions": ["AI产品经理", "海外产品经理"],
+            "intent_industries": ["人工智能", "互联网"],
+            "intent_cities": ["上海", "深圳"],
+            "tech_tolerance": "mid",
+            "accept_sales": 0,
+            "accept_travel": 1,
+            "accept_onsite": 1,
+            "accept_shift": 0,
+            "excluded_positions": ["销售", "会计"],
+            "career_direction": "海外 AI 产品",
+            "self_intro": "希望从事海外 AI 产品经理岗位。",
+        })
+        base = {
+            "location": "上海;深圳", "industry": "人工智能", "company_nature": "民营企业", "batch": "秋招",
+            "jiebie_years": [2027], "requirements": "面向 2027 届，英语流利，有产品分析经验",
+            "apply_url": "https://example.com/apply", "deadline_raw": "招满即止",
+            "sources": ["td1"],
+        }
+        store.upsert_job({**base, "job_id": "collection-1", "company": "合集公司",
+                          "position": "AI产品经理、销售管培生"})
+        store.upsert_job({**base, "job_id": "atomic-product", "company": "单岗公司",
+                          "position": "海外AI产品经理"})
+        store.upsert_job({**base, "job_id": "atomic-accounting", "company": "财务公司",
+                          "industry": "财务", "position": "会计"})
+        store.upsert_job({**base, "job_id": "atomic-product-engineer", "company": "工程公司",
+                          "position": "Product Engineer-产品工程师（AI与全栈方向）"})
+        enriched_job = {**base, "job_id": "atomic-enriched-product", "company": "官网公司",
+                        "position": "AI产品经理", "requirements": ""}
+        store.upsert_job(enriched_job)
+        job_enrichment._save(enriched_job, {
+            "page_title": "AI Product Manager",
+            "description": (
+                "Own product discovery and data analysis. Strong English communication skills, "
+                "logical reasoning, PowerPoint, Excel and time management are required. "
+                "Work independently with research interviews and willingness to travel. "
+            ) * 2,
+            "salary_text": "", "education_text": "", "experience_text": "",
+            "employment_type": "实习", "skills": [], "date_posted": "",
+            "valid_through": "", "status": "enriched",
+            "evidence": {"method": "schema_org_jobposting", "matched_fields": ["description"]},
+        }, 200)
+        scoring.rescore_user(uid)
+        store.ensure_opening_candidates()
+        check(store.get_opening_stats().get("candidates", 0) >= 2, "合集生成可追溯的岗位候选")
+
+        ranked, total, _, _ = scoring.search_vip_recommendations(uid, page_size=40)
+        jobs = [item["job"] for item in ranked]
+        positions = [job["position"] for job in jobs]
+        check(total >= 2, "VIP 精选同时包含明确单岗位与合集内具体岗位")
+        check(all(job.get("record_kind") == "atomic" for job in jobs), "VIP 结果不返回父招聘合集")
+        check("AI产品经理" in positions and "海外AI产品经理" in positions,
+              "合集内岗位与原本明确岗位均按具体岗位推荐")
+        enriched_match = next(item["match"] for item in ranked if item["job"]["company"] == "官网公司")
+        check((enriched_match.get("fit_estimate") or {}).get("confidence") == "medium"
+              and all(skill in [item["name"] for item in enriched_match.get("knowledge_plan") or []]
+                      for skill in ("英语", "沟通表达", "数据分析", "逻辑分析", "PPT", "Excel", "时间管理")),
+              "官网补全后的英文 JD 真正进入 VIP 置信度和中文知识清单")
+        check("销售管培生" not in positions and "会计" not in positions
+              and not any("产品工程师" in position for position in positions),
+              "画像排除岗位、低相关岗位和相邻但不同的岗位族不会混入 VIP 精选")
+        top_match = ranked[0]["match"]
+        check(bool(top_match.get("decision_summary")) and len(top_match.get("next_actions") or []) >= 1,
+              "VIP 结果不仅给分，还返回岗位决策结论和行动顺序")
+        check(set((top_match.get("fit_dimensions") or {}).keys()) == {"direction", "capability", "preference"},
+              "VIP 对方向、能力证据和偏好边界分别给出解释")
+        estimate = top_match.get("fit_estimate") or {}
+        check(0 <= estimate.get("low", -1) <= estimate.get("point", -1) <= estimate.get("high", 101) <= 100
+              and "录用概率" in estimate.get("disclaimer", ""),
+              "适配估计提供区间和明确概率边界，不冒充录用预测")
+        check(bool((top_match.get("hiring_persona") or {}).get("signals"))
+              and bool(top_match.get("knowledge_plan"))
+              and bool(top_match.get("experience_plan")),
+              "VIP 单岗位包含招聘画像、知识差距与经历补齐路线")
+        check("注明" in (top_match.get("practice_project") or {}).get("integrityRule", "")
+              and "不得" in (top_match.get("practice_project") or {}).get("integrityRule", ""),
+              "训练项目允许合规复现但禁止冒充他人成果")
+        insights = scoring.build_profile_insights(store.get_profile(uid), ranked, vip_unlocked=True)
+        check(insights["completion"] > 0 and insights["sections"]["target"] >= 80,
+              "画像诊断按身份、目标、证据和边界计算成熟度")
+        check(insights["recommendationPreview"]["shortlistCount"] == len(ranked),
+              "画像页能解释当前画像实际产出的岗位级短名单")
+
+        extracted = next(
+            job for job in jobs
+            if job["position"] == "AI产品经理" and job.get("parent_job_id") == "collection-1"
+        )
+        check(extracted.get("recommendation_target") == "opening" and extracted.get("parent_job_id") == "collection-1",
+              "合集岗位保留父记录关联但拥有独立岗位 ID")
+        parent_status_before = store.get_application(uid, "collection-1")
+        store.add_application(uid, extracted["job_id"], status="intended", note="重点准备")
+        opening_app = store.get_application(uid, extracted["job_id"])
+        check(opening_app and opening_app["position"] == "AI产品经理" and opening_app["note"] == "重点准备",
+              "想投状态与备注绑定具体岗位")
+        check(parent_status_before is None and store.get_application(uid, "collection-1") is None,
+              "具体岗位投递状态不会污染父招聘合集")
+        print("== VIP 岗位级推荐回归全部通过 ==")
+        return 0
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

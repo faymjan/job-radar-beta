@@ -1,1 +1,31 @@
-<script setup lang="ts">import{ExternalLink,Heart}from'lucide-vue-next';defineProps<{url?:string;disabled?:boolean}>();defineEmits<{intend:[],external:[]}>();</script><template><div class="actions"><button class="button secondary" :disabled="disabled" @click="$emit('intend')"><Heart :size="18"/>加入想投</button><a v-if="url" class="button" :href="url" target="_blank" rel="noopener noreferrer" @click="$emit('external')">去官网投递<ExternalLink :size="17"/></a><button v-else class="button" disabled>暂无官网链接</button></div></template><style scoped>.actions{display:flex;gap:9px}.actions>*{flex:1}</style>
+<script setup lang="ts">
+import { ExternalLink, Heart } from 'lucide-vue-next'
+
+withDefaults(defineProps<{ url?: string; disabled?: boolean; canIntend?: boolean }>(), {
+  canIntend: true,
+})
+defineEmits<{ intend: []; external: [] }>()
+</script>
+
+<template>
+  <div class="actions">
+    <button v-if="canIntend" class="button secondary" :disabled="disabled" @click="$emit('intend')">
+      <Heart :size="18" />加入想投
+    </button>
+    <span v-else class="unavailable">具体岗位未公开，暂不能记录投递状态</span>
+    <a v-if="url" class="button" :href="url" target="_blank" rel="noopener noreferrer" @click="$emit('external')">
+      查看公开招聘页面<ExternalLink :size="17" />
+    </a>
+    <button v-else class="button" disabled>暂无公开链接</button>
+  </div>
+</template>
+
+<style scoped>
+.actions { display: flex; gap: 9px; align-items: stretch; }
+.actions > * { flex: 1; }
+.unavailable { min-height: 44px; display: flex; align-items: center; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); color: var(--text-muted); font-size: 10px; line-height: 1.35; }
+@media (max-width: 480px) {
+  .actions { gap: 6px; }
+  .actions .button { min-width: 0; padding-inline: 8px; font-size: 11px; }
+}
+</style>
