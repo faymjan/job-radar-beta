@@ -14,7 +14,7 @@ job-radar-beta/
 │   └── src/
 │       ├── api/ components/ router/ stores/ styles/ types/
 │       └── features/  # jobs / companies / applications / profile / resumes / account
-├── client_sync/       # 授权电脑上的登录型文档签名同步桥
+├── client_sync/       # 登录型文档本机签名同步回退桥
 ├── deploy/            # Docker、Nginx、systemd 来源监控和邮件定时器
 ├── tests/             # Python 安全、数据、接口与业务回归
 ├── docs/              # 架构、覆盖率、监控、设计和定价说明
@@ -53,6 +53,8 @@ python3 job_radar.py serve
 - 必需四个密钥（会话、签名、CSRF、同步）; 缺失/演示值 → 拒绝启动。
 - 登录真实验证密码; 邀请码一次性; 用户自设密码。
 - Cookie Secure/HttpOnly/SameSite; 登录响应不含 session_id。
+- 登录型文档只允许超级管理员发起扫码授权；不接收第三方密码，隔离浏览器档案用独立密钥加密，
+  支持撤销并全程审计。
 - 域名/CORS 统一 https://jobradar.rice.vin。
 - VIP 邮件先写队列；只有配置 SMTP 后才真实发送，未配置时明确返回 `smtp_not_configured`。
 

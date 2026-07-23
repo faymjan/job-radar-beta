@@ -3,7 +3,7 @@
 
 所有跨用户查询强制绑定调用方 user_id, 不信任前端传入的 user 字段。
 """
-import sqlite3, json, os, re, hashlib, secrets, datetime, base64, binascii, io, zipfile
+import sqlite3, json, os, re, hashlib, secrets, datetime, base64, binascii, io, zipfile, urllib.parse
 import xml.etree.ElementTree as ET
 
 import config
@@ -194,6 +194,10 @@ def init_db():
         pass
     try:
         c.execute("ALTER TABLE job_openings ADD COLUMN duplicate_key TEXT")
+    except Exception:
+        pass
+    try:
+        c.execute("ALTER TABLE job_translations ADD COLUMN location_zh TEXT")
     except Exception:
         pass
     try:
@@ -750,7 +754,7 @@ def get_opening_target(opening_id):
         return None
     target = dict(parent)
     c = conn()
-    translation_row = c.execute("""SELECT company_zh,position_zh,requirements_zh,translation_mode
+    translation_row = c.execute("""SELECT company_zh,position_zh,location_zh,requirements_zh,translation_mode
         FROM job_translations WHERE job_id=?""", (opening_id,)).fetchone()
     c.close()
     target.update({
@@ -2105,14 +2109,16 @@ def search_jobs(filters=None, page=1, page_size=None):
     where, params = [], []
     if filters.get("keyword"):
         keyword = "%" + filters["keyword"] + "%"
-        where.append("(company LIKE ? OR position LIKE ? OR industry LIKE ? OR company_nature LIKE ? OR batch LIKE ? OR requirements LIKE ? OR e.description LIKE ? OR t.company_zh LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
-        params += [keyword] * 10
+        where.append("(company LIKE ? OR position LIKE ? OR location LIKE ? OR industry LIKE ? OR company_nature LIKE ? OR batch LIKE ? OR requirements LIKE ? OR e.description LIKE ? OR t.company_zh LIKE ? OR t.position_zh LIKE ? OR t.location_zh LIKE ? OR t.requirements_zh LIKE ?)")
+        params += [keyword] * 12
     if filters.get("company"):
         where.append("(company LIKE ? OR t.company_zh LIKE ?)")
         value = "%" + filters["company"] + "%"
         params += [value, value]
     if filters.get("location"):
-        where.append("location LIKE ?"); params.append("%" + filters["location"] + "%")
+        where.append("(location LIKE ? OR t.location_zh LIKE ?)")
+        value = "%" + filters["location"] + "%"
+        params += [value, value]
     if filters.get("position"):
         where.append("(position LIKE ? OR industry LIKE ? OR requirements LIKE ? OR e.description LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
         params += ["%" + filters["position"] + "%"] * 6
@@ -2143,7 +2149,7 @@ def search_jobs(filters=None, page=1, page_size=None):
         e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
         CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
         e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error"""
-    translation_fields = """t.company_zh,t.position_zh,t.requirements_zh,t.translation_mode"""
+    translation_fields = """t.company_zh,t.position_zh,t.location_zh,t.requirements_zh,t.translation_mode"""
     from_sql = """ FROM jobs
         LEFT JOIN job_enrichments e ON e.job_id=jobs.job_id
         LEFT JOIN job_translations t ON t.job_id=jobs.job_id"""
@@ -2246,8 +2252,8 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
     ], []
     if filters.get("keyword"):
         keyword = "%" + filters["keyword"] + "%"
-        where.append("(opp.company LIKE ? OR opp.position LIKE ? OR opp.position_scope LIKE ? OR opp.industry LIKE ? OR opp.company_nature LIKE ? OR opp.batch LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.company_zh LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
-        params += [keyword] * 11
+        where.append("(opp.company LIKE ? OR opp.position LIKE ? OR opp.position_scope LIKE ? OR opp.location LIKE ? OR opp.industry LIKE ? OR opp.company_nature LIKE ? OR opp.batch LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.company_zh LIKE ? OR t.position_zh LIKE ? OR t.location_zh LIKE ? OR t.requirements_zh LIKE ?)")
+        params += [keyword] * 13
     if filters.get("company"):
         value = "%" + filters["company"] + "%"
         where.append("(opp.company LIKE ? OR t.company_zh LIKE ?)")
@@ -2256,7 +2262,9 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         where.append("company_key(opp.company)=?")
         params.append(str(filters["_company_exact"]))
     if filters.get("location"):
-        where.append("opp.location LIKE ?"); params.append("%" + filters["location"] + "%")
+        where.append("(opp.location LIKE ? OR t.location_zh LIKE ?)")
+        value = "%" + filters["location"] + "%"
+        params += [value, value]
     if filters.get("position"):
         value = "%" + filters["position"] + "%"
         where.append("(opp.position LIKE ? OR opp.industry LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
@@ -2293,7 +2301,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
         CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
         e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error"""
-    translation_fields = """t.company_zh,t.position_zh,t.requirements_zh,t.translation_mode"""
+    translation_fields = """t.company_zh,t.position_zh,t.location_zh,t.requirements_zh,t.translation_mode"""
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
         LEFT JOIN job_translations t ON t.job_id=opp.job_id"""
@@ -2767,7 +2775,7 @@ def get_job(job_id):
         e.education_text,e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
         CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
         e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error,
-        t.company_zh,t.position_zh,t.requirements_zh,t.translation_mode
+        t.company_zh,t.position_zh,t.location_zh,t.requirements_zh,t.translation_mode
         FROM jobs LEFT JOIN job_enrichments e ON e.job_id=jobs.job_id
         LEFT JOIN job_translations t ON t.job_id=jobs.job_id
         WHERE jobs.job_id=?""", (job_id,)).fetchone(); c.close()
@@ -3020,6 +3028,13 @@ def get_source_management_rows():
     status_by_id = {item["source_id"]: item for item in get_source_statuses()}
     c = conn()
     overrides = {row["source_id"]: dict(row) for row in c.execute("SELECT * FROM source_overrides")}
+    credentials = {row["provider"]: dict(row) for row in c.execute(
+        "SELECT provider,state,granted_at,last_verified_at,expires_at,last_error,updated_at FROM source_credentials")}
+    latest_sessions = {}
+    for row in c.execute("""SELECT * FROM source_authorization_sessions
+                            ORDER BY created_at DESC"""):
+        item = dict(row)
+        latest_sessions.setdefault(item["provider"], item)
     c.close()
     registry = []
     for source in config.SOURCES:
@@ -3051,6 +3066,15 @@ def get_source_management_rows():
         default_auth = ("healthy" if state == "live_ok" else
                         "reauth_required" if source["requiresLogin"] and state in ("unavailable", "error")
                         else "unknown")
+        credential = credentials.get(source["provider"], {})
+        latest_session = latest_sessions.get(source["provider"], {})
+        active_session = None
+        if latest_session.get("status") in ("starting", "awaiting_scan"):
+            active_session = {
+                "sessionId": latest_session["session_id"],
+                "status": latest_session["status"],
+                "expiresAt": latest_session["expires_at"],
+            }
         result.append({
             **source,
             "sourceUrl": override.get("source_url") or source["sourceUrl"],
@@ -3065,12 +3089,183 @@ def get_source_management_rows():
             "lastSnapshotAt": status.get("last_successful_snapshot_at"),
             "consecutiveFailures": int(status.get("consecutive_failures") or 0),
             "updatedAt": override.get("updated_at") or status.get("updated_at"),
+            "providerCredentialState": credential.get("state") or "not_configured",
+            "providerGrantedAt": credential.get("granted_at"),
+            "providerLastVerifiedAt": credential.get("last_verified_at"),
+            "providerCredentialExpiresAt": credential.get("expires_at"),
+            "providerCredentialError": credential.get("last_error") or "",
+            "authorizationScopeCount": sum(
+                1 for candidate in registry if candidate["provider"] == source["provider"]
+            ),
+            "activeAuthorization": active_session,
+            "canAuthorize": bool(source["requiresLogin"]),
         })
     return sorted(result, key=lambda item: (item["capability"] != "client_sync", item["name"]))
 
+def create_source_authorization_session(source_id, actor_user_id, ttl_minutes=10):
+    """Create one short-lived cloud-browser authorization session.
+
+    The database stores lifecycle metadata only.  Browser cookies/storage are
+    encrypted by source_authorization.py before a credential record is written.
+    """
+    source = next((row for row in get_source_management_rows()
+                   if row["sourceId"] == source_id), None)
+    if not source:
+        return "not_found", None
+    if not source.get("requiresLogin"):
+        return "not_required", None
+    now = datetime.datetime.now(TZ)
+    expires = now + datetime.timedelta(minutes=max(3, min(int(ttl_minutes), 20)))
+    session_id = "sa_" + secrets.token_urlsafe(24)
+    c = conn()
+    c.execute("""UPDATE source_authorization_sessions
+                 SET status='cancelled',last_error='superseded',updated_at=?
+                 WHERE provider=? AND status IN ('starting','awaiting_scan')""",
+              (now_iso(), source["provider"]))
+    c.execute("""INSERT INTO source_authorization_sessions(
+        session_id,source_id,provider,status,authorization_url,started_by,
+        created_at,expires_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?)""", (
+            session_id, source_id, source["provider"], "starting",
+            source["sourceUrl"], actor_user_id, now_iso(),
+            expires.strftime("%Y-%m-%dT%H:%M:%S+08:00"), now_iso(),
+        ))
+    c.commit(); c.close()
+    return "ok", get_source_authorization_session(session_id)
+
+def get_source_authorization_session(session_id):
+    c = conn()
+    row = c.execute("SELECT * FROM source_authorization_sessions WHERE session_id=?",
+                    (session_id,)).fetchone()
+    c.close()
+    if not row:
+        return None
+    item = dict(row)
+    # Never expose worker process metadata in the API response.
+    item.pop("worker_pid", None)
+    return {
+        "sessionId": item["session_id"],
+        "sourceId": item["source_id"],
+        "provider": item["provider"],
+        "status": item["status"],
+        "authorizationUrl": item["authorization_url"],
+        "createdAt": item["created_at"],
+        "expiresAt": item["expires_at"],
+        "completedAt": item.get("completed_at"),
+        "lastError": item.get("last_error") or "",
+        "screenshotAvailable": source_authorization_screenshot_exists(session_id),
+    }
+
+def source_authorization_screenshot_exists(session_id):
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", str(session_id or ""))
+    return bool(safe_id and os.path.isfile(os.path.join(
+        config.DATA_DIR, "source-auth", "sessions", safe_id + ".png")))
+
+def set_source_authorization_worker(session_id, worker_pid):
+    c = conn()
+    c.execute("""UPDATE source_authorization_sessions SET worker_pid=?,updated_at=?
+                 WHERE session_id=?""", (int(worker_pid or 0), now_iso(), session_id))
+    c.commit(); c.close()
+
+def update_source_authorization_session(session_id, status, last_error="", completed=False):
+    if status not in ("starting", "awaiting_scan", "authorized", "failed", "expired", "cancelled"):
+        raise ValueError("invalid authorization status")
+    c = conn()
+    c.execute("""UPDATE source_authorization_sessions
+                 SET status=?,last_error=?,completed_at=CASE WHEN ? THEN ? ELSE completed_at END,
+                     updated_at=? WHERE session_id=?""",
+              (status, str(last_error or "")[:500], 1 if completed else 0,
+               now_iso(), now_iso(), session_id))
+    c.commit(); c.close()
+    return get_source_authorization_session(session_id)
+
+def save_source_provider_credential(provider, encrypted_state_path, key_fingerprint,
+                                    actor_user_id, expires_at=None):
+    """Register encrypted browser state without returning its path or contents."""
+    ts = now_iso()
+    c = conn()
+    c.execute("""INSERT INTO source_credentials(
+        provider,encrypted_state_path,key_fingerprint,state,granted_by,granted_at,
+        last_verified_at,expires_at,last_error,updated_at)
+        VALUES(?,?,?,'healthy',?,?,?,?,'',?)
+        ON CONFLICT(provider) DO UPDATE SET
+          encrypted_state_path=excluded.encrypted_state_path,
+          key_fingerprint=excluded.key_fingerprint,
+          state='healthy',granted_by=excluded.granted_by,granted_at=excluded.granted_at,
+          last_verified_at=excluded.last_verified_at,expires_at=excluded.expires_at,
+          last_error='',updated_at=excluded.updated_at""", (
+            provider, encrypted_state_path, key_fingerprint, actor_user_id,
+            ts, ts, expires_at, ts,
+        ))
+    c.execute("""UPDATE source_overrides SET auth_state='healthy',updated_by=?,updated_at=?
+                 WHERE source_id IN (
+                   SELECT source_id FROM source_authorization_sessions WHERE provider=?
+                 )""", (actor_user_id, ts, provider))
+    c.commit(); c.close()
+
+def get_source_provider_credential(provider, include_secret_path=False):
+    c = conn()
+    row = c.execute("SELECT * FROM source_credentials WHERE provider=?", (provider,)).fetchone()
+    c.close()
+    if not row:
+        return None
+    item = dict(row)
+    if not include_secret_path:
+        item.pop("encrypted_state_path", None)
+        item.pop("key_fingerprint", None)
+        item.pop("granted_by", None)
+    return item
+
+def verify_source_provider_credential(provider, success, error=""):
+    ts = now_iso()
+    c = conn()
+    c.execute("""UPDATE source_credentials SET state=?,last_verified_at=?,
+                 last_error=?,updated_at=? WHERE provider=?""",
+              ("healthy" if success else "reauth_required", ts,
+               str(error or "")[:500], ts, provider))
+    c.commit(); c.close()
+
+def revoke_source_provider_credential(provider, actor_user_id):
+    c = conn()
+    row = c.execute("SELECT encrypted_state_path FROM source_credentials WHERE provider=?",
+                    (provider,)).fetchone()
+    c.execute("""UPDATE source_credentials SET state='revoked',last_error='revoked_by_superadmin',
+                 updated_at=? WHERE provider=?""", (now_iso(), provider))
+    c.commit(); c.close()
+    store_path = row["encrypted_state_path"] if row else ""
+    if store_path and os.path.isfile(store_path):
+        try:
+            os.unlink(store_path)
+        except OSError:
+            pass
+    audit(actor_user_id, "superadmin", "source_provider_authorization_revoked",
+          detail=f"provider={provider}")
+    return bool(row)
+
+def canonical_source_url(value):
+    """Normalize source identity without merging distinct Feishu tables/views."""
+    try:
+        parsed = urllib.parse.urlsplit(str(value or "").strip())
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    path = re.sub(r"/+", "/", parsed.path or "/").rstrip("/") or "/"
+    query = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+    identity_query = {}
+    if host.endswith("feishu.cn"):
+        for key in ("table", "view"):
+            if query.get(key):
+                identity_query[key] = query[key][0]
+    return urllib.parse.urlunsplit((
+        "https" if parsed.scheme else "", host, path,
+        urllib.parse.urlencode(identity_query), "",
+    ))
+
+
 def update_source_override(source_id, actor_user_id, source_url=None, enabled=None,
                            auth_state=None, operator_note=None):
-    known = {row["sourceId"] for row in get_source_management_rows()}
+    management_rows = get_source_management_rows()
+    known = {row["sourceId"] for row in management_rows}
     if source_id not in known:
         return "not_found", None
     if auth_state is not None and auth_state not in ("healthy", "reauth_required", "invalid", "unknown"):
@@ -3078,6 +3273,15 @@ def update_source_override(source_id, actor_user_id, source_url=None, enabled=No
     source_url = str(source_url or "").strip() if source_url is not None else None
     if source_url and not re.match(r"^https://", source_url, re.I):
         return "invalid_url", None
+    normalized = canonical_source_url(source_url)
+    if normalized:
+        duplicate = next((
+            row for row in management_rows
+            if row["sourceId"] != source_id
+            and canonical_source_url(row.get("sourceUrl")) == normalized
+        ), None)
+        if duplicate:
+            return "duplicate_url", None
     c = conn()
     current = c.execute("SELECT * FROM source_overrides WHERE source_id=?", (source_id,)).fetchone()
     values = {

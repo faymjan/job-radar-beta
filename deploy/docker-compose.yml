@@ -36,6 +36,12 @@ services:
       SYNC_TS_TOLERANCE: ${SYNC_TS_TOLERANCE:-300}
       SYNC_NONCE_TTL: ${SYNC_NONCE_TTL:-86400}
       SYNC_CLIENT_ID: ${SYNC_CLIENT_ID:-default-client}
+      # 超级管理员扫码授权登录型文档。独立密钥只用于加密隔离浏览器档案，
+      # 不得与 SESSION/SIGN/CSRF/SYNC 密钥复用。
+      SOURCE_AUTH_ENABLED: ${SOURCE_AUTH_ENABLED:-0}
+      SOURCE_AUTH_KEY: ${SOURCE_AUTH_KEY:-}
+      SOURCE_AUTH_HEADLESS: ${SOURCE_AUTH_HEADLESS:-1}
+      SOURCE_AUTH_TTL_MINUTES: ${SOURCE_AUTH_TTL_MINUTES:-10}
       # VIP 高匹配岗位 HTML 邮件。未配置时明确返回 smtp_not_configured，不会伪造发送。
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

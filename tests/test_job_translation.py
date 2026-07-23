@@ -29,6 +29,8 @@ expect(job_translation.company_translation("Canonical") == "Canonical（Ubuntu �
        "已核对品牌使用中文说明而不改写品牌名")
 expect(job_translation.title_translation("Unmapped Wizard") == "",
        "词典不认识的标题保持空白，不伪造翻译")
+expect(job_translation.location_translation("Singapore / Tokyo / Remote") == "新加坡 / 东京 / 远程",
+       "英文工作地点生成独立中文检索字段")
 
 
 with tempfile.TemporaryDirectory() as temp_dir:
@@ -42,11 +44,12 @@ with tempfile.TemporaryDirectory() as temp_dir:
     try:
         store.init_db()
         c = store.conn()
-        c.execute("""INSERT INTO jobs(job_id,job_key,company,position,requirements,deadline_status,
+        c.execute("""INSERT INTO jobs(job_id,job_key,company,position,location,requirements,deadline_status,
             first_seen_at,last_change_at,sources,data_quality,record_kind)
-            VALUES(?,?,?,?,?,'OPEN',?,?,?,'verified_public_platform_single_job','atomic')""",
+            VALUES(?,?,?,?,?,?,'OPEN',?,?,?,'verified_public_platform_single_job','atomic')""",
             ("job_en_1", "en-1", "Canonical", "Senior Software Engineer, Backend",
-             "Build reliable services with Python.", store.now_iso(), store.now_iso(), json.dumps(["ats"])))
+             "London, United Kingdom", "Build reliable services with Python.",
+             store.now_iso(), store.now_iso(), json.dumps(["ats"])))
         c.commit()
         c.close()
         result = job_translation.backfill(limit=10)
@@ -57,6 +60,10 @@ with tempfile.TemporaryDirectory() as temp_dir:
                "中文岗位名可用于岗位库搜索")
         expect(rows[0]["position"] == "Senior Software Engineer, Backend",
                "中文缓存不覆盖英文原始岗位名")
+        location_rows, location_total, _, _ = store.search_job_opportunities(
+            {"location": "伦敦"}, 1, 20)
+        expect(location_total == 1 and location_rows[0]["location_zh"] == "伦敦 / 英国",
+               "英文工作地点中文翻译可用于筛选且不覆盖原文")
     finally:
         store.DB_PATH = old_path
         config.BACKUP_DIR, config.UPLOAD_DIR, config.REPORTS_DIR, config.LOGS_DIR = old_dirs

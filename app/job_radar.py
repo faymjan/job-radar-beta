@@ -16,6 +16,7 @@
   python job_radar.py enrich-jobs             # 从公开官网页保守补全岗位字段
   python job_radar.py monitor-ats              # 同步已登记的公开 ATS 职位板
   python job_radar.py translate-jobs           # 建立英文岗位中文检索缓存
+  python job_radar.py cloud-source-monitor      # 验证 WPS/腾讯文档/飞书云端授权
   python job_radar.py prepare-notifications     # 为 VIP 生成 HTML 邮件队列
   python job_radar.py send-notifications        # 发送到期的 HTML 邮件
 """
@@ -86,6 +87,10 @@ def main():
     p_translate.add_argument("--limit", type=int, default=200, help="本次最多处理数量(上限50000)")
     p_translate.add_argument("--ai", action="store_true",
                              help="使用已配置的低成本模型翻译官网要求；默认只用本地岗位词典")
+    p_cloud_sources = sub.add_parser(
+        "cloud-source-monitor", help="验证登录型文档的加密云端授权状态")
+    p_cloud_sources.add_argument(
+        "--provider", choices=("all", "wps", "tencent_docs", "feishu"), default="all")
     p_curated = sub.add_parser("import-official-details",
                                help="导入公司/岗位/链接均匹配的官方详情证据清单")
     p_curated.add_argument("--registry", default=os.path.join(os.path.dirname(__file__),
@@ -293,6 +298,15 @@ def main():
             print("未配置模型密钥：已安全降级为本地岗位词典，未伪造官网要求译文。")
         else:
             print("中文字段为独立缓存；英文原文继续保留，并在来源内容变化后按哈希失效。")
+        return
+
+    if cmd == "cloud-source-monitor":
+        config.require_secrets()
+        store.init_db()
+        import source_authorization, json as _json
+        result = (source_authorization.verify_all() if args.provider == "all"
+                  else source_authorization.verify_provider(args.provider))
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
         return
 
     if cmd == "import-baseline":

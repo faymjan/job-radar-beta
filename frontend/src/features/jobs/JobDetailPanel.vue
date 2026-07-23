@@ -89,7 +89,10 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
         </div>
         <p v-if="detail.job.position_zh && detail.job.position_zh !== detail.job.position" class="position-zh">{{ detail.job.position_zh }}</p>
         <div class="headline-meta">
-          <span>{{ detail.job.location || '地点未注明' }}</span>
+          <span class="location-meta">
+            {{ detail.job.location || '地点未注明' }}
+            <small v-if="detail.job.location_zh && detail.job.location_zh !== detail.job.location">{{ detail.job.location_zh }}</small>
+          </span>
           <span v-if="detail.job.record_kind !== 'collection' && positionSummary">{{ positionSummary }}</span>
           <span>{{ target }}</span>
           <span v-if="detail.job.employment_type" class="violet">{{ detail.job.employment_type }}</span>
@@ -340,6 +343,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
   color: var(--text-secondary);
   font-size: 12px;
 }
+.headline-meta .location-meta{display:grid;gap:1px}.headline-meta .location-meta small{color:var(--primary);font-size:10px;font-weight:720}
 .headline-meta .violet { border-color: color-mix(in srgb, var(--violet) 25%, var(--border)); background: var(--violet-soft); color: var(--violet); }
 .headline-meta .orange { border-color: color-mix(in srgb, var(--orange) 25%, var(--border)); background: var(--orange-soft); color: var(--orange); }
 .skill-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

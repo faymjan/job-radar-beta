@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS job_translations (
   source_hash     TEXT NOT NULL,
   company_zh      TEXT,
   position_zh     TEXT,
+  location_zh     TEXT,
   requirements_zh TEXT,
   translation_mode TEXT NOT NULL,                 -- glossary / ai_cached
   updated_at      TEXT NOT NULL
@@ -468,6 +469,40 @@ CREATE TABLE IF NOT EXISTS source_overrides (
   operator_note   TEXT,
   updated_by      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
+);
+
+-- 登录型文档的云端授权会话。这里只保存会话生命周期与审计元数据；
+-- 第三方密码永不进入数据库，浏览器授权状态由 SOURCE_AUTH_KEY 加密后存入私有数据目录。
+CREATE TABLE IF NOT EXISTS source_authorization_sessions (
+  session_id       TEXT PRIMARY KEY,
+  source_id        TEXT NOT NULL,
+  provider         TEXT NOT NULL,
+  status           TEXT NOT NULL, -- starting / awaiting_scan / authorized / failed / expired / cancelled
+  authorization_url TEXT NOT NULL,
+  started_by       TEXT NOT NULL,
+  created_at       TEXT NOT NULL,
+  expires_at       TEXT NOT NULL,
+  completed_at     TEXT,
+  last_error       TEXT,
+  worker_pid       INTEGER,
+  updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_source_auth_sessions_provider
+  ON source_authorization_sessions(provider, created_at);
+
+-- 一个提供商共享一次最小权限授权：3 个 WPS、3 个腾讯文档、2 个飞书分别复用各自会话。
+-- encrypted_state_path 指向 DATA_DIR/source-auth 下的加密文件，接口永不返回该路径或密文。
+CREATE TABLE IF NOT EXISTS source_credentials (
+  provider          TEXT PRIMARY KEY,
+  encrypted_state_path TEXT NOT NULL,
+  key_fingerprint   TEXT NOT NULL,
+  state             TEXT NOT NULL DEFAULT 'healthy', -- healthy / reauth_required / revoked
+  granted_by        TEXT NOT NULL,
+  granted_at        TEXT NOT NULL,
+  last_verified_at  TEXT,
+  expires_at        TEXT,
+  last_error        TEXT,
+  updated_at        TEXT NOT NULL
 );
 
 -- 来源状态(每日采集对各来源的成功/失败记录; 登录型来源不可直读时明示 unavailable)

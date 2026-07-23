@@ -50,7 +50,10 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
           </div>
         </div>
         <div class="facts" aria-label="岗位关键条件">
-          <span><MapPin :size="15" aria-hidden="true" />{{ job.location || '地点未注明' }}</span>
+          <span>
+            <MapPin :size="15" aria-hidden="true" />
+            <span class="location-copy">{{ job.location || '地点未注明' }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
+          </span>
           <span><UsersRound :size="15" aria-hidden="true" />{{ target(job) }}</span>
           <span><GraduationCap :size="15" aria-hidden="true" />{{ job.education_text || '学历未注明' }}</span>
           <span :class="{ urgent: ['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '') }">
@@ -120,6 +123,7 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
 .facts { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 10px; }
 .facts span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 12px; }
 .facts span:first-child { max-width: 100%; }
+.facts .location-copy{display:grid;gap:1px}.facts .location-copy small{color:var(--primary);font-size:10px;font-weight:720}
 .facts svg { flex: 0 0 auto; color: var(--text-muted); }
 .facts .urgent { color: var(--danger); font-weight: 750; }
 .tags { display: flex; min-width: 0; gap: 6px; margin-top: 10px; overflow: hidden; }

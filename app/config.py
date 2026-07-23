@@ -98,6 +98,9 @@ def require_secrets():
               f"        禁止使用任何演示/占位值兜底。"
         sys.stderr.write(msg + "\n")
         sys.exit(2)
+    if globals().get("SOURCE_AUTH_ENABLED") and len(globals().get("SOURCE_AUTH_KEY", "")) < 32:
+        sys.stderr.write("[FATAL] SOURCE_AUTH_ENABLED=1 时必须设置独立的 SOURCE_AUTH_KEY（至少 32 位）。\n")
+        sys.exit(2)
     return SECRETS
 
 # ---------- DeepSeek(可选; 缺失则规则降级) ----------
@@ -126,6 +129,14 @@ STABLE_SNAPSHOTS_BEFORE_PUSH = int(os.environ.get("JOBRADAR_STABLE_BEFORE_PUSH",
 
 # 单容器离线运行模式标记(便于健康/状态接口展示)
 DEPLOY_KIND = "sqlite-single-container"
+
+# ---------- 登录型文档的云端授权代理 ----------
+# 默认关闭；部署时必须同时配置 SOURCE_AUTH_KEY 并安装 auth runtime。
+# SOURCE_AUTH_KEY 只用于加密隔离浏览器档案，不得与 SESSION/SIGN/SYNC 密钥复用。
+SOURCE_AUTH_ENABLED = os.environ.get("SOURCE_AUTH_ENABLED", "0").strip() == "1"
+SOURCE_AUTH_KEY = os.environ.get("SOURCE_AUTH_KEY", "").strip()
+SOURCE_AUTH_HEADLESS = os.environ.get("SOURCE_AUTH_HEADLESS", "1").strip() != "0"
+SOURCE_AUTH_TTL_MINUTES = max(3, min(int(os.environ.get("SOURCE_AUTH_TTL_MINUTES", "10")), 20))
 
 # ---------- 登录型文档来源（用户提交 9 行链接，去重和短链解析后共 8 个） ----------
 # requires_login=True 的来源在服务器无登录态时, collect 必须明确记录 unavailable 状态,

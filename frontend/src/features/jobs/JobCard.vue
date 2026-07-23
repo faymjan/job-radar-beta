@@ -77,6 +77,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
         <div class="cell location-cell">
           <span class="cell-label">工作地点</span>
           <strong>{{ job.location || '未公开' }}</strong>
+          <p v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</p>
         </div>
 
         <div class="cell target-cell">

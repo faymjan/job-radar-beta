@@ -97,7 +97,10 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
                 <span v-if="displayPositionSummary(job)" class="role-direction" :title="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</span>
               </button>
             </td>
-            <td><strong :title="job.location || '工作地点未公开'">{{ job.location || '—' }}</strong></td>
+            <td class="location-cell">
+              <strong :title="job.location || '工作地点未公开'">{{ job.location || '—' }}</strong>
+              <small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small>
+            </td>
             <td class="pay-cell"><strong :title="job.salary_text || '薪资未公开'">{{ job.salary_text || '—' }}</strong><small v-if="job.education_text">{{ job.education_text }}</small></td>
             <td class="industry-cell"><strong :title="job.industry || '所属行业未公开'">{{ job.industry || '—' }}</strong></td>
             <td class="nature-cell"><span v-if="job.company_nature">{{ job.company_nature }}</span><span v-else title="企业性质未公开">—</span></td>

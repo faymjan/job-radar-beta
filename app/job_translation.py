@@ -26,7 +26,39 @@ COMPANY_ZH = {
     "ashby": "Ashby（招聘管理软件公司）",
 }
 
-GLOSSARY_VERSION = "glossary-v2"
+GLOSSARY_VERSION = "glossary-v3"
+
+LOCATION_TERMS = {
+    "hong kong": "中国香港",
+    "singapore": "新加坡",
+    "tokyo": "东京",
+    "osaka": "大阪",
+    "seoul": "首尔",
+    "london": "伦敦",
+    "paris": "巴黎",
+    "berlin": "柏林",
+    "munich": "慕尼黑",
+    "amsterdam": "阿姆斯特丹",
+    "dublin": "都柏林",
+    "new york": "纽约",
+    "san francisco": "旧金山",
+    "seattle": "西雅图",
+    "los angeles": "洛杉矶",
+    "austin": "奥斯汀",
+    "toronto": "多伦多",
+    "vancouver": "温哥华",
+    "sydney": "悉尼",
+    "melbourne": "墨尔本",
+    "remote": "远程",
+    "china": "中国",
+    "united states": "美国",
+    "united kingdom": "英国",
+    "germany": "德国",
+    "japan": "日本",
+    "south korea": "韩国",
+    "australia": "澳大利亚",
+    "canada": "加拿大",
+}
 
 TITLE_TERMS = (
     ("consulting full-time, europe campus, greater china", "大中华区欧洲校园全职咨询岗位"),
@@ -184,12 +216,34 @@ def title_translation(position):
     return "".join(extras[:2]) + translated
 
 
-def source_hash(company, position, requirements):
-    payload = "\0".join((str(company or ""), str(position or ""), str(requirements or "")))
+def location_translation(location):
+    """Translate only recognized geographic names; keep unknown originals intact."""
+    original = str(location or "").strip()
+    if not _latin_heavy(original):
+        return ""
+    normalized = original.lower()
+    matches = []
+    for term, label in LOCATION_TERMS.items():
+        for match in re.finditer(r"(?<![a-z])" + re.escape(term) + r"(?![a-z])", normalized):
+            matches.append((match.start(), -(match.end() - match.start()), match.end(), label))
+    translated = []
+    occupied_until = -1
+    for start, _, end, label in sorted(matches):
+        if start < occupied_until:
+            continue
+        occupied_until = end
+        if label not in translated:
+            translated.append(label)
+    return " / ".join(translated)
+
+
+def source_hash(company, position, requirements, location=""):
+    payload = "\0".join((str(company or ""), str(position or ""), str(requirements or ""),
+                         str(location or "")))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
 
 
-def _ai_translate(company, position, requirements, transport=None):
+def _ai_translate(company, position, requirements, location="", transport=None):
     if transport is None and not config.DEEPSEEK_API_KEY:
         return None
     source = str(requirements or "").strip()[:6000]
@@ -202,9 +256,11 @@ def _ai_translate(company, position, requirements, transport=None):
             {"role": "user", "content": json.dumps({
                 "company": company,
                 "position": position,
+                "location": location,
                 "requirements": source,
                 "output": {"company_zh": "公司中文名或便于理解的中文说明；不确定则空字符串",
                            "position_zh": "准确中文岗位名",
+                           "location_zh": "准确中文工作地点；不确定则空字符串",
                            "requirements_zh": "保留原有条目结构的中文翻译"},
             }, ensure_ascii=False)},
         ],
@@ -236,23 +292,25 @@ def _ai_translate(company, position, requirements, transport=None):
         return {
             "company_zh": str(result.get("company_zh") or "").strip()[:160],
             "position_zh": str(result.get("position_zh") or "").strip()[:160],
+            "location_zh": str(result.get("location_zh") or "").strip()[:240],
             "requirements_zh": str(result.get("requirements_zh") or "").strip()[:20000],
         }
     except Exception:
         return None
 
 
-def build_translation(company, position, requirements, use_ai=False, transport=None):
+def build_translation(company, position, requirements, location="", use_ai=False, transport=None):
     basic = {
         "company_zh": company_translation(company),
         "position_zh": title_translation(position),
+        "location_zh": location_translation(location),
         "requirements_zh": "",
         "translation_mode": GLOSSARY_VERSION,
     }
     if use_ai:
-        result = _ai_translate(company, position, requirements, transport=transport)
+        result = _ai_translate(company, position, requirements, location=location, transport=transport)
         if result:
-            for key in ("company_zh", "position_zh", "requirements_zh"):
+            for key in ("company_zh", "position_zh", "location_zh", "requirements_zh"):
                 if result.get(key):
                     basic[key] = result[key]
             basic["translation_mode"] = "ai_cached"
@@ -262,7 +320,7 @@ def build_translation(company, position, requirements, use_ai=False, transport=N
 def backfill(limit=200, use_ai=False, transport=None):
     """为英文单岗位建立缓存；返回真实处理统计，不把未翻译计为成功。"""
     c = store.conn()
-    rows = c.execute("""SELECT j.job_id,j.company,j.position,
+    rows = c.execute("""SELECT j.job_id,j.company,j.position,j.location,
         COALESCE(NULLIF(e.description,''),j.requirements,'') AS requirements,
         t.source_hash AS cached_hash,t.translation_mode AS cached_mode
         FROM jobs j
@@ -271,6 +329,7 @@ def backfill(limit=200, use_ai=False, transport=None):
         WHERE (j.position GLOB '*[A-Za-z]*' OR j.company GLOB '*[A-Za-z]*')
         UNION ALL
         SELECT o.opening_id,COALESCE(NULLIF(o.company,''),p.company),o.position,
+        COALESCE(NULLIF(o.location,''),p.location),
         COALESCE(NULLIF(o.requirements,''),NULLIF(e.description,''),p.requirements,''),
         t.source_hash,t.translation_mode
         FROM job_openings o JOIN jobs p ON p.job_id=o.parent_job_id
@@ -282,22 +341,24 @@ def backfill(limit=200, use_ai=False, transport=None):
     counts = {"selected": len(rows), "translated": 0, "cached": 0, "glossary": 0, "aiCached": 0, "untranslated": 0}
     for row in rows:
         item = dict(row)
-        digest = source_hash(item["company"], item["position"], item["requirements"])
+        digest = source_hash(item["company"], item["position"], item["requirements"], item["location"])
         needs_ai_upgrade = use_ai and item.get("cached_mode") != "ai_cached"
         needs_glossary_upgrade = not use_ai and item.get("cached_mode") != GLOSSARY_VERSION
         if item.get("cached_hash") == digest and not needs_ai_upgrade and not needs_glossary_upgrade:
             counts["cached"] += 1
             continue
         translated = build_translation(
-            item["company"], item["position"], item["requirements"], use_ai=use_ai, transport=transport)
-        if not any(translated[key] for key in ("company_zh", "position_zh", "requirements_zh")):
+            item["company"], item["position"], item["requirements"], location=item["location"],
+            use_ai=use_ai, transport=transport)
+        if not any(translated[key] for key in ("company_zh", "position_zh", "location_zh", "requirements_zh")):
             counts["untranslated"] += 1
             continue
         c.execute("""INSERT OR REPLACE INTO job_translations
-            (job_id,source_hash,company_zh,position_zh,requirements_zh,translation_mode,updated_at)
-            VALUES(?,?,?,?,?,?,?)""", (
+            (job_id,source_hash,company_zh,position_zh,location_zh,requirements_zh,translation_mode,updated_at)
+            VALUES(?,?,?,?,?,?,?,?)""", (
                 item["job_id"], digest, translated["company_zh"], translated["position_zh"],
-                translated["requirements_zh"], translated["translation_mode"], store.now_iso(),
+                translated["location_zh"], translated["requirements_zh"],
+                translated["translation_mode"], store.now_iso(),
             ))
         counts["translated"] += 1
         if translated["translation_mode"] == "ai_cached":

@@ -73,9 +73,12 @@ def _job_public(job, include_internal=False):
         out["company_zh"] = job_translation.company_translation(out.get("company"))
     if not str(out.get("position_zh") or "").strip():
         out["position_zh"] = job_translation.title_translation(out.get("position"))
+    if not str(out.get("location_zh") or "").strip():
+        out["location_zh"] = job_translation.location_translation(out.get("location"))
     out["translation_available"] = bool(
         str(out.get("company_zh") or "").strip()
         or str(out.get("position_zh") or "").strip()
+        or str(out.get("location_zh") or "").strip()
         or str(out.get("requirements_zh") or "").strip()
     )
     # VIP 推荐已经在岗位级质量门槛处确认了目标边界；不要在序列化时把
@@ -147,6 +150,24 @@ def _send_json(h, code, obj, extra=None):
     if extra:
         for k, v in extra.items(): h.send_header(k, v)
     h.end_headers(); h.wfile.write(body)
+
+def _send_private_png(h, path):
+    try:
+        with open(path, "rb") as handle:
+            body = handle.read()
+    except OSError:
+        return _send_json(h, 404, {"error":{"code":"authorization_image_not_ready",
+            "message":"授权二维码正在生成，请稍后刷新"}})
+    h.send_response(200)
+    h.send_header("Content-Type", "image/png")
+    h.send_header("Cache-Control", "private, no-store")
+    h.send_header("Pragma", "no-cache")
+    h.send_header("X-Content-Type-Options", "nosniff")
+    h.send_header("X-Frame-Options", "DENY")
+    h.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    h.send_header("Content-Length", str(len(body)))
+    h.end_headers()
+    h.wfile.write(body)
 
 def _draft_public(d):
     """把 profile_drafts 行转成对外负载; 不暴露任何超出草稿本身的敏感字段。"""
@@ -370,13 +391,36 @@ class Handler(BaseHTTPRequestHandler):
                     if not is_superadmin:
                         return _send_json(self, 403, {"error":{"code":"superadmin_required",
                             "message":"仅超级管理员可查看来源链接与授权健康状态"}})
+                    import source_authorization
                     return _send_json(self, 200, {
                         "items": store.get_source_management_rows(),
+                        "authorizationRuntime": source_authorization.runtime_status(),
                         "security": {
-                            "credentialsStored": False,
-                            "message": "服务端不保存第三方文档明文密码或浏览器 Cookie；登录型来源失效后需重新授权并上传新快照。",
+                            "passwordsStored": False,
+                            "encryptedSessionStored": bool(config.SOURCE_AUTH_ENABLED),
+                            "message": "服务端不接收第三方密码；扫码成功后保存独立密钥加密的隔离浏览器档案，可随时撤销。",
                         },
                     })
+                if u.path.startswith("/api/v2/admin/source-authorizations/"):
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看来源授权会话"}})
+                    suffix = u.path[len("/api/v2/admin/source-authorizations/"):].strip("/")
+                    screenshot = suffix.endswith("/screenshot")
+                    session_id = urllib.parse.unquote(
+                        suffix[:-len("/screenshot")].strip("/") if screenshot else suffix)
+                    session = store.get_source_authorization_session(session_id)
+                    if not session:
+                        return _send_json(self, 404, {"error":{"code":"authorization_not_found",
+                            "message":"授权会话不存在或已清理"}})
+                    if screenshot:
+                        if session.get("status") not in ("starting", "awaiting_scan"):
+                            return _send_json(self, 404, {"error":{
+                                "code":"authorization_image_expired",
+                                "message":"授权二维码已失效，请重新发起授权"}})
+                        import source_authorization
+                        return _send_private_png(self, source_authorization.screenshot_path(session_id))
+                    return _send_json(self, 200, {"authorization": session})
                 if u.path == "/api/v2/admin/users":
                     if not is_admin:
                         return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可查看用户与权限"}})
@@ -858,6 +902,59 @@ class Handler(BaseHTTPRequestHandler):
             is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
             is_superadmin = bool(actor and actor.get("role") == "superadmin")
             is_vip = store.is_vip_user(actor)
+            if (u.path.startswith("/api/v2/admin/sources/")
+                    and u.path.endswith("/authorization") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可发起来源授权"}})
+                source_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/sources/"):-len("/authorization")]).strip("/")
+                import source_authorization
+                result, authorization = source_authorization.start(source_id, uid)
+                if result == "runtime_unavailable":
+                    return _send_json(self, 503, {"error":{"code":"authorization_runtime_unavailable",
+                        "message":"云端授权运行环境尚未启用，请先配置独立加密密钥并安装浏览器运行时"},
+                        "runtime": authorization.get("runtime") if authorization else {}})
+                if result == "not_found":
+                    return _send_json(self, 404, {"error":{"code":"source_not_found","message":"来源不存在"}})
+                if result == "not_required":
+                    return _send_json(self, 400, {"error":{"code":"authorization_not_required",
+                        "message":"公开来源不需要扫码授权"}})
+                if result != "ok":
+                    return _send_json(self, 500, {"error":{"code":"authorization_start_failed",
+                        "message":"无法启动云端授权会话，请查看服务端运行状态"}})
+                return _send_json(self, 202, {"authorization":authorization})
+            if (u.path.startswith("/api/v2/admin/source-authorizations/")
+                    and u.path.endswith("/cancel") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可取消来源授权"}})
+                session_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/source-authorizations/"):-len("/cancel")]).strip("/")
+                import source_authorization
+                result, authorization = source_authorization.cancel(session_id, uid)
+                if result == "not_found":
+                    return _send_json(self, 404, {"error":{"code":"authorization_not_found",
+                        "message":"授权会话不存在"}})
+                if result == "not_active":
+                    return _send_json(self, 409, {"error":{"code":"authorization_not_active",
+                        "message":"授权会话已经结束"}})
+                return _send_json(self, 200, {"authorization": authorization})
+            if (u.path.startswith("/api/v2/admin/sources/")
+                    and u.path.endswith("/revoke-authorization") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可撤销来源授权"}})
+                source_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/sources/"):-len("/revoke-authorization")]).strip("/")
+                source = next((row for row in store.get_source_management_rows()
+                               if row["sourceId"] == source_id), None)
+                if not source:
+                    return _send_json(self, 404, {"error":{"code":"source_not_found",
+                        "message":"来源不存在"}})
+                revoked = store.revoke_source_provider_credential(source["provider"], uid)
+                return _send_json(self, 200, {"ok":True,"revoked":revoked,
+                    "provider":source["provider"]})
             if u.path.startswith("/api/v2/admin/sources/") and self.command == "PUT":
                 if not is_superadmin:
                     return _send_json(self, 403, {"error":{"code":"superadmin_required",
@@ -870,6 +967,7 @@ class Handler(BaseHTTPRequestHandler):
                 errors = {
                     "not_found": (404, "source_not_found", "来源不存在"),
                     "invalid_url": (400, "invalid_source_url", "来源地址必须使用 HTTPS"),
+                    "duplicate_url": (409, "duplicate_source_url", "该表格已经登记，请勿重复接入"),
                     "invalid_auth_state": (400, "invalid_auth_state", "授权状态无效"),
                 }
                 if result != "ok":

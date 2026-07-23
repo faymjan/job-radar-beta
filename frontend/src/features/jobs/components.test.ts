@@ -23,6 +23,26 @@ describe('job components', () => {
     expect(wrapper.text()).not.toContain('信息源')
   })
 
+  it('shows English role and location translations on separate secondary lines', () => {
+    const wrapper = mount(JobCard, {
+      props: {
+        job: {
+          job_id: 'j-translated',
+          company: 'Canonical',
+          company_zh: 'Canonical（Ubuntu 母公司）',
+          position: 'Senior Software Engineer, Backend',
+          position_zh: '高级后端软件工程师',
+          location: 'London, United Kingdom',
+          location_zh: '伦敦 / 英国',
+        },
+        selected: false,
+      },
+    })
+    expect(wrapper.find('.role-heading small').text()).toBe('高级后端软件工程师')
+    expect(wrapper.find('.location-cell p').text()).toBe('伦敦 / 英国')
+    expect(wrapper.text()).toContain('London, United Kingdom')
+  })
+
   it('shows industry, company nature, batch and recruitment target as separate facts', () => {
     const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', company_nature: '民营企业', batch: '秋招', jiebie_years: [2027] }, selected: false } })
     expect(wrapper.findAll('.company-facts span').map(item => item.text())).toEqual(['所属行业互联网', '企业性质民营企业'])
