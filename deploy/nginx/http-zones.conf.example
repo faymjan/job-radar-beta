@@ -11,7 +11,7 @@
 #            include /etc/nginx/conf.d/http-zones.conf.example;
 #            ...
 #        }
-#   2) 在 jobpost.fun 的 server 配置中仅用 limit_req 引用这些 zone(见
+#   2) 在 jobradar.rice.vin 的 server 配置中仅用 limit_req 引用这些 zone(见
 #      job-radar-beta.https.conf)。
 #   3) 激活前必须 `nginx -t` 通过; 本阶段不修改现有 rice 服务、不签发证书、
 #      不启用 systemd。

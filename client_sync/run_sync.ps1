@@ -28,6 +28,6 @@ if (-not $env:SYNC_SECRET) {
 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $py = if ($env:JOBRADAR_PYTHON) { $env:JOBRADAR_PYTHON } else { "python" }
-$server = if ($env:JOBRADAR_SERVER) { $env:JOBRADAR_SERVER } else { "https://jobpost.fun" }
+$server = if ($env:JOBRADAR_SERVER) { $env:JOBRADAR_SERVER } else { "https://jobradar.rice.vin" }
 & $py "$here\sync_client.py" run --server $server
 exit $LASTEXITCODE

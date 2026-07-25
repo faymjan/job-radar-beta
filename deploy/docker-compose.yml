@@ -27,7 +27,7 @@ services:
       CSRF_SECRET: ${CSRF_SECRET}
       SYNC_SECRET: ${SYNC_SECRET}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      JOBRADAR_DOMAIN: https://jobpost.fun
+      JOBRADAR_DOMAIN: https://jobradar.rice.vin
       JOBRADAR_DATA_DIR: /app/data
       JOBRADAR_PORT: "38080"
       SECURE_COOKIE: "1"

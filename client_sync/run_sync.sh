@@ -36,4 +36,4 @@ export SYNC_SECRET
 export SYNC_CLIENT_ID
 HERE=$(cd "$(dirname "$0")" && pwd)
 PYTHON="${JOBRADAR_PYTHON:-python3}"
-exec "$PYTHON" "$HERE/sync_client.py" run --server "${JOBRADAR_SERVER:-https://jobpost.fun}"
+exec "$PYTHON" "$HERE/sync_client.py" run --server "${JOBRADAR_SERVER:-https://jobradar.rice.vin}"

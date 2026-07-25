@@ -70,7 +70,7 @@ SmartRecruiters 和 Workable，并能识别十五类 ATS。所有来源均使用
 - Cookie Secure/HttpOnly/SameSite; 登录响应不含 session_id。
 - 登录型文档只允许超级管理员发起扫码授权；不接收第三方密码，隔离浏览器档案用独立密钥加密，
   支持撤销并全程审计。
-- 域名/CORS 统一 https://jobpost.fun。
+- 域名/CORS 统一 https://jobradar.rice.vin。
 - VIP 邮件先写队列；只有配置 SMTP 后才真实发送，未配置时明确返回 `smtp_not_configured`。
 
 详见 `CHANGELOG.md`、[`docs/company-source-orchestration.md`](docs/company-source-orchestration.md)、

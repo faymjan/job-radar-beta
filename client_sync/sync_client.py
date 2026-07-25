@@ -25,7 +25,7 @@
   * 不支持任何 --demo 数据进入生产服务器(仅供本地闭环验证; 服务端会拒绝 demo 标记)。
 
 用法:
-  python sync_client.py run [--app ../app] [--server https://jobpost.fun] [--client-id MYPC]
+  python sync_client.py run [--app ../app] [--server https://jobradar.rice.vin] [--client-id MYPC]
   python sync_client.py generate [--app ../app] [--out snapshot.json]
   python sync_client.py upload [--server ...] [--in snapshot.json] [--client-id MYPC]
 
@@ -268,7 +268,7 @@ def main():
 
     p_run = sub.add_parser("run", help="读取真实导出并签名上传(默认)")
     p_run.add_argument("--app", default=default_app)
-    p_run.add_argument("--server", default="https://jobpost.fun")
+    p_run.add_argument("--server", default="https://jobradar.rice.vin")
     p_run.add_argument("--client-id", default=os.environ.get("SYNC_CLIENT_ID", "default-client"))
     p_run.add_argument("--sync-mode", choices=("FULL_SNAPSHOT", "INCREMENTAL"),
                        default=os.environ.get("SYNC_MODE", "FULL_SNAPSHOT"))
@@ -287,7 +287,7 @@ def main():
 
     p_up = sub.add_parser("upload", help="上传已有快照文件")
     p_up.add_argument("--in", dest="infile", required=True)
-    p_up.add_argument("--server", default="https://jobpost.fun")
+    p_up.add_argument("--server", default="https://jobradar.rice.vin")
     p_up.add_argument("--client-id", default=os.environ.get("SYNC_CLIENT_ID", "default-client"))
     p_up.add_argument("--sync-mode", choices=("FULL_SNAPSHOT", "INCREMENTAL"),
                       default=os.environ.get("SYNC_MODE", "FULL_SNAPSHOT"))
@@ -298,7 +298,7 @@ def main():
     if not getattr(args, "cmd", None):
         args.cmd = "run"
         args.app = default_app
-        args.server = "https://jobpost.fun"
+        args.server = "https://jobradar.rice.vin"
         args.client_id = os.environ.get("SYNC_CLIENT_ID", "default-client")
         args.sync_mode = os.environ.get("SYNC_MODE", "FULL_SNAPSHOT")
         args.idempotency_key = None

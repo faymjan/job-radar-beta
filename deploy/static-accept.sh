@@ -40,7 +40,7 @@ if ! grep -qE "5432|6379" "$COMPOSE" && ! grep -qE "^[[:space:]]*(postgres|redis
 else
   fail "compose 出现 pg/redis 端口或服务"
 fi
-grep -q "RLS" "$APP"/*.py && fail "代码仍宣称 RLS" || ok "未宣称 RLS(确认为 SQLite 单库)"
+grep -qi "RLS" "$APP"/*.py && fail "代码仍宣称 RLS" || ok "未宣称 RLS(确认为 SQLite 单库)"
 
 # 5) 所有资源使用 job-radar-beta 前缀
 grep -qE "name: job-radar-beta" "$COMPOSE" && ok "compose 项目名 job-radar-beta" || fail "compose 缺 name: job-radar-beta"
@@ -57,9 +57,9 @@ else
   ok "compose/app 仅含 \${VAR} 引用, 无展开密钥"
 fi
 
-# 8) 域名统一 https://jobpost.fun
-grep -rq "jobpost.fun" "$COMPOSE" "$APP" "$NGINX_HTTP" "$NGINX_HTTPS" && ok "域名 jobpost.fun 已统一" || fail "域名未统一为 jobpost.fun"
-grep -rq "https://jobpost.fun" "$APP"/config.py && ok "CORS/域名使用 https://" || fail "CORS 未使用 https://"
+# 8) 域名统一 https://jobradar.rice.vin
+grep -rq "jobradar.rice.vin" "$COMPOSE" "$APP" "$NGINX_HTTP" "$NGINX_HTTPS" && ok "域名 jobradar.rice.vin 已统一" || fail "域名未统一为 jobradar.rice.vin"
+grep -rq "https://jobradar.rice.vin" "$APP"/config.py && ok "CORS/域名使用 https://" || fail "CORS 未使用 https://"
 
 # 9) Nginx HTTP 候选: 仅放行 acme-challenge, 其余 404(禁止明文登录)
 grep -q "^[[:space:]]*location ^~ /.well-known/acme-challenge/" "$NGINX_HTTP" && ok "HTTP 候选放行 acme-challenge" || fail "HTTP 候选未放行 acme-challenge"

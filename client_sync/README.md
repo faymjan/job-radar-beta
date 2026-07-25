@@ -33,10 +33,10 @@ python sync_client.py generate --demo --out snapshot.json
 
 # 2) 签名并上传（需要 SYNC_SECRET 环境变量，与服务端一致）
 export SYNC_SECRET="<与服务端相同的随机密钥>"
-python sync_client.py run --server https://jobpost.fun --client-id MYPC
+python sync_client.py run --server https://jobradar.rice.vin --client-id MYPC
 
 # 或先生成、再上传
-python sync_client.py upload --in snapshot.json --server https://jobpost.fun
+python sync_client.py upload --in snapshot.json --server https://jobradar.rice.vin
 ```
 
 真实模式下 `generate` / `run` 会复用 `../app/collectors` 中已验证的采集器，

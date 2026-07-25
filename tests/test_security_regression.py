@@ -33,7 +33,7 @@ def start_server(data_dir, db_path):
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
-        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobpost.fun",
+        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
         "JOBRADAR_RECONCILE_MODE": "0",
         "PYTHONPATH": APP,
     })

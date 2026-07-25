@@ -3,7 +3,7 @@
 
 路由: 页面(服务端渲染) + JSON API + 静态资源。
 安全:
-- CORS 仅放行 https://jobpost.fun; 会话 Cookie 设 Secure/HttpOnly/SameSite;
+- CORS 仅放行 https://jobradar.rice.vin; 会话 Cookie 设 Secure/HttpOnly/SameSite;
   登录响应体不含 session_id(仅经 HttpOnly Cookie 下发); 写操作校验 CSRF。
 - 授权(验收 #10/#13): /jobs /today /profile /applications /job/<id> /sources 及所有 job 详情
   均要求登录; 未登录页面跳转 /login, API 返回 401; 未授权用户拿不到岗位数据/apply_url/来源。
