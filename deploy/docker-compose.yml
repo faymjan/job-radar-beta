@@ -14,6 +14,8 @@ services:
     build:
       context: ../app
       dockerfile: ../deploy/Dockerfile
+      args:
+        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-1}
     image: job-radar-beta:latest
     restart: unless-stopped
     # 资源限制(共享服务器隔离, 验收 #17)

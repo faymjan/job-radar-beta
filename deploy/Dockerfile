@@ -1,13 +1,19 @@
-# job-radar-beta v4 · Python 服务 + 登录型文档授权浏览器
+# job-radar-beta v4 · Python 服务 + 可选登录型文档授权浏览器
 # 构建上下文 = app/ 目录(见 docker-compose.yml 的 build.context)
+# 登录型来源(SOURCE_AUTH_ENABLED=1)需要 Chromium; 关闭时可用 INSTALL_PLAYWRIGHT=0 跳过以加速构建。
 FROM python:3.11-slim
+
+ARG INSTALL_PLAYWRIGHT=1
 
 WORKDIR /app
 
-# 登录型来源使用隔离 Chromium 完成扫码授权；日常业务逻辑仍保持轻量 Python。
-COPY . /app/
+# 先复制并安装 Python 依赖,充分利用 Docker 缓存; 业务代码变更不会使这一层失效。
+COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r /app/requirements.txt \
-    && python -m playwright install --with-deps chromium
+    && if [ "$INSTALL_PLAYWRIGHT" = "1" ]; then python -m playwright install --with-deps chromium; fi
+
+# 再复制业务代码
+COPY . /app/
 
 # 数据目录由卷挂载(宿主机 /opt/job-radar-beta/data -> /app/data), 此处确保目录存在
 RUN mkdir -p /app/data/source-auth/sessions /app/data/source-auth/credentials \
