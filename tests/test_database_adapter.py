@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Unit coverage for the backend-neutral database boundary."""
+
+import os
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "app"))
+
+from db.config import DatabaseConfigurationError, load_database_config, mask_database_url
+from db.connection import get_connection
+from db.sql import SQLCompileError, compile_qmark_to_postgres
+
+
+def test_sql_compiler():
+    cases = (
+        ("SELECT ?", "SELECT %s"),
+        ("SELECT '?' AS literal, ?", "SELECT '?' AS literal, %s"),
+        ('SELECT "?" AS identifier, ?', 'SELECT "?" AS identifier, %s'),
+        ("SELECT ? -- ?\n, ?", "SELECT %s -- ?\n, %s"),
+        ("SELECT ? /* ? */", "SELECT %s /* ? */"),
+        ("DO $$ BEGIN RAISE NOTICE '?'; END $$; SELECT ?",
+         "DO $$ BEGIN RAISE NOTICE '?'; END $$; SELECT %s"),
+        ("DO $body$ SELECT '?' $body$; SELECT ?",
+         "DO $body$ SELECT '?' $body$; SELECT %s"),
+        ("SELECT 'it''s ?' AS literal, ?", "SELECT 'it''s ?' AS literal, %s"),
+        ("SELECT ? WHERE value LIKE '%Campus%'", "SELECT %s WHERE value ILIKE '%%Campus%%'"),
+    )
+    for source, expected in cases:
+        assert compile_qmark_to_postgres(source) == expected
+    try:
+        compile_qmark_to_postgres("SELECT 'unterminated")
+    except SQLCompileError:
+        pass
+    else:
+        raise AssertionError("unterminated SQL literal was accepted")
+
+
+def test_configuration():
+    saved = dict(os.environ)
+    try:
+        os.environ["DATABASE_BACKEND"] = "postgresql"
+        os.environ.pop("DATABASE_URL", None)
+        try:
+            load_database_config("ignored.sqlite3")
+        except DatabaseConfigurationError as exc:
+            assert "DATABASE_URL" in str(exc)
+        else:
+            raise AssertionError("missing PostgreSQL URL did not fail")
+        os.environ["DATABASE_URL"] = "postgresql://operator:very-secret@localhost:5432/jobradar"
+        cfg = load_database_config("ignored.sqlite3")
+        assert cfg.backend == "postgresql"
+        masked = mask_database_url(cfg.database_url)
+        assert "very-secret" not in masked and ":***@" in masked
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+def test_sqlite_connection_and_rows():
+    saved_backend = os.environ.get("DATABASE_BACKEND")
+    try:
+        os.environ["DATABASE_BACKEND"] = "sqlite"
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "adapter.sqlite3")
+            connection = get_connection(path)
+            connection.execute("CREATE TABLE sample(id INTEGER PRIMARY KEY, value TEXT)")
+            connection.execute("INSERT INTO sample(id,value) VALUES(?,?)", (1, "alpha"))
+            connection.commit()
+            row = connection.execute(
+                "SELECT id,value FROM sample WHERE id=?", (1,)).fetchone()
+            assert row[0] == 1
+            assert row["value"] == "alpha"
+            assert dict(row) == {"id": 1, "value": "alpha"}
+            connection.close()
+    finally:
+        if saved_backend is None:
+            os.environ.pop("DATABASE_BACKEND", None)
+        else:
+            os.environ["DATABASE_BACKEND"] = saved_backend
+
+
+if __name__ == "__main__":
+    test_sql_compiler()
+    test_configuration()
+    test_sqlite_connection_and_rows()
+    print("database adapter tests: ok")

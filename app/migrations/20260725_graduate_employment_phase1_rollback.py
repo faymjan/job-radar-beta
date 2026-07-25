@@ -20,7 +20,8 @@ if __name__ == "__main__":
         "ENABLE_OFFICIAL_PRIMARY_SWITCH",
     )
     for flag in flags:
-        c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES(?,?)",
+        c.execute("""INSERT INTO system_meta(key,value) VALUES(?,?)
+                     ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                   (f"rollback:{flag}", "0"))
     c.execute(
         """UPDATE employer_audience_migrations

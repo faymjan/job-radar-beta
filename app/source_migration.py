@@ -417,13 +417,14 @@ def _record_versions(c, snapshot_id, source_id, company_id, jobs, diagnostics):
         version_id = _stable_id("srv", snapshot_id, source_id, source_job_id, payload_hash)
         canonical_job_id, method, confidence = _match_canonical(c, company_id, raw)
         c.execute(
-            """INSERT OR IGNORE INTO source_job_record_versions(
+            """INSERT INTO source_job_record_versions(
                  record_version_id,snapshot_id,source_id,company_id,source_type,source_job_id,
                  canonical_job_id,requisition_id,company,position,location,requirements,
                  apply_url,canonical_url,normalized_position,normalized_location,body_fingerprint,
                  record_status,import_batch_id,source_filename,source_row_number,imported_at,
                  payload_hash,raw_json,created_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT DO NOTHING""",
             (version_id, snapshot_id, source_id, company_id, source_type, source_job_id,
              canonical_job_id, str(raw.get("requisition_id") or ""), raw.get("company"),
              raw.get("position"), raw.get("location"), raw.get("requirements"),
@@ -438,10 +439,16 @@ def _record_versions(c, snapshot_id, source_id, company_id, jobs, diagnostics):
         )
         if canonical_job_id:
             c.execute(
-                """INSERT OR REPLACE INTO canonical_job_source_links(
+                """INSERT INTO canonical_job_source_links(
                      canonical_job_id,record_version_id,source_relationship,match_method,
                      match_confidence,active,linked_at,linked_by)
-                   VALUES(?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?)
+                   ON CONFLICT(canonical_job_id,record_version_id) DO UPDATE SET
+                     source_relationship=excluded.source_relationship,
+                     match_method=excluded.match_method,
+                     match_confidence=excluded.match_confidence,
+                     active=excluded.active,linked_at=excluded.linked_at,
+                     linked_by=excluded.linked_by""",
                 (canonical_job_id, version_id, "verification", method, confidence,
                  1, imported_at, "shadow_matcher"),
             )
@@ -491,13 +498,27 @@ def _diff_report(c, company_id, company_name, source_id, snapshot_id, jobs, vers
         ],
     }
     c.execute(
-        """INSERT OR REPLACE INTO company_source_diff_reports(
+        """INSERT INTO company_source_diff_reports(
              report_id,company_id,company_name,source_id,snapshot_id,generated_at,
              legacy_job_count,official_job_count,matched_count,legacy_only_count,
              official_only_count,duplicate_count,field_completeness,match_rate,
              sync_success_rate,anomaly_source_count,effective_jobs_before,
              projected_jobs_after,details_json)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(report_id) DO UPDATE SET
+             company_id=excluded.company_id,company_name=excluded.company_name,
+             source_id=excluded.source_id,snapshot_id=excluded.snapshot_id,
+             generated_at=excluded.generated_at,legacy_job_count=excluded.legacy_job_count,
+             official_job_count=excluded.official_job_count,matched_count=excluded.matched_count,
+             legacy_only_count=excluded.legacy_only_count,
+             official_only_count=excluded.official_only_count,
+             duplicate_count=excluded.duplicate_count,
+             field_completeness=excluded.field_completeness,match_rate=excluded.match_rate,
+             sync_success_rate=excluded.sync_success_rate,
+             anomaly_source_count=excluded.anomaly_source_count,
+             effective_jobs_before=excluded.effective_jobs_before,
+             projected_jobs_after=excluded.projected_jobs_after,
+             details_json=excluded.details_json""",
         (report_id, company_id, company_name, source_id, snapshot_id, store.now_iso(),
          len(legacy), official_count, matched, legacy_only, official_only, duplicates,
          completeness, match_rate, success_rate, anomalies, len(active),
@@ -580,9 +601,12 @@ def record_shadow_snapshot(source_id, jobs, diagnostics=None, company_id=None):
                     ("UNCERTAIN", "NON_TARGET_SOCIAL_RECRUITMENT"))
             for audience_scope, count in audience_counts.items():
                 c.execute(
-                    """INSERT OR REPLACE INTO audience_snapshot_counts(
+                    """INSERT INTO audience_snapshot_counts(
                          snapshot_id,employer_id,audience_scope,job_count,is_complete,created_at)
-                       VALUES(?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?)
+                       ON CONFLICT(snapshot_id,employer_id,audience_scope) DO UPDATE SET
+                         job_count=excluded.job_count,is_complete=excluded.is_complete,
+                         created_at=excluded.created_at""",
                     (snapshot_id, company_id, audience_scope, count, complete, completed_at),
                 )
         except Exception:
@@ -701,7 +725,7 @@ def _transition(company_id, to_state, actor_user_id, reason="", expected_version
             return "manual_confirmation_required", dict(row)
         ts = store.now_iso()
         next_version = version + 1
-        c.execute(
+        updated = c.execute(
             """UPDATE company_source_migrations
                   SET previous_state=?,migration_state=?,state_version=?,
                       manual_switch_approved_by=CASE WHEN ?='OFFICIAL_PRIMARY' THEN ? ELSE manual_switch_approved_by END,
@@ -713,7 +737,7 @@ def _transition(company_id, to_state, actor_user_id, reason="", expected_version
             (current, to_state, next_version, to_state, actor_user_id,
              to_state, ts, to_state, ts, to_state, reason, ts, company_id, version),
         )
-        if c.total_changes < 1:
+        if updated.rowcount < 1:
             c.rollback()
             return "version_conflict", dict(row)
         c.execute(
@@ -751,10 +775,10 @@ def _promote_last_good_snapshot(company_id, actor_user_id):
     ).fetchall()
     for legacy_row in legacy_rows:
         c.execute(
-            """INSERT OR IGNORE INTO company_migration_job_baselines(
+            """INSERT INTO company_migration_job_baselines(
                  company_id,job_id,was_legacy_present,deadline_status,days_left,
                  recruit_status,captured_at,introduced_by_snapshot_id)
-               VALUES(?,?,?,?,?,?,?,NULL)""",
+               VALUES(?,?,?,?,?,?,?,NULL) ON CONFLICT DO NOTHING""",
             (company_id, legacy_row["job_id"], 1, legacy_row["deadline_status"],
              legacy_row["days_left"], legacy_row["recruit_status"], ts),
         )
@@ -772,10 +796,10 @@ def _promote_last_good_snapshot(company_id, actor_user_id):
                 continue
             baseline_connection = store.conn()
             baseline_connection.execute(
-                """INSERT OR IGNORE INTO company_migration_job_baselines(
+                """INSERT INTO company_migration_job_baselines(
                      company_id,job_id,was_legacy_present,captured_at,
                      introduced_by_snapshot_id)
-                   VALUES(?,?,0,?,?)""",
+                   VALUES(?,?,0,?,?) ON CONFLICT DO NOTHING""",
                 (company_id, job["job_id"], store.now_iso(),
                  migration["last_good_snapshot_id"]),
             )
@@ -806,10 +830,16 @@ def _promote_last_good_snapshot(company_id, actor_user_id):
             (canonical_job_id, item["record_version_id"]),
         )
         link_connection.execute(
-            """INSERT OR REPLACE INTO canonical_job_source_links(
+            """INSERT INTO canonical_job_source_links(
                  canonical_job_id,record_version_id,source_relationship,match_method,
                  match_confidence,active,linked_at,linked_by)
-               VALUES(?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?)
+               ON CONFLICT(canonical_job_id,record_version_id) DO UPDATE SET
+                 source_relationship=excluded.source_relationship,
+                 match_method=excluded.match_method,
+                 match_confidence=excluded.match_confidence,
+                 active=excluded.active,linked_at=excluded.linked_at,
+                 linked_by=excluded.linked_by""",
             (canonical_job_id, item["record_version_id"], "primary",
              "manual_company_switch" if not item.get("canonical_job_id") else "shadow_match",
              1.0, 1, ts, actor_user_id),

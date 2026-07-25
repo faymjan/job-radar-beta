@@ -1,0 +1,518 @@
+{
+  "status": "DRY_RUN_OK",
+  "mode": "DRY_RUN",
+  "startedAt": "2026-07-25T20:45:44+00:00",
+  "completedAt": null,
+  "target": "postgresql://jobradar@127.0.0.1:55433/jobradar_migration_test",
+  "source": {
+    "pathHash": "f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3",
+    "fingerprint": "e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639",
+    "size": 321843200,
+    "mtimeNs": 1785012298838703994,
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "tables": {
+    "applications": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "audit_logs": {
+      "source": 78,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_migration_events": {
+      "source": 20,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_migration_job_baselines": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_reputations": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_evidence": {
+      "source": 13497,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_registry": {
+      "source": 16,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_verifications": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "daily_runs": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "data_enrichment_queue": {
+      "source": 229,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_audience_diff_reports": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_entities": {
+      "source": 9771,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_merge_evidence": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "invites": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_browse_events": {
+      "source": 4,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_diff_log": {
+      "source": 3328,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_field_enrichment": {
+      "source": 1853,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_match_confidence": {
+      "source": 1324,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_source_occurrences": {
+      "source": 17099,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_source_records": {
+      "source": 17099,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_translations": {
+      "source": 1697,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "jobs": {
+      "source": 15397,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "opening_review_logs": {
+      "source": 14122,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "profile_drafts": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "rate_limits": {
+      "source": 346,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "raw_job_source_record": {
+      "source": 17099,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "sessions": {
+      "source": 10,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_access_checks": {
+      "source": 8,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_authorization_sessions": {
+      "source": 5,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_company_leads": {
+      "source": 2703,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_credentials": {
+      "source": 2,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_discovery_candidates": {
+      "source": 11294,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_import_batch": {
+      "source": 16,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_import_batches": {
+      "source": 16,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_job_absence_streaks": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_overrides": {
+      "source": 2,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_status": {
+      "source": 26,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "spreadsheet_source_record_versions": {
+      "source": 17099,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "sync_nonces": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "sync_runs": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "sync_upload_receipts": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "system_meta": {
+      "source": 5,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "user_job_matches": {
+      "source": 15397,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "user_profiles": {
+      "source": 3,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "users": {
+      "source": 4,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_assets": {
+      "source": 9771,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_migrations": {
+      "source": 20,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_sync_runs": {
+      "source": 111,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_watches": {
+      "source": 1,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_aliases": {
+      "source": 9771,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_audience_migrations": {
+      "source": 60,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_entity_mapping": {
+      "source": 101,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_opportunity_scores": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "employer_source_mappings": {
+      "source": 16,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "fusion_canonical_jobs": {
+      "source": 1861,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_enrichments": {
+      "source": 20,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_graduate_eligibility": {
+      "source": 15397,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_openings": {
+      "source": 16662,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "notification_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "notification_queue": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "recommendation_messages": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "recruitment_campaigns": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "resumes": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_sync_snapshots": {
+      "source": 27,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "user_job_feedback": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "user_privacy_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "user_recommendation_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "audience_snapshot_counts": {
+      "source": 108,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "campaign_employers": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "campaign_jobs": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_migration_sources": {
+      "source": 20,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "company_source_diff_reports": {
+      "source": 27,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "fusion_source_job_record": {
+      "source": 2549,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "job_quality_scores": {
+      "source": 1861,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "recruitment_announcements": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "resume_job_analyses": {
+      "source": 0,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "source_job_record_versions": {
+      "source": 1709,
+      "target": 0,
+      "status": "PREFLIGHT"
+    },
+    "canonical_job_source_links": {
+      "source": 1638,
+      "target": 0,
+      "status": "PREFLIGHT"
+    }
+  },
+  "validation": {},
+  "migrationOrder": [
+    "applications",
+    "audit_logs",
+    "company_migration_events",
+    "company_migration_job_baselines",
+    "company_reputations",
+    "company_source_evidence",
+    "company_source_registry",
+    "company_verifications",
+    "daily_runs",
+    "data_enrichment_queue",
+    "employer_audience_diff_reports",
+    "employer_entities",
+    "employer_merge_evidence",
+    "invites",
+    "job_browse_events",
+    "job_diff_log",
+    "job_field_enrichment",
+    "job_match_confidence",
+    "job_source_occurrences",
+    "job_source_records",
+    "job_translations",
+    "jobs",
+    "opening_review_logs",
+    "profile_drafts",
+    "rate_limits",
+    "raw_job_source_record",
+    "sessions",
+    "source_access_checks",
+    "source_authorization_sessions",
+    "source_company_leads",
+    "source_credentials",
+    "source_discovery_candidates",
+    "source_import_batch",
+    "source_import_batches",
+    "source_job_absence_streaks",
+    "source_overrides",
+    "source_status",
+    "spreadsheet_source_record_versions",
+    "sync_nonces",
+    "sync_runs",
+    "sync_upload_receipts",
+    "system_meta",
+    "user_job_matches",
+    "user_profiles",
+    "users",
+    "company_source_assets",
+    "company_source_migrations",
+    "company_source_sync_runs",
+    "company_watches",
+    "employer_aliases",
+    "employer_audience_migrations",
+    "employer_entity_mapping",
+    "employer_opportunity_scores",
+    "employer_source_mappings",
+    "fusion_canonical_jobs",
+    "job_enrichments",
+    "job_graduate_eligibility",
+    "job_openings",
+    "notification_preferences",
+    "notification_queue",
+    "recommendation_messages",
+    "recruitment_campaigns",
+    "resumes",
+    "source_sync_snapshots",
+    "user_job_feedback",
+    "user_privacy_preferences",
+    "user_recommendation_preferences",
+    "audience_snapshot_counts",
+    "campaign_employers",
+    "campaign_jobs",
+    "company_migration_sources",
+    "company_source_diff_reports",
+    "fusion_source_job_record",
+    "job_quality_scores",
+    "recruitment_announcements",
+    "resume_job_analyses",
+    "source_job_record_versions",
+    "canonical_job_source_links"
+  ],
+  "schemaMigrations": [
+    {
+      "version": "0001",
+      "name": "initial_jobradar_schema",
+      "checksum": "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    },
+    {
+      "version": "0002",
+      "name": "runtime_sql_compatibility",
+      "checksum": "26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    },
+    {
+      "version": "0003",
+      "name": "sqlite_snapshot_import_ledger",
+      "checksum": "3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    }
+  ],
+  "targetPreflight": {
+    "nonemptyBusinessTables": {},
+    "matchingImportRun": null
+  }
+}

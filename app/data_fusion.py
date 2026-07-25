@@ -164,13 +164,14 @@ def backfill_raw_repository(c, limit=0):
         raw_id = _stable_id("raw", row["source_id"], batch_id, row["job_id"], content_hash)
         raw_ids[(row["source_id"], batch_id, row["job_id"])] = raw_id
         cur = c.execute(
-            """INSERT OR IGNORE INTO raw_job_source_record(
+            """INSERT INTO raw_job_source_record(
                  raw_record_id,source_id,batch_id,source_file_name,sheet_name,row_number,
                  raw_company_name,raw_company_alias,raw_job_title,raw_job_description,
                  raw_requirement,raw_location,raw_salary,raw_url,raw_apply_url,
                  raw_publish_time,raw_deadline,raw_tags,raw_payload,import_time,
                  content_hash,first_seen_at,last_seen_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT DO NOTHING""",
             (raw_id, row["source_id"], batch_id, row["source_filename"],
              row["sheet_name"] if "sheet_name" in row.keys() else None,
              row["source_row_number"], row["company"] or row["job_company"], None,
@@ -475,9 +476,9 @@ def _upsert_canonical(c, canonical_id, employer_id, records, now, official_ids):
             source_value = _field_value(record, field)
             if source_value and source_value != chosen:
                 c.execute(
-                    """INSERT OR IGNORE INTO job_field_enrichment(
+                    """INSERT INTO job_field_enrichment(
                          enrichment_id,job_id,field_name,old_value,new_value,source,confidence,created_at)
-                       VALUES(?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                     (_stable_id("enrich", canonical_id, field, record["source_id"], source_value),
                      canonical_id, field, chosen, source_value, record["source_id"],
                      0.95 if _is_official_source(record["source_id"], official_ids) else 0.75, now),
@@ -548,10 +549,10 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
                 "SELECT 1 FROM employer_entities WHERE employer_id=?",
                 (employer_id,)).fetchone():
             c.execute(
-                """INSERT OR IGNORE INTO data_enrichment_queue(
+                """INSERT INTO data_enrichment_queue(
                      task_id,task_type,target_id,priority,status,retry_count,last_error,
                      created_at,updated_at)
-                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (_stable_id("task", "COMPANY_NORMALIZATION", record["raw_record_id"]),
                  "COMPANY_NORMALIZATION", record["raw_record_id"], 90, "PENDING", 0,
                  "canonical_employer_missing", now, now),
@@ -580,10 +581,10 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
         # minimal placeholder first, then aggregate/update it after all source
         # rows for this canonical job have been collected.
         c.execute(
-            """INSERT OR IGNORE INTO fusion_canonical_jobs(
+            """INSERT INTO fusion_canonical_jobs(
                  canonical_job_id,canonical_employer_id,canonical_title,source_count,
                  quality_score,quality_level,job_status,production_job_id,created_at,updated_at)
-               VALUES(?,?,?,0,0,'C','ACTIVE',?,?,?)""",
+               VALUES(?,?,?,0,0,'C','ACTIVE',?,?,?) ON CONFLICT DO NOTHING""",
             (canonical_id, employer_id, record["title"] or "待确认岗位",
              record["job_id"], now, now),
         )
@@ -622,10 +623,10 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
             for previous in prior:
                 a, b = sorted((previous["raw_record_id"], raw_id))
                 c.execute(
-                    """INSERT OR IGNORE INTO job_match_confidence(
+                    """INSERT INTO job_match_confidence(
                          match_id,raw_record_id_a,raw_record_id_b,canonical_job_id,
                          match_type,confidence,evidence,review_required,created_at)
-                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                      (_stable_id("match", a, b), a, b, canonical_id, match_type,
                      confidence, json.dumps(evidence, ensure_ascii=False),
                      1 if match_type == "POSSIBLE_MATCH" else 0, now),
@@ -639,10 +640,10 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
         for record in records:
             if record["match_type"] == "POSSIBLE_MATCH":
                 c.execute(
-                    """INSERT OR IGNORE INTO data_enrichment_queue(
+                    """INSERT INTO data_enrichment_queue(
                          task_id,task_type,target_id,priority,status,retry_count,last_error,
                          created_at,updated_at)
-                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                     (_stable_id("task", "JOB_DEDUPLICATION", record["raw_record_id"]),
                      "JOB_DEDUPLICATION", record["raw_record_id"], 70, "PENDING", 0,
                      None, now, now),

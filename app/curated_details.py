@@ -71,11 +71,20 @@ def apply_registry(path=DEFAULT_PATH):
             ).fetchone()
             translation_hash = job_translation.source_hash(
                 job.get("company"), job.get("position"), description)
-            c.execute("""INSERT OR REPLACE INTO job_enrichments(
+            c.execute("""INSERT INTO job_enrichments(
                 job_id,source_url,page_title,description,salary_text,education_text,
                 experience_text,employment_type,skills,date_posted,valid_through,status,
                 http_status,evidence,content_hash,fetched_at,error_code
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+              ON CONFLICT(job_id) DO UPDATE SET
+                source_url=excluded.source_url,page_title=excluded.page_title,
+                description=excluded.description,salary_text=excluded.salary_text,
+                education_text=excluded.education_text,experience_text=excluded.experience_text,
+                employment_type=excluded.employment_type,skills=excluded.skills,
+                date_posted=excluded.date_posted,valid_through=excluded.valid_through,
+                status=excluded.status,http_status=excluded.http_status,evidence=excluded.evidence,
+                content_hash=excluded.content_hash,fetched_at=excluded.fetched_at,
+                error_code=excluded.error_code""", (
                 job_id, source_url, str(entry.get("official_title") or "").strip(),
                 description, "", "", "", "", "[]", "", "", "enriched", 200,
                 evidence, content_hash, store.now_iso(), "",
@@ -83,9 +92,12 @@ def apply_registry(path=DEFAULT_PATH):
             previous_translation = c.execute(
                 "SELECT company_zh,position_zh FROM job_translations WHERE job_id=?", (job_id,)
             ).fetchone()
-            c.execute("""INSERT OR REPLACE INTO job_translations(
+            c.execute("""INSERT INTO job_translations(
                 job_id,source_hash,company_zh,position_zh,requirements_zh,translation_mode,updated_at
-            ) VALUES(?,?,?,?,?,?,?)""", (
+            ) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
+                source_hash=excluded.source_hash,company_zh=excluded.company_zh,
+                position_zh=excluded.position_zh,requirements_zh=excluded.requirements_zh,
+                translation_mode=excluded.translation_mode,updated_at=excluded.updated_at""", (
                 job_id, translation_hash,
                 (previous_translation["company_zh"] if previous_translation else ""),
                 (previous_translation["position_zh"] if previous_translation else ""),

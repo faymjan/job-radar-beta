@@ -7,6 +7,7 @@ import sqlite3, json, os, re, hashlib, secrets, datetime, base64, binascii, io, 
 import xml.etree.ElementTree as ET
 
 import config
+import db
 import opening_ai
 import opening_normalization
 
@@ -155,23 +156,44 @@ def classify_record_kind(position, company=""):
     return "unresolved"
 
 def conn():
-    c = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
-    c.row_factory = sqlite3.Row
-    c.create_function("is_single_position", 1,
-                      lambda value: 1 if opening_normalization.is_single_position(value) else 0)
-    c.create_function("is_explicit_multi_position_scope", 1,
-                      lambda value: 1 if opening_normalization.is_explicit_multi_position_scope(value) else 0)
-    c.create_function("company_key", 1, company_key)
-    c.execute("PRAGMA foreign_keys=ON")
-    c.execute("PRAGMA busy_timeout=15000")
-    c.execute("PRAGMA synchronous=NORMAL")
-    return c
+    return db.get_connection(
+        sqlite_path=DB_PATH,
+        functions=(
+            ("is_single_position", 1,
+             lambda value: 1 if opening_normalization.is_single_position(value) else 0),
+            ("is_explicit_multi_position_scope", 1,
+             lambda value: 1 if opening_normalization.is_explicit_multi_position_scope(value) else 0),
+            ("company_key", 1, company_key),
+        ),
+    )
 
 def init_db():
     """建表(若不存在) + 版本标记 + 数据目录与子目录确保存在。"""
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    if db.database_backend(DB_PATH) == "sqlite":
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     for d in (config.BACKUP_DIR, config.UPLOAD_DIR, config.REPORTS_DIR, config.LOGS_DIR):
         os.makedirs(d, exist_ok=True)
+    if db.database_backend(DB_PATH) == "postgresql":
+        from db.migrations.runner import apply_migrations
+        postgres_connection = conn()
+        try:
+            apply_migrations(postgres_connection)
+            postgres_connection.execute(
+                """INSERT INTO system_meta(key,value) VALUES('schema_version','13')
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""")
+            postgres_connection.execute(
+                """INSERT INTO system_meta(key,value) VALUES('deploy_kind',?)
+                   ON CONFLICT(key) DO NOTHING""", (config.DEPLOY_KIND,))
+            postgres_connection.execute(
+                """INSERT INTO system_meta(key,value) VALUES('model_version',?)
+                   ON CONFLICT(key) DO NOTHING""", (config.MODEL_VERSION,))
+            postgres_connection.commit()
+        except Exception:
+            postgres_connection.rollback()
+            raise
+        finally:
+            postgres_connection.close()
+        return
     c = conn()
     # SQLite remains server-local and is written only through this process/API.
     # WAL allows ordinary-user readers to continue while BEGIN IMMEDIATE
@@ -453,14 +475,19 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_openings_duplicate_key ON job_openings(duplicate_key)")
     except Exception:
         pass
-    c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES('schema_version','13')")
-    c.execute("INSERT OR IGNORE INTO system_meta(key,value) VALUES('deploy_kind',?)", (config.DEPLOY_KIND,))
-    c.execute("INSERT OR IGNORE INTO system_meta(key,value) VALUES('model_version',?)", (config.MODEL_VERSION,))
+    c.execute("""INSERT INTO system_meta(key,value) VALUES('schema_version','13')
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value""")
+    c.execute("""INSERT INTO system_meta(key,value) VALUES('deploy_kind',?)
+                 ON CONFLICT(key) DO NOTHING""", (config.DEPLOY_KIND,))
+    c.execute("""INSERT INTO system_meta(key,value) VALUES('model_version',?)
+                 ON CONFLICT(key) DO NOTHING""", (config.MODEL_VERSION,))
     c.commit(); c.close()
 
 def set_meta(key, value):
     c = conn()
-    c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES(?,?)", (key, str(value)))
+    c.execute("""INSERT INTO system_meta(key,value) VALUES(?,?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+              (key, str(value)))
     c.commit(); c.close()
 
 def get_meta(key, default=None):
@@ -898,8 +925,11 @@ def review_opening(opening_id, actor_user_id, new_status, fields=None):
     values.append(opening_id)
     try:
         c.execute("UPDATE job_openings SET " + ",".join(assignments) + " WHERE opening_id=?", values)
-    except sqlite3.IntegrityError:
-        c.close(); return "duplicate", None
+    except Exception as exc:
+        if not db.is_integrity_error(exc):
+            c.close()
+            raise
+        c.rollback(); c.close(); return "duplicate", None
     c.execute("""INSERT INTO opening_review_logs(opening_id,parent_job_id,actor_user_id,old_status,
         new_status,changed_fields,reviewed_at) VALUES(?,?,?,?,?,?,?)""",
         (opening_id, current["parent_job_id"], actor_user_id, current["review_status"], new_status,
@@ -1060,7 +1090,9 @@ def get_opening_target(opening_id):
 def create_invite(email):
     code = "JR-" + secrets.token_hex(8).upper()
     c = conn(); ts = now_iso()
-    c.execute("INSERT OR REPLACE INTO invites(invite_code,email,created_at) VALUES(?,?,?)",
+    c.execute("""INSERT INTO invites(invite_code,email,created_at) VALUES(?,?,?)
+                 ON CONFLICT(invite_code) DO UPDATE SET
+                   email=excluded.email,created_at=excluded.created_at""",
               (code, email.strip().lower(), ts))
     c.commit(); c.close()
     return code
@@ -1103,11 +1135,9 @@ def rate_allowed(bucket, key):
 def _is_frozen(bucket, key):
     c = conn()
     r = c.execute("""SELECT COUNT(*) FROM audit_logs
-                     WHERE action=? AND detail LIKE ? AND created_at >= ?
-                     ORDER BY created_at DESC LIMIT ?""",
+                     WHERE action=? AND detail LIKE ? AND created_at >= ?""",
                   (f"rate_fail_{bucket}", f"%{key}%",
-                   (datetime.datetime.now(TZ) - datetime.timedelta(seconds=config.FREEZE_SECONDS)).strftime("%Y-%m-%dT%H:%M:%S+08:00"),
-                   config.FREEZE_THRESHOLD)).fetchone()[0]
+                   (datetime.datetime.now(TZ) - datetime.timedelta(seconds=config.FREEZE_SECONDS)).strftime("%Y-%m-%dT%H:%M:%S+08:00"))).fetchone()[0]
     c.close()
     return r >= config.FREEZE_THRESHOLD
 
@@ -2067,8 +2097,12 @@ def analyze_resume_for_job(uid, resume_id, job_id):
     signature = hashlib.sha256((str(job.get("job_version") or 1) + "\0" + requirement_text + "\0" + text).encode("utf-8")).hexdigest()[:24]
     analysis_id = "ra_" + hashlib.sha256((uid + "\0" + resume_id + "\0" + job_id + "\0" + signature).encode()).hexdigest()[:28]
     c = conn(); ts = now_iso()
-    c.execute("""INSERT OR REPLACE INTO resume_job_analyses(analysis_id,user_id,resume_id,job_id,job_signature,result_json,created_at)
-                 VALUES(?,?,?,?,?,?,?)""",
+    c.execute("""INSERT INTO resume_job_analyses(analysis_id,user_id,resume_id,job_id,job_signature,result_json,created_at)
+                 VALUES(?,?,?,?,?,?,?)
+                 ON CONFLICT(analysis_id) DO UPDATE SET
+                   user_id=excluded.user_id,resume_id=excluded.resume_id,
+                   job_id=excluded.job_id,job_signature=excluded.job_signature,
+                   result_json=excluded.result_json,created_at=excluded.created_at""",
               (analysis_id, uid, resume_id, job_id, signature, json.dumps(result, ensure_ascii=False), ts))
     c.commit(); c.close()
     result["analysisId"] = analysis_id
@@ -2173,6 +2207,7 @@ def ensure_sync_client(client_id, client_name, operator_name, secret_hash,
     ts = now_iso()
     try:
         c.execute("BEGIN IMMEDIATE")
+        c.advisory_xact_lock("sync_client", client_id)
         row = c.execute(
             "SELECT * FROM sync_clients WHERE client_id=?", (client_id,)
         ).fetchone()
@@ -2268,6 +2303,10 @@ def reserve_sync_upload(client_id, operator_name, idempotency_key,
     duplicate_sources = []
     try:
         c.execute("BEGIN IMMEDIATE")
+        c.advisory_xact_lock(
+            "sync_receipt", f"{client_id}:{idempotency_key}")
+        for source_id in sorted(source_claims):
+            c.advisory_xact_lock("source_upload", source_id)
         previous = c.execute(
             """SELECT * FROM sync_upload_receipts_v2
                 WHERE client_id=? AND idempotency_key=?""",
@@ -2352,7 +2391,10 @@ def reserve_sync_upload(client_id, operator_name, idempotency_key,
             "claimed_sources": claimed,
             "duplicate_sources": duplicate_sources,
         }
-    except sqlite3.IntegrityError:
+    except Exception as exc:
+        if not db.is_integrity_error(exc):
+            c.rollback()
+            raise
         c.rollback()
         previous = c.execute(
             """SELECT * FROM sync_upload_receipts_v2
@@ -2369,9 +2411,6 @@ def reserve_sync_upload(client_id, operator_name, idempotency_key,
                 "claimed_sources": [],
                 "duplicate_sources": list(source_claims),
             }
-        raise
-    except Exception:
-        c.rollback()
         raise
     finally:
         c.close()
@@ -2554,10 +2593,10 @@ def record_sync_upload_receipt(idempotency_key, client_id, payload_hash,
     c = conn()
     now = now_iso()
     c.execute(
-        """INSERT OR IGNORE INTO sync_upload_receipts(
+        """INSERT INTO sync_upload_receipts(
              idempotency_key,client_id,payload_hash,status,dry_run,response_json,
              created_at,completed_at)
-           VALUES(?,?,?,?,?,?,?,?)""",
+           VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
         (str(idempotency_key), str(client_id), str(payload_hash), str(status),
          1 if dry_run else 0, json.dumps(response, ensure_ascii=False),
          now, now),
@@ -2871,10 +2910,11 @@ def match_canonical_job(source_id, source_job, source_record_key,
             f"JOB_DEDUPLICATION\0{source_id}\0{source_record_key}".encode(
                 "utf-8")).hexdigest()[:24]
         c.execute(
-            """INSERT OR IGNORE INTO data_enrichment_queue(
+            """INSERT INTO data_enrichment_queue(
                  task_id,task_type,source_id,target_id,priority,status,
                  created_at,updated_at)
-               VALUES(?, 'JOB_DEDUPLICATION',?,?,80,'PENDING',?,?)""",
+               VALUES(?, 'JOB_DEDUPLICATION',?,?,80,'PENDING',?,?)
+               ON CONFLICT DO NOTHING""",
             (task_id, source_id, incoming_id, now_iso(), now_iso()),
         )
     if own:
@@ -2924,11 +2964,12 @@ def _record_verified_field_overrides(c, job_id, source_records, ts):
                 f"{job_id}\0{field}\0{source_type}\0{verified_at}\0{text_value}"
                 .encode("utf-8")).hexdigest()[:28]
             c.execute(
-                """INSERT OR IGNORE INTO field_overrides(
+                """INSERT INTO field_overrides(
                      override_id,target_type,target_id,field_name,value,
                      source_type,source_id,operator_id,confidence,evidence,
                      verified_at,created_at)
-                   VALUES(?,'JOB',?,?,?,?,?,?,1,'{}',?,?)""",
+                   VALUES(?,'JOB',?,?,?,?,?,?,1,'{}',?,?)
+                   ON CONFLICT DO NOTHING""",
                 (override_id, job_id, field, text_value, source_type, source_id,
                  operator, verified_at, ts),
             )
@@ -2990,7 +3031,14 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                 LIMIT 1""",
             (sid, source_record_key, job_id, source_record_key),
         ).fetchone()
-        vals = (sid, job_id, (raw["company"] or ""), (raw["position"] or ""), (raw["location"] or ""),
+        record_job_id = exist["job_id"] if exist else job_id
+        if exist and not exist["source_record_key"]:
+            c.execute(
+                """UPDATE job_source_records SET source_record_key=?
+                     WHERE source_id=? AND job_id=? AND source_record_key IS NULL""",
+                (source_record_key, sid, record_job_id),
+            )
+        vals = (sid, record_job_id, (raw["company"] or ""), (raw["position"] or ""), (raw["location"] or ""),
                 (raw["industry"] or ""), (raw["company_nature"] or ""), (raw["batch"] or ""), json.dumps(raw["jiebie_years"], ensure_ascii=False),
                 (raw["requirements"] or ""), (raw["apply_url"] or ""), (raw["apply_instruction"] or ""), (raw["notice_url"] or ""),
                 (raw["deadline_at"] or ""), (raw["deadline_raw"] or ""), (raw["recruit_status"] or ""),
@@ -3003,11 +3051,11 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                 f"{sid}\0{job_id}\0{import_batch_id}\0{payload_hash}".encode("utf-8")
             ).hexdigest()[:24]
             c.execute(
-                """INSERT OR IGNORE INTO spreadsheet_source_record_versions(
+                """INSERT INTO spreadsheet_source_record_versions(
                      record_version_id,source_id,job_id,import_batch_id,
                      source_filename,source_row_number,imported_at,payload_hash,
                      raw_json,provenance_quality)
-                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (record_version_id, sid, job_id, import_batch_id, source_filename,
                  source_row_number, imported_at, payload_hash, raw_json,
                  provenance_quality),
@@ -3033,12 +3081,12 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                 f"{sid}\0{source_record_key}\0{content_hash}".encode("utf-8")
             ).hexdigest()[:28]
             c.execute(
-                """INSERT OR IGNORE INTO source_record_conflicts(
+                """INSERT INTO source_record_conflicts(
                      conflict_id,source_id,source_record_key,job_id,
                      existing_content_hash,incoming_content_hash,
                      source_updated_at,existing_raw_json,incoming_raw_json,
                      uploaded_by,status,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (conflict_id, sid, source_record_key,
                  exist["job_id"] if exist else job_id,
                  str(exist["content_hash"] or ""), content_hash,
@@ -3051,11 +3099,11 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                 f"{sid}\0{source_record_key}\0{revision}".encode("utf-8")
             ).hexdigest()[:28]
             c.execute(
-                """INSERT OR IGNORE INTO source_record_revisions(
+                """INSERT INTO source_record_revisions(
                      revision_id,source_id,source_record_key,job_id,
                      revision_number,content_hash,source_updated_at,raw_json,
                      uploaded_by,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (previous_revision_id, sid, source_record_key,
                  exist["job_id"], revision, exist["content_hash"] or "",
                  exist["source_updated_at"], exist["raw_json"] or "{}",
@@ -3074,7 +3122,7 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                  source_filename,source_row_number,imported_at,
                  provenance_quality)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT DO UPDATE SET
+               ON CONFLICT(source_id,source_record_key) DO UPDATE SET
                  source_record_key=COALESCE(
                    job_source_records.source_record_key,
                    excluded.source_record_key),
@@ -3112,16 +3160,16 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                  provenance_quality=CASE WHEN ? THEN excluded.provenance_quality
                                          ELSE job_source_records.provenance_quality END""",
             (
-                sid, job_id, source_record_key, content_hash,
+                sid, record_job_id, source_record_key, content_hash,
                 source_updated_at, uploaded_by, next_revision,
                 vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
                 vals[8], vals[9], vals[10], vals[11], vals[12], vals[13],
                 vals[14], vals[15], ts, ts, raw_json, import_batch_id,
                 source_filename, source_row_number, imported_at,
                 provenance_quality,
-                *([1 if should_replace else 0] * 2),
-                1 if should_replace else 0, next_revision,
-                *([1 if should_replace else 0] * 20),
+                *([bool(should_replace)] * 2),
+                bool(should_replace), next_revision,
+                *([bool(should_replace)] * 20),
             ),
         )
         current = c.execute(
@@ -3135,11 +3183,11 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
                 f"{sid}\0{source_record_key}\0{current_revision}"
                 .encode("utf-8")).hexdigest()[:28]
             c.execute(
-                """INSERT OR IGNORE INTO source_record_revisions(
+                """INSERT INTO source_record_revisions(
                      revision_id,source_id,source_record_key,job_id,
                      revision_number,content_hash,source_updated_at,raw_json,
                      uploaded_by,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (revision_id, sid, source_record_key, current["job_id"],
                  current_revision, current["content_hash"] or content_hash,
                  current["source_updated_at"], current["raw_json"] or raw_json,
@@ -3158,11 +3206,11 @@ def record_source_import_batch(source_id, import_batch_id, source_filename,
     ts = imported_at or now_iso()
     metadata = metadata or {}
     c.execute(
-        """INSERT OR IGNORE INTO source_import_batches(
+        """INSERT INTO source_import_batches(
              import_batch_id,source_id,source_filename,origin,imported_at,
              raw_record_count,structured_job_count,provenance_quality,metadata_json,
              source_file_hash,sheet_name,failure_count,importer_version,raw_file_reference)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
         (import_batch_id, source_id, source_filename or "", origin or "unknown",
          ts, max(0, int(raw_record_count or 0)),
          max(0, int(structured_job_count or 0)), provenance_quality,
@@ -3203,12 +3251,12 @@ def backfill_legacy_source_provenance(source_metadata=None):
                 metadata.get("title") or metadata.get("filename")
                 or f"legacy-source-{source_id}")
             batch_id = f"legacy-preserved:{source_id}"
-            c.execute(
-                """INSERT OR IGNORE INTO source_import_batches(
+            batch_cursor = c.execute(
+                """INSERT INTO source_import_batches(
                      import_batch_id,source_id,source_filename,origin,imported_at,
                      raw_record_count,structured_job_count,provenance_quality,
                      metadata_json)
-                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                   VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 (batch_id, source_id, filename, "pre_migration_backfill", ts,
                  int(source_row["n"] or 0), int(source_row["n"] or 0),
                  "derived_legacy_order",
@@ -3217,7 +3265,7 @@ def backfill_legacy_source_provenance(source_metadata=None):
                      "note": "Original row coordinate was not stored by the legacy schema.",
                  }, ensure_ascii=False, sort_keys=True)),
             )
-            batches += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+            batches += max(0, int(batch_cursor.rowcount or 0))
             rows = c.execute(
                 """SELECT source_id,job_id,first_seen_at,raw_json
                      FROM job_source_records
@@ -3227,7 +3275,7 @@ def backfill_legacy_source_provenance(source_metadata=None):
             ).fetchall()
             for row_number, row in enumerate(rows, start=1):
                 imported_at = row["first_seen_at"] or ts
-                c.execute(
+                update_cursor = c.execute(
                     """UPDATE job_source_records
                           SET import_batch_id=COALESCE(NULLIF(import_batch_id,''),?),
                               source_filename=COALESCE(NULLIF(source_filename,''),?),
@@ -3241,24 +3289,24 @@ def backfill_legacy_source_provenance(source_metadata=None):
                     (batch_id, filename, row_number, imported_at,
                      source_id, row["job_id"]),
                 )
-                updated += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+                updated += max(0, int(update_cursor.rowcount or 0))
                 raw_json = row["raw_json"] or "{}"
                 payload_hash = hashlib.sha256(
                     raw_json.encode("utf-8")).hexdigest()
                 version_id = "ssrv_" + hashlib.sha256(
                     f"{source_id}\0{row['job_id']}\0{batch_id}\0{payload_hash}".encode("utf-8")
                 ).hexdigest()[:24]
-                c.execute(
-                    """INSERT OR IGNORE INTO spreadsheet_source_record_versions(
+                version_cursor = c.execute(
+                    """INSERT INTO spreadsheet_source_record_versions(
                          record_version_id,source_id,job_id,import_batch_id,
                          source_filename,source_row_number,imported_at,payload_hash,
                          raw_json,provenance_quality)
-                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                     (version_id, source_id, row["job_id"], batch_id, filename,
                      row_number, imported_at, payload_hash, raw_json,
                      "derived_legacy_order"),
                 )
-                versions += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+                versions += max(0, int(version_cursor.rowcount or 0))
         c.commit()
     except Exception:
         c.rollback()
@@ -3699,9 +3747,14 @@ def verify_company_facts(company, industry, company_nature, evidence_url, eviden
         c.close()
         return "nature_conflict", conflicts
     ts = now_iso()
-    c.execute("""INSERT OR REPLACE INTO company_verifications(
+    c.execute("""INSERT INTO company_verifications(
         company_key,company_name,industry,company_nature,evidence_url,evidence_title,verified_at,verified_by)
-        VALUES(?,?,?,?,?,?,?,?)""", (key, company, industry, company_nature, evidence_url,
+        VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(company_key) DO UPDATE SET
+          company_name=excluded.company_name,industry=excluded.industry,
+          company_nature=excluded.company_nature,evidence_url=excluded.evidence_url,
+          evidence_title=excluded.evidence_title,verified_at=excluded.verified_at,
+          verified_by=excluded.verified_by""", (key, company, industry, company_nature, evidence_url,
                                      str(evidence_title or "").strip()[:240], ts, str(verified_by or "admin")[:80]))
     assignments, values = [], []
     if industry:
@@ -3962,6 +4015,11 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         "CASE WHEN TRIM(COALESCE(e.salary_text,''))<>'' THEN 0 ELSE 1 END",
         "CASE WHEN TRIM(COALESCE(e.education_text,''))<>'' THEN 0 ELSE 1 END",
     ])
+    china_location_order = (
+        "COALESCE(opp.location,'') ~ '[一-鿿]'"
+        if db.database_backend(DB_PATH) == "postgresql"
+        else "COALESCE(opp.location,'') GLOB '*[一-鿿]*'"
+    )
     sort_sql = {
         "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC",
         "updated": "opp.last_change_at DESC",
@@ -3971,7 +4029,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         # employers instead of filling the first page with one freshly-synced ATS
         # board.  This keeps pagination deterministic while still preserving the
         # explicit quality and deadline gates above it.
-        "recommended": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN COALESCE(opp.location,'') GLOB '*[一-鿿]*' OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.job_id,opp.last_change_at DESC",
+        "recommended": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.job_id,opp.last_change_at DESC",
     }
     total = c.execute(opportunity_cte + " SELECT COUNT(*)" + from_sql + where_sql,
                       cte_params + params).fetchone()[0]
@@ -4446,7 +4504,7 @@ def add_recommendation_message(uid, role, content, parsed=None):
 def list_recommendation_messages(uid, limit=20):
     c = conn()
     rows = c.execute("""SELECT message_id,role,content,parsed_json,created_at
-        FROM recommendation_messages WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT ?""",
+        FROM recommendation_messages WHERE user_id=? ORDER BY created_at DESC,message_id DESC LIMIT ?""",
         (uid, max(1, min(int(limit), 50)))).fetchall()
     c.close()
     result = []
@@ -4723,11 +4781,23 @@ def get_job(job_id):
 # ============ 匹配(按 user_id 隔离) ============
 def upsert_match(uid, job_id, m, jv, pv, ppv):
     c = conn()
-    c.execute("""INSERT OR REPLACE INTO user_job_matches(user_id,job_id,eligible,eligibility,eligibility_basis,
+    c.execute("""INSERT INTO user_job_matches(user_id,job_id,eligible,eligibility,eligibility_basis,
                  overall_score,career_score,bg_score,pref_score,capability_fit,capability_evidence,
                  preference_fit,preference_evidence,action_suggestion,info_confidence,rec_level,daily_tier,
                  reasons,gaps,scored_at,job_version,profile_version,preference_version,model_version)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 ON CONFLICT(user_id,job_id) DO UPDATE SET
+                   eligible=excluded.eligible,eligibility=excluded.eligibility,
+                   eligibility_basis=excluded.eligibility_basis,overall_score=excluded.overall_score,
+                   career_score=excluded.career_score,bg_score=excluded.bg_score,
+                   pref_score=excluded.pref_score,capability_fit=excluded.capability_fit,
+                   capability_evidence=excluded.capability_evidence,preference_fit=excluded.preference_fit,
+                   preference_evidence=excluded.preference_evidence,action_suggestion=excluded.action_suggestion,
+                   info_confidence=excluded.info_confidence,rec_level=excluded.rec_level,
+                   daily_tier=excluded.daily_tier,reasons=excluded.reasons,gaps=excluded.gaps,
+                   scored_at=excluded.scored_at,job_version=excluded.job_version,
+                   profile_version=excluded.profile_version,preference_version=excluded.preference_version,
+                   model_version=excluded.model_version""",
               (uid, job_id, m["eligible"], m["eligibility"], m["eligibility_basis"],
                m["overall_score"], m["career_score"], m["bg_score"], m["pref_score"],
                m["capability_fit"], json.dumps(m["capability_evidence"], ensure_ascii=False),
@@ -4811,11 +4881,23 @@ def upsert_matches_bulk(uid, rows):
     c = conn()
     c.execute("BEGIN")
     for job_id, m, jv, pv, ppv in rows:
-        c.execute("""INSERT OR REPLACE INTO user_job_matches(user_id,job_id,eligible,eligibility,eligibility_basis,
+        c.execute("""INSERT INTO user_job_matches(user_id,job_id,eligible,eligibility,eligibility_basis,
                      overall_score,career_score,bg_score,pref_score,capability_fit,capability_evidence,
                      preference_fit,preference_evidence,action_suggestion,info_confidence,rec_level,daily_tier,
                      reasons,gaps,scored_at,job_version,profile_version,preference_version,model_version)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     ON CONFLICT(user_id,job_id) DO UPDATE SET
+                       eligible=excluded.eligible,eligibility=excluded.eligibility,
+                       eligibility_basis=excluded.eligibility_basis,overall_score=excluded.overall_score,
+                       career_score=excluded.career_score,bg_score=excluded.bg_score,
+                       pref_score=excluded.pref_score,capability_fit=excluded.capability_fit,
+                       capability_evidence=excluded.capability_evidence,preference_fit=excluded.preference_fit,
+                       preference_evidence=excluded.preference_evidence,action_suggestion=excluded.action_suggestion,
+                       info_confidence=excluded.info_confidence,rec_level=excluded.rec_level,
+                       daily_tier=excluded.daily_tier,reasons=excluded.reasons,gaps=excluded.gaps,
+                       scored_at=excluded.scored_at,job_version=excluded.job_version,
+                       profile_version=excluded.profile_version,preference_version=excluded.preference_version,
+                       model_version=excluded.model_version""",
                   (uid, job_id, m["eligible"], m["eligibility"], m["eligibility_basis"],
                    m["overall_score"], m["career_score"], m["bg_score"], m["pref_score"],
                    m["capability_fit"], json.dumps(m["capability_evidence"], ensure_ascii=False),
@@ -4831,7 +4913,10 @@ VALID_APP_STATUSES = ("intended","applied","written","interview","offer","reject
 def add_application(uid, job_id, status="intended", note=""):
     if status not in VALID_APP_STATUSES: status = "intended"
     c = conn(); ts = now_iso()
-    c.execute("INSERT OR REPLACE INTO applications(user_id,job_id,status,note,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+    c.execute("""INSERT INTO applications(user_id,job_id,status,note,created_at,updated_at)
+                 VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,job_id) DO UPDATE SET
+                   status=excluded.status,note=excluded.note,
+                   created_at=excluded.created_at,updated_at=excluded.updated_at""",
               (uid, job_id, status, note, ts, ts))
     c.commit(); c.close()
 
@@ -5007,8 +5092,11 @@ def upsert_company_source(source, actor_user_id="system", review_status=None):
               health_detail=excluded.health_detail,verified_at=COALESCE(excluded.verified_at,company_source_registry.verified_at),
               verified_by=COALESCE(excluded.verified_by,company_source_registry.verified_by),
               updated_at=excluded.updated_at""", values)
-    except sqlite3.IntegrityError:
-        c.close()
+    except Exception as exc:
+        if not db.is_integrity_error(exc):
+            c.close()
+            raise
+        c.rollback(); c.close()
         return "duplicate", None
     c.commit()
     row = c.execute("SELECT * FROM company_source_registry WHERE source_id=?", (source_id,)).fetchone()
@@ -5184,10 +5272,12 @@ def upsert_source_discovery_candidate(candidate):
                          (domain, detected, tenant, evidence_url)).fetchone()
     if existing:
         c.execute("""UPDATE source_discovery_candidates
-                     SET last_seen_at=?,occurrence_count=occurrence_count+1,confidence=MAX(confidence,?),
+                     SET last_seen_at=?,occurrence_count=occurrence_count+1,
+                         confidence=CASE WHEN confidence>=? THEN confidence ELSE ? END,
                          careers_url=COALESCE(NULLIF(? ,''),careers_url),reason=COALESCE(NULLIF(? ,''),reason)
                      WHERE candidate_id=?""",
-                  (ts, float(candidate.get("confidence") or 0), candidate.get("careers_url") or "",
+                  (ts, float(candidate.get("confidence") or 0),
+                   float(candidate.get("confidence") or 0), candidate.get("careers_url") or "",
                    str(candidate.get("reason") or "")[:500], existing["candidate_id"]))
         candidate_id = existing["candidate_id"]
     else:
@@ -5212,7 +5302,10 @@ def upsert_source_discovery_candidate(candidate):
             detected_ats_type=excluded.detected_ats_type,
             tenant_key=excluded.tenant_key,
             discovery_source=excluded.discovery_source,
-            confidence=MAX(company_source_evidence.confidence,excluded.confidence),
+            confidence=CASE
+                WHEN company_source_evidence.confidence>=excluded.confidence
+                THEN company_source_evidence.confidence
+                ELSE excluded.confidence END,
             last_seen_at=excluded.last_seen_at,
             occurrence_count=company_source_evidence.occurrence_count+1""", (
         company_id, str(candidate["company_name"]).strip(), evidence_url, domain,
@@ -5503,12 +5596,12 @@ def refresh_company_source_assets():
         ))
     c.commit()
     totals = c.execute("""SELECT COUNT(*) AS total,
-            SUM(identity_status='source_backed') AS current_assets,
-            SUM(official_source_status='verified') AS verified,
-            SUM(official_source_status='ats_candidate') AS ats_candidates,
-            SUM(official_source_status='link_candidate') AS link_candidates,
-            SUM(official_source_status='document_only') AS document_only,
-            SUM(identity_status='historical_preserved') AS historical_preserved
+            SUM(CASE WHEN identity_status='source_backed' THEN 1 ELSE 0 END) AS current_assets,
+            SUM(CASE WHEN official_source_status='verified' THEN 1 ELSE 0 END) AS verified,
+            SUM(CASE WHEN official_source_status='ats_candidate' THEN 1 ELSE 0 END) AS ats_candidates,
+            SUM(CASE WHEN official_source_status='link_candidate' THEN 1 ELSE 0 END) AS link_candidates,
+            SUM(CASE WHEN official_source_status='document_only' THEN 1 ELSE 0 END) AS document_only,
+            SUM(CASE WHEN identity_status='historical_preserved' THEN 1 ELSE 0 END) AS historical_preserved
           FROM company_source_assets""").fetchone()
     c.close()
     return {key: int(totals[key] or 0) for key in totals.keys()}
@@ -5547,14 +5640,14 @@ def list_company_source_assets(keyword="", status="", page=1, page_size=100):
                  active_recruitment_count DESC,company_name ASC
         LIMIT ? OFFSET ?""", params + [page_size, (page - 1) * page_size]).fetchall()
     summary = c.execute("""SELECT COUNT(*) AS total,
-            SUM(identity_status='source_backed') AS current_assets,
-            SUM(official_source_status='verified') AS verified,
-            SUM(official_source_status='ats_candidate') AS ats_candidates,
-            SUM(official_source_status='link_candidate') AS link_candidates,
-            SUM(official_source_status='document_only') AS document_only,
-            SUM(identity_status='historical_preserved') AS historical_preserved,
-            SUM(active_recruitment_count>0) AS active_companies,
-            SUM(candidate_count>0) AS with_link_evidence,
+            SUM(CASE WHEN identity_status='source_backed' THEN 1 ELSE 0 END) AS current_assets,
+            SUM(CASE WHEN official_source_status='verified' THEN 1 ELSE 0 END) AS verified,
+            SUM(CASE WHEN official_source_status='ats_candidate' THEN 1 ELSE 0 END) AS ats_candidates,
+            SUM(CASE WHEN official_source_status='link_candidate' THEN 1 ELSE 0 END) AS link_candidates,
+            SUM(CASE WHEN official_source_status='document_only' THEN 1 ELSE 0 END) AS document_only,
+            SUM(CASE WHEN identity_status='historical_preserved' THEN 1 ELSE 0 END) AS historical_preserved,
+            SUM(CASE WHEN active_recruitment_count>0 THEN 1 ELSE 0 END) AS active_companies,
+            SUM(CASE WHEN candidate_count>0 THEN 1 ELSE 0 END) AS with_link_evidence,
             (SELECT COUNT(*) FROM source_discovery_candidates
               WHERE status='pending') AS pending_candidate_evidence,
             (SELECT COUNT(DISTINCT company_id) FROM source_discovery_candidates
@@ -5994,7 +6087,7 @@ def update_source_authorization_session(session_id, status, last_error="", compl
     c.execute("""UPDATE source_authorization_sessions
                  SET status=?,last_error=?,completed_at=CASE WHEN ? THEN ? ELSE completed_at END,
                      updated_at=? WHERE session_id=?""",
-              (status, str(last_error or "")[:500], 1 if completed else 0,
+              (status, str(last_error or "")[:500], bool(completed),
                now_iso(), now_iso(), session_id))
     c.commit(); c.close()
     return get_source_authorization_session(session_id)
@@ -6295,8 +6388,11 @@ def get_source_occurrences(source_id=None, job_id=None):
 def record_daily_run(new_n, changed_n, scored_users, mode, detail=None):
     """覆盖式写入今日运行记录(保留历史可查)。"""
     c = conn(); today = today_str(); ts = now_iso()
-    c.execute("""INSERT OR REPLACE INTO daily_runs(run_date,collected_at,new_jobs,changed_jobs,scored_users,mode,detail)
-                 VALUES(?,?,?,?,?,?,?)""",
+    c.execute("""INSERT INTO daily_runs(run_date,collected_at,new_jobs,changed_jobs,scored_users,mode,detail)
+                 VALUES(?,?,?,?,?,?,?) ON CONFLICT(run_date) DO UPDATE SET
+                   collected_at=excluded.collected_at,new_jobs=excluded.new_jobs,
+                   changed_jobs=excluded.changed_jobs,scored_users=excluded.scored_users,
+                   mode=excluded.mode,detail=excluded.detail""",
               (today, ts, new_n, changed_n, scored_users, mode, json.dumps(detail or {}, ensure_ascii=False)))
     c.commit(); c.close()
 
@@ -6305,7 +6401,8 @@ def health_check_rw():
     """验证 SQLite 可读写: 写入/读取 system_meta 探针。返回 (ok, detail)。"""
     try:
         c = conn(); ts = now_iso()
-        c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES('health_ping',?)", (ts,))
+        c.execute("""INSERT INTO system_meta(key,value) VALUES('health_ping',?)
+                     ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (ts,))
         row = c.execute("SELECT value FROM system_meta WHERE key='health_ping'").fetchone()
         c.commit(); c.close()
         return (row is not None and row["value"] == ts), {"ping": row["value"] if row else None}

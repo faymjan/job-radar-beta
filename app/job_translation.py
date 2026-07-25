@@ -353,9 +353,13 @@ def backfill(limit=200, use_ai=False, transport=None):
         if not any(translated[key] for key in ("company_zh", "position_zh", "location_zh", "requirements_zh")):
             counts["untranslated"] += 1
             continue
-        c.execute("""INSERT OR REPLACE INTO job_translations
+        c.execute("""INSERT INTO job_translations
             (job_id,source_hash,company_zh,position_zh,location_zh,requirements_zh,translation_mode,updated_at)
-            VALUES(?,?,?,?,?,?,?,?)""", (
+            VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
+              source_hash=excluded.source_hash,company_zh=excluded.company_zh,
+              position_zh=excluded.position_zh,location_zh=excluded.location_zh,
+              requirements_zh=excluded.requirements_zh,
+              translation_mode=excluded.translation_mode,updated_at=excluded.updated_at""", (
                 item["job_id"], digest, translated["company_zh"], translated["position_zh"],
                 translated["location_zh"], translated["requirements_zh"],
                 translated["translation_mode"], store.now_iso(),

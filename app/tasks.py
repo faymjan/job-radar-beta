@@ -707,6 +707,13 @@ def process_client_snapshot(path):
         # It is short (only DB normalization/upsert work) and bounded by the
         # connection busy_timeout.
         transaction.execute("BEGIN IMMEDIATE")
+        # PostgreSQL source locks are scoped to this transaction. Stable lock
+        # order prevents deadlocks for overlapping multi-source uploads.
+        for sid in sorted(valid_sources):
+            transaction.advisory_xact_lock("source_sync", sid)
+        # Preserve snapshot source order for canonical field precedence. Lock
+        # acquisition order is a concurrency concern; merge order is business
+        # behavior and must remain unchanged from the SQLite path.
         for sid, jobs in valid_sources.items():
             ok_source_jobs[sid] = []
             ok_source_records[sid] = {}

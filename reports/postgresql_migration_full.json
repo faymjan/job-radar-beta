@@ -1,0 +1,1004 @@
+{
+  "status": "COMPLETED",
+  "mode": "EXECUTE",
+  "startedAt": "2026-07-25T21:02:51+00:00",
+  "completedAt": "2026-07-25T21:02:58+00:00",
+  "target": "postgresql://jobradar@127.0.0.1:55433/jobradar_migration_test",
+  "source": {
+    "pathHash": "f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3",
+    "fingerprint": "e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639",
+    "size": 321843200,
+    "mtimeNs": 1785012298838703994,
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "tables": {
+    "applications": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "audit_logs": {
+      "source": 78,
+      "target": 78,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_migration_events": {
+      "source": 20,
+      "target": 20,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_migration_job_baselines": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_reputations": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_evidence": {
+      "source": 13497,
+      "target": 13497,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_registry": {
+      "source": 16,
+      "target": 16,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_verifications": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "daily_runs": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "data_enrichment_queue": {
+      "source": 229,
+      "target": 229,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_audience_diff_reports": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_entities": {
+      "source": 9771,
+      "target": 9771,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_merge_evidence": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "invites": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_browse_events": {
+      "source": 4,
+      "target": 4,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_diff_log": {
+      "source": 3328,
+      "target": 3328,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_field_enrichment": {
+      "source": 1853,
+      "target": 1853,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_match_confidence": {
+      "source": 1324,
+      "target": 1324,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_source_occurrences": {
+      "source": 17099,
+      "target": 17099,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_source_records": {
+      "source": 17099,
+      "target": 17099,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_translations": {
+      "source": 1697,
+      "target": 1697,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "jobs": {
+      "source": 15397,
+      "target": 15397,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "opening_review_logs": {
+      "source": 14122,
+      "target": 14122,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "profile_drafts": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "rate_limits": {
+      "source": 346,
+      "target": 346,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "raw_job_source_record": {
+      "source": 17099,
+      "target": 17099,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "sessions": {
+      "source": 10,
+      "target": 10,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_access_checks": {
+      "source": 8,
+      "target": 8,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_authorization_sessions": {
+      "source": 5,
+      "target": 5,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_company_leads": {
+      "source": 2703,
+      "target": 2703,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_credentials": {
+      "source": 2,
+      "target": 2,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_discovery_candidates": {
+      "source": 11294,
+      "target": 11294,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_import_batch": {
+      "source": 16,
+      "target": 16,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_import_batches": {
+      "source": 16,
+      "target": 16,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_job_absence_streaks": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_overrides": {
+      "source": 2,
+      "target": 2,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_status": {
+      "source": 26,
+      "target": 26,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "spreadsheet_source_record_versions": {
+      "source": 17099,
+      "target": 17099,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "sync_nonces": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "sync_runs": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "sync_upload_receipts": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "system_meta": {
+      "source": 5,
+      "target": 5,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "user_job_matches": {
+      "source": 15397,
+      "target": 15397,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "user_profiles": {
+      "source": 3,
+      "target": 3,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "users": {
+      "source": 4,
+      "target": 4,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_assets": {
+      "source": 9771,
+      "target": 9771,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_migrations": {
+      "source": 20,
+      "target": 20,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_sync_runs": {
+      "source": 111,
+      "target": 111,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_watches": {
+      "source": 1,
+      "target": 1,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_aliases": {
+      "source": 9771,
+      "target": 9771,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_audience_migrations": {
+      "source": 60,
+      "target": 60,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_entity_mapping": {
+      "source": 101,
+      "target": 101,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_opportunity_scores": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "employer_source_mappings": {
+      "source": 16,
+      "target": 16,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "fusion_canonical_jobs": {
+      "source": 1861,
+      "target": 1861,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_enrichments": {
+      "source": 20,
+      "target": 20,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_graduate_eligibility": {
+      "source": 15397,
+      "target": 15397,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_openings": {
+      "source": 16662,
+      "target": 16662,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "notification_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "notification_queue": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "recommendation_messages": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "recruitment_campaigns": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "resumes": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_sync_snapshots": {
+      "source": 27,
+      "target": 27,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "user_job_feedback": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "user_privacy_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "user_recommendation_preferences": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "audience_snapshot_counts": {
+      "source": 108,
+      "target": 108,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "campaign_employers": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "campaign_jobs": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_migration_sources": {
+      "source": 20,
+      "target": 20,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "company_source_diff_reports": {
+      "source": 27,
+      "target": 27,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "fusion_source_job_record": {
+      "source": 2549,
+      "target": 2549,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "job_quality_scores": {
+      "source": 1861,
+      "target": 1861,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "recruitment_announcements": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "resume_job_analyses": {
+      "source": 0,
+      "target": 0,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "source_job_record_versions": {
+      "source": 1709,
+      "target": 1709,
+      "status": "SKIPPED_COMPLETED"
+    },
+    "canonical_job_source_links": {
+      "source": 1638,
+      "target": 1638,
+      "status": "SKIPPED_COMPLETED"
+    }
+  },
+  "validation": {
+    "sequenceResets": [
+      {
+        "table": "audit_logs",
+        "column": "id",
+        "nextAfter": 78
+      },
+      {
+        "table": "company_migration_events",
+        "column": "event_id",
+        "nextAfter": 20
+      },
+      {
+        "table": "company_source_sync_runs",
+        "column": "run_id",
+        "nextAfter": 111
+      },
+      {
+        "table": "job_diff_log",
+        "column": "id",
+        "nextAfter": 3328
+      },
+      {
+        "table": "opening_review_logs",
+        "column": "id",
+        "nextAfter": 14122
+      },
+      {
+        "table": "rate_limits",
+        "column": "id",
+        "nextAfter": 346
+      },
+      {
+        "table": "sync_runs",
+        "column": "id",
+        "nextAfter": 0
+      }
+    ],
+    "foreignKeys": [
+      {
+        "constraint": "audience_snapshot_counts_snapshot_id_fkey",
+        "childTable": "audience_snapshot_counts",
+        "parentTable": "source_sync_snapshots",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "campaign_employers_campaign_id_fkey",
+        "childTable": "campaign_employers",
+        "parentTable": "recruitment_campaigns",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "campaign_employers_employer_id_fkey",
+        "childTable": "campaign_employers",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "campaign_jobs_campaign_id_fkey",
+        "childTable": "campaign_jobs",
+        "parentTable": "recruitment_campaigns",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "campaign_jobs_job_id_fkey",
+        "childTable": "campaign_jobs",
+        "parentTable": "jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "canonical_job_source_links_canonical_job_id_fkey",
+        "childTable": "canonical_job_source_links",
+        "parentTable": "jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "canonical_job_source_links_record_version_id_fkey",
+        "childTable": "canonical_job_source_links",
+        "parentTable": "source_job_record_versions",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_migration_sources_company_id_fkey",
+        "childTable": "company_migration_sources",
+        "parentTable": "company_source_migrations",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_migration_sources_source_id_fkey",
+        "childTable": "company_migration_sources",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_source_assets_canonical_source_id_fkey",
+        "childTable": "company_source_assets",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_source_diff_reports_snapshot_id_fkey",
+        "childTable": "company_source_diff_reports",
+        "parentTable": "source_sync_snapshots",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_source_migrations_official_source_id_fkey",
+        "childTable": "company_source_migrations",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_source_sync_runs_source_id_fkey",
+        "childTable": "company_source_sync_runs",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "company_watches_user_id_fkey",
+        "childTable": "company_watches",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_aliases_employer_id_fkey",
+        "childTable": "employer_aliases",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_audience_migrations_employer_id_fkey",
+        "childTable": "employer_audience_migrations",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_audience_migrations_official_source_id_fkey",
+        "childTable": "employer_audience_migrations",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_entities_parent_employer_id_fkey",
+        "childTable": "employer_entities",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_entity_mapping_canonical_employer_id_fkey",
+        "childTable": "employer_entity_mapping",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_opportunity_scores_employer_id_fkey",
+        "childTable": "employer_opportunity_scores",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_source_mappings_employer_id_fkey",
+        "childTable": "employer_source_mappings",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "employer_source_mappings_source_id_fkey",
+        "childTable": "employer_source_mappings",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "fusion_canonical_jobs_canonical_employer_id_fkey",
+        "childTable": "fusion_canonical_jobs",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "fusion_source_job_record_canonical_job_id_fkey",
+        "childTable": "fusion_source_job_record",
+        "parentTable": "fusion_canonical_jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "fusion_source_job_record_raw_record_id_fkey",
+        "childTable": "fusion_source_job_record",
+        "parentTable": "raw_job_source_record",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "job_enrichments_job_id_fkey",
+        "childTable": "job_enrichments",
+        "parentTable": "jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "job_graduate_eligibility_job_id_fkey",
+        "childTable": "job_graduate_eligibility",
+        "parentTable": "jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "job_openings_parent_job_id_fkey",
+        "childTable": "job_openings",
+        "parentTable": "jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "job_quality_scores_job_id_fkey",
+        "childTable": "job_quality_scores",
+        "parentTable": "fusion_canonical_jobs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "notification_preferences_user_id_fkey",
+        "childTable": "notification_preferences",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "notification_queue_user_id_fkey",
+        "childTable": "notification_queue",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "recommendation_messages_user_id_fkey",
+        "childTable": "recommendation_messages",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "recruitment_announcements_campaign_id_fkey",
+        "childTable": "recruitment_announcements",
+        "parentTable": "recruitment_campaigns",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "recruitment_announcements_source_id_fkey",
+        "childTable": "recruitment_announcements",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "recruitment_campaigns_organizer_employer_id_fkey",
+        "childTable": "recruitment_campaigns",
+        "parentTable": "employer_entities",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "recruitment_campaigns_source_id_fkey",
+        "childTable": "recruitment_campaigns",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "resume_job_analyses_resume_id_fkey",
+        "childTable": "resume_job_analyses",
+        "parentTable": "resumes",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "resume_job_analyses_user_id_fkey",
+        "childTable": "resume_job_analyses",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "resumes_user_id_fkey",
+        "childTable": "resumes",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "source_job_record_versions_snapshot_id_fkey",
+        "childTable": "source_job_record_versions",
+        "parentTable": "source_sync_snapshots",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "source_sync_snapshots_source_id_fkey",
+        "childTable": "source_sync_snapshots",
+        "parentTable": "company_source_registry",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "sqlite_import_tables_import_id_fkey",
+        "childTable": "sqlite_import_tables",
+        "parentTable": "sqlite_import_runs",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "sync_source_uploads_client_id_fkey",
+        "childTable": "sync_source_uploads",
+        "parentTable": "sync_clients",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "sync_source_uploads_receipt_id_fkey",
+        "childTable": "sync_source_uploads",
+        "parentTable": "sync_upload_receipts_v2",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "sync_upload_receipts_v2_client_id_fkey",
+        "childTable": "sync_upload_receipts_v2",
+        "parentTable": "sync_clients",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "user_job_feedback_user_id_fkey",
+        "childTable": "user_job_feedback",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "user_privacy_preferences_user_id_fkey",
+        "childTable": "user_privacy_preferences",
+        "parentTable": "users",
+        "orphanCount": 0
+      },
+      {
+        "constraint": "user_recommendation_preferences_user_id_fkey",
+        "childTable": "user_recommendation_preferences",
+        "parentTable": "users",
+        "orphanCount": 0
+      }
+    ],
+    "foreignKeyOrphans": 0,
+    "businessUniqueKeys": [
+      {
+        "table": "job_source_records",
+        "columns": [
+          "source_id",
+          "source_record_key"
+        ],
+        "duplicateGroups": 0
+      },
+      {
+        "table": "sync_upload_receipts_v2",
+        "columns": [
+          "client_id",
+          "idempotency_key"
+        ],
+        "duplicateGroups": 0
+      },
+      {
+        "table": "sync_source_uploads",
+        "columns": [
+          "source_id",
+          "source_payload_hash",
+          "snapshot_scope"
+        ],
+        "duplicateGroups": 0
+      },
+      {
+        "table": "source_record_revisions",
+        "columns": [
+          "source_id",
+          "source_record_key",
+          "revision_number"
+        ],
+        "duplicateGroups": 0
+      },
+      {
+        "table": "canonical_job_source_links",
+        "columns": [
+          "canonical_job_id",
+          "record_version_id"
+        ],
+        "duplicateGroups": 0
+      }
+    ],
+    "businessDuplicateGroups": 0
+  },
+  "migrationOrder": [
+    "applications",
+    "audit_logs",
+    "company_migration_events",
+    "company_migration_job_baselines",
+    "company_reputations",
+    "company_source_evidence",
+    "company_source_registry",
+    "company_verifications",
+    "daily_runs",
+    "data_enrichment_queue",
+    "employer_audience_diff_reports",
+    "employer_entities",
+    "employer_merge_evidence",
+    "invites",
+    "job_browse_events",
+    "job_diff_log",
+    "job_field_enrichment",
+    "job_match_confidence",
+    "job_source_occurrences",
+    "job_source_records",
+    "job_translations",
+    "jobs",
+    "opening_review_logs",
+    "profile_drafts",
+    "rate_limits",
+    "raw_job_source_record",
+    "sessions",
+    "source_access_checks",
+    "source_authorization_sessions",
+    "source_company_leads",
+    "source_credentials",
+    "source_discovery_candidates",
+    "source_import_batch",
+    "source_import_batches",
+    "source_job_absence_streaks",
+    "source_overrides",
+    "source_status",
+    "spreadsheet_source_record_versions",
+    "sync_nonces",
+    "sync_runs",
+    "sync_upload_receipts",
+    "system_meta",
+    "user_job_matches",
+    "user_profiles",
+    "users",
+    "company_source_assets",
+    "company_source_migrations",
+    "company_source_sync_runs",
+    "company_watches",
+    "employer_aliases",
+    "employer_audience_migrations",
+    "employer_entity_mapping",
+    "employer_opportunity_scores",
+    "employer_source_mappings",
+    "fusion_canonical_jobs",
+    "job_enrichments",
+    "job_graduate_eligibility",
+    "job_openings",
+    "notification_preferences",
+    "notification_queue",
+    "recommendation_messages",
+    "recruitment_campaigns",
+    "resumes",
+    "source_sync_snapshots",
+    "user_job_feedback",
+    "user_privacy_preferences",
+    "user_recommendation_preferences",
+    "audience_snapshot_counts",
+    "campaign_employers",
+    "campaign_jobs",
+    "company_migration_sources",
+    "company_source_diff_reports",
+    "fusion_source_job_record",
+    "job_quality_scores",
+    "recruitment_announcements",
+    "resume_job_analyses",
+    "source_job_record_versions",
+    "canonical_job_source_links"
+  ],
+  "schemaMigrations": [
+    {
+      "version": "0001",
+      "name": "initial_jobradar_schema",
+      "checksum": "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    },
+    {
+      "version": "0002",
+      "name": "runtime_sql_compatibility",
+      "checksum": "26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    },
+    {
+      "version": "0003",
+      "name": "sqlite_snapshot_import_ledger",
+      "checksum": "3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:45:30.245178+08",
+      "destructive": false
+    },
+    {
+      "version": "0004",
+      "name": "long_text_unique_key_compatibility",
+      "checksum": "ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:47:40.846846+08",
+      "destructive": false
+    },
+    {
+      "version": "0005",
+      "name": "position_classifier_python_parity",
+      "checksum": "30761ea8bbd82e8d66f74749dc8b2b09ddd14773b466e7e4dd16ae35b37927cd",
+      "state": "APPLIED",
+      "applied_at": "2026-07-26 04:54:14.428944+08",
+      "destructive": false
+    }
+  ],
+  "targetPreflight": {
+    "nonemptyBusinessTables": {
+      "audience_snapshot_counts": 108,
+      "audit_logs": 78,
+      "canonical_job_source_links": 1638,
+      "company_migration_events": 20,
+      "company_migration_sources": 20,
+      "company_source_assets": 9771,
+      "company_source_diff_reports": 27,
+      "company_source_evidence": 13497,
+      "company_source_migrations": 20,
+      "company_source_registry": 16,
+      "company_source_sync_runs": 111,
+      "company_watches": 1,
+      "data_enrichment_queue": 229,
+      "employer_aliases": 9771,
+      "employer_audience_migrations": 60,
+      "employer_entities": 9771,
+      "employer_entity_mapping": 101,
+      "employer_source_mappings": 16,
+      "fusion_canonical_jobs": 1861,
+      "fusion_source_job_record": 2549,
+      "job_browse_events": 4,
+      "job_diff_log": 3328,
+      "job_enrichments": 20,
+      "job_field_enrichment": 1853,
+      "job_graduate_eligibility": 15397,
+      "job_match_confidence": 1324,
+      "job_openings": 16662,
+      "job_quality_scores": 1861,
+      "job_source_occurrences": 17099,
+      "job_source_records": 17099,
+      "job_translations": 1697,
+      "jobs": 15397,
+      "opening_review_logs": 14122,
+      "rate_limits": 346,
+      "raw_job_source_record": 17099,
+      "sessions": 10,
+      "source_access_checks": 8,
+      "source_authorization_sessions": 5,
+      "source_company_leads": 2703,
+      "source_credentials": 2,
+      "source_discovery_candidates": 11294,
+      "source_import_batch": 16,
+      "source_import_batches": 16,
+      "source_job_record_versions": 1709,
+      "source_overrides": 2,
+      "source_status": 26,
+      "source_sync_snapshots": 27,
+      "spreadsheet_source_record_versions": 17099,
+      "system_meta": 5,
+      "user_job_matches": 15397,
+      "user_profiles": 3,
+      "users": 4
+    },
+    "matchingImportRun": {
+      "import_id": "sim_e36eb866c65dba58800ef34a",
+      "source_fingerprint": "e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639",
+      "source_path_hash": "f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3",
+      "source_size": 321843200,
+      "source_mtime_ns": 1785012298838703994,
+      "status": "COMPLETED",
+      "started_at": "2026-07-25T20:45:59+00:00",
+      "completed_at": "2026-07-25T20:58:16+00:00",
+      "report_json": "{\"status\": \"COMPLETED\", \"mode\": \"EXECUTE\", \"startedAt\": \"2026-07-25T20:58:09+00:00\", \"completedAt\": \"2026-07-25T20:58:16+00:00\", \"target\": \"postgresql://jobradar@127.0.0.1:55433/jobradar_migration_test\", \"source\": {\"pathHash\": \"f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3\", \"fingerprint\": \"e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639\", \"size\": 321843200, \"mtimeNs\": 1785012298838703994, \"quickCheck\": \"ok\", \"foreignKeyViolations\": 0}, \"tables\": {\"applications\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"audit_logs\": {\"source\": 78, \"target\": 78, \"status\": \"SKIPPED_COMPLETED\"}, \"company_migration_events\": {\"source\": 20, \"target\": 20, \"status\": \"SKIPPED_COMPLETED\"}, \"company_migration_job_baselines\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"company_reputations\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_evidence\": {\"source\": 13497, \"target\": 13497, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_registry\": {\"source\": 16, \"target\": 16, \"status\": \"SKIPPED_COMPLETED\"}, \"company_verifications\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"daily_runs\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"data_enrichment_queue\": {\"source\": 229, \"target\": 229, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_audience_diff_reports\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_entities\": {\"source\": 9771, \"target\": 9771, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_merge_evidence\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"invites\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"job_browse_events\": {\"source\": 4, \"target\": 4, \"status\": \"SKIPPED_COMPLETED\"}, \"job_diff_log\": {\"source\": 3328, \"target\": 3328, \"status\": \"SKIPPED_COMPLETED\"}, \"job_field_enrichment\": {\"source\": 1853, \"target\": 1853, \"status\": \"SKIPPED_COMPLETED\"}, \"job_match_confidence\": {\"source\": 1324, \"target\": 1324, \"status\": \"SKIPPED_COMPLETED\"}, \"job_source_occurrences\": {\"source\": 17099, \"target\": 17099, \"status\": \"SKIPPED_COMPLETED\"}, \"job_source_records\": {\"source\": 17099, \"target\": 17099, \"status\": \"SKIPPED_COMPLETED\"}, \"job_translations\": {\"source\": 1697, \"target\": 1697, \"status\": \"SKIPPED_COMPLETED\"}, \"jobs\": {\"source\": 15397, \"target\": 15397, \"status\": \"SKIPPED_COMPLETED\"}, \"opening_review_logs\": {\"source\": 14122, \"target\": 14122, \"status\": \"SKIPPED_COMPLETED\"}, \"profile_drafts\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"rate_limits\": {\"source\": 346, \"target\": 346, \"status\": \"SKIPPED_COMPLETED\"}, \"raw_job_source_record\": {\"source\": 17099, \"target\": 17099, \"status\": \"SKIPPED_COMPLETED\"}, \"sessions\": {\"source\": 10, \"target\": 10, \"status\": \"SKIPPED_COMPLETED\"}, \"source_access_checks\": {\"source\": 8, \"target\": 8, \"status\": \"SKIPPED_COMPLETED\"}, \"source_authorization_sessions\": {\"source\": 5, \"target\": 5, \"status\": \"SKIPPED_COMPLETED\"}, \"source_company_leads\": {\"source\": 2703, \"target\": 2703, \"status\": \"SKIPPED_COMPLETED\"}, \"source_credentials\": {\"source\": 2, \"target\": 2, \"status\": \"SKIPPED_COMPLETED\"}, \"source_discovery_candidates\": {\"source\": 11294, \"target\": 11294, \"status\": \"SKIPPED_COMPLETED\"}, \"source_import_batch\": {\"source\": 16, \"target\": 16, \"status\": \"SKIPPED_COMPLETED\"}, \"source_import_batches\": {\"source\": 16, \"target\": 16, \"status\": \"SKIPPED_COMPLETED\"}, \"source_job_absence_streaks\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"source_overrides\": {\"source\": 2, \"target\": 2, \"status\": \"SKIPPED_COMPLETED\"}, \"source_status\": {\"source\": 26, \"target\": 26, \"status\": \"SKIPPED_COMPLETED\"}, \"spreadsheet_source_record_versions\": {\"source\": 17099, \"target\": 17099, \"status\": \"SKIPPED_COMPLETED\"}, \"sync_nonces\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"sync_runs\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"sync_upload_receipts\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"system_meta\": {\"source\": 5, \"target\": 5, \"status\": \"SKIPPED_COMPLETED\"}, \"user_job_matches\": {\"source\": 15397, \"target\": 15397, \"status\": \"SKIPPED_COMPLETED\"}, \"user_profiles\": {\"source\": 3, \"target\": 3, \"status\": \"SKIPPED_COMPLETED\"}, \"users\": {\"source\": 4, \"target\": 4, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_assets\": {\"source\": 9771, \"target\": 9771, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_migrations\": {\"source\": 20, \"target\": 20, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_sync_runs\": {\"source\": 111, \"target\": 111, \"status\": \"SKIPPED_COMPLETED\"}, \"company_watches\": {\"source\": 1, \"target\": 1, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_aliases\": {\"source\": 9771, \"target\": 9771, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_audience_migrations\": {\"source\": 60, \"target\": 60, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_entity_mapping\": {\"source\": 101, \"target\": 101, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_opportunity_scores\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"employer_source_mappings\": {\"source\": 16, \"target\": 16, \"status\": \"SKIPPED_COMPLETED\"}, \"fusion_canonical_jobs\": {\"source\": 1861, \"target\": 1861, \"status\": \"SKIPPED_COMPLETED\"}, \"job_enrichments\": {\"source\": 20, \"target\": 20, \"status\": \"SKIPPED_COMPLETED\"}, \"job_graduate_eligibility\": {\"source\": 15397, \"target\": 15397, \"status\": \"SKIPPED_COMPLETED\"}, \"job_openings\": {\"source\": 16662, \"target\": 16662, \"status\": \"SKIPPED_COMPLETED\"}, \"notification_preferences\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"notification_queue\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"recommendation_messages\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"recruitment_campaigns\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"resumes\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"source_sync_snapshots\": {\"source\": 27, \"target\": 27, \"status\": \"SKIPPED_COMPLETED\"}, \"user_job_feedback\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"user_privacy_preferences\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"user_recommendation_preferences\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"audience_snapshot_counts\": {\"source\": 108, \"target\": 108, \"status\": \"SKIPPED_COMPLETED\"}, \"campaign_employers\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"campaign_jobs\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"company_migration_sources\": {\"source\": 20, \"target\": 20, \"status\": \"SKIPPED_COMPLETED\"}, \"company_source_diff_reports\": {\"source\": 27, \"target\": 27, \"status\": \"SKIPPED_COMPLETED\"}, \"fusion_source_job_record\": {\"source\": 2549, \"target\": 2549, \"status\": \"SKIPPED_COMPLETED\"}, \"job_quality_scores\": {\"source\": 1861, \"target\": 1861, \"status\": \"SKIPPED_COMPLETED\"}, \"recruitment_announcements\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"resume_job_analyses\": {\"source\": 0, \"target\": 0, \"status\": \"SKIPPED_COMPLETED\"}, \"source_job_record_versions\": {\"source\": 1709, \"target\": 1709, \"status\": \"SKIPPED_COMPLETED\"}, \"canonical_job_source_links\": {\"source\": 1638, \"target\": 1638, \"status\": \"SKIPPED_COMPLETED\"}}, \"validation\": {\"sequenceResets\": [{\"table\": \"audit_logs\", \"column\": \"id\", \"nextAfter\": 78}, {\"table\": \"company_migration_events\", \"column\": \"event_id\", \"nextAfter\": 20}, {\"table\": \"company_source_sync_runs\", \"column\": \"run_id\", \"nextAfter\": 111}, {\"table\": \"job_diff_log\", \"column\": \"id\", \"nextAfter\": 3328}, {\"table\": \"opening_review_logs\", \"column\": \"id\", \"nextAfter\": 14122}, {\"table\": \"rate_limits\", \"column\": \"id\", \"nextAfter\": 346}, {\"table\": \"sync_runs\", \"column\": \"id\", \"nextAfter\": 0}], \"foreignKeys\": [{\"constraint\": \"audience_snapshot_counts_snapshot_id_fkey\", \"childTable\": \"audience_snapshot_counts\", \"parentTable\": \"source_sync_snapshots\", \"orphanCount\": 0}, {\"constraint\": \"campaign_employers_campaign_id_fkey\", \"childTable\": \"campaign_employers\", \"parentTable\": \"recruitment_campaigns\", \"orphanCount\": 0}, {\"constraint\": \"campaign_employers_employer_id_fkey\", \"childTable\": \"campaign_employers\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"campaign_jobs_campaign_id_fkey\", \"childTable\": \"campaign_jobs\", \"parentTable\": \"recruitment_campaigns\", \"orphanCount\": 0}, {\"constraint\": \"campaign_jobs_job_id_fkey\", \"childTable\": \"campaign_jobs\", \"parentTable\": \"jobs\", \"orphanCount\": 0}, {\"constraint\": \"canonical_job_source_links_canonical_job_id_fkey\", \"childTable\": \"canonical_job_source_links\", \"parentTable\": \"jobs\", \"orphanCount\": 0}, {\"constraint\": \"canonical_job_source_links_record_version_id_fkey\", \"childTable\": \"canonical_job_source_links\", \"parentTable\": \"source_job_record_versions\", \"orphanCount\": 0}, {\"constraint\": \"company_migration_sources_company_id_fkey\", \"childTable\": \"company_migration_sources\", \"parentTable\": \"company_source_migrations\", \"orphanCount\": 0}, {\"constraint\": \"company_migration_sources_source_id_fkey\", \"childTable\": \"company_migration_sources\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"company_source_assets_canonical_source_id_fkey\", \"childTable\": \"company_source_assets\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"company_source_diff_reports_snapshot_id_fkey\", \"childTable\": \"company_source_diff_reports\", \"parentTable\": \"source_sync_snapshots\", \"orphanCount\": 0}, {\"constraint\": \"company_source_migrations_official_source_id_fkey\", \"childTable\": \"company_source_migrations\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"company_source_sync_runs_source_id_fkey\", \"childTable\": \"company_source_sync_runs\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"company_watches_user_id_fkey\", \"childTable\": \"company_watches\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"employer_aliases_employer_id_fkey\", \"childTable\": \"employer_aliases\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_audience_migrations_employer_id_fkey\", \"childTable\": \"employer_audience_migrations\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_audience_migrations_official_source_id_fkey\", \"childTable\": \"employer_audience_migrations\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"employer_entities_parent_employer_id_fkey\", \"childTable\": \"employer_entities\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_entity_mapping_canonical_employer_id_fkey\", \"childTable\": \"employer_entity_mapping\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_opportunity_scores_employer_id_fkey\", \"childTable\": \"employer_opportunity_scores\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_source_mappings_employer_id_fkey\", \"childTable\": \"employer_source_mappings\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"employer_source_mappings_source_id_fkey\", \"childTable\": \"employer_source_mappings\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"fusion_canonical_jobs_canonical_employer_id_fkey\", \"childTable\": \"fusion_canonical_jobs\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"fusion_source_job_record_canonical_job_id_fkey\", \"childTable\": \"fusion_source_job_record\", \"parentTable\": \"fusion_canonical_jobs\", \"orphanCount\": 0}, {\"constraint\": \"fusion_source_job_record_raw_record_id_fkey\", \"childTable\": \"fusion_source_job_record\", \"parentTable\": \"raw_job_source_record\", \"orphanCount\": 0}, {\"constraint\": \"job_enrichments_job_id_fkey\", \"childTable\": \"job_enrichments\", \"parentTable\": \"jobs\", \"orphanCount\": 0}, {\"constraint\": \"job_graduate_eligibility_job_id_fkey\", \"childTable\": \"job_graduate_eligibility\", \"parentTable\": \"jobs\", \"orphanCount\": 0}, {\"constraint\": \"job_openings_parent_job_id_fkey\", \"childTable\": \"job_openings\", \"parentTable\": \"jobs\", \"orphanCount\": 0}, {\"constraint\": \"job_quality_scores_job_id_fkey\", \"childTable\": \"job_quality_scores\", \"parentTable\": \"fusion_canonical_jobs\", \"orphanCount\": 0}, {\"constraint\": \"notification_preferences_user_id_fkey\", \"childTable\": \"notification_preferences\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"notification_queue_user_id_fkey\", \"childTable\": \"notification_queue\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"recommendation_messages_user_id_fkey\", \"childTable\": \"recommendation_messages\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"recruitment_announcements_campaign_id_fkey\", \"childTable\": \"recruitment_announcements\", \"parentTable\": \"recruitment_campaigns\", \"orphanCount\": 0}, {\"constraint\": \"recruitment_announcements_source_id_fkey\", \"childTable\": \"recruitment_announcements\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"recruitment_campaigns_organizer_employer_id_fkey\", \"childTable\": \"recruitment_campaigns\", \"parentTable\": \"employer_entities\", \"orphanCount\": 0}, {\"constraint\": \"recruitment_campaigns_source_id_fkey\", \"childTable\": \"recruitment_campaigns\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"resume_job_analyses_resume_id_fkey\", \"childTable\": \"resume_job_analyses\", \"parentTable\": \"resumes\", \"orphanCount\": 0}, {\"constraint\": \"resume_job_analyses_user_id_fkey\", \"childTable\": \"resume_job_analyses\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"resumes_user_id_fkey\", \"childTable\": \"resumes\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"source_job_record_versions_snapshot_id_fkey\", \"childTable\": \"source_job_record_versions\", \"parentTable\": \"source_sync_snapshots\", \"orphanCount\": 0}, {\"constraint\": \"source_sync_snapshots_source_id_fkey\", \"childTable\": \"source_sync_snapshots\", \"parentTable\": \"company_source_registry\", \"orphanCount\": 0}, {\"constraint\": \"sqlite_import_tables_import_id_fkey\", \"childTable\": \"sqlite_import_tables\", \"parentTable\": \"sqlite_import_runs\", \"orphanCount\": 0}, {\"constraint\": \"sync_source_uploads_client_id_fkey\", \"childTable\": \"sync_source_uploads\", \"parentTable\": \"sync_clients\", \"orphanCount\": 0}, {\"constraint\": \"sync_source_uploads_receipt_id_fkey\", \"childTable\": \"sync_source_uploads\", \"parentTable\": \"sync_upload_receipts_v2\", \"orphanCount\": 0}, {\"constraint\": \"sync_upload_receipts_v2_client_id_fkey\", \"childTable\": \"sync_upload_receipts_v2\", \"parentTable\": \"sync_clients\", \"orphanCount\": 0}, {\"constraint\": \"user_job_feedback_user_id_fkey\", \"childTable\": \"user_job_feedback\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"user_privacy_preferences_user_id_fkey\", \"childTable\": \"user_privacy_preferences\", \"parentTable\": \"users\", \"orphanCount\": 0}, {\"constraint\": \"user_recommendation_preferences_user_id_fkey\", \"childTable\": \"user_recommendation_preferences\", \"parentTable\": \"users\", \"orphanCount\": 0}], \"foreignKeyOrphans\": 0, \"businessUniqueKeys\": [{\"table\": \"job_source_records\", \"columns\": [\"source_id\", \"source_record_key\"], \"duplicateGroups\": 0}, {\"table\": \"sync_upload_receipts_v2\", \"columns\": [\"client_id\", \"idempotency_key\"], \"duplicateGroups\": 0}, {\"table\": \"sync_source_uploads\", \"columns\": [\"source_id\", \"source_payload_hash\", \"snapshot_scope\"], \"duplicateGroups\": 0}, {\"table\": \"source_record_revisions\", \"columns\": [\"source_id\", \"source_record_key\", \"revision_number\"], \"duplicateGroups\": 0}, {\"table\": \"canonical_job_source_links\", \"columns\": [\"canonical_job_id\", \"record_version_id\"], \"duplicateGroups\": 0}], \"businessDuplicateGroups\": 0}, \"migrationOrder\": [\"applications\", \"audit_logs\", \"company_migration_events\", \"company_migration_job_baselines\", \"company_reputations\", \"company_source_evidence\", \"company_source_registry\", \"company_verifications\", \"daily_runs\", \"data_enrichment_queue\", \"employer_audience_diff_reports\", \"employer_entities\", \"employer_merge_evidence\", \"invites\", \"job_browse_events\", \"job_diff_log\", \"job_field_enrichment\", \"job_match_confidence\", \"job_source_occurrences\", \"job_source_records\", \"job_translations\", \"jobs\", \"opening_review_logs\", \"profile_drafts\", \"rate_limits\", \"raw_job_source_record\", \"sessions\", \"source_access_checks\", \"source_authorization_sessions\", \"source_company_leads\", \"source_credentials\", \"source_discovery_candidates\", \"source_import_batch\", \"source_import_batches\", \"source_job_absence_streaks\", \"source_overrides\", \"source_status\", \"spreadsheet_source_record_versions\", \"sync_nonces\", \"sync_runs\", \"sync_upload_receipts\", \"system_meta\", \"user_job_matches\", \"user_profiles\", \"users\", \"company_source_assets\", \"company_source_migrations\", \"company_source_sync_runs\", \"company_watches\", \"employer_aliases\", \"employer_audience_migrations\", \"employer_entity_mapping\", \"employer_opportunity_scores\", \"employer_source_mappings\", \"fusion_canonical_jobs\", \"job_enrichments\", \"job_graduate_eligibility\", \"job_openings\", \"notification_preferences\", \"notification_queue\", \"recommendation_messages\", \"recruitment_campaigns\", \"resumes\", \"source_sync_snapshots\", \"user_job_feedback\", \"user_privacy_preferences\", \"user_recommendation_preferences\", \"audience_snapshot_counts\", \"campaign_employers\", \"campaign_jobs\", \"company_migration_sources\", \"company_source_diff_reports\", \"fusion_source_job_record\", \"job_quality_scores\", \"recruitment_announcements\", \"resume_job_analyses\", \"source_job_record_versions\", \"canonical_job_source_links\"], \"schemaMigrations\": [{\"version\": \"0001\", \"name\": \"initial_jobradar_schema\", \"checksum\": \"77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015\", \"state\": \"APPLIED\", \"applied_at\": \"2026-07-26 04:45:30.245178+08\", \"destructive\": false}, {\"version\": \"0002\", \"name\": \"runtime_sql_compatibility\", \"checksum\": \"26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f\", \"state\": \"APPLIED\", \"applied_at\": \"2026-07-26 04:45:30.245178+08\", \"destructive\": false}, {\"version\": \"0003\", \"name\": \"sqlite_snapshot_import_ledger\", \"checksum\": \"3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a\", \"state\": \"APPLIED\", \"applied_at\": \"2026-07-26 04:45:30.245178+08\", \"destructive\": false}, {\"version\": \"0004\", \"name\": \"long_text_unique_key_compatibility\", \"checksum\": \"ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d\", \"state\": \"APPLIED\", \"applied_at\": \"2026-07-26 04:47:40.846846+08\", \"destructive\": false}, {\"version\": \"0005\", \"name\": \"position_classifier_python_parity\", \"checksum\": \"30761ea8bbd82e8d66f74749dc8b2b09ddd14773b466e7e4dd16ae35b37927cd\", \"state\": \"APPLIED\", \"applied_at\": \"2026-07-26 04:54:14.428944+08\", \"destructive\": false}], \"targetPreflight\": {\"nonemptyBusinessTables\": {\"audience_snapshot_counts\": 108, \"audit_logs\": 78, \"canonical_job_source_links\": 1638, \"company_migration_events\": 20, \"company_migration_sources\": 20, \"company_source_assets\": 9771, \"company_source_diff_reports\": 27, \"company_source_evidence\": 13497, \"company_source_migrations\": 20, \"company_source_registry\": 16, \"company_source_sync_runs\": 111, \"company_watches\": 1, \"data_enrichment_queue\": 229, \"employer_aliases\": 9771, \"employer_audience_migrations\": 60, \"employer_entities\": 9771, \"employer_entity_mapping\": 101, \"employer_source_mappings\": 16, \"fusion_canonical_jobs\": 1861, \"fusion_source_job_record\": 2549, \"job_browse_events\": 4, \"job_diff_log\": 3328, \"job_enrichments\": 20, \"job_field_enrichment\": 1853, \"job_graduate_eligibility\": 15397, \"job_match_confidence\": 1324, \"job_openings\": 16662, \"job_quality_scores\": 1861, \"job_source_occurrences\": 17099, \"job_source_records\": 17099, \"job_translations\": 1697, \"jobs\": 15397, \"opening_review_logs\": 14122, \"rate_limits\": 346, \"raw_job_source_record\": 17099, \"sessions\": 10, \"source_access_checks\": 8, \"source_authorization_sessions\": 5, \"source_company_leads\": 2703, \"source_credentials\": 2, \"source_discovery_candidates\": 11294, \"source_import_batch\": 16, \"source_import_batches\": 16, \"source_job_record_versions\": 1709, \"source_overrides\": 2, \"source_status\": 26, \"source_sync_snapshots\": 27, \"spreadsheet_source_record_versions\": 17099, \"system_meta\": 5, \"user_job_matches\": 15397, \"user_profiles\": 3, \"users\": 4}, \"matchingImportRun\": {\"import_id\": \"sim_e36eb866c65dba58800ef34a\", \"source_fingerprint\": \"e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639\", \"source_path_hash\": \"f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3\", \"source_size\": 321843200, \"source_mtime_ns\": 1785012298838703994, \"status\": \"COMPLETED\", \"started_at\": \"2026-07-25T20:45:59+00:00\", \"completed_at\": \"2026-07-25T20:49:01+00:00\", \"report_json\": \"{\\\"status\\\": \\\"COMPLETED\\\", \\\"mode\\\": \\\"EXECUTE\\\", \\\"startedAt\\\": \\\"2026-07-25T20:48:49+00:00\\\", \\\"completedAt\\\": \\\"2026-07-25T20:49:01+00:00\\\", \\\"target\\\": \\\"postgresql://jobradar@127.0.0.1:55433/jobradar_migration_test\\\", \\\"source\\\": {\\\"pathHash\\\": \\\"f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3\\\", \\\"fingerprint\\\": \\\"e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639\\\", \\\"size\\\": 321843200, \\\"mtimeNs\\\": 1785012298838703994, \\\"quickCheck\\\": \\\"ok\\\", \\\"foreignKeyViolations\\\": 0}, \\\"tables\\\": {\\\"applications\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"audit_logs\\\": {\\\"source\\\": 78, \\\"target\\\": 78, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_migration_events\\\": {\\\"source\\\": 20, \\\"target\\\": 20, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_migration_job_baselines\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_reputations\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_evidence\\\": {\\\"source\\\": 13497, \\\"target\\\": 13497, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_registry\\\": {\\\"source\\\": 16, \\\"target\\\": 16, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_verifications\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"daily_runs\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"data_enrichment_queue\\\": {\\\"source\\\": 229, \\\"target\\\": 229, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_audience_diff_reports\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_entities\\\": {\\\"source\\\": 9771, \\\"target\\\": 9771, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_merge_evidence\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"invites\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_browse_events\\\": {\\\"source\\\": 4, \\\"target\\\": 4, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_diff_log\\\": {\\\"source\\\": 3328, \\\"target\\\": 3328, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_field_enrichment\\\": {\\\"source\\\": 1853, \\\"target\\\": 1853, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_match_confidence\\\": {\\\"source\\\": 1324, \\\"target\\\": 1324, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_source_occurrences\\\": {\\\"source\\\": 17099, \\\"target\\\": 17099, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_source_records\\\": {\\\"source\\\": 17099, \\\"target\\\": 17099, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_translations\\\": {\\\"source\\\": 1697, \\\"target\\\": 1697, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"jobs\\\": {\\\"source\\\": 15397, \\\"target\\\": 15397, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"opening_review_logs\\\": {\\\"source\\\": 14122, \\\"target\\\": 14122, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"profile_drafts\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"rate_limits\\\": {\\\"source\\\": 346, \\\"target\\\": 346, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"raw_job_source_record\\\": {\\\"source\\\": 17099, \\\"target\\\": 17099, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"sessions\\\": {\\\"source\\\": 10, \\\"target\\\": 10, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_access_checks\\\": {\\\"source\\\": 8, \\\"target\\\": 8, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_authorization_sessions\\\": {\\\"source\\\": 5, \\\"target\\\": 5, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_company_leads\\\": {\\\"source\\\": 2703, \\\"target\\\": 2703, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_credentials\\\": {\\\"source\\\": 2, \\\"target\\\": 2, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_discovery_candidates\\\": {\\\"source\\\": 11294, \\\"target\\\": 11294, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_import_batch\\\": {\\\"source\\\": 16, \\\"target\\\": 16, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_import_batches\\\": {\\\"source\\\": 16, \\\"target\\\": 16, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_job_absence_streaks\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_overrides\\\": {\\\"source\\\": 2, \\\"target\\\": 2, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_status\\\": {\\\"source\\\": 26, \\\"target\\\": 26, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"spreadsheet_source_record_versions\\\": {\\\"source\\\": 17099, \\\"target\\\": 17099, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"sync_nonces\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"sync_runs\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"sync_upload_receipts\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"system_meta\\\": {\\\"source\\\": 5, \\\"target\\\": 5, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"user_job_matches\\\": {\\\"source\\\": 15397, \\\"target\\\": 15397, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"user_profiles\\\": {\\\"source\\\": 3, \\\"target\\\": 3, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"users\\\": {\\\"source\\\": 4, \\\"target\\\": 4, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_assets\\\": {\\\"source\\\": 9771, \\\"target\\\": 9771, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_migrations\\\": {\\\"source\\\": 20, \\\"target\\\": 20, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_sync_runs\\\": {\\\"source\\\": 111, \\\"target\\\": 111, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_watches\\\": {\\\"source\\\": 1, \\\"target\\\": 1, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_aliases\\\": {\\\"source\\\": 9771, \\\"target\\\": 9771, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_audience_migrations\\\": {\\\"source\\\": 60, \\\"target\\\": 60, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_entity_mapping\\\": {\\\"source\\\": 101, \\\"target\\\": 101, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_opportunity_scores\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"employer_source_mappings\\\": {\\\"source\\\": 16, \\\"target\\\": 16, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"fusion_canonical_jobs\\\": {\\\"source\\\": 1861, \\\"target\\\": 1861, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_enrichments\\\": {\\\"source\\\": 20, \\\"target\\\": 20, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_graduate_eligibility\\\": {\\\"source\\\": 15397, \\\"target\\\": 15397, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_openings\\\": {\\\"source\\\": 16662, \\\"target\\\": 16662, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"notification_preferences\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"notification_queue\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"recommendation_messages\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"recruitment_campaigns\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"resumes\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_sync_snapshots\\\": {\\\"source\\\": 27, \\\"target\\\": 27, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"user_job_feedback\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"user_privacy_preferences\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"user_recommendation_preferences\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"audience_snapshot_counts\\\": {\\\"source\\\": 108, \\\"target\\\": 108, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"campaign_employers\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"campaign_jobs\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_migration_sources\\\": {\\\"source\\\": 20, \\\"target\\\": 20, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"company_source_diff_reports\\\": {\\\"source\\\": 27, \\\"target\\\": 27, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"fusion_source_job_record\\\": {\\\"source\\\": 2549, \\\"target\\\": 2549, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"job_quality_scores\\\": {\\\"source\\\": 1861, \\\"target\\\": 1861, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"recruitment_announcements\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"resume_job_analyses\\\": {\\\"source\\\": 0, \\\"target\\\": 0, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"source_job_record_versions\\\": {\\\"source\\\": 1709, \\\"target\\\": 1709, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}, \\\"canonical_job_source_links\\\": {\\\"source\\\": 1638, \\\"target\\\": 1638, \\\"status\\\": \\\"SKIPPED_COMPLETED\\\"}}, \\\"validation\\\": {\\\"sequenceResets\\\": [{\\\"table\\\": \\\"audit_logs\\\", \\\"column\\\": \\\"id\\\", \\\"nextAfter\\\": 78}, {\\\"table\\\": \\\"company_migration_events\\\", \\\"column\\\": \\\"event_id\\\", \\\"nextAfter\\\": 20}, {\\\"table\\\": \\\"company_source_sync_runs\\\", \\\"column\\\": \\\"run_id\\\", \\\"nextAfter\\\": 111}, {\\\"table\\\": \\\"job_diff_log\\\", \\\"column\\\": \\\"id\\\", \\\"nextAfter\\\": 3328}, {\\\"table\\\": \\\"opening_review_logs\\\", \\\"column\\\": \\\"id\\\", \\\"nextAfter\\\": 14122}, {\\\"table\\\": \\\"rate_limits\\\", \\\"column\\\": \\\"id\\\", \\\"nextAfter\\\": 346}, {\\\"table\\\": \\\"sync_runs\\\", \\\"column\\\": \\\"id\\\", \\\"nextAfter\\\": 0}], \\\"foreignKeys\\\": [{\\\"constraint\\\": \\\"audience_snapshot_counts_snapshot_id_fkey\\\", \\\"childTable\\\": \\\"audience_snapshot_counts\\\", \\\"parentTable\\\": \\\"source_sync_snapshots\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"campaign_employers_campaign_id_fkey\\\", \\\"childTable\\\": \\\"campaign_employers\\\", \\\"parentTable\\\": \\\"recruitment_campaigns\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"campaign_employers_employer_id_fkey\\\", \\\"childTable\\\": \\\"campaign_employers\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"campaign_jobs_campaign_id_fkey\\\", \\\"childTable\\\": \\\"campaign_jobs\\\", \\\"parentTable\\\": \\\"recruitment_campaigns\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"campaign_jobs_job_id_fkey\\\", \\\"childTable\\\": \\\"campaign_jobs\\\", \\\"parentTable\\\": \\\"jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"canonical_job_source_links_canonical_job_id_fkey\\\", \\\"childTable\\\": \\\"canonical_job_source_links\\\", \\\"parentTable\\\": \\\"jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"canonical_job_source_links_record_version_id_fkey\\\", \\\"childTable\\\": \\\"canonical_job_source_links\\\", \\\"parentTable\\\": \\\"source_job_record_versions\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_migration_sources_company_id_fkey\\\", \\\"childTable\\\": \\\"company_migration_sources\\\", \\\"parentTable\\\": \\\"company_source_migrations\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_migration_sources_source_id_fkey\\\", \\\"childTable\\\": \\\"company_migration_sources\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_source_assets_canonical_source_id_fkey\\\", \\\"childTable\\\": \\\"company_source_assets\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_source_diff_reports_snapshot_id_fkey\\\", \\\"childTable\\\": \\\"company_source_diff_reports\\\", \\\"parentTable\\\": \\\"source_sync_snapshots\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_source_migrations_official_source_id_fkey\\\", \\\"childTable\\\": \\\"company_source_migrations\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_source_sync_runs_source_id_fkey\\\", \\\"childTable\\\": \\\"company_source_sync_runs\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"company_watches_user_id_fkey\\\", \\\"childTable\\\": \\\"company_watches\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_aliases_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_aliases\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_audience_migrations_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_audience_migrations\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_audience_migrations_official_source_id_fkey\\\", \\\"childTable\\\": \\\"employer_audience_migrations\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_entities_parent_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_entities\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_entity_mapping_canonical_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_entity_mapping\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_opportunity_scores_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_opportunity_scores\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_source_mappings_employer_id_fkey\\\", \\\"childTable\\\": \\\"employer_source_mappings\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"employer_source_mappings_source_id_fkey\\\", \\\"childTable\\\": \\\"employer_source_mappings\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"fusion_canonical_jobs_canonical_employer_id_fkey\\\", \\\"childTable\\\": \\\"fusion_canonical_jobs\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"fusion_source_job_record_canonical_job_id_fkey\\\", \\\"childTable\\\": \\\"fusion_source_job_record\\\", \\\"parentTable\\\": \\\"fusion_canonical_jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"fusion_source_job_record_raw_record_id_fkey\\\", \\\"childTable\\\": \\\"fusion_source_job_record\\\", \\\"parentTable\\\": \\\"raw_job_source_record\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"job_enrichments_job_id_fkey\\\", \\\"childTable\\\": \\\"job_enrichments\\\", \\\"parentTable\\\": \\\"jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"job_graduate_eligibility_job_id_fkey\\\", \\\"childTable\\\": \\\"job_graduate_eligibility\\\", \\\"parentTable\\\": \\\"jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"job_openings_parent_job_id_fkey\\\", \\\"childTable\\\": \\\"job_openings\\\", \\\"parentTable\\\": \\\"jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"job_quality_scores_job_id_fkey\\\", \\\"childTable\\\": \\\"job_quality_scores\\\", \\\"parentTable\\\": \\\"fusion_canonical_jobs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"notification_preferences_user_id_fkey\\\", \\\"childTable\\\": \\\"notification_preferences\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"notification_queue_user_id_fkey\\\", \\\"childTable\\\": \\\"notification_queue\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"recommendation_messages_user_id_fkey\\\", \\\"childTable\\\": \\\"recommendation_messages\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"recruitment_announcements_campaign_id_fkey\\\", \\\"childTable\\\": \\\"recruitment_announcements\\\", \\\"parentTable\\\": \\\"recruitment_campaigns\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"recruitment_announcements_source_id_fkey\\\", \\\"childTable\\\": \\\"recruitment_announcements\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"recruitment_campaigns_organizer_employer_id_fkey\\\", \\\"childTable\\\": \\\"recruitment_campaigns\\\", \\\"parentTable\\\": \\\"employer_entities\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"recruitment_campaigns_source_id_fkey\\\", \\\"childTable\\\": \\\"recruitment_campaigns\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"resume_job_analyses_resume_id_fkey\\\", \\\"childTable\\\": \\\"resume_job_analyses\\\", \\\"parentTable\\\": \\\"resumes\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"resume_job_analyses_user_id_fkey\\\", \\\"childTable\\\": \\\"resume_job_analyses\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"resumes_user_id_fkey\\\", \\\"childTable\\\": \\\"resumes\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"source_job_record_versions_snapshot_id_fkey\\\", \\\"childTable\\\": \\\"source_job_record_versions\\\", \\\"parentTable\\\": \\\"source_sync_snapshots\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"source_sync_snapshots_source_id_fkey\\\", \\\"childTable\\\": \\\"source_sync_snapshots\\\", \\\"parentTable\\\": \\\"company_source_registry\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"sqlite_import_tables_import_id_fkey\\\", \\\"childTable\\\": \\\"sqlite_import_tables\\\", \\\"parentTable\\\": \\\"sqlite_import_runs\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"sync_source_uploads_client_id_fkey\\\", \\\"childTable\\\": \\\"sync_source_uploads\\\", \\\"parentTable\\\": \\\"sync_clients\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"sync_source_uploads_receipt_id_fkey\\\", \\\"childTable\\\": \\\"sync_source_uploads\\\", \\\"parentTable\\\": \\\"sync_upload_receipts_v2\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"sync_upload_receipts_v2_client_id_fkey\\\", \\\"childTable\\\": \\\"sync_upload_receipts_v2\\\", \\\"parentTable\\\": \\\"sync_clients\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"user_job_feedback_user_id_fkey\\\", \\\"childTable\\\": \\\"user_job_feedback\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"user_privacy_preferences_user_id_fkey\\\", \\\"childTable\\\": \\\"user_privacy_preferences\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}, {\\\"constraint\\\": \\\"user_recommendation_preferences_user_id_fkey\\\", \\\"childTable\\\": \\\"user_recommendation_preferences\\\", \\\"parentTable\\\": \\\"users\\\", \\\"orphanCount\\\": 0}], \\\"foreignKeyOrphans\\\": 0, \\\"businessUniqueKeys\\\": [{\\\"table\\\": \\\"job_source_records\\\", \\\"columns\\\": [\\\"source_id\\\", \\\"source_record_key\\\"], \\\"duplicateGroups\\\": 0}, {\\\"table\\\": \\\"sync_upload_receipts_v2\\\", \\\"columns\\\": [\\\"client_id\\\", \\\"idempotency_key\\\"], \\\"duplicateGroups\\\": 0}, {\\\"table\\\": \\\"sync_source_uploads\\\", \\\"columns\\\": [\\\"source_id\\\", \\\"source_payload_hash\\\", \\\"snapshot_scope\\\"], \\\"duplicateGroups\\\": 0}, {\\\"table\\\": \\\"source_record_revisions\\\", \\\"columns\\\": [\\\"source_id\\\", \\\"source_record_key\\\", \\\"revision_number\\\"], \\\"duplicateGroups\\\": 0}, {\\\"table\\\": \\\"canonical_job_source_links\\\", \\\"columns\\\": [\\\"canonical_job_id\\\", \\\"record_version_id\\\"], \\\"duplicateGroups\\\": 0}], \\\"businessDuplicateGroups\\\": 0}, \\\"migrationOrder\\\": [\\\"applications\\\", \\\"audit_logs\\\", \\\"company_migration_events\\\", \\\"company_migration_job_baselines\\\", \\\"company_reputations\\\", \\\"company_source_evidence\\\", \\\"company_source_registry\\\", \\\"company_verifications\\\", \\\"daily_runs\\\", \\\"data_enrichment_queue\\\", \\\"employer_audience_diff_reports\\\", \\\"employer_entities\\\", \\\"employer_merge_evidence\\\", \\\"invites\\\", \\\"job_browse_events\\\", \\\"job_diff_log\\\", \\\"job_field_enrichment\\\", \\\"job_match_confidence\\\", \\\"job_source_occurrences\\\", \\\"job_source_records\\\", \\\"job_translations\\\", \\\"jobs\\\", \\\"opening_review_logs\\\", \\\"profile_drafts\\\", \\\"rate_limits\\\", \\\"raw_job_source_record\\\", \\\"sessions\\\", \\\"source_access_checks\\\", \\\"source_authorization_sessions\\\", \\\"source_company_leads\\\", \\\"source_credentials\\\", \\\"source_discovery_candidates\\\", \\\"source_import_batch\\\", \\\"source_import_batches\\\", \\\"source_job_absence_streaks\\\", \\\"source_overrides\\\", \\\"source_status\\\", \\\"spreadsheet_source_record_versions\\\", \\\"sync_nonces\\\", \\\"sync_runs\\\", \\\"sync_upload_receipts\\\", \\\"system_meta\\\", \\\"user_job_matches\\\", \\\"user_profiles\\\", \\\"users\\\", \\\"company_source_assets\\\", \\\"company_source_migrations\\\", \\\"company_source_sync_runs\\\", \\\"company_watches\\\", \\\"employer_aliases\\\", \\\"employer_audience_migrations\\\", \\\"employer_entity_mapping\\\", \\\"employer_opportunity_scores\\\", \\\"employer_source_mappings\\\", \\\"fusion_canonical_jobs\\\", \\\"job_enrichments\\\", \\\"job_graduate_eligibility\\\", \\\"job_openings\\\", \\\"notification_preferences\\\", \\\"notification_queue\\\", \\\"recommendation_messages\\\", \\\"recruitment_campaigns\\\", \\\"resumes\\\", \\\"source_sync_snapshots\\\", \\\"user_job_feedback\\\", \\\"user_privacy_preferences\\\", \\\"user_recommendation_preferences\\\", \\\"audience_snapshot_counts\\\", \\\"campaign_employers\\\", \\\"campaign_jobs\\\", \\\"company_migration_sources\\\", \\\"company_source_diff_reports\\\", \\\"fusion_source_job_record\\\", \\\"job_quality_scores\\\", \\\"recruitment_announcements\\\", \\\"resume_job_analyses\\\", \\\"source_job_record_versions\\\", \\\"canonical_job_source_links\\\"], \\\"schemaMigrations\\\": [{\\\"version\\\": \\\"0001\\\", \\\"name\\\": \\\"initial_jobradar_schema\\\", \\\"checksum\\\": \\\"77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015\\\", \\\"state\\\": \\\"APPLIED\\\", \\\"applied_at\\\": \\\"2026-07-26 04:45:30.245178+08\\\", \\\"destructive\\\": false}, {\\\"version\\\": \\\"0002\\\", \\\"name\\\": \\\"runtime_sql_compatibility\\\", \\\"checksum\\\": \\\"26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f\\\", \\\"state\\\": \\\"APPLIED\\\", \\\"applied_at\\\": \\\"2026-07-26 04:45:30.245178+08\\\", \\\"destructive\\\": false}, {\\\"version\\\": \\\"0003\\\", \\\"name\\\": \\\"sqlite_snapshot_import_ledger\\\", \\\"checksum\\\": \\\"3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a\\\", \\\"state\\\": \\\"APPLIED\\\", \\\"applied_at\\\": \\\"2026-07-26 04:45:30.245178+08\\\", \\\"destructive\\\": false}, {\\\"version\\\": \\\"0004\\\", \\\"name\\\": \\\"long_text_unique_key_compatibility\\\", \\\"checksum\\\": \\\"ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d\\\", \\\"state\\\": \\\"APPLIED\\\", \\\"applied_at\\\": \\\"2026-07-26 04:47:40.846846+08\\\", \\\"destructive\\\": false}], \\\"targetPreflight\\\": {\\\"nonemptyBusinessTables\\\": {\\\"audience_snapshot_counts\\\": 108, \\\"audit_logs\\\": 78, \\\"canonical_job_source_links\\\": 1638, \\\"company_migration_events\\\": 20, \\\"company_migration_sources\\\": 20, \\\"company_source_assets\\\": 9771, \\\"company_source_diff_reports\\\": 27, \\\"company_source_evidence\\\": 13497, \\\"company_source_migrations\\\": 20, \\\"company_source_registry\\\": 16, \\\"company_source_sync_runs\\\": 111, \\\"company_watches\\\": 1, \\\"data_enrichment_queue\\\": 229, \\\"employer_aliases\\\": 9771, \\\"employer_audience_migrations\\\": 60, \\\"employer_entities\\\": 9771, \\\"employer_entity_mapping\\\": 101, \\\"employer_source_mappings\\\": 16, \\\"fusion_canonical_jobs\\\": 1861, \\\"fusion_source_job_record\\\": 2549, \\\"job_browse_events\\\": 4, \\\"job_diff_log\\\": 3328, \\\"job_enrichments\\\": 20, \\\"job_field_enrichment\\\": 1853, \\\"job_graduate_eligibility\\\": 15397, \\\"job_match_confidence\\\": 1324, \\\"job_openings\\\": 16662, \\\"job_quality_scores\\\": 1861, \\\"job_source_occurrences\\\": 17099, \\\"job_source_records\\\": 17099, \\\"job_translations\\\": 1697, \\\"jobs\\\": 15397, \\\"opening_review_logs\\\": 14122, \\\"rate_limits\\\": 346, \\\"raw_job_source_record\\\": 17099, \\\"sessions\\\": 10, \\\"source_access_checks\\\": 8, \\\"source_authorization_sessions\\\": 5, \\\"source_company_leads\\\": 2703, \\\"source_credentials\\\": 2, \\\"source_discovery_candidates\\\": 11294, \\\"source_import_batch\\\": 16, \\\"source_import_batches\\\": 16, \\\"source_job_record_versions\\\": 1709, \\\"source_overrides\\\": 2, \\\"source_status\\\": 26, \\\"source_sync_snapshots\\\": 27, \\\"spreadsheet_source_record_versions\\\": 17099, \\\"system_meta\\\": 5, \\\"user_job_matches\\\": 15397, \\\"user_profiles\\\": 3, \\\"users\\\": 4}, \\\"matchingImportRun\\\": {\\\"import_id\\\": \\\"sim_e36eb866c65dba58800ef34a\\\", \\\"source_fingerprint\\\": \\\"e36eb866c65dba58800ef34a046462e756f1b4bfc8b485190f44d0e926381639\\\", \\\"source_path_hash\\\": \\\"f730b95ef724f91cc49d051aeaada0cc8227bf9d2ccf1a0410173f85f6247db3\\\", \\\"source_size\\\": 321843200, \\\"source_mtime_ns\\\": 1785012298838703994, \\\"status\\\": \\\"RUNNING\\\", \\\"started_at\\\": \\\"2026-07-25T20:45:59+00:00\\\", \\\"completed_at\\\": null, \\\"report_json\\\": \\\"{}\\\"}}, \\\"importId\\\": \\\"sim_e36eb866c65dba58800ef34a\\\", \\\"applicationStats\\\": {\\\"catalog\\\": {\\\"visibleRows\\\": 17653, \\\"activeVisibleRows\\\": 17643, \\\"recruitmentRecords\\\": 15397, \\\"directJobs\\\": 3342, \\\"splitJobs\\\": 14122, \\\"pendingSplitRows\\\": 189, \\\"verifiedSplitJobs\\\": 890, \\\"structuredSplitJobs\\\": 13232, \\\"unpublishedRows\\\": 9139, \\\"sourceRecords\\\": 17099, \\\"sourceOccurrences\\\": 17099, \\\"countDefinition\\\": \\\"全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层\\\"}, \\\"hybrid\\\": {\\\"legacyVisibleCount\\\": null, \\\"hybridVisibleCount\\\": null, \\\"canonicalOverlayCount\\\": 265, \\\"unmappedLegacyCount\\\": null, \\\"possibleMatchCount\\\": null, \\\"eligibilityUnknownCount\\\": null, \\\"informationIncompleteCount\\\": null}, \\\"employerEntities\\\": 9771, \\\"canonicalJobs\\\": 1861, \\\"possibleMatches\\\": 229, \\\"unknownEligibility\\\": 1366, \\\"sourceRecordsLinked\\\": 17099, \\\"activeSourceCoverageRate\\\": 100.0}}\"}}, \"importId\": \"sim_e36eb866c65dba58800ef34a\", \"applicationStats\": {\"catalog\": {\"visibleRows\": 16901, \"activeVisibleRows\": 16891, \"recruitmentRecords\": 15397, \"directJobs\": 2719, \"splitJobs\": 14122, \"pendingSplitRows\": 60, \"verifiedSplitJobs\": 890, \"structuredSplitJobs\": 13232, \"unpublishedRows\": 9891, \"sourceRecords\": 17099, \"sourceOccurrences\": 17099, \"countDefinition\": \"全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层\"}, \"hybrid\": {\"legacyTotal\": 16901, \"hybridTotal\": 16901, \"canonicalOverlayCount\": 265, \"legacyPassthroughCount\": 16636, \"possibleDuplicateCount\": 229, \"unknownEligibilityCount\": 1366, \"incompleteCount\": 520}, \"employerEntities\": 9771, \"canonicalJobs\": 1861, \"possibleMatches\": 229, \"unknownEligibility\": 1366, \"sourceRecordsLinked\": 17099, \"activeSourceCoverageRate\": 100.0}}"
+    }
+  },
+  "importId": "sim_e36eb866c65dba58800ef34a",
+  "applicationStats": {
+    "catalog": {
+      "visibleRows": 16901,
+      "activeVisibleRows": 16891,
+      "recruitmentRecords": 15397,
+      "directJobs": 2719,
+      "splitJobs": 14122,
+      "pendingSplitRows": 60,
+      "verifiedSplitJobs": 890,
+      "structuredSplitJobs": 13232,
+      "unpublishedRows": 9891,
+      "sourceRecords": 17099,
+      "sourceOccurrences": 17099,
+      "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层"
+    },
+    "hybrid": {
+      "legacyTotal": 16901,
+      "hybridTotal": 16901,
+      "canonicalOverlayCount": 265,
+      "legacyPassthroughCount": 16636,
+      "possibleDuplicateCount": 229,
+      "unknownEligibilityCount": 1366,
+      "incompleteCount": 520
+    },
+    "employerEntities": 9771,
+    "canonicalJobs": 1861,
+    "possibleMatches": 229,
+    "unknownEligibility": 1366,
+    "sourceRecordsLinked": 17099,
+    "sourceRecordsPendingEnrichment": 15669,
+    "activeSourceCoverageRate": 100.0
+  }
+}

@@ -593,7 +593,13 @@ def main():
         after_job_ids = {
             row["job_id"] for row in c.execute(
                 "SELECT job_id FROM jobs").fetchall()}
-        journal_mode = c.execute("PRAGMA journal_mode").fetchone()[0]
+        backend = store.db.database_backend(store.DB_PATH)
+        if backend == "sqlite":
+            concurrency_mode = c.execute("PRAGMA journal_mode").fetchone()[0]
+        else:
+            concurrency_mode = c.execute(
+                "SELECT current_setting('transaction_isolation')"
+            ).fetchone()[0]
         c.close()
         assert same_records == 1 and same_revision == 2
         assert same_requirements == "更新后的内容"
@@ -608,7 +614,11 @@ def main():
         assert before_application == after_application
         assert before_history == after_history
         assert original_job_ids.issubset(after_job_ids)
-        assert journal_mode.lower() == "wal"
+        assert (
+            concurrency_mode.lower() == "wal"
+            if backend == "sqlite"
+            else concurrency_mode.lower() in ("read committed", "repeatable read")
+        )
 
         # Task lease and management API: another operator cannot take an
         # actively claimed task, and superadmins can filter by operator.
@@ -696,7 +706,10 @@ def main():
                 "clientSecretsIndependentlyRevocable": True,
                 "sharedClientSecretRejected": True,
                 "operatorTaskApiAudited": True,
-                "sqliteWalSingleWriter": True,
+                "databaseConcurrencyProtection": {
+                    "backend": backend,
+                    "mode": concurrency_mode,
+                },
             },
         }
         print(json.dumps(report, ensure_ascii=False, indent=2))

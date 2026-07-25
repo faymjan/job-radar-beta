@@ -318,10 +318,19 @@ def _save(job, result, http_status=None, error_code=""):
     evidence["expected_position"] = job.get("position") or ""
     content_hash = hashlib.sha256((result.get("description") or "").encode("utf-8")).hexdigest() if result.get("description") else ""
     c = store.conn()
-    c.execute("""INSERT OR REPLACE INTO job_enrichments(job_id,source_url,page_title,description,
+    c.execute("""INSERT INTO job_enrichments(job_id,source_url,page_title,description,
         salary_text,education_text,experience_text,employment_type,skills,date_posted,valid_through,
         status,http_status,evidence,content_hash,fetched_at,error_code)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(job_id) DO UPDATE SET
+          source_url=excluded.source_url,page_title=excluded.page_title,
+          description=excluded.description,salary_text=excluded.salary_text,
+          education_text=excluded.education_text,experience_text=excluded.experience_text,
+          employment_type=excluded.employment_type,skills=excluded.skills,
+          date_posted=excluded.date_posted,valid_through=excluded.valid_through,
+          status=excluded.status,http_status=excluded.http_status,evidence=excluded.evidence,
+          content_hash=excluded.content_hash,fetched_at=excluded.fetched_at,
+          error_code=excluded.error_code""", (
         job["job_id"], job.get("apply_url") or "", result.get("page_title") or "",
         result.get("description") or "", result.get("salary_text") or "", result.get("education_text") or "",
         result.get("experience_text") or "", result.get("employment_type") or "",

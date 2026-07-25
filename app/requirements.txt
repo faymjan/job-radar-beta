@@ -1,2 +1,4 @@
 cryptography==49.0.0
 playwright==1.60.0
+psycopg[binary]==3.2.9
+psycopg-pool==3.2.6

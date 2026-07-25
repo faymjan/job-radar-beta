@@ -18,7 +18,18 @@ PROJECT_DIR = os.path.dirname(APP_DIR)                         # .../job-radar-b
 # ---------- 数据目录与数据库文件(持久化) ----------
 # 容器内默认 /app/data; 宿主机通过卷挂载 /opt/job-radar-beta/data -> /app/data
 DATA_DIR = os.environ.get("JOBRADAR_DATA_DIR", "/app/data")
-DB_PATH = os.path.join(DATA_DIR, "job-radar-beta.sqlite3")
+DB_PATH = os.environ.get(
+    "SQLITE_DATABASE_PATH", os.path.join(DATA_DIR, "job-radar-beta.sqlite3"))
+
+# Database backend selection is consumed centrally by app/db. SQLite remains
+# the default; PostgreSQL configuration errors fail startup and never fall back
+# to a newly created SQLite database.
+DATABASE_BACKEND = os.environ.get("DATABASE_BACKEND", "sqlite").strip().lower()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+DB_POOL_MIN_SIZE = int(os.environ.get("DB_POOL_MIN_SIZE", "1"))
+DB_POOL_MAX_SIZE = int(os.environ.get("DB_POOL_MAX_SIZE", "10"))
+DB_CONNECT_TIMEOUT = float(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
+DB_STATEMENT_TIMEOUT = int(os.environ.get("DB_STATEMENT_TIMEOUT", "15000"))
 # 真实基线岗位池（历史四来源合并去重结果）；新增文档源通过客户端导出增量进入。
 # 正式岗位数据只允许来自此真实池, 绝不使用合成岗位。
 BASELINE_PATH = os.environ.get("JOBRADAR_BASELINE_PATH", os.path.join(APP_DIR, "baseline_jobs.json"))

@@ -64,11 +64,11 @@ def seed_employers():
         nature = nature_by_company.get(row["company_id"], "")
         entity_type = infer_entity_type(row["company_name"], nature)
         cursor = c.execute(
-            """INSERT OR IGNORE INTO employer_entities(
+            """INSERT INTO employer_entities(
                  employer_id,canonical_name,official_domain,entity_type,ownership_type,
                  recruiting_activity_score,data_completeness_score,monitoring_priority_score,
                  monitoring_tier,created_at,updated_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             (row["company_id"], row["company_name"], row["best_evidence_domain"] or "",
              entity_type, nature,
              min(100, int(row["active_recruitment_count"] or 0)),
@@ -80,9 +80,9 @@ def seed_employers():
         inserted += int(cursor.rowcount or 0)
         alias = str(row["company_name"] or "").strip()
         c.execute(
-            """INSERT OR IGNORE INTO employer_aliases(
+            """INSERT INTO employer_aliases(
                  alias_id,employer_id,alias_name,normalized_alias,confidence,evidence,created_at)
-               VALUES(?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             (_id("alias", row["company_id"], alias), row["company_id"], alias,
              store.company_key(alias), 1.0,
              json.dumps({"source": "company_source_assets"}, ensure_ascii=False), ts),
@@ -103,10 +103,10 @@ def seed_source_mappings():
                 (row["company_id"],)).fetchone():
             continue
         cursor = c.execute(
-            """INSERT OR IGNORE INTO employer_source_mappings(
+            """INSERT INTO employer_source_mappings(
                  employer_id,source_id,audience_scope,is_primary,confidence,evidence,
                  created_at,updated_at)
-               VALUES(?,?,?,?,?,?,?,?)""",
+               VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
             (row["company_id"], row["source_id"], "UNKNOWN", 0, 1.0,
              json.dumps({"review_status": row["review_status"]}), ts, ts),
         )
