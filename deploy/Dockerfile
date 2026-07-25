@@ -4,12 +4,14 @@
 FROM python:3.11-slim
 
 ARG INSTALL_PLAYWRIGHT=1
+ARG PIP_INDEX_URL=https://pypi.org/simple
 
 WORKDIR /app
 
 # 先复制并安装 Python 依赖,充分利用 Docker 缓存; 业务代码变更不会使这一层失效。
+# PIP_INDEX_URL 允许国内服务器使用清华/阿里云等镜像加速构建。
 COPY requirements.txt /app/
-RUN pip install --no-cache-dir -r /app/requirements.txt \
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" -r /app/requirements.txt \
     && if [ "$INSTALL_PLAYWRIGHT" = "1" ]; then python -m playwright install --with-deps chromium; fi
 
 # 再复制业务代码
