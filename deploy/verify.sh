@@ -20,7 +20,7 @@ BASE="http://127.0.0.1:$PORT"
 export SESSION_SECRET="$(openssl rand -hex 24)"
 export SIGN_SECRET="$(openssl rand -hex 24)"
 export CSRF_SECRET="$(openssl rand -hex 24)"
-export JOBRADAR_DOMAIN="https://jobradar.rice.vin"
+export JOBRADAR_DOMAIN="https://jobpost.fun"
 export JOBRADAR_DATA_DIR="/app/data"
 export SECURE_COOKIE="0"   # 本机明文测试用, 真实部署由 compose 传 1
 

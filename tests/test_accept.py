@@ -40,7 +40,7 @@ def start_server(data_dir, db_path):
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
         "JOBRADAR_BIND": "127.0.0.1",
-        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
+        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobpost.fun",
         "JOBRADAR_RECONCILE_MODE": "0",   # 闭环验证绕过 reconcile(由 #一.5 真实回归专门测试)
         "PYTHONPATH": APP,
     })

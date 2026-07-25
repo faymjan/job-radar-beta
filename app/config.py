@@ -4,7 +4,7 @@
 硬性安全纪律(对应验收要求):
 - 删除演示/占位密钥兜底; SESSION_SECRET / SIGN_SECRET / CSRF_SECRET 缺失/为空/
   仍为演示值/过短(<16)时, 应用必须拒绝启动(进程退出码非 0)。
-- 域名与 CORS 统一为 https://jobradar.rice.vin。
+- 域名与 CORS 统一为 https://jobpost.fun。
 - SQLite 固定 /app/data/job-radar-beta.sqlite3, 宿主机绑定 /opt/job-radar-beta/data。
 - 不引用任何本地开发机绝对路径。
 """
@@ -32,9 +32,9 @@ REPORTS_DIR = os.path.join(DATA_DIR, "reports")
 LOGS_DIR = os.path.join(DATA_DIR, "logs")
 
 # ---------- 域名与 CORS(统一) ----------
-DOMAIN = os.environ.get("JOBRADAR_DOMAIN", "https://jobradar.rice.vin").rstrip("/")
+DOMAIN = os.environ.get("JOBRADAR_DOMAIN", "https://jobpost.fun").rstrip("/")
 ALLOWED_ORIGIN = DOMAIN
-SITE_DOMAIN = DOMAIN.split("://", 1)[-1]   # jobradar.rice.vin
+SITE_DOMAIN = DOMAIN.split("://", 1)[-1]   # jobpost.fun
 
 # ---------- 端口 ----------
 APP_PORT = int(os.environ.get("JOBRADAR_PORT", "38080"))
