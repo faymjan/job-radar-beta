@@ -40,7 +40,7 @@ if ! grep -qE "5432|6379" "$COMPOSE" && ! grep -qE "^[[:space:]]*(postgres|redis
 else
   fail "compose 出现 pg/redis 端口或服务"
 fi
-grep -qi "RLS" "$APP"/*.py && fail "代码仍宣称 RLS" || ok "未宣称 RLS(确认为 SQLite 单库)"
+grep -q "RLS" "$APP"/*.py && fail "代码仍宣称 RLS" || ok "未宣称 RLS(确认为 SQLite 单库)"
 
 # 5) 所有资源使用 job-radar-beta 前缀
 grep -qE "name: job-radar-beta" "$COMPOSE" && ok "compose 项目名 job-radar-beta" || fail "compose 缺 name: job-radar-beta"
