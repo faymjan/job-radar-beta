@@ -10,7 +10,7 @@
 - 限流与冻结(验收 #11): 登录/注册/邀请赎回/分页读取均走 SQLite 计数限流, 连续失败触发冻结。
 - 审计(验收 #14): 异常分页、批量访问尝试、连续失败均写审计。
 """
-import json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime
+import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import config, store, auth, scoring, pages, job_translation
@@ -233,6 +233,7 @@ def _cookie_header(signed_sid, max_age=86400):
     return "; ".join(parts)
 
 class Handler(BaseHTTPRequestHandler):
+    _SYNC_UPLOAD_LOCK = threading.RLock()
     def log_message(self, *a): pass
 
     def do_OPTIONS(self):
@@ -384,7 +385,11 @@ class Handler(BaseHTTPRequestHandler):
                         "features": {"admin": is_admin, "vipMatching": is_vip, "profileIntelligence": is_vip,
                                      "resumeManagement": is_vip, "targetedResume": is_vip,
                                      "superadmin": is_superadmin, "sourceManagement": is_superadmin,
-                                     "companyMonitoring": True, "emailAlerts": is_vip},
+                                     "companyMonitoring": True, "emailAlerts": is_vip,
+                                     "freshGraduateView": config.ENABLE_FRESH_GRADUATE_VIEW,
+                                     "previousGraduateView": config.ENABLE_PREVIOUS_GRADUATE_VIEW,
+                                     "audienceFiltering": config.ENABLE_AUDIENCE_FILTERING,
+                                     "hybridRead": config.ENABLE_HYBRID_JOB_READ and is_superadmin},
                         "csrfToken": s.get("csrf_token", ""),
                     })
                 if u.path == "/api/v2/admin/sources":
@@ -392,14 +397,141 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_json(self, 403, {"error":{"code":"superadmin_required",
                             "message":"仅超级管理员可查看来源链接与授权健康状态"}})
                     import source_authorization
+                    import source_migration
+                    import source_registry
+                    import source_orchestrator
+                    import graduate_data
+                    items = store.get_source_management_rows()
+                    protected = [item for item in items if item.get("requiresLogin")]
+                    company_sources = store.get_company_source_registry_rows()
+                    discovery_candidates = store.list_source_discovery_candidates("pending", limit=100)
+                    discovery_summary = store.count_source_discovery_candidates("pending")
                     return _send_json(self, 200, {
-                        "items": store.get_source_management_rows(),
+                        "items": items,
+                        "companySources": company_sources,
+                        "sourceDiscovery": {
+                            "pending": discovery_candidates,
+                            "pendingCount": discovery_summary["total"],
+                            "pendingCompanyCount": discovery_summary["companies"],
+                            "catalog": source_registry.adapter_catalog(),
+                        },
+                        "ingestionAudit": store.get_source_ingestion_audit(),
+                        "consistencyAudit": store.get_catalog_consistency_audit(),
+                        "companyVisibilityAudit": store.get_company_visibility_audit(),
+                        "orchestrationSummary": source_orchestrator.orchestration_summary(
+                            company_sources),
+                        "ownershipMigration": {
+                            "metrics": source_migration.dashboard_metrics(),
+                            "batch": source_migration.batch_report(limit=20),
+                        },
+                        "graduateEmployment": graduate_data.dashboard_metrics(),
+                        "monitoringCoverage": {
+                            "registered": len(protected),
+                            "accessVerified": sum(
+                                item.get("accessState") == "accessible" for item in protected),
+                            "snapshotHealthy": sum(
+                                item.get("state") == "live_ok"
+                                and bool(item.get("lastSuccessAt")) for item in protected),
+                            "requiresAction": sum(
+                                item.get("accessState") != "accessible"
+                                or item.get("state") != "live_ok" for item in protected),
+                            "definition": "逐表访问验证与结构化快照成功必须分别通过",
+                        },
                         "authorizationRuntime": source_authorization.runtime_status(),
                         "security": {
                             "passwordsStored": False,
                             "encryptedSessionStored": bool(config.SOURCE_AUTH_ENABLED),
                             "message": "服务端不接收第三方密码；扫码成功后保存独立密钥加密的隔离浏览器档案，可随时撤销。",
                         },
+                    })
+                if u.path == "/api/v2/admin/company-source-assets":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看公司来源资产池"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try:
+                        page = max(1, int(q.get("page", ["1"])[0]))
+                        page_size = max(20, min(int(q.get("pageSize", ["100"])[0]), 200))
+                    except ValueError:
+                        page, page_size = 1, 100
+                    return _send_json(self, 200, store.list_company_source_assets(
+                        keyword=q.get("keyword", [""])[0],
+                        status=q.get("status", [""])[0],
+                        page=page,
+                        page_size=page_size,
+                    ))
+                if u.path == "/api/v2/admin/catalog-consistency":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看目录一致性审计"}})
+                    return _send_json(self, 200, store.get_catalog_consistency_audit())
+                if u.path == "/api/v2/admin/data-fusion":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看岗位资产融合分析"}})
+                    import data_fusion
+                    return _send_json(self, 200, {
+                        "dashboard": data_fusion.asset_dashboard(),
+                        "scope": {
+                            "mode": "shadow_asset_layer",
+                            "productionReadsChanged": False,
+                            "sourceImportContinues": True,
+                            "qualityDefault": ["A", "B"],
+                            "message": "融合结果旁路保存；未切换生产岗位主来源。",
+                        },
+                    })
+                if u.path == "/api/v2/admin/data-tasks":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{
+                            "code":"superadmin_required",
+                            "message":"仅超级管理员可查看数据处理任务"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    return _send_json(self, 200, {
+                        "items": store.list_data_enrichment_tasks(
+                            operator_id=q.get("operator", [""])[0] or None,
+                            status=q.get("status", [""])[0] or None),
+                    })
+                if u.path == "/api/v2/admin/hybrid-read":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可预览混合岗位读取"}})
+                    import hybrid_jobs
+                    q = urllib.parse.parse_qs(u.query)
+                    try:
+                        page_size = max(1, min(int(q.get("pageSize", ["100"])[0]), 200))
+                    except ValueError:
+                        page_size = 100
+                    filters = {
+                        key: q.get(key, [""])[0]
+                        for key in ("keyword", "company", "location", "position", "sort")
+                    }
+                    return _send_json(self, 200, {
+                        "preview": hybrid_jobs.comparison(filters, page_size=page_size),
+                        "enabledForOrdinaryUsers": config.ENABLE_HYBRID_JOB_READ,
+                        "testEmails": list(config.HYBRID_READ_TEST_EMAILS),
+                    })
+                if u.path == "/api/v2/admin/source-discovery":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可管理来源发现审核池"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    status = q.get("status", ["pending"])[0]
+                    try:
+                        limit = max(1, min(int(q.get("limit", ["100"])[0]), 500))
+                    except ValueError:
+                        limit = 100
+                    return _send_json(self, 200, {
+                        "items": store.list_source_discovery_candidates(status, limit),
+                        "adapterCatalog": __import__("source_registry").adapter_catalog(),
+                    })
+                if u.path.startswith("/api/v2/admin/company-sources/") and u.path.endswith("/sync-runs"):
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看企业来源同步审计"}})
+                    source_id = urllib.parse.unquote(
+                        u.path[len("/api/v2/admin/company-sources/"):-len("/sync-runs")].strip("/"))
+                    return _send_json(self, 200, {
+                        "items": store.list_company_source_sync_runs(source_id),
                     })
                 if u.path.startswith("/api/v2/admin/source-authorizations/"):
                     if not is_superadmin:
@@ -422,8 +554,8 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_private_png(self, source_authorization.screenshot_path(session_id))
                     return _send_json(self, 200, {"authorization": session})
                 if u.path == "/api/v2/admin/users":
-                    if not is_admin:
-                        return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可查看用户与权限"}})
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required","message":"仅超级管理员可查看用户与权限"}})
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
@@ -479,6 +611,33 @@ class Handler(BaseHTTPRequestHandler):
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"岗位邮件提醒为 VIP 功能"}})
                     return _send_json(self, 200, {"preferences":store.get_notification_preferences(uid)})
+                if u.path == "/api/v2/account/security":
+                    return _send_json(self, 200, {
+                        "account": {
+                            "email": actor.get("email", "") if actor else "",
+                            "displayName": actor.get("display_name", "") if actor else "",
+                            "role": actor.get("role", "user") if actor else "user",
+                            "createdAt": actor.get("created_at") if actor else None,
+                        },
+                        "sessions": store.list_user_sessions(
+                            uid, current_session_id=s.get("session_id", "")),
+                    })
+                if u.path == "/api/v2/account/export":
+                    payload = store.export_user_data(uid)
+                    store.audit(uid, actor.get("role", "user"), "user_data_export",
+                                target_user_id=uid, ip=_client_ip(self))
+                    return _send_json(self, 200, {"export": payload})
+                if u.path == "/api/v2/account/privacy":
+                    return _send_json(self, 200, {
+                        "preferences": store.get_privacy_preferences(uid),
+                        "authorizations": [{
+                            "id": "account-service",
+                            "name": "所向有信账号服务",
+                            "scope": "登录、账号安全与个人求职数据存储",
+                            "status": "active",
+                            "grantedAt": actor.get("created_at") if actor else None,
+                        }],
+                    })
                 if u.path == "/api/v2/admin/openings/stats":
                     if not is_admin:
                         return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可查看岗位拆分统计"}})
@@ -523,8 +682,18 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_json(self, 429, {"error":{"code":"bulk_browse_paused",
                             "message":"为保护招聘信息库，连续批量翻页已暂停。请稍后继续正常浏览。"},
                             "retryAfter":browse_retry})
-                    jobs, total, page, page_size = (store.search_job_opportunities(filters, page, page_size)
-                        if opportunity_scope else store.search_jobs(filters, page, page_size))
+                    if opportunity_scope:
+                        import hybrid_jobs
+                        if hybrid_jobs.enabled_for(actor, is_admin=is_superadmin):
+                            jobs, total, page, page_size, hybrid_meta = hybrid_jobs.search_job_opportunities(
+                                filters, page, page_size)
+                        else:
+                            jobs, total, page, page_size = store.search_job_opportunities(
+                                filters, page, page_size)
+                            hybrid_meta = {"enabled": False}
+                    else:
+                        jobs, total, page, page_size = store.search_jobs(filters, page, page_size)
+                        hybrid_meta = {"enabled": False}
                     app_map = store.get_application_status_map(uid)
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in jobs]) if is_vip else {}
                     items = []
@@ -538,6 +707,7 @@ class Handler(BaseHTTPRequestHandler):
                                "scope":"opportunities" if opportunity_scope else "records"}
                     if opportunity_scope:
                         payload["catalogStats"] = store.get_job_catalog_stats()
+                        payload["hybridRead"] = hybrid_meta
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/recommendations":
                     if not is_vip:
@@ -829,6 +999,19 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
                 raw, p = self._body_raw()
                 return self._handle_sync_upload(raw, p, ip)
+            if (u.path.startswith("/api/v2/admin/sources/")
+                    and u.path.endswith("/import") and self.command == "POST"):
+                # JSON/base64 uploads are bounded before reading the request so
+                # a manual source export cannot exhaust the single-container
+                # server.  The decoded file has a second bound below.
+                try:
+                    _cl = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    _cl = 0
+                _max_b = config.SYNC_MAX_BODY_MB * 1024 * 1024
+                if _cl > (_max_b * 2):
+                    return _send_json(self, 413, {"error":{"code":"export_too_large",
+                        "message":f"导出文件不能超过 {config.SYNC_MAX_BODY_MB}MB"}})
             # ---- 其余 POST: 正常读取 body ----
             raw, p = self._body_raw()
             # ---- 公开: 登录 / 注册 ----
@@ -902,6 +1085,201 @@ class Handler(BaseHTTPRequestHandler):
             is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
             is_superadmin = bool(actor and actor.get("role") == "superadmin")
             is_vip = store.is_vip_user(actor)
+            if u.path == "/api/v2/admin/data-tasks/claim" and self.command == "POST":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{
+                        "code":"superadmin_required",
+                        "message":"仅超级管理员可领取数据处理任务"}})
+                try:
+                    lease_seconds = max(
+                        60, min(int(p.get("leaseSeconds", 900)), 86400))
+                except (TypeError, ValueError):
+                    return _send_json(self, 400, {"error":{
+                        "code":"invalid_lease","message":"任务租约参数无效"}})
+                task_types = p.get("taskTypes")
+                if task_types is not None and not isinstance(task_types, list):
+                    return _send_json(self, 400, {"error":{
+                        "code":"invalid_task_types","message":"任务类型必须为数组"}})
+                task = store.claim_data_enrichment_task(
+                    uid, lease_seconds=lease_seconds, task_types=task_types)
+                return _send_json(self, 200, {"task": task})
+            if (u.path.startswith("/api/v2/admin/data-tasks/")
+                    and u.path.endswith("/complete")
+                    and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{
+                        "code":"superadmin_required",
+                        "message":"仅超级管理员可完成数据处理任务"}})
+                task_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/data-tasks/"):
+                           -len("/complete")]).strip("/")
+                try:
+                    completed = store.complete_data_enrichment_task(
+                        task_id, uid, status=p.get("status", "COMPLETED"),
+                        error=p.get("error", ""))
+                except ValueError:
+                    return _send_json(self, 400, {"error":{
+                        "code":"invalid_task_status","message":"任务状态无效"}})
+                if not completed:
+                    return _send_json(self, 409, {"error":{
+                        "code":"task_claim_conflict",
+                        "message":"任务未被当前操作人领取或租约已失效"}})
+                return _send_json(self, 200, {"ok": True})
+            if u.path == "/api/v2/admin/source-discovery/run" and self.command == "POST":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可运行来源发现"}})
+                import source_registry
+                result = source_registry.discover_from_existing_jobs()
+                store.audit(uid, "superadmin", "source_discovery_run",
+                            detail=json.dumps(result, ensure_ascii=False))
+                return _send_json(self, 200, result)
+            if u.path == "/api/v2/admin/company-sources/monitor" and self.command == "POST":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可轮询公司来源注册表"}})
+                try:
+                    limit = max(0, min(int(p.get("limit", 0) or 0), 5000))
+                    workers = max(1, min(int(p.get("workers", 4) or 4), 8))
+                    attempts = max(1, min(int(p.get("attempts", 2) or 2), 4))
+                except (TypeError, ValueError):
+                    return _send_json(self, 400, {"error":{"code":"invalid_monitor_options",
+                        "message":"轮询参数无效"}})
+                source_ids = p.get("sourceIds") if isinstance(p.get("sourceIds"), list) else []
+                import source_orchestrator
+                result = source_orchestrator.monitor_company_sources(
+                    limit=limit, source_ids=source_ids, due_only=bool(p.get("dueOnly")),
+                    max_workers=workers, attempts=attempts, trigger_kind="superadmin",
+                    normalize=bool(p.get("normalize", True)))
+                store.audit(uid, "superadmin", "company_source_registry_monitor",
+                            detail=f"eligible={result['eligible']} checked={result['checked']} "
+                                   f"healthy={result['healthy']} failed={result['failed']} "
+                                   f"new={result['new']} changed={result['changed']}")
+                return _send_json(self, 200, {"result":result})
+            if (u.path.startswith("/api/v2/admin/source-migrations/")
+                    and u.path.endswith("/transition") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可切换或回滚公司来源"}})
+                company_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/source-migrations/"):-len("/transition")]
+                ).strip("/")
+                import source_migration
+                current = source_migration.get_company_migration(company_id)
+                if not current:
+                    return _send_json(self, 404, {"error":{
+                        "code":"migration_company_not_found",
+                        "message":"该公司尚未进入来源迁移批次"}})
+                action = str(p.get("action") or "").strip()
+                reason = str(p.get("reason") or "").strip()[:500]
+                try:
+                    expected_version = int(p.get(
+                        "expectedVersion", current["state_version"]))
+                except (TypeError, ValueError):
+                    return _send_json(self, 400, {"error":{
+                        "code":"invalid_state_version","message":"迁移状态版本无效"}})
+                if action == "rollback":
+                    target = str(p.get("targetState") or "FALLBACK_ACTIVE")
+                    status, item = source_migration.rollback_company(
+                        company_id, uid, target_state=target, reason=reason,
+                        expected_version=expected_version)
+                else:
+                    target_by_action = {
+                        "shadow": "SHADOW_SYNC",
+                        "ready": "READY_TO_SWITCH",
+                        "switch": "OFFICIAL_PRIMARY",
+                        "pause": "PAUSED",
+                        "legacy": "LEGACY_ONLY",
+                    }
+                    target = target_by_action.get(action, "")
+                    if not target:
+                        return _send_json(self, 400, {"error":{
+                            "code":"invalid_migration_action",
+                            "message":"公司来源迁移动作无效"}})
+                    if action == "switch" and str(p.get("confirmation") or "") != current["company_name"]:
+                        return _send_json(self, 409, {"error":{
+                            "code":"company_confirmation_required",
+                            "message":"首次正式切换必须输入完整公司名称人工确认"}})
+                    status, item = source_migration.transition_company(
+                        company_id, target, uid, reason=reason,
+                        expected_version=expected_version,
+                        manual_confirm=action == "switch")
+                status_map = {
+                    "not_found": (404, "migration_company_not_found"),
+                    "version_conflict": (409, "migration_version_conflict"),
+                    "invalid_transition": (409, "invalid_migration_transition"),
+                    "not_ready": (409, "migration_not_ready"),
+                    "manual_confirmation_required": (
+                        409, "manual_confirmation_required"),
+                    "invalid_rollback_target": (400, "invalid_rollback_target"),
+                    "promotion_failed": (500, "official_promotion_failed"),
+                    "feature_disabled": (409, "official_primary_switch_disabled"),
+                }
+                if status != "ok":
+                    http_status, code = status_map.get(
+                        status, (400, "migration_transition_failed"))
+                    return _send_json(self, http_status, {"error":{
+                        "code":code, "message":"公司来源状态未变更",
+                        "detail":item}})
+                store.audit(
+                    uid, "superadmin", "company_source_migration_transition",
+                    detail=(
+                        f"company={company_id};action={action};"
+                        f"target={target};version={item.get('state_version')};"
+                        f"reason={reason}"
+                    ))
+                return _send_json(self, 200, {
+                    "migration": item,
+                    "metrics": source_migration.dashboard_metrics(),
+                    "batch": source_migration.batch_report(limit=20),
+                })
+            if u.path.startswith("/api/v2/admin/source-discovery/") and self.command == "PUT":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可审核来源发现候选"}})
+                candidate_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/source-discovery/"):].strip("/"))
+                result, item = store.review_source_discovery_candidate(
+                    candidate_id, uid, str(p.get("decision") or ""))
+                if result in ("invalid", "not_found"):
+                    return _send_json(self, 400 if result == "invalid" else 404,
+                                      {"error":{"code":"source_discovery_" + result,
+                                                "message":"来源候选审核状态或记录无效"}})
+                store.audit(uid, "superadmin", "source_discovery_review",
+                            detail=f"candidate={candidate_id};decision={p.get('decision')}")
+                return _send_json(self, 200, {"source": item})
+            if u.path == "/api/v2/admin/catalog-consistency" and self.command == "POST":
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可运行目录一致性审计"}})
+                result = store.get_catalog_consistency_audit()
+                store.audit(uid, "superadmin", "catalog_consistency_audit",
+                            detail=json.dumps(result, ensure_ascii=False))
+                return _send_json(self, 200, result)
+            if (u.path.startswith("/api/v2/admin/sources/")
+                    and u.path.endswith("/capture-public") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可运行公开文档采集"}})
+                source_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/sources/"):-len("/capture-public")]).strip("/")
+                import source_authorization
+                result = source_authorization.capture_public_sources([source_id])
+                if result.get("error") == "runtime_unavailable":
+                    return _send_json(self, 503, {
+                        "error":{"code":"public_capture_runtime_unavailable",
+                                 "message":"公开浏览器采集运行环境尚未安装"},
+                        "runtime": result.get("runtime") or {},
+                    })
+                if not result.get("checked"):
+                    return _send_json(self, 404, {
+                        "error":{"code":"public_capture_source_not_found",
+                                 "message":"该来源未登记为免授权公开文档"},
+                    })
+                store.audit(
+                    uid, "superadmin", "public_document_monitor",
+                    detail=json.dumps(result, ensure_ascii=False)[:2000])
+                return _send_json(self, 200, {"result": result})
             if (u.path.startswith("/api/v2/admin/sources/")
                     and u.path.endswith("/authorization") and self.command == "POST"):
                 if not is_superadmin:
@@ -924,6 +1302,34 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 500, {"error":{"code":"authorization_start_failed",
                         "message":"无法启动云端授权会话，请查看服务端运行状态"}})
                 return _send_json(self, 202, {"authorization":authorization})
+            if (u.path.startswith("/api/v2/admin/source-authorizations/")
+                    and u.path.endswith("/input") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可提交飞书登录验证"}})
+                session_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/source-authorizations/"):-len("/input")]).strip("/")
+                import source_authorization
+                result, authorization = source_authorization.submit_interaction(
+                    session_id, uid, str(p.get("kind") or ""), p.get("value"))
+                errors = {
+                    "not_found": (404, "authorization_not_found", "授权会话不存在"),
+                    "not_supported": (400, "authorization_input_not_supported",
+                                      "该平台不需要手机号验证码通道"),
+                    "not_active": (409, "authorization_not_active", "授权会话已经结束"),
+                    "invalid_kind": (400, "authorization_input_invalid",
+                                     "只允许提交手机号或短信验证码"),
+                    "invalid_value": (400, "authorization_input_invalid",
+                                      "手机号或验证码格式不正确"),
+                    "busy": (409, "authorization_input_pending",
+                             "上一条验证信息正在处理，请稍后再试"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors.get(
+                        result, (400, "authorization_input_failed", "验证信息提交失败"))
+                    return _send_json(
+                        self, code, {"error":{"code":error_code,"message":message}})
+                return _send_json(self, 202, {"authorization": authorization})
             if (u.path.startswith("/api/v2/admin/source-authorizations/")
                     and u.path.endswith("/cancel") and self.command == "POST"):
                 if not is_superadmin:
@@ -955,6 +1361,46 @@ class Handler(BaseHTTPRequestHandler):
                 revoked = store.revoke_source_provider_credential(source["provider"], uid)
                 return _send_json(self, 200, {"ok":True,"revoked":revoked,
                     "provider":source["provider"]})
+            if (u.path.startswith("/api/v2/admin/sources/")
+                    and u.path.endswith("/import") and self.command == "POST"):
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                        "message":"仅超级管理员可导入已授权的真实表格导出"}})
+                source_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/admin/sources/"):-len("/import")]).strip("/")
+                if source_id not in self._ALLOWED_SOURCES:
+                    return _send_json(self, 404, {"error":{"code":"source_not_found","message":"来源不存在"}})
+                encoded = str(p.get("fileBase64") or "")
+                filename = os.path.basename(str(p.get("fileName") or "authorized-export"))
+                if not encoded or len(filename) > 180:
+                    return _send_json(self, 400, {"error":{"code":"invalid_export",
+                        "message":"请选择有效的 JSON、CSV 或 XLSX 导出文件"}})
+                try:
+                    raw_export = base64.b64decode(encoded, validate=True)
+                except (ValueError, binascii.Error):
+                    return _send_json(self, 400, {"error":{"code":"invalid_export",
+                        "message":"导出文件编码无效"}})
+                if not raw_export or len(raw_export) > config.SYNC_MAX_BODY_MB * 1024 * 1024:
+                    return _send_json(self, 413, {"error":{"code":"export_too_large",
+                        "message":f"导出文件不能超过 {config.SYNC_MAX_BODY_MB}MB"}})
+                import tasks
+                try:
+                    result = tasks.import_authorized_source_export(
+                        source_id, raw_export, filename=filename, actor_user_id=uid)
+                except ValueError as exc:
+                    messages = {
+                        "empty_export": "导出文件为空",
+                        "invalid_export_json": "JSON 导出文件格式无效",
+                        "unsupported_export_encoding": "导出文件需要使用 UTF-8 编码",
+                        "unknown_source": "来源不存在",
+                    }
+                    return _send_json(self, 400, {"error":{"code":"export_parse_failed",
+                        "message":messages.get(str(exc), "导出文件无法解析")}})
+                except Exception as exc:
+                    return _send_json(self, 422, {"error":{"code":"export_parse_failed",
+                        "message":f"未能解析为有效招聘岗位：{str(exc)[:120]}"}})
+                return _send_json(self, 200, {"result":result,
+                    "ingestionAudit":store.get_source_ingestion_audit()})
             if u.path.startswith("/api/v2/admin/sources/") and self.command == "PUT":
                 if not is_superadmin:
                     return _send_json(self, 403, {"error":{"code":"superadmin_required",
@@ -1009,10 +1455,72 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"岗位邮件提醒为 VIP 功能"}})
                 result = store.save_notification_preferences(
                     uid, bool(p.get("emailEnabled", True)),
-                    str(p.get("frequency") or "daily"), p.get("minScore", 75))
+                    str(p.get("frequency") or "daily"), p.get("minScore", 75),
+                    p.get("quietStart", "22:00"), p.get("quietEnd", "08:00"))
                 if result != "ok":
                     return _send_json(self, 400, {"error":{"code":result,"message":"提醒设置无效"}})
+                store.audit(uid, actor.get("role", "user"), "notification_preferences_update",
+                            target_user_id=uid, ip=ip)
                 return _send_json(self, 200, {"preferences":store.get_notification_preferences(uid)})
+            if u.path == "/api/v2/account/password" and self.command == "PUT":
+                result = store.change_own_password(
+                    uid, p.get("currentPassword"), p.get("newPassword"),
+                    current_session_id=s.get("session_id", ""))
+                errors = {
+                    "invalid_password": (403, "invalid_current_password", "当前密码不正确"),
+                    "password_too_short": (400, "password_too_short", "新密码至少需要 8 个字符"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors.get(
+                        result, (400, "password_change_failed", "密码修改失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, actor.get("role", "user"), "own_password_change",
+                            target_user_id=uid, ip=ip)
+                return _send_json(self, 200, {"ok":True})
+            if u.path == "/api/v2/account/privacy" and self.command == "PUT":
+                store.save_privacy_preferences(
+                    uid, bool(p.get("recommendationLearning", True)),
+                    bool(p.get("usageAnalytics", False)))
+                store.audit(uid, actor.get("role", "user"), "privacy_preferences_update",
+                            target_user_id=uid, ip=ip)
+                return _send_json(self, 200, {
+                    "preferences": store.get_privacy_preferences(uid),
+                })
+            if (u.path.startswith("/api/v2/account/sessions/")
+                    and self.command == "PUT"):
+                session_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/account/sessions/"):]).strip("/")
+                result = store.revoke_user_session(
+                    uid, session_id, current_session_id=s.get("session_id", ""))
+                if result == "current_session":
+                    return _send_json(self, 409, {"error":{
+                        "code":"current_session_protected",
+                        "message":"当前设备请使用退出登录，不可从设备列表强制撤销"}})
+                if result != "ok":
+                    return _send_json(self, 404, {"error":{
+                        "code":"session_not_found",
+                        "message":"登录设备不存在或已退出"}})
+                store.audit(uid, actor.get("role", "user"), "own_session_revoke",
+                            target_user_id=uid, detail=f"session={session_id[:16]}", ip=ip)
+                return _send_json(self, 200, {"ok":True})
+            if u.path == "/api/v2/account/delete" and self.command == "PUT":
+                result = store.delete_own_account(uid, p.get("password"))
+                errors = {
+                    "invalid_password": (403, "invalid_current_password", "当前密码不正确"),
+                    "protected_role": (409, "superadmin_account_protected",
+                                       "超级管理员账号不能自助注销，请先完成权限交接"),
+                    "not_found": (404, "account_not_found", "账号不存在"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors.get(
+                        result, (400, "account_delete_failed", "账号注销失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, actor.get("role", "user"), "own_account_delete",
+                            target_user_id=uid, ip=ip)
+                return _send_json(
+                    self, 200, {"ok":True},
+                    extra={"Set-Cookie": "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+                           + ("; Secure" if SECURE_COOKIE else "")})
             if u.path.startswith("/api/v2/jobs/") and u.path.endswith("/feedback") and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐学习反馈为 VIP 功能"}})
@@ -1025,8 +1533,8 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 400, {"error":{"code":"invalid_feedback","message":"反馈类型无效"}})
                 return _send_json(self, 200, {"ok":True})
             if u.path.startswith("/api/v2/admin/users/") and self.command == "PUT":
-                if not is_admin:
-                    return _send_json(self, 403, {"error":{"code":"admin_required","message":"仅管理员可修改用户权限"}})
+                if not is_superadmin:
+                    return _send_json(self, 403, {"error":{"code":"superadmin_required","message":"仅超级管理员可修改用户权限"}})
                 target_user_id = urllib.parse.unquote(u.path[len("/api/v2/admin/users/"):]).strip("/")
                 result, user = store.update_user_access(
                     uid, target_user_id, role=p.get("role"), account_status=p.get("accountStatus"),
@@ -1282,6 +1790,14 @@ class Handler(BaseHTTPRequestHandler):
     _TZ = datetime.timezone(datetime.timedelta(hours=8))
 
     def _handle_sync_upload(self, raw, p, ip):
+        # Serialize the short authenticate/reserve/stage section so concurrent
+        # retries with the same explicit idempotency key reliably observe the
+        # first immutable receipt. Database constraints remain the authority
+        # across processes.
+        with self._SYNC_UPLOAD_LOCK:
+            return self._handle_sync_upload_locked(raw, p, ip)
+
+    def _handle_sync_upload_locked(self, raw, p, ip):
         """处理 /api/sync/upload。已通过 Content-Length 预检 + 限流 + JSON 校验。"""
         if not isinstance(p, dict):
             return _send_json(self, 400, {"error": "bad_payload"})
@@ -1290,6 +1806,10 @@ class Handler(BaseHTTPRequestHandler):
         nonce = str(p.get("nonce", "")).strip()
         sig = str(p.get("signature", "")).strip()
         sources = p.get("sources")
+        idempotency_key = str(p.get("idempotency_key") or "").strip()
+        explicit_idempotency = bool(idempotency_key)
+        dry_run = p.get("dry_run") is True
+        sync_mode = str(p.get("sync_mode") or "FULL_SNAPSHOT").strip().upper()
         # 字段齐备 + 字符集/长度严格校验(验收 #六)
         if not client_id or not isinstance(ts, int) or not nonce or not isinstance(sources, dict) or not sig:
             return _send_json(self, 400, {"error": "missing_fields"})
@@ -1297,6 +1817,14 @@ class Handler(BaseHTTPRequestHandler):
             return _send_json(self, 400, {"error": "client_id_invalid"})
         if not self._NONCE_RE.match(nonce):
             return _send_json(self, 400, {"error": "nonce_invalid"})
+        if not idempotency_key:
+            # Backward-compatible clients receive deterministic idempotency
+            # without weakening replay protection.
+            idempotency_key = "legacy-" + hashlib.sha256(raw).hexdigest()
+        if len(idempotency_key) > 160:
+            return _send_json(self, 400, {"error": "idempotency_key_invalid"})
+        if sync_mode not in ("FULL_SNAPSHOT", "INCREMENTAL"):
+            return _send_json(self, 400, {"error": "sync_mode_invalid"})
         # 来源白名单(验收 #六: 只接收配置中明确登记的登录型文档源)
         for sid in sources.keys():
             if sid not in self._ALLOWED_SOURCES:
@@ -1308,7 +1836,14 @@ class Handler(BaseHTTPRequestHandler):
         # 签名校验(确定性规范化: 去除 signature 后 sort_keys 重序列化, 与客户端一致)
         payload = {k: v for k, v in p.items() if k != "signature"}
         canon = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        expect = hmac.new(config.SYNC_SECRET.encode("utf-8"),
+        credential = config.sync_client_credential(client_id)
+        existing_client = store.get_sync_client(client_id)
+        if (not credential
+                or (existing_client and existing_client.get("status") == "REVOKED")):
+            store.audit(None, "system", "sync_upload_unknown_client",
+                        detail=f"client={client_id} ip={ip}")
+            return _send_json(self, 403, {"error": "client_not_active"})
+        expect = hmac.new(credential["secret"].encode("utf-8"),
                           f"{client_id}|{ts}|{nonce}|{hashlib.sha256(canon.encode('utf-8')).hexdigest()}".encode("utf-8"),
                           hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expect, sig):
@@ -1316,19 +1851,139 @@ class Handler(BaseHTTPRequestHandler):
             store.audit(None, "system", "sync_upload_sigfail",
                         detail=f"client={client_id} nonce_prefix={nonce[:8]} ip={ip}")
             return _send_json(self, 403, {"error": "signature_mismatch"})
+        request_hash = hashlib.sha256(canon.encode("utf-8")).hexdigest()
+        data_canon = json.dumps(
+            {"sync_mode": sync_mode, "sources": sources},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        payload_hash = hashlib.sha256(data_canon.encode("utf-8")).hexdigest()
+        previous = store.get_sync_upload_receipt(idempotency_key, client_id)
+        if previous and explicit_idempotency:
+            if previous.get("payload_hash") != payload_hash:
+                return _send_json(self, 409, {"error": "idempotency_key_conflict"})
+            try:
+                response = json.loads(previous.get("response_json") or "{}")
+            except Exception:
+                response = {"ok": True, "status": previous.get("status")}
+            response["replayed"] = True
+            return _send_json(self, 200, response)
         # 签名通过 → 防重放(写入 nonce; 冲突即重放)。过期时间使用【显式时区感知】datetime(验收 #六)
         exp_at = (datetime.datetime.now(self._TZ) + datetime.timedelta(seconds=config.SYNC_NONCE_TTL)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
         if not store.use_nonce(nonce, exp_at):
             return _send_json(self, 409, {"error": "replay_detected"})
-        # 校验通过 → 临时文件 + 原子重命名(验收 #一.4: 绝不让半截快照以已完成面貌出现)
-        generated_at = p.get("generated_at") or time.strftime("%Y%m%dT%H%M%S")
-        staged = {k: p[k] for k in ("client_id", "timestamp", "generated_at", "sources") if k in p}
-        fname = f"snapshot_{client_id}_{ts}_{nonce}.json".replace("/", "_")
-        final = store.stage_snapshot(fname, staged)
-        # 日志仅记录元数据, 严禁记录 SYNC_SECRET / Cookie / 快照全文
+        client = store.ensure_sync_client(
+            client_id, credential["client_name"], credential["operator_name"],
+            store.sync_client_secret_hash(credential["secret"]),
+            allow_shared_secret=config.TEST_MODE)
+        if not client:
+            return _send_json(self, 403, {"error": "client_not_active"})
+        accepted_records = 0
+        for value in sources.values():
+            if isinstance(value, list):
+                accepted_records += len(value)
+            elif isinstance(value, dict):
+                jobs = value.get("jobs")
+                accepted_records += (
+                    len(jobs) if isinstance(jobs, list)
+                    else int(value.get("record_count") or value.get("count") or 0))
+        batch_id = str(p.get("batch_id") or (
+            "syncb_" + hashlib.sha256(
+                f"{sync_mode}\0{payload_hash}".encode("utf-8")
+            ).hexdigest()[:24]))
+        source_claims = {}
+        for sid, spec in sources.items():
+            source_canon = json.dumps(
+                spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            source_claims[sid] = (
+                hashlib.sha256(source_canon.encode("utf-8")).hexdigest(),
+                sync_mode,
+            )
+        response = {
+            "ok": True,
+            "status": "DRY_RUN" if dry_run else "STAGED",
+            "dryRun": dry_run,
+            "idempotencyKey": idempotency_key,
+            "payloadHash": payload_hash,
+            "batchId": batch_id,
+            "clientId": client_id,
+            "operator": client["operator_name"],
+            "syncMode": sync_mode,
+            "acceptedSources": len(sources),
+            "acceptedRecords": accepted_records,
+            "new": 0,
+            "changed": 0,
+            "skipped": 0,
+            "failed": 0,
+            "anomaly": None,
+        }
+        reservation = store.reserve_sync_upload(
+            client_id, client["operator_name"], idempotency_key,
+            request_hash, payload_hash, batch_id, sync_mode, dry_run,
+            response, source_claims)
+        receipt = reservation["receipt"]
+        if reservation["action"] in ("IDEMPOTENT", "DUPLICATE_PAYLOAD"):
+            if receipt.get("payload_hash") != payload_hash:
+                return _send_json(self, 409, {"error": "idempotency_key_conflict"})
+            try:
+                response = json.loads(receipt.get("response_json") or "{}")
+            except Exception:
+                response = {"ok": True, "status": receipt.get("status")}
+            response["replayed"] = True
+            response["duplicateBatch"] = True
+            return _send_json(self, 200, response)
+        claimed_sources = reservation["claimed_sources"]
+        duplicate_sources = reservation["duplicate_sources"]
+        response["duplicateSources"] = duplicate_sources
+        response["acceptedSources"] = len(claimed_sources) if not dry_run else len(sources)
+        response["receiptId"] = receipt["receipt_id"]
+        if not dry_run and not claimed_sources:
+            response["status"] = "DUPLICATE"
+            response["replayed"] = True
+            response["duplicateBatch"] = True
+            store.complete_sync_upload_receipt(
+                receipt["receipt_id"], "DUPLICATE", response)
+        elif not dry_run:
+            # 校验和数据库预留通过后再原子落 staged snapshot。只携带本次
+            # 成功预留的来源，跨客户端重复来源不会再次进入入库事务。
+            staged = {
+                "client_id": client_id,
+                "operator_name": client["operator_name"],
+                "timestamp": ts,
+                "generated_at": p.get("generated_at"),
+                "sync_mode": sync_mode,
+                "batch_id": batch_id,
+                "receipt_id": receipt["receipt_id"],
+                "idempotency_key": idempotency_key,
+                "payload_hash": payload_hash,
+                "sources": {sid: sources[sid] for sid in claimed_sources},
+            }
+            fname = (
+                f"snapshot_{client_id}_{batch_id}_{nonce}.json"
+                .replace("/", "_"))
+            try:
+                final = store.stage_snapshot(fname, staged)
+            except Exception:
+                store.complete_sync_upload_receipt(
+                    receipt["receipt_id"], "FAILED",
+                    {"ok": False, "status": "FAILED",
+                     "error": "snapshot_stage_failed"},
+                    source_status="FAILED")
+                raise
+            response["staged"] = os.path.basename(final)
+            store.complete_sync_upload_receipt(
+                receipt["receipt_id"], "STAGED", response)
+        else:
+            store.complete_sync_upload_receipt(
+                receipt["receipt_id"], "DRY_RUN", response)
+        # Mirror the old receipt table for backward-compatible reporting.  It
+        # is no longer the concurrency authority.
+        store.record_sync_upload_receipt(
+            idempotency_key, client_id, payload_hash,
+            response["status"], dry_run, response)
         store.audit(None, "system", "sync_upload_ok",
-                    detail=f"client={client_id} ts={ts} nonce_prefix={nonce[:8]} bytes={len(raw)} file={os.path.basename(final)}")
-        return _send_json(self, 200, {"ok": True, "staged": os.path.basename(final)})
+                    detail=f"client={client_id} ts={ts} nonce_prefix={nonce[:8]} "
+                           f"operator={client['operator_name']} bytes={len(raw)} "
+                           f"dry_run={dry_run} idempotency={idempotency_key[:24]}")
+        return _send_json(self, 200, response)
 
     def _static(self, path):
         rel = path[len("/static/"):]

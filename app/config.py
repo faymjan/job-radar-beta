@@ -10,6 +10,7 @@
 """
 import os
 import sys
+import json
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))          # .../app
 PROJECT_DIR = os.path.dirname(APP_DIR)                         # .../job-radar-beta (包根)
@@ -43,6 +44,35 @@ APP_PORT = int(os.environ.get("JOBRADAR_PORT", "38080"))
 APP_BIND_HOST = os.environ.get("JOBRADAR_BIND", "0.0.0.0")
 ENABLE_JOBS_NEXT = os.environ.get("JOBRADAR_ENABLE_JOBS_NEXT", "1").strip() == "1"
 
+# ---------- 毕业生就业数据自主化 Feature Flags ----------
+# 分类与来源发现先写旁路证据；任何用户可见筛选、来源切换均默认关闭。
+ENABLE_EMPLOYER_ENTITY_MAPPING = os.environ.get(
+    "ENABLE_EMPLOYER_ENTITY_MAPPING", "1").strip() == "1"
+ENABLE_GRADUATE_ELIGIBILITY_CLASSIFICATION = os.environ.get(
+    "ENABLE_GRADUATE_ELIGIBILITY_CLASSIFICATION", "1").strip() == "1"
+ENABLE_FRESH_GRADUATE_VIEW = os.environ.get(
+    "ENABLE_FRESH_GRADUATE_VIEW", "0").strip() == "1"
+ENABLE_PREVIOUS_GRADUATE_VIEW = os.environ.get(
+    "ENABLE_PREVIOUS_GRADUATE_VIEW", "0").strip() == "1"
+ENABLE_AUDIENCE_FILTERING = os.environ.get(
+    "ENABLE_AUDIENCE_FILTERING", "0").strip() == "1"
+ENABLE_SOURCE_DISCOVERY = os.environ.get(
+    "ENABLE_SOURCE_DISCOVERY", "1").strip() == "1"
+ENABLE_SHADOW_SYNC = os.environ.get(
+    "ENABLE_SHADOW_SYNC", "0").strip() == "1"
+ENABLE_OFFICIAL_PRIMARY_SWITCH = os.environ.get(
+    "ENABLE_OFFICIAL_PRIMARY_SWITCH", "0").strip() == "1"
+ENABLE_AUTO_SOURCE_FALLBACK = os.environ.get(
+    "ENABLE_AUTO_SOURCE_FALLBACK", "1").strip() == "1"
+# Beta 收口阶段的旁路读取开关。默认关闭，避免未完成融合影响普通用户。
+ENABLE_HYBRID_JOB_READ = os.environ.get(
+    "ENABLE_HYBRID_JOB_READ", "0").strip() == "1"
+HYBRID_READ_TEST_EMAILS = tuple(
+    value.strip().lower()
+    for value in os.environ.get("HYBRID_READ_TEST_EMAILS", "").split(",")
+    if value.strip()
+)
+
 # ---------- 密钥(强制) ----------
 # 验收 #一.4: 在原有三密钥基础上新增 SYNC_SECRET(客户端→服务端安全上传签名密钥)。
 # 四密钥任一缺失/为空/演示值/过短(<16) → 应用拒绝启动。
@@ -59,6 +89,45 @@ SYNC_MAX_BODY_MB = int(os.environ.get("SYNC_MAX_BODY_MB", "20"))   # 单次上�
 SYNC_TS_TOLERANCE = int(os.environ.get("SYNC_TS_TOLERANCE", "300"))  # 时间戳新鲜度容差(秒)
 SYNC_NONCE_TTL = int(os.environ.get("SYNC_NONCE_TTL", "86400"))      # nonce 防重放窗口(秒)
 SYNC_CLIENT_ID = os.environ.get("SYNC_CLIENT_ID", "default-client")  # 客户端标识(可多机)
+SYNC_CLIENT_SECRETS_JSON = (os.environ.get("SYNC_CLIENT_SECRETS_JSON") or "").strip()
+
+
+def sync_client_credential(client_id):
+    """Return one configured client credential without persisting its secret.
+
+    Production can configure a JSON object such as
+    ``{"FAYMEG_MAC":{"secret":"...","operator_name":"Faymeg"}}``.  When the
+    object is absent, the legacy shared ``SYNC_SECRET`` path remains available
+    for one-client installations and existing local tests.
+    """
+    client_id = str(client_id or "").strip()
+    if SYNC_CLIENT_SECRETS_JSON:
+        try:
+            configured = json.loads(SYNC_CLIENT_SECRETS_JSON)
+        except (TypeError, ValueError):
+            return None
+        item = configured.get(client_id) if isinstance(configured, dict) else None
+        if isinstance(item, str):
+            item = {"secret": item}
+        if not isinstance(item, dict):
+            return None
+        secret = str(item.get("secret") or "").strip()
+        if len(secret) < 16:
+            return None
+        return {
+            "client_id": client_id,
+            "client_name": str(item.get("client_name") or client_id).strip()[:120],
+            "operator_name": str(item.get("operator_name") or client_id).strip()[:120],
+            "secret": secret,
+        }
+    if not SYNC_SECRET or len(SYNC_SECRET) < 16:
+        return None
+    return {
+        "client_id": client_id,
+        "client_name": client_id,
+        "operator_name": os.environ.get("SYNC_OPERATOR_NAME", client_id).strip()[:120],
+        "secret": SYNC_SECRET,
+    }
 
 class FatalConfig(Exception):
     """配置致命错误: 应用必须拒绝启动。"""
@@ -127,6 +196,24 @@ RECONCILE_MODE = os.environ.get("JOBRADAR_RECONCILE_MODE", "1").strip() == "1"
 # 开启新增推送前所需的连续稳定(new=0/changed=0)真实快照次数
 STABLE_SNAPSHOTS_BEFORE_PUSH = int(os.environ.get("JOBRADAR_STABLE_BEFORE_PUSH", "1"))
 
+# ---------- 公司级来源自有化迁移保护 ----------
+# 所有官方来源先进入影子轨道。阈值只影响新增的 company migration 模型，
+# 不改变 10 个文档来源的现有生产读取与导入行为。
+SOURCE_MIGRATION_BATCH_SIZE = max(
+    1, min(int(os.environ.get("JOBRADAR_SOURCE_MIGRATION_BATCH_SIZE", "20")), 1000))
+SOURCE_MIN_COMPLETE_SUCCESSES = max(
+    2, min(int(os.environ.get("JOBRADAR_SOURCE_MIN_COMPLETE_SUCCESSES", "3")), 10))
+SOURCE_CLOSE_MISSING_SUCCESSES = max(
+    2, min(int(os.environ.get("JOBRADAR_SOURCE_CLOSE_MISSING_SUCCESSES", "3")), 10))
+SOURCE_DROP_REVIEW_RATIO = max(
+    0.05, min(float(os.environ.get("JOBRADAR_SOURCE_DROP_REVIEW_RATIO", "0.30")), 0.95))
+SOURCE_MIN_FIELD_COMPLETENESS = max(
+    0.0, min(float(os.environ.get("JOBRADAR_SOURCE_MIN_FIELD_COMPLETENESS", "0.75")), 1.0))
+SOURCE_MIN_MATCH_RATE = max(
+    0.0, min(float(os.environ.get("JOBRADAR_SOURCE_MIN_MATCH_RATE", "0.60")), 1.0))
+SOURCE_LAST_GOOD_MAX_AGE_HOURS = max(
+    1, min(int(os.environ.get("JOBRADAR_SOURCE_LAST_GOOD_MAX_AGE_HOURS", "72")), 24 * 30))
+
 # 单容器离线运行模式标记(便于健康/状态接口展示)
 DEPLOY_KIND = "sqlite-single-container"
 
@@ -137,8 +224,9 @@ SOURCE_AUTH_ENABLED = os.environ.get("SOURCE_AUTH_ENABLED", "0").strip() == "1"
 SOURCE_AUTH_KEY = os.environ.get("SOURCE_AUTH_KEY", "").strip()
 SOURCE_AUTH_HEADLESS = os.environ.get("SOURCE_AUTH_HEADLESS", "1").strip() != "0"
 SOURCE_AUTH_TTL_MINUTES = max(3, min(int(os.environ.get("SOURCE_AUTH_TTL_MINUTES", "10")), 20))
+SOURCE_BROWSER_EXECUTABLE = os.environ.get("SOURCE_BROWSER_EXECUTABLE", "").strip()
 
-# ---------- 登录型文档来源（用户提交 9 行链接，去重和短链解析后共 8 个） ----------
+# ---------- 文档来源（原 8 个去重来源 + Chrome 新增 2 个） ----------
 # requires_login=True 的来源在服务器无登录态时, collect 必须明确记录 unavailable 状态,
 # 绝不回填合成数据、绝不伪造成功。
 SOURCES = [
@@ -150,6 +238,8 @@ SOURCES = [
     {"id": "fs24",    "name": "飞书·24–26届校招",              "requires_login": True, "kind": "feishu"},
     {"id": "xiaolin", "name": "飞书·小林多附表",                "requires_login": True, "kind": "feishu"},
     {"id": "wps_foreign_july", "name": "WPS·校招外企岗位7月指南", "requires_login": True, "kind": "wps_sheet"},
+    {"id": "fs27_early", "name": "飞书·27届秋招提前批招聘信息汇总表", "requires_login": True, "kind": "feishu"},
+    {"id": "td27_delivery", "name": "腾讯文档·2027校招投递表", "requires_login": False, "kind": "tencent_doc"},
 ]
 
 # 权威公开岗位来源候选清单。状态只表示适配器进度，不把“计划接入”

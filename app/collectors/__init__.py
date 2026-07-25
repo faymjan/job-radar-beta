@@ -35,13 +35,14 @@ FIELD_KEYS = {
     "batch":     ["招聘类型", "类别", "批次", "提前批", "正式批", "批", "阶段", "batch", "type"],
     "apply_url": ["投递方式", "投递链接", "相关链接", "网申链接", "投递", "网申", "报名", "申请", "url", "apply", "apply_url"],
     "notice_url":["官方公告", "招聘公告", "公告", "notice"],
+    "recruit_status": ["网申状态", "招聘状态", "投递状态", "岗位状态",
+                       "recruit_status", "recruit status", "status"],
     "requirements": ["要求", "职责", "jd", "任职", "qualification", "描述"],
 }
 # 明确「非岗位字段」的列名(企业性质/公司类型/网申状态/更新时间/序号/内推码/是否笔试 等),
 # 不得映射为 company/deadline 等(避免企业性质→公司、更新时间→截止 的串列污染)。
 _EXCLUDE_FIELD_NAMES = {
-    "网申状态", "更新时间", "序号",
-    "内推码", "内推码/备注", "备注", "是否笔试", "招聘状态",
+    "更新时间", "序号", "内推码", "内推码/备注", "备注", "是否笔试",
 }
 # 无效 company: 企业性质分类值(不是真实公司名)
 _CLASSIFICATION_COMPANIES = {
@@ -74,6 +75,9 @@ def _match_field(key):
         return None
     if "jd名称" in k or "jd name" in k:
         return "position"
+    if any(alias in k for alias in ("网申状态", "招聘状态", "投递状态", "岗位状态",
+                                    "recruit_status", "recruit status")):
+        return "recruit_status"
     # 性质/类型列必须在通用的「公司」关键字前识别，避免再次串列。
     if any(alias in k for alias in ("企业性质", "公司性质", "公司类型", "企业类型", "company_nature", "nature")):
         return "company_nature"
@@ -281,7 +285,7 @@ class SourceAdapter(abc.ABC):
 def _to_v4_job(company, position, location="", industry="", requirements="",
                apply_url="", deadline_at="", jiebie_years=None, batch="", source_job_key="",
                source_id="", official_job_id="", ats_id="", notice_url="", apply_instruction="",
-               company_nature=""):
+               company_nature="", recruit_status=""):
     """构造 v4 岗位字典(与 pool_job_to_v4 同构), 附带 source_job_key 供出现轨迹使用。
 
     去重键统一调用 canonical_job_key()(验收 #二): 与基线导入共用同一套标准化
@@ -326,6 +330,7 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
         "deadline_at": deadline_raw,
         "deadline_raw": deadline_raw,
         "deadline_evidence": deadline_evidence,
+        "recruit_status": (recruit_status or "").strip(),
         "sources": [source_id] if source_id else [],
         "source_job_key": source_job_key,
         "job_collection": 1 if _is_job_collection(position, company) else 0,
@@ -350,7 +355,7 @@ def parse_tencent_grid(records, source_id):
         ri = r.get("row_index")
         sid = r.get("sheet_id", "_")
         vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements",
-                                 "apply_url","deadline","jiebie","batch","notice_url")}
+                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status")}
         links = {}   # semantic field -> link(投递/公告链接常以 link 承载)
         for col, cell in fields.items():
             f = _match_field(col)
@@ -383,7 +388,8 @@ def parse_tencent_grid(records, source_id):
                                vals["requirements"], apply_url, deadline_raw,
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=notice_url, apply_instruction=apply_instruction,
-                               company_nature=vals["company_nature"]))
+                               company_nature=vals["company_nature"],
+                               recruit_status=vals["recruit_status"]))
     if not jobs:
         raise SourceParseError(source_id, f"未能从 grid 解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -413,7 +419,8 @@ def parse_feishu_records(raw, source_id):
         fields = rec.get("fields") if isinstance(rec.get("fields"), dict) else rec
         rid = rec.get("record_id") or rec.get("id") or rec.get("rid") or fields.get("record_id") or fields.get("rid") or ""
         # 收集所有字段名→值(中文关键词 + 英文归一化键 company/pos/loc/dead/apply/grade/type/ind)
-        vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements","apply_url","deadline","jiebie","batch","notice_url")}
+        vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements",
+                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status")}
         for k, v in fields.items():
             f = _match_field(k)
             if f and not vals[f]:
@@ -433,7 +440,8 @@ def parse_feishu_records(raw, source_id):
                                vals["requirements"], apply_url, _clean_deadline(vals["deadline"]),
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=vals.get("notice_url",""), apply_instruction=apply_instruction,
-                               company_nature=vals["company_nature"]))
+                               company_nature=vals["company_nature"],
+                               recruit_status=vals["recruit_status"]))
     if not jobs:
         raise SourceParseError(source_id, f"未能从飞书记录解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -512,6 +520,103 @@ def parse_tabular_export(raw, source_id):
     if not unique:
         raise SourceParseError(source_id, "; ".join(errors[:3]) or "未能解析任何有效岗位")
     return list(unique.values())
+
+
+def parse_company_leads(raw, source_id):
+    """Parse company-level recruitment rows that do not claim a job title."""
+    chunks = raw.get("sheets") if isinstance(raw, dict) else None
+    chunks = chunks if isinstance(chunks, list) else [raw]
+    leads = {}
+    for chunk in chunks:
+        rows = (
+            chunk.get("rows") or chunk.get("values")
+            if isinstance(chunk, dict) else None
+        )
+        if not isinstance(rows, list) or not rows:
+            continue
+        scored_headers = []
+        for index, row in enumerate(rows[:30]):
+            if not isinstance(row, list):
+                continue
+            recognized = {_match_field(_cell_text(cell)) for cell in row}
+            recognized.discard(None)
+            scored_headers.append((
+                1 if "company" in recognized else 0,
+                len(recognized), -index, index,
+            ))
+        header_index = max(scored_headers)[-1] if scored_headers else None
+        if header_index is None:
+            continue
+        headers = [_cell_text(cell) for cell in rows[header_index]]
+        if "company" not in {_match_field(header) for header in headers}:
+            continue
+        for row_index, row in enumerate(
+                rows[header_index + 1:], start=header_index + 2
+        ):
+            if not isinstance(row, list):
+                continue
+            values = {
+                field: "" for field in (
+                    "company", "industry", "company_nature", "batch", "jiebie",
+                    "apply_url", "recruit_status",
+                )
+            }
+            for column in range(min(len(headers), len(row))):
+                semantic = _match_field(headers[column])
+                if not semantic or semantic not in values or values[semantic]:
+                    continue
+                text = _cell_link(row[column]) or _cell_text(row[column])
+                if text:
+                    values[semantic] = text
+            company = values["company"].strip()
+            batch = values["batch"].strip()
+            if not re.search(
+                r"校招|社招|实习|春招|秋招|夏招|暑期|提前批|正式批|补录|招聘",
+                batch,
+            ):
+                batch = ""
+            jiebie = "、".join(dict.fromkeys(
+                re.findall(r"(?:20)?\d{2}届", values["jiebie"])
+            ))
+            if (
+                len(company) < 2
+                or company in _CLASSIFICATION_COMPANIES
+                or company in {"企业名称", "公司名称", "公司"}
+                or company in {
+                    values["industry"], values["company_nature"], batch, jiebie,
+                    "更新时间", "网申地址", "内推码", "备注",
+                }
+            ):
+                continue
+            apply_url, apply_instruction = _split_apply(values["apply_url"])
+            if apply_instruction and not re.search(
+                r"投递|扫码|邮箱|邮件|文中|文末", apply_instruction
+            ):
+                apply_instruction = ""
+            identity = "\0".join((
+                company, values["industry"], values["company_nature"],
+                batch, jiebie, apply_url or apply_instruction,
+            ))
+            lead_key = (
+                f"{source_id}:lead:"
+                + hashlib.sha1(identity.encode("utf-8")).hexdigest()[:20]
+            )
+            leads[lead_key] = {
+                "source_id": source_id,
+                "lead_key": lead_key,
+                "company": company,
+                "industry": values["industry"],
+                "company_nature": values["company_nature"],
+                "batch": batch,
+                "jiebie": jiebie,
+                "apply_url": apply_url,
+                "apply_instruction": apply_instruction,
+                "recruit_status": values["recruit_status"],
+            }
+    if not leads:
+        raise SourceParseError(source_id, "未能解析公司级招聘线索")
+    return list(leads.values())
+
 
 def parse_xiaolin(raw, source_id):
     """解析飞书·小林多附表归一化产物(xiaolin_normalized.json)。

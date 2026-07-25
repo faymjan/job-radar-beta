@@ -650,8 +650,9 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         return [], 0, page, page_size
     store.ensure_opening_candidates()
     primary_resume_text = store.get_primary_resume_text(uid)
+    learning_enabled = store.recommendation_learning_enabled(uid)
     preference_state = store.get_recommendation_preferences(uid).get("structured") or {}
-    suppressed_job_ids = store.feedback_job_ids(uid)
+    suppressed_job_ids = store.feedback_job_ids(uid) if learning_enabled else set()
     reputations = store.verified_company_reputations()
     c = store.conn()
     open_states = "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')"

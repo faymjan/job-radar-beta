@@ -18,7 +18,7 @@ export const buildResumeDocument = (resume: Pick<ResumeAsset, 'name' | 'content_
   const accent = ({ product: '#21766b', technical: '#6750a4', research: '#a96616', classic: '#223043' } as Record<string, string>)[resume.selected_template_id] || '#223043'
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(resume.name)}</title><style>
 @page{size:A4;margin:16mm 18mm}*{box-sizing:border-box}body{max-width:174mm;margin:0 auto;color:#1c2735;font:11pt/1.58 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}header{padding:0 0 10mm;border-bottom:3px solid ${accent}}header strong{font-size:9pt;color:${accent};letter-spacing:.08em}main h1{margin:8mm 0 2mm;font-size:22pt;line-height:1.2}main h2{margin:6mm 0 2mm;padding-bottom:1.5mm;border-bottom:1px solid #dce2e8;color:${accent};font-size:12pt}p{margin:1.2mm 0;white-space:pre-wrap}.space{height:2mm}.target{margin-top:2mm;color:#697586;font-size:9pt}@media print{body{max-width:none}}
-</style></head><body><header><strong>岗见 · 可编辑定制简历</strong>${subtitle ? `<div class="target">${subtitle}</div>` : ''}</header><main>${body}</main></body></html>`
+</style></head><body><header><strong>所向有信 · 可编辑定制简历</strong>${subtitle ? `<div class="target">${subtitle}</div>` : ''}</header><main>${body}</main></body></html>`
 }
 
 export const downloadResumeDocument = (resume: ResumeAsset) => {

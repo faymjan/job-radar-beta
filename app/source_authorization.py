@@ -60,8 +60,21 @@ def screenshot_path(session_id):
     return os.path.join(SESSION_ROOT, _safe_id(session_id) + ".png")
 
 
+def command_path(session_id):
+    return os.path.join(SESSION_ROOT, _safe_id(session_id) + ".command.enc")
+
+
 def delete_screenshot(session_id):
     path = screenshot_path(session_id)
+    if path.startswith(SESSION_ROOT + os.sep) and os.path.isfile(path):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def delete_command(session_id):
+    path = command_path(session_id)
     if path.startswith(SESSION_ROOT + os.sep) and os.path.isfile(path):
         try:
             os.unlink(path)
@@ -118,6 +131,62 @@ def _atomic_private_write(path, data):
     finally:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
+
+
+def submit_interaction(session_id, actor_user_id, kind, value):
+    """Forward a Feishu phone/SMS value to one active worker without persistence.
+
+    The value is encrypted before touching disk, consumed once by the worker,
+    and never written to SQLite or audit details.
+    """
+    session = _raw_session(session_id)
+    if not session:
+        return "not_found", None
+    if session.get("provider") != "feishu":
+        return "not_supported", None
+    if session.get("status") not in ("starting", "awaiting_scan"):
+        return "not_active", None
+    clean = str(value or "").strip().replace(" ", "").replace("-", "")
+    if kind == "phone":
+        if not re.fullmatch(r"\+?\d{6,20}", clean):
+            return "invalid_value", None
+    elif kind == "sms_code":
+        if not re.fullmatch(r"\d{4,8}", clean):
+            return "invalid_value", None
+    else:
+        return "invalid_kind", None
+    if os.path.isfile(command_path(session_id)):
+        return "busy", None
+    payload = json.dumps(
+        {"kind": kind, "value": clean, "createdAt": time.time()},
+        separators=(",", ":"),
+    ).encode("utf-8")
+    _atomic_private_write(command_path(session_id), _fernet().encrypt(payload))
+    store.audit(
+        actor_user_id, "superadmin", "source_authorization_interaction",
+        detail=f"provider=feishu kind={kind} session={session_id[:12]}",
+    )
+    return "ok", store.get_source_authorization_session(session_id)
+
+
+def _consume_interaction(session_id):
+    path = command_path(session_id)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "rb") as handle:
+            encrypted = handle.read()
+    except OSError:
+        return None
+    finally:
+        delete_command(session_id)
+    try:
+        payload = json.loads(_fernet().decrypt(encrypted).decode("utf-8"))
+        if time.time() - float(payload.get("createdAt") or 0) > 90:
+            return None
+        return payload
+    except Exception:
+        return None
 
 
 def encrypt_storage_state(provider, state):
@@ -305,6 +374,20 @@ def start(source_id, actor_user_id):
     return "ok", store.get_source_authorization_session(session["sessionId"])
 
 
+def _spawn_provider_verification(provider):
+    try:
+        subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "verify", provider],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            start_new_session=True,
+        )
+    except OSError:
+        pass
+
+
 def cancel(session_id, actor_user_id):
     session = store.get_source_authorization_session(session_id)
     if not session:
@@ -314,6 +397,7 @@ def cancel(session_id, actor_user_id):
     result = store.update_source_authorization_session(
         session_id, "cancelled", "cancelled_by_superadmin", completed=True)
     delete_screenshot(session_id)
+    delete_command(session_id)
     store.audit(actor_user_id, "superadmin", "source_authorization_cancelled",
                 detail=f"provider={session['provider']} session={session_id[:12]}")
     return "ok", result
@@ -357,6 +441,23 @@ async def _page_access_signal(page):
     return bool(document_signal and not login_url and not (login_copy and len(body.strip()) < 1200))
 
 
+async def _visible_input_count(page):
+    try:
+        fields = page.locator(
+            "input[type='tel'], input[type='password'], "
+            "input[autocomplete='one-time-code'], input[placeholder*='验证码'], "
+            "input[placeholder*='手机号']"
+        )
+        count = min(await fields.count(), 12)
+        visible = 0
+        for index in range(count):
+            if await fields.nth(index).is_visible(timeout=300):
+                visible += 1
+        return visible
+    except Exception:
+        return 0
+
+
 async def _open_provider_login(page):
     """Reveal the provider-owned QR/sign-in surface without entering credentials.
 
@@ -366,6 +467,8 @@ async def _open_provider_login(page):
     this one navigation click for the operator.  It never fills an account,
     password, phone number, SMS code, or consent form.
     """
+    if await _visible_input_count(page):
+        return page
     labels = re.compile(
         r"^\s*(立即登录|扫码登录|登录后查看|登录)\s*$",
         re.IGNORECASE,
@@ -389,6 +492,98 @@ async def _open_provider_login(page):
     except Exception:
         pass
     return page
+
+
+async def _prefer_feishu_qr(page):
+    """Prefer Feishu's official QR surface; phone/SMS remains a fallback."""
+    candidates = page.locator(
+        "button, a, [role='button'], [aria-label], [title]"
+    ).filter(has_text=re.compile(r"(扫码登录|二维码登录|飞书扫码)", re.IGNORECASE))
+    try:
+        count = min(await candidates.count(), 12)
+        for index in range(count):
+            candidate = candidates.nth(index)
+            if await candidate.is_visible(timeout=400):
+                await candidate.click(timeout=2500)
+                await page.wait_for_timeout(1200)
+                return page
+    except Exception:
+        pass
+    for selector in (
+        "[aria-label*='扫码']", "[aria-label*='二维码']",
+        "[title*='扫码']", "[title*='二维码']",
+    ):
+        try:
+            candidate = page.locator(selector).first
+            if await candidate.is_visible(timeout=400):
+                await candidate.click(timeout=2500)
+                await page.wait_for_timeout(1200)
+                return page
+        except Exception:
+            continue
+    return page
+
+
+async def _interaction_mode(page, provider):
+    if provider != "feishu":
+        return "qr"
+    return "feishu_sms" if await _visible_input_count(page) else "qr"
+
+
+async def _fill_first_visible(page, selectors, value):
+    for selector in selectors:
+        try:
+            fields = page.locator(selector)
+            count = min(await fields.count(), 8)
+            for index in range(count):
+                field = fields.nth(index)
+                if await field.is_visible(timeout=300):
+                    await field.fill(value, timeout=2500)
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+async def _click_first_action(page, labels):
+    matcher = re.compile(r"^\s*(%s)\s*$" % "|".join(map(re.escape, labels)))
+    try:
+        actions = page.locator(
+            "button, a, [role='button'], input[type='button'], input[type='submit']"
+        ).filter(has_text=matcher)
+        count = min(await actions.count(), 12)
+        for index in range(count):
+            action = actions.nth(index)
+            if await action.is_visible(timeout=300):
+                await action.click(timeout=2500)
+                await page.wait_for_timeout(1000)
+                return True
+    except Exception:
+        pass
+    return False
+
+
+async def _apply_interaction(page, payload):
+    kind = payload.get("kind")
+    value = payload.get("value") or ""
+    if kind == "phone":
+        filled = await _fill_first_visible(page, (
+            "input[type='tel']", "input[placeholder*='手机号']",
+            "input[placeholder*='手机号码']", "input[name*='phone' i]",
+        ), value)
+        if filled:
+            await _click_first_action(
+                page, ("获取验证码", "发送验证码", "下一步", "继续"))
+        return filled
+    if kind == "sms_code":
+        filled = await _fill_first_visible(page, (
+            "input[autocomplete='one-time-code']", "input[placeholder*='验证码']",
+            "input[name*='code' i]",
+        ), value)
+        if filled:
+            await _click_first_action(page, ("登录", "确认", "继续", "下一步"))
+        return filled
+    return False
 
 
 def _raw_session(session_id):
@@ -427,6 +622,10 @@ async def _authorization_worker(session_id):
             page = context.pages[0] if context.pages else await context.new_page()
             await page.goto(row["authorization_url"], wait_until="domcontentloaded", timeout=60000)
             page = await _open_provider_login(page)
+            if row["provider"] == "feishu":
+                page = await _prefer_feishu_qr(page)
+            store.set_source_authorization_interaction(
+                session_id, await _interaction_mode(page, row["provider"]))
             store.update_source_authorization_session(session_id, "awaiting_scan")
             stable_access = 0
             next_login_surface_attempt = time.monotonic() + 8
@@ -437,6 +636,11 @@ async def _authorization_worker(session_id):
                 if stable_access == 0 and time.monotonic() >= next_login_surface_attempt:
                     page = await _open_provider_login(page)
                     next_login_surface_attempt = time.monotonic() + 8
+                interaction = _consume_interaction(session_id)
+                if interaction:
+                    await _apply_interaction(page, interaction)
+                    store.set_source_authorization_interaction(
+                        session_id, await _interaction_mode(page, row["provider"]))
                 try:
                     await page.screenshot(path=screenshot_path(session_id), full_page=False)
                 except Exception:
@@ -461,13 +665,16 @@ async def _authorization_worker(session_id):
                 store.update_source_authorization_session(
                     session_id, "authorized", completed=True)
                 delete_screenshot(session_id)
+                delete_command(session_id)
                 store.audit(row["started_by"], "superadmin", "source_authorization_completed",
                             detail=f"provider={row['provider']} source={row['source_id']}")
+                _spawn_provider_verification(row["provider"])
                 return 0
     except Exception as exc:
         store.update_source_authorization_session(
             session_id, "failed", type(exc).__name__, completed=True)
         delete_screenshot(session_id)
+        delete_command(session_id)
         store.audit(row.get("started_by"), "superadmin", "source_authorization_failed",
                     detail=f"provider={row.get('provider')} error={type(exc).__name__}")
         return 1
@@ -481,6 +688,7 @@ async def _authorization_worker(session_id):
     store.update_source_authorization_session(
         session_id, "expired", "authorization_timeout", completed=True)
     delete_screenshot(session_id)
+    delete_command(session_id)
     return 1
 
 
@@ -491,6 +699,8 @@ def _sources_for_provider(provider):
 
 async def _verify_provider_async(provider):
     from playwright.async_api import async_playwright
+    import document_capture
+    import tasks
 
     state, profile_dir = restore_browser_profile(provider)
     sources = _sources_for_provider(provider)
@@ -502,6 +712,8 @@ async def _verify_provider_async(provider):
     context = None
     refreshed_state = state
     failed = []
+    snapshot_failed = []
+    imported = []
     try:
         async with async_playwright() as playwright:
             launch_args = ["--disable-dev-shm-usage"]
@@ -521,19 +733,56 @@ async def _verify_provider_async(provider):
                 context = await _new_authorized_context(browser, state)
             for source in sources:
                 page = await context.new_page()
+                access_error = ""
                 try:
-                    await page.goto(source["sourceUrl"], wait_until="domcontentloaded", timeout=60000)
-                    page = await _open_provider_login(page)
-                    await asyncio.sleep(2)
-                    if not await _page_access_signal(page):
+                    captured = await document_capture.capture_authorized_table(
+                        page, source, _page_access_signal)
+                    if not captured.get("accessible"):
                         failed.append(source["sourceId"])
-                except Exception:
+                        access_error = "login_required"
+                    else:
+                        store.set_source_access_check(source["sourceId"], True)
+                        try:
+                            result = tasks.import_authorized_source_payload(
+                                source["sourceId"], captured.get("payload") or {},
+                                actor_user_id=None, origin="cloud_browser",
+                                normalize_openings=False)
+                            imported.append({
+                                "sourceId": source["sourceId"],
+                                "rows": result["rows"],
+                                "new": result["new"],
+                                "changed": result["changed"],
+                                "state": result["state"],
+                            })
+                        except Exception as exc:
+                            snapshot_failed.append(source["sourceId"])
+                            store.set_source_status(
+                                source["sourceId"], "error",
+                                "授权可访问，但结构化快照解析失败: " + type(exc).__name__,
+                                success=False, capability="cloud_browser")
+                            diagnostic = captured.get("diagnostic") or {}
+                            store.audit(
+                                None, "system", "source_cloud_capture_failed",
+                                detail=(
+                                    f"source={source['sourceId']} "
+                                    f"error={type(exc).__name__} "
+                                    f"responses={diagnostic.get('responses', 0)} "
+                                    f"chunks={diagnostic.get('tableChunks', 0)}"
+                                ),
+                            )
+                except Exception as exc:
                     failed.append(source["sourceId"])
+                    access_error = type(exc).__name__
                 finally:
+                    if access_error:
+                        store.set_source_access_check(
+                            source["sourceId"], False, access_error)
                     try:
                         await page.close()
                     except Exception:
                         pass
+            if imported:
+                tasks.normalize_openings_after_ingest()
             refreshed_state = await _capture_browser_state(context)
             await context.close()
             context = None
@@ -558,7 +807,14 @@ async def _verify_provider_async(provider):
     ok = not failed
     store.verify_source_provider_credential(
         provider, ok, "" if ok else "login_required:" + ",".join(failed))
-    return {"provider": provider, "ok": ok, "checked": len(sources), "failed": failed}
+    return {
+        "provider": provider,
+        "ok": ok,
+        "checked": len(sources),
+        "failed": failed,
+        "snapshotFailed": snapshot_failed,
+        "imported": imported,
+    }
 
 
 def verify_provider(provider):
@@ -582,6 +838,143 @@ def verify_all():
     }
 
 
+def _public_browser_sources(source_ids=None):
+    requested = {str(source_id) for source_id in (source_ids or []) if str(source_id)}
+    return [
+        source for source in store.get_source_management_rows()
+        if source.get("publicBrowserCapture")
+        and source.get("enabled")
+        and (not requested or source["sourceId"] in requested)
+    ]
+
+
+def public_capture_runtime_status():
+    missing = []
+    if importlib.util.find_spec("playwright") is None:
+        missing.append("playwright")
+    executable = config.SOURCE_BROWSER_EXECUTABLE
+    if executable and not os.path.isfile(executable):
+        missing.append("SOURCE_BROWSER_EXECUTABLE")
+    return {
+        "available": not missing,
+        "missing": missing,
+        "mode": "anonymous_public_browser",
+        "storesPasswords": False,
+        "storesEncryptedSession": False,
+    }
+
+
+async def _capture_public_sources_async(source_ids=None):
+    from playwright.async_api import async_playwright
+    import document_capture
+    import tasks
+
+    sources = _public_browser_sources(source_ids)
+    report = {
+        "ok": True,
+        "checked": 0,
+        "imported": [],
+        "failed": [],
+        "runtime": public_capture_runtime_status(),
+    }
+    if not sources:
+        return report
+    browser = None
+    context = None
+    try:
+        async with async_playwright() as playwright:
+            launch_args = ["--disable-dev-shm-usage"]
+            if hasattr(os, "geteuid") and os.geteuid() == 0:
+                launch_args.append("--no-sandbox")
+            launch_options = {
+                "headless": config.SOURCE_AUTH_HEADLESS,
+                "args": launch_args,
+            }
+            if config.SOURCE_BROWSER_EXECUTABLE:
+                launch_options["executable_path"] = config.SOURCE_BROWSER_EXECUTABLE
+            browser = await playwright.chromium.launch(**launch_options)
+            context = await browser.new_context(
+                locale="zh-CN", timezone_id="Asia/Shanghai",
+                viewport={"width": 1440, "height": 900},
+            )
+            for source in sources:
+                report["checked"] += 1
+                page = await context.new_page()
+                try:
+                    captured = await document_capture.capture_authorized_table(
+                        page, source, _page_access_signal)
+                    if not captured.get("accessible"):
+                        store.set_source_access_check(
+                            source["sourceId"], False,
+                            captured.get("diagnostic") or "public_page_unavailable")
+                        report["failed"].append({
+                            "sourceId": source["sourceId"],
+                            "error": "public_page_unavailable",
+                        })
+                        continue
+                    store.set_source_access_check(source["sourceId"], True)
+                    result = tasks.import_authorized_source_payload(
+                        source["sourceId"], captured.get("payload") or {},
+                        actor_user_id=None, origin="public_browser",
+                        normalize_openings=False)
+                    report["imported"].append({
+                        "sourceId": source["sourceId"],
+                        "rows": result["rows"],
+                        "new": result["new"],
+                        "changed": result["changed"],
+                        "state": result["state"],
+                        "diagnostic": captured.get("diagnostic") or {},
+                    })
+                except Exception as exc:
+                    store.set_source_access_check(
+                        source["sourceId"], False, type(exc).__name__)
+                    store.set_source_status(
+                        source["sourceId"], "error",
+                        "公开浏览器采集失败: " + type(exc).__name__,
+                        success=False, capability="public_browser")
+                    report["failed"].append({
+                        "sourceId": source["sourceId"],
+                        "error": type(exc).__name__,
+                    })
+                finally:
+                    await page.close()
+            if report["imported"]:
+                report["normalization"] = tasks.normalize_openings_after_ingest()
+            await context.close()
+            context = None
+            await browser.close()
+            browser = None
+    finally:
+        if context is not None:
+            try:
+                await context.close()
+            except Exception:
+                pass
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:
+                pass
+    report["ok"] = not report["failed"]
+    return report
+
+
+def capture_public_sources(source_ids=None):
+    runtime = public_capture_runtime_status()
+    if not runtime["available"]:
+        return {
+            "ok": False, "checked": 0, "imported": [], "failed": [],
+            "error": "runtime_unavailable", "runtime": runtime,
+        }
+    try:
+        return asyncio.run(_capture_public_sources_async(source_ids))
+    except Exception as exc:
+        return {
+            "ok": False, "checked": 0, "imported": [], "failed": [],
+            "error": type(exc).__name__, "runtime": runtime,
+        }
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -589,10 +982,16 @@ def main():
     worker.add_argument("session_id")
     verify = sub.add_parser("verify")
     verify.add_argument("provider", choices=PROVIDERS + ("all",))
+    public_capture = sub.add_parser("capture-public")
+    public_capture.add_argument("source_id", nargs="*")
     args = parser.parse_args()
     store.init_db()
     if args.command == "worker":
         raise SystemExit(asyncio.run(_authorization_worker(args.session_id)))
+    if args.command == "capture-public":
+        print(json.dumps(
+            capture_public_sources(args.source_id), ensure_ascii=False))
+        return
     result = verify_all() if args.provider == "all" else verify_provider(args.provider)
     print(json.dumps(result, ensure_ascii=False))
 

@@ -55,6 +55,52 @@ def company_key(company=""):
     normalized = re.sub(r"[\s（）()·•\-—_]+", "", str(company or "")).lower()
     return "co_" + hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:18]
 
+_TRACKING_QUERY_KEYS = {
+    "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
+    "gh_src", "source", "src", "ref", "referrer", "tracking",
+}
+
+
+def canonical_job_url(value=""):
+    """Normalize a public job URL while preserving the actual posting identity."""
+    try:
+        parsed = urllib.parse.urlsplit(str(value or "").strip())
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        return ""
+    query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    kept = [(key, val) for key, val in query if key.lower() not in _TRACKING_QUERY_KEYS
+            and not key.lower().startswith("utm_")]
+    host = parsed.hostname.lower().rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    path = re.sub(r"/+", "/", parsed.path or "/").rstrip("/") or "/"
+    return urllib.parse.urlunsplit(("https", host, path, urllib.parse.urlencode(kept), ""))
+
+
+def company_domain(value=""):
+    """Return a registrable-enough host label for source identity and joins."""
+    try:
+        raw = str(value or "").strip()
+        parsed = urllib.parse.urlsplit(raw if "://" in raw else "//" + raw)
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except ValueError:
+        host = ""
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
+
+def normalize_job_location(value=""):
+    return re.sub(r"\s+", " ", str(value or "")).strip(" ,，、;；|")
+
+
+def job_body_fingerprint(*values):
+    body = "\n".join(re.sub(r"\s+", " ", str(value or "")).strip().lower()
+                     for value in values if str(value or "").strip())
+    return hashlib.sha256(body.encode("utf-8")).hexdigest() if body else ""
+
 # 这里仅判断“一条招聘信息是否足够清晰”，不据此统计岗位数量。
 _RECORD_GENERIC = ("具体参见官网", "具体参见官方", "详情见官网", "详见官网", "不限专业",
                    "招聘项目", "见官方公告", "等专业", "相关专业", "招聘方向", "项目方向")
@@ -117,9 +163,8 @@ def conn():
                       lambda value: 1 if opening_normalization.is_explicit_multi_position_scope(value) else 0)
     c.create_function("company_key", 1, company_key)
     c.execute("PRAGMA foreign_keys=ON")
-    # 注: 不使用 WAL 模式 —— 本环境(WAL 跨连接可见性异常)下改为默认 rollback journal,
-    # 保证一个连接 commit 后, 其他连接(如上传端点线程 / sync-cron 子进程)立即可见(防重放 nonce 等)。
     c.execute("PRAGMA busy_timeout=15000")
+    c.execute("PRAGMA synchronous=NORMAL")
     return c
 
 def init_db():
@@ -128,6 +173,76 @@ def init_db():
     for d in (config.BACKUP_DIR, config.UPLOAD_DIR, config.REPORTS_DIR, config.LOGS_DIR):
         os.makedirs(d, exist_ok=True)
     c = conn()
+    # SQLite remains server-local and is written only through this process/API.
+    # WAL allows ordinary-user readers to continue while BEGIN IMMEDIATE
+    # serializes sync commits; busy_timeout supplies bounded retry semantics.
+    try:
+        c.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.OperationalError:
+        pass
+    # 兼容旧库：schema.sql 会在 company_source_registry 后立即创建
+    # 来源质量索引，而旧生产库可能尚未有这些增量列。先补列，避免
+    # executescript 因索引依赖缺列而整段回滚；所有操作均为 additive。
+    try:
+        existing = {
+            row["name"] for row in c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name='company_source_registry'"
+            ).fetchall()
+        }
+        if existing:
+            for col, ctype in (
+                ("source_quality_score", "REAL NOT NULL DEFAULT 0"),
+                ("field_completeness_score", "REAL NOT NULL DEFAULT 0"),
+                ("stability_score", "REAL NOT NULL DEFAULT 0"),
+                ("source_quality_factors", "TEXT NOT NULL DEFAULT '{}'"),
+                ("source_quality_status", "TEXT NOT NULL DEFAULT 'WARNING'"),
+            ):
+                try:
+                    c.execute(f"ALTER TABLE company_source_registry ADD COLUMN {col} {ctype}")
+                except sqlite3.OperationalError:
+                    pass
+    except sqlite3.OperationalError:
+        pass
+    # schema.sql creates indexes that reference these additive columns.  Add
+    # them before executescript when upgrading an existing database.
+    try:
+        existing = c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='job_source_records'"
+        ).fetchone()
+        if existing:
+            for col, ctype in (
+                ("source_record_key", "TEXT"),
+                ("content_hash", "TEXT"),
+                ("source_updated_at", "TEXT"),
+                ("last_uploaded_by", "TEXT"),
+                ("revision_number", "INTEGER NOT NULL DEFAULT 1"),
+            ):
+                try:
+                    c.execute(
+                        f"ALTER TABLE job_source_records ADD COLUMN {col} {ctype}")
+                except sqlite3.OperationalError:
+                    pass
+        queue_exists = c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='data_enrichment_queue'"
+        ).fetchone()
+        if queue_exists:
+            for col, ctype in (
+                ("source_id", "TEXT"),
+                ("claimed_by", "TEXT"),
+                ("claimed_at", "TEXT"),
+                ("lease_expires_at", "TEXT"),
+                ("completed_at", "TEXT"),
+            ):
+                try:
+                    c.execute(
+                        f"ALTER TABLE data_enrichment_queue ADD COLUMN {col} {ctype}")
+                except sqlite3.OperationalError:
+                    pass
+    except sqlite3.OperationalError:
+        pass
     c.executescript(open(config.schema_path()).read())
     # 增量迁移: 已有库补列
     try:
@@ -138,13 +253,46 @@ def init_db():
         c.execute("ALTER TABLE users ADD COLUMN membership_expires_at TEXT")
     except Exception:
         pass
+    for col, ctype in (("quiet_start", "TEXT NOT NULL DEFAULT '22:00'"),
+                       ("quiet_end", "TEXT NOT NULL DEFAULT '08:00'")):
+        try:
+            c.execute(f"ALTER TABLE notification_preferences ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("graduation_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("work_experience_months", "INTEGER"),
+        ("current_employment_status", "TEXT"),
+        ("accepts_internship", "INTEGER"),
+        ("accepts_public_sector", "INTEGER"),
+        ("accepts_enterprise_roles", "INTEGER"),
+        ("accepts_fixed_term_programs", "INTEGER"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE user_profiles ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
     for col, ctype in (("deadline_raw", "TEXT"), ("deadline_evidence", "TEXT"),
                        ("recruit_status", "TEXT"), ("job_collection", "INTEGER DEFAULT 0"),
                        ("record_kind", "TEXT DEFAULT 'unresolved'"),
                        ("apply_instruction", "TEXT"), ("company_nature", "TEXT"),
-                       ("company_nature_basis", "TEXT"), ("industry_basis", "TEXT")):
+                       ("company_nature_basis", "TEXT"), ("industry_basis", "TEXT"),
+                       ("source_job_id", "TEXT"), ("requisition_id", "TEXT"),
+                       ("canonical_url", "TEXT"), ("company_domain", "TEXT"),
+                       ("normalized_position", "TEXT"), ("normalized_location", "TEXT"),
+                       ("body_fingerprint", "TEXT"), ("discovery_sources", "TEXT"),
+                       ("verification_sources", "TEXT")):
         try:
             c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for statement in (
+        "CREATE INDEX IF NOT EXISTS idx_jobs_canonical_url ON jobs(canonical_url)",
+        "CREATE INDEX IF NOT EXISTS idx_jobs_requisition ON jobs(company_domain,requisition_id)",
+        "CREATE INDEX IF NOT EXISTS idx_jobs_source_job ON jobs(company_domain,source_job_id)",
+    ):
+        try:
+            c.execute(statement)
         except Exception:
             pass
     # job_source_records 表(验收 #一.3: 来源级原始字段)由 schema.sql CREATE IF NOT EXISTS 建立;
@@ -167,6 +315,63 @@ def init_db():
         c.execute("ALTER TABLE job_source_records ADD COLUMN company_nature TEXT")
     except Exception:
         pass
+    for col, ctype in (
+        ("import_batch_id", "TEXT"),
+        ("source_filename", "TEXT"),
+        ("source_row_number", "INTEGER"),
+        ("imported_at", "TEXT"),
+        ("provenance_quality", "TEXT NOT NULL DEFAULT 'captured'"),
+        ("source_record_key", "TEXT"),
+        ("content_hash", "TEXT"),
+        ("source_updated_at", "TEXT"),
+        ("last_uploaded_by", "TEXT"),
+        ("revision_number", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE job_source_records ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    try:
+        c.execute("""CREATE INDEX IF NOT EXISTS idx_job_source_records_batch
+                     ON job_source_records(source_id,import_batch_id,source_row_number)""")
+    except Exception:
+        pass
+    try:
+        c.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_job_source_record_stable_key
+                     ON job_source_records(source_id,source_record_key)""")
+    except Exception:
+        pass
+    for col, ctype in (
+        ("source_id", "TEXT"),
+        ("claimed_by", "TEXT"),
+        ("claimed_at", "TEXT"),
+        ("lease_expires_at", "TEXT"),
+        ("completed_at", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE data_enrichment_queue ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("source_file_hash", "TEXT"),
+        ("sheet_name", "TEXT"),
+        ("failure_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("importer_version", "TEXT"),
+        ("raw_file_reference", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE source_import_batches ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("raw_requirement_text", "TEXT"),
+        ("raw_eligibility_text", "TEXT"),
+        ("raw_announcement_text", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE job_graduate_eligibility ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
     # 旧数据只在行业文本明确写出企业性质时才回填，不通过公司名猜测。
     try:
         rows = c.execute("SELECT job_id,industry,company_nature FROM jobs WHERE TRIM(COALESCE(company_nature,''))='' ").fetchall()
@@ -201,6 +406,11 @@ def init_db():
     except Exception:
         pass
     try:
+        c.execute("""ALTER TABLE source_authorization_sessions
+                     ADD COLUMN interaction_mode TEXT NOT NULL DEFAULT 'qr'""")
+    except Exception:
+        pass
+    try:
         c.execute("ALTER TABLE resumes ADD COLUMN selected_template_id TEXT NOT NULL DEFAULT 'classic'")
     except Exception:
         pass
@@ -209,6 +419,27 @@ def init_db():
                        ("variant_kind", "TEXT NOT NULL DEFAULT 'base'")):
         try:
             c.execute(f"ALTER TABLE resumes ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("processing_status", "TEXT NOT NULL DEFAULT 'ready'"),
+        ("next_poll_at", "TEXT"),
+        ("retry_after_at", "TEXT"),
+        ("last_run_duration_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("last_error_code", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE company_source_registry ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("trigger_kind", "TEXT NOT NULL DEFAULT 'scheduler'"),
+        ("adapter_type", "TEXT"),
+        ("duration_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("attempt_number", "INTEGER NOT NULL DEFAULT 1"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE company_source_sync_runs ADD COLUMN {col} {ctype}")
         except Exception:
             pass
     # 旧库首次升级时回填保守的跨父记录重复提示键；只做审核提示，不自动合并。
@@ -222,7 +453,7 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_openings_duplicate_key ON job_openings(duplicate_key)")
     except Exception:
         pass
-    c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES('schema_version','8')")
+    c.execute("INSERT OR REPLACE INTO system_meta(key,value) VALUES('schema_version','13')")
     c.execute("INSERT OR IGNORE INTO system_meta(key,value) VALUES('deploy_kind',?)", (config.DEPLOY_KIND,))
     c.execute("INSERT OR IGNORE INTO system_meta(key,value) VALUES('model_version',?)", (config.MODEL_VERSION,))
     c.commit(); c.close()
@@ -242,6 +473,10 @@ def get_meta(key, default=None):
 # 滚动招聘证据关键字: 仅当来源原始文本命中其中之一, 才将「无明确日期」判为 ROLLING(验收 #三.2)。
 # 覆盖要求明示的「长期有效/招满即止/滚动招聘」及其明确等价变体(招满为止/招满即停/招满既止 均意为「招满即止」)。
 ROLLING_EVIDENCE = ["长期有效", "招满即止", "招满为止", "招满即停", "招满既止", "滚动招聘", "长期招聘", "常年招聘", "长期开放", "无固定截止"]
+CLOSED_RECRUITMENT_EVIDENCE = [
+    "已截止", "已结束", "停止招聘", "停止投递", "暂停招聘", "不再招聘",
+    "不招了", "已下线", "岗位关闭", "招聘关闭", "closed", "expired", "ended",
+]
 
 def detect_rolling_evidence(text):
     """从来源原始截止文本中探测滚动招聘证据; 命中返回关键字, 否则返回空串。"""
@@ -253,7 +488,17 @@ def detect_rolling_evidence(text):
             return kw
     return ""
 
-def classify_deadline(deadline_at, deadline_raw=None, deadline_evidence=None, ref_date=None):
+def detect_closed_recruitment_evidence(*values):
+    """Return explicit upstream evidence that recruitment has closed."""
+    text = " ".join(str(value or "").strip().lower() for value in values)
+    for keyword in CLOSED_RECRUITMENT_EVIDENCE:
+        if keyword.lower() in text:
+            return keyword
+    return ""
+
+
+def classify_deadline(deadline_at, deadline_raw=None, deadline_evidence=None, ref_date=None,
+                      recruit_status=None):
     """根据 deadline_at / 来源原始文本 重新计算状态与剩余天数。
 
     返回 (status, days_left)。状态语义(验收 #三):
@@ -264,6 +509,8 @@ def classify_deadline(deadline_at, deadline_raw=None, deadline_evidence=None, re
       * 仅当 deadline_raw/deadline_evidence 命中「长期有效/招满即止/滚动招聘」等 → ROLLING;
       * 无日期且无滚动证据 → UNKNOWN(诚实未知, 不并入 ROLLING)。
     """
+    if detect_closed_recruitment_evidence(recruit_status, deadline_raw):
+        return "OFFICIAL_CLOSED", 0
     da = (deadline_at or "").strip().replace("/", "-")
     dt = None
     if da:
@@ -303,12 +550,20 @@ def recompute_deadlines():
     保留 deadline_raw / deadline_evidence(不丢失来源证据, 验收 #三.4)。
     """
     c = conn()
-    rows = c.execute("SELECT job_id,deadline_at,deadline_raw,deadline_evidence FROM jobs").fetchall()
+    rows = c.execute(
+        "SELECT job_id,deadline_at,deadline_raw,deadline_evidence,recruit_status FROM jobs"
+    ).fetchall()
     n = 0
+    ts = now_iso()
     for r in rows:
-        st, dl = classify_deadline(r["deadline_at"], r["deadline_raw"], r["deadline_evidence"])
+        st, dl = classify_deadline(
+            r["deadline_at"], r["deadline_raw"], r["deadline_evidence"],
+            recruit_status=r["recruit_status"])
         c.execute("UPDATE jobs SET deadline_status=?, days_left=? WHERE job_id=?",
                   (st, dl, r["job_id"]))
+        c.execute("""UPDATE job_openings SET deadline_status=?,deadline_at=?,updated_at=?
+                     WHERE parent_job_id=?""",
+                  (st, r["deadline_at"] or "", ts, r["job_id"]))
         n += 1
     c.commit(); c.close()
     return n
@@ -696,8 +951,26 @@ def is_publishable_atomic_job(job):
     return bool(job_id and get_job_opportunity_target(job_id))
 
 
+def migration_job_is_visible(job_id):
+    """Hide official-only promoted jobs after a company-level legacy rollback."""
+    c = conn()
+    row = c.execute(
+        """SELECT b.was_legacy_present,m.migration_state
+             FROM company_migration_job_baselines b
+             JOIN company_source_migrations m ON m.company_id=b.company_id
+            WHERE b.job_id=? AND b.was_legacy_present=0
+            LIMIT 1""",
+        (job_id,),
+    ).fetchone()
+    c.close()
+    return not row or row["migration_state"] in (
+        "OFFICIAL_PRIMARY", "FALLBACK_ACTIVE", "ROLLBACK_REQUIRED")
+
+
 def get_job_opportunity_target(job_id):
     """返回直接单岗位或有明确岗位范围的待细分招聘信息。"""
+    if not migration_job_is_visible(job_id):
+        return None
     job = get_job(job_id)
     if not job:
         return None
@@ -1085,12 +1358,144 @@ def get_session(sid):
 def revoke_session(sid):
     c = conn(); c.execute("UPDATE sessions SET revoked=1 WHERE session_id=?", (sid.split(".",1)[0],)); c.commit(); c.close()
 
+def list_user_sessions(uid, current_session_id=""):
+    c = conn()
+    rows = c.execute("""SELECT session_id,device_id,ip,user_agent,created_at,last_seen_at,expires_at
+        FROM sessions WHERE user_id=? AND revoked=0 AND (expires_at IS NULL OR expires_at>=?)
+        ORDER BY last_seen_at DESC,created_at DESC""", (uid, now_iso())).fetchall()
+    c.close()
+    items = []
+    for row in rows:
+        item = dict(row)
+        agent = str(item.pop("user_agent", "") or "")
+        if "Mobile" in agent:
+            device_name = "移动设备"
+        elif "Macintosh" in agent or "Mac OS" in agent:
+            device_name = "Mac"
+        elif "Windows" in agent:
+            device_name = "Windows"
+        elif "Linux" in agent:
+            device_name = "Linux"
+        else:
+            device_name = item.get("device_id") or "网页设备"
+        item.update({
+            "sessionId": item.pop("session_id"),
+            "deviceName": device_name,
+            "deviceId": item.pop("device_id") or "web",
+            "ipAddress": str(item.pop("ip", "") or ""),
+            "createdAt": item.pop("created_at"),
+            "lastSeenAt": item.pop("last_seen_at"),
+            "expiresAt": item.pop("expires_at"),
+        })
+        item["current"] = item["sessionId"] == current_session_id
+        items.append(item)
+    return items
+
+def revoke_user_session(uid, session_id, current_session_id=""):
+    session_id = str(session_id or "").strip()
+    if not session_id:
+        return "not_found"
+    if session_id == current_session_id:
+        return "current_session"
+    c = conn()
+    row = c.execute("SELECT 1 FROM sessions WHERE user_id=? AND session_id=? AND revoked=0",
+                    (uid, session_id)).fetchone()
+    if not row:
+        c.close(); return "not_found"
+    c.execute("UPDATE sessions SET revoked=1 WHERE user_id=? AND session_id=?", (uid, session_id))
+    c.commit(); c.close()
+    return "ok"
+
+def change_own_password(uid, current_password, new_password, current_session_id=""):
+    if not verify_password(uid, str(current_password or "")):
+        return "invalid_password"
+    new_password = str(new_password or "")
+    if len(new_password) < 8:
+        return "password_too_short"
+    import auth
+    pwd_hash, pwd_salt = auth.hash_password(new_password)
+    c = conn()
+    c.execute("UPDATE users SET pwd_hash=?,pwd_salt=? WHERE user_id=?",
+              (pwd_hash, pwd_salt, uid))
+    if current_session_id:
+        c.execute("UPDATE sessions SET revoked=1 WHERE user_id=? AND session_id<>?",
+                  (uid, current_session_id))
+    else:
+        c.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (uid,))
+    c.commit(); c.close()
+    return "ok"
+
+def export_user_data(uid):
+    c = conn()
+    def rows(table, columns="*"):
+        return [dict(row) for row in c.execute(
+            f"SELECT {columns} FROM {table} WHERE user_id=?", (uid,)).fetchall()]
+    user = c.execute("""SELECT user_id,email,display_name,role,membership_tier,
+        membership_expires_at,account_status,created_at FROM users WHERE user_id=?""", (uid,)).fetchone()
+    profile = c.execute("SELECT * FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
+    payload = {
+        "generatedAt": now_iso(),
+        "account": dict(user) if user else {},
+        "profile": dict(profile) if profile else None,
+        "applications": rows("applications"),
+        "resumes": rows("resumes", """resume_id,user_id,name,file_name,file_type,file_size,
+            content_text,parse_status,selected_template_id,source_resume_id,target_job_id,
+            target_company,target_position,variant_kind,is_primary,archived,created_at,updated_at"""),
+        "resumeAnalyses": rows("resume_job_analyses"),
+        "companyWatches": rows("company_watches"),
+        "recommendationPreferences": rows("user_recommendation_preferences"),
+        "recommendationMessages": rows("recommendation_messages"),
+        "jobFeedback": rows("user_job_feedback"),
+        "notificationPreferences": rows("notification_preferences"),
+        "privacyPreferences": rows("user_privacy_preferences"),
+        "notificationHistory": rows(
+            "notification_queue",
+            "notification_id,user_id,channel,template_key,subject,status,attempts,available_at,sent_at,created_at"),
+    }
+    c.close()
+    return payload
+
+def delete_own_account(uid, password):
+    user = get_user_by_id(uid)
+    if not user:
+        return "not_found"
+    if user.get("role") == "superadmin":
+        return "protected_role"
+    if not verify_password(uid, str(password or "")):
+        return "invalid_password"
+    c = conn()
+    storage_paths = [row["storage_path"] for row in c.execute(
+        "SELECT storage_path FROM resumes WHERE user_id=? AND storage_path IS NOT NULL", (uid,)).fetchall()]
+    for table in (
+        "job_browse_events", "profile_drafts", "user_profiles", "user_job_matches",
+        "applications", "resume_job_analyses", "resumes", "company_watches",
+        "user_recommendation_preferences", "recommendation_messages", "user_job_feedback",
+        "notification_preferences", "user_privacy_preferences", "notification_queue", "sessions",
+    ):
+        c.execute(f"DELETE FROM {table} WHERE user_id=?", (uid,))
+    c.execute("""UPDATE users SET email=?,display_name='已注销用户',account_status='deleted',
+        membership_tier='free',membership_expires_at=NULL,deleted_at=? WHERE user_id=?""",
+        (f"deleted+{uid}@local.invalid", now_iso(), uid))
+    c.commit(); c.close()
+    upload_root = os.path.realpath(config.UPLOAD_DIR)
+    for path in storage_paths:
+        full = os.path.realpath(str(path or ""))
+        if full.startswith(upload_root + os.sep) and os.path.isfile(full):
+            try:
+                os.remove(full)
+            except OSError:
+                pass
+    return "ok"
+
 # ============ 画像(按 user_id 隔离) ============
 REQUIRED_PROFILE_FIELDS = [
     "grad_year","degree","school_ug","major_ug","school_grad","major_grad",
     "experiences","languages","intent_positions","intent_industries","intent_cities",
     "salary_floor","tech_tolerance","accept_sales","accept_travel","accept_onsite",
     "accept_shift","excluded_positions","career_direction","self_intro",
+    "graduation_status","work_experience_months","current_employment_status",
+    "accepts_internship","accepts_public_sector","accepts_enterprise_roles",
+    "accepts_fixed_term_programs",
 ]
 
 def extract_languages_from_text(text):
@@ -1139,6 +1544,10 @@ def upsert_profile(uid, fields):
         cols = {"user_id": uid, "profile_version": pv, "preference_version": 1, "updated_at": ts}
         for k in REQUIRED_PROFILE_FIELDS:
             cols[k] = fields.get(k)
+        # The graduate-employment extension made this column NOT NULL.  Older
+        # profile clients do not send it, so inserting an explicit None would
+        # bypass the database default and fail the whole profile save.
+        cols["graduation_status"] = cols.get("graduation_status") or "UNKNOWN"
         # JSON 字段默认空
         for jk in ("experiences","languages","intent_positions","intent_industries","intent_cities","excluded_positions"):
             if cols.get(jk) is None: cols[jk] = "[]"
@@ -1152,6 +1561,8 @@ def upsert_profile(uid, fields):
         vals = [pv, ts]
         for k, v in fields.items():
             if k in REQUIRED_PROFILE_FIELDS or k == "pref_weights":
+                if k == "graduation_status":
+                    v = v or cur["graduation_status"] or "UNKNOWN"
                 sets.append(f"{k}=?")
                 vals.append(json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v)
         vals.append(uid)
@@ -1740,6 +2151,425 @@ def use_nonce(nonce, exp_at):
     c.close()
     return ok
 
+
+def sync_client_secret_hash(secret):
+    return hashlib.sha256(str(secret or "").encode("utf-8")).hexdigest()
+
+
+def get_sync_client(client_id):
+    c = conn()
+    row = c.execute(
+        "SELECT * FROM sync_clients WHERE client_id=?",
+        (str(client_id or ""),),
+    ).fetchone()
+    c.close()
+    return dict(row) if row else None
+
+
+def ensure_sync_client(client_id, client_name, operator_name, secret_hash,
+                       allow_shared_secret=False):
+    """Register/configure one authenticated client without storing its secret."""
+    c = conn()
+    ts = now_iso()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            "SELECT * FROM sync_clients WHERE client_id=?", (client_id,)
+        ).fetchone()
+        if row and row["status"] == "REVOKED":
+            c.rollback()
+            return None
+        if row:
+            c.execute(
+                """UPDATE sync_clients
+                      SET client_name=?,operator_name=?,secret_hash=?,
+                          last_seen_at=?
+                    WHERE client_id=?""",
+                (client_name, operator_name, secret_hash, ts, client_id),
+            )
+        else:
+            shared = c.execute(
+                """SELECT client_id FROM sync_clients
+                    WHERE secret_hash=? AND status='ACTIVE' AND client_id<>?
+                    LIMIT 1""",
+                (secret_hash, client_id),
+            ).fetchone()
+            if shared and not allow_shared_secret:
+                c.rollback()
+                return None
+            c.execute(
+                """INSERT INTO sync_clients(
+                     client_id,client_name,operator_name,secret_hash,status,
+                     created_at,last_seen_at)
+                   VALUES(?,?,?,?, 'ACTIVE',?,?)""",
+                (client_id, client_name, operator_name, secret_hash, ts, ts),
+            )
+        c.commit()
+        row = c.execute(
+            "SELECT * FROM sync_clients WHERE client_id=?", (client_id,)
+        ).fetchone()
+        return dict(row) if row else None
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def revoke_sync_client(client_id):
+    c = conn()
+    ts = now_iso()
+    cur = c.execute(
+        """UPDATE sync_clients SET status='REVOKED',revoked_at=?
+             WHERE client_id=? AND status<>'REVOKED'""",
+        (ts, client_id),
+    )
+    c.commit()
+    changed = cur.rowcount > 0
+    c.close()
+    return changed
+
+
+def get_sync_upload_receipt(idempotency_key, client_id=None):
+    """Return an immutable v2 receipt, with legacy fallback."""
+    c = conn()
+    row = None
+    if client_id:
+        row = c.execute(
+            """SELECT * FROM sync_upload_receipts_v2
+                WHERE client_id=? AND idempotency_key=?""",
+            (str(client_id), str(idempotency_key or "")),
+        ).fetchone()
+    if row is None and not client_id:
+        row = c.execute(
+            "SELECT * FROM sync_upload_receipts WHERE idempotency_key=?",
+            (str(idempotency_key or ""),),
+        ).fetchone()
+    c.close()
+    return dict(row) if row else None
+
+
+def reserve_sync_upload(client_id, operator_name, idempotency_key,
+                        request_hash, payload_hash, batch_id, sync_mode,
+                        dry_run, response, source_claims):
+    """Atomically reserve a request and its source-scoped payloads.
+
+    ``source_claims`` maps source_id to ``(source_payload_hash,
+    snapshot_scope)``.  SQLite's BEGIN IMMEDIATE plus unique constraints is the
+    final arbiter for concurrent requests; application lookups only determine
+    the response returned to the losing request.
+    """
+    c = conn()
+    ts = now_iso()
+    receipt_id = "sur_" + hashlib.sha256(
+        f"{client_id}\0{idempotency_key}".encode("utf-8")
+    ).hexdigest()[:28]
+    claimed = []
+    duplicate_sources = []
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        previous = c.execute(
+            """SELECT * FROM sync_upload_receipts_v2
+                WHERE client_id=? AND idempotency_key=?""",
+            (client_id, idempotency_key),
+        ).fetchone()
+        if previous:
+            c.rollback()
+            return {
+                "action": "IDEMPOTENT",
+                "receipt": dict(previous),
+                "claimed_sources": [],
+                "duplicate_sources": [],
+            }
+        duplicate_payload = c.execute(
+            """SELECT * FROM sync_upload_receipts_v2
+                WHERE client_id=? AND payload_hash=? AND dry_run=?
+                  AND status<>'FAILED'""",
+            (client_id, payload_hash, 1 if dry_run else 0),
+        ).fetchone()
+        if duplicate_payload:
+            c.rollback()
+            return {
+                "action": "DUPLICATE_PAYLOAD",
+                "receipt": dict(duplicate_payload),
+                "claimed_sources": [],
+                "duplicate_sources": list(source_claims),
+            }
+        c.execute(
+            """INSERT INTO sync_upload_receipts_v2(
+                 receipt_id,client_id,operator_name,idempotency_key,request_hash,
+                 payload_hash,batch_id,sync_mode,status,dry_run,response_json,
+                 created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (receipt_id, client_id, operator_name, idempotency_key,
+             request_hash, payload_hash, batch_id, sync_mode,
+             "DRY_RUN" if dry_run else "RECEIVING", 1 if dry_run else 0,
+             json.dumps(response, ensure_ascii=False), ts),
+        )
+        if not dry_run:
+            for source_id, claim in source_claims.items():
+                source_hash, scope = claim
+                source_upload_id = "ssu_" + hashlib.sha256(
+                    f"{source_id}\0{source_hash}\0{scope}".encode("utf-8")
+                ).hexdigest()[:28]
+                existing = c.execute(
+                    """SELECT * FROM sync_source_uploads
+                        WHERE source_id=? AND source_payload_hash=?
+                          AND snapshot_scope=?""",
+                    (source_id, source_hash, scope),
+                ).fetchone()
+                if existing and existing["status"] != "FAILED":
+                    duplicate_sources.append(source_id)
+                    continue
+                if existing:
+                    c.execute(
+                        """UPDATE sync_source_uploads
+                              SET receipt_id=?,client_id=?,batch_id=?,
+                                  status='STAGED',created_at=?,committed_at=NULL
+                            WHERE source_upload_id=?""",
+                        (receipt_id, client_id, batch_id, ts,
+                         existing["source_upload_id"]),
+                    )
+                else:
+                    c.execute(
+                        """INSERT INTO sync_source_uploads(
+                             source_upload_id,source_id,source_payload_hash,
+                             snapshot_scope,receipt_id,client_id,batch_id,status,
+                             created_at)
+                           VALUES(?,?,?,?,?,?,?,'STAGED',?)""",
+                        (source_upload_id, source_id, source_hash, scope,
+                         receipt_id, client_id, batch_id, ts),
+                    )
+                claimed.append(source_id)
+        c.commit()
+        row = c.execute(
+            "SELECT * FROM sync_upload_receipts_v2 WHERE receipt_id=?",
+            (receipt_id,),
+        ).fetchone()
+        return {
+            "action": "RESERVED",
+            "receipt": dict(row),
+            "claimed_sources": claimed,
+            "duplicate_sources": duplicate_sources,
+        }
+    except sqlite3.IntegrityError:
+        c.rollback()
+        previous = c.execute(
+            """SELECT * FROM sync_upload_receipts_v2
+                WHERE client_id=? AND
+                      (idempotency_key=? OR
+                       (payload_hash=? AND dry_run=? AND status<>'FAILED'))
+                ORDER BY created_at LIMIT 1""",
+            (client_id, idempotency_key, payload_hash, 1 if dry_run else 0),
+        ).fetchone()
+        if previous:
+            return {
+                "action": "IDEMPOTENT",
+                "receipt": dict(previous),
+                "claimed_sources": [],
+                "duplicate_sources": list(source_claims),
+            }
+        raise
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def complete_sync_upload_receipt(receipt_id, status, response,
+                                 source_status=None):
+    c = conn()
+    ts = now_iso()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute(
+            """UPDATE sync_upload_receipts_v2
+                  SET status=?,response_json=?,completed_at=
+                      CASE WHEN ? IN ('DRY_RUN','DUPLICATE','COMMITTED','FAILED')
+                           THEN ? ELSE completed_at END
+                WHERE receipt_id=?""",
+            (status, json.dumps(response, ensure_ascii=False), status, ts,
+             receipt_id),
+        )
+        if source_status:
+            c.execute(
+                """UPDATE sync_source_uploads SET status=?,
+                       committed_at=CASE WHEN ?='COMMITTED' THEN ? ELSE committed_at END
+                     WHERE receipt_id=?""",
+                (source_status, source_status, ts, receipt_id),
+            )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def mark_snapshot_receipt(snapshot_data, status, response=None):
+    receipt_id = str(snapshot_data.get("receipt_id") or "")
+    if not receipt_id:
+        return
+    payload = dict(response or {})
+    payload.setdefault("ok", status == "COMMITTED")
+    payload.setdefault("status", status)
+    complete_sync_upload_receipt(
+        receipt_id, status, payload,
+        source_status=("COMMITTED" if status == "COMMITTED" else
+                       "FAILED" if status == "FAILED" else None),
+    )
+
+
+def claim_data_enrichment_task(operator_id, lease_seconds=900,
+                               task_types=None):
+    """Atomically claim one pending/expired task for an operator."""
+    operator_id = str(operator_id or "").strip()
+    if not operator_id:
+        raise ValueError("operator_id is required")
+    now = datetime.datetime.now(TZ)
+    now_text = now.strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    lease_expires = (now + datetime.timedelta(
+        seconds=max(60, int(lease_seconds or 900)))).strftime(
+            "%Y-%m-%dT%H:%M:%S+08:00")
+    c = conn()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute(
+            """UPDATE data_enrichment_queue
+                  SET status='PENDING',claimed_by=NULL,claimed_at=NULL,
+                      lease_expires_at=NULL,updated_at=?
+                WHERE status='CLAIMED' AND lease_expires_at IS NOT NULL
+                  AND lease_expires_at<=?""",
+            (now_text, now_text),
+        )
+        params = []
+        where = "status='PENDING'"
+        if task_types:
+            values = [str(value) for value in task_types]
+            where += " AND task_type IN (%s)" % ",".join("?" * len(values))
+            params.extend(values)
+        row = c.execute(
+            f"""SELECT * FROM data_enrichment_queue WHERE {where}
+                 ORDER BY priority DESC,created_at LIMIT 1""",
+            tuple(params),
+        ).fetchone()
+        if not row:
+            c.commit()
+            return None
+        updated = c.execute(
+            """UPDATE data_enrichment_queue
+                  SET status='CLAIMED',claimed_by=?,claimed_at=?,
+                      lease_expires_at=?,updated_at=?
+                WHERE task_id=? AND status='PENDING'""",
+            (operator_id, now_text, lease_expires, now_text, row["task_id"]),
+        )
+        if updated.rowcount != 1:
+            c.rollback()
+            return None
+        c.execute(
+            """INSERT INTO audit_logs(
+                 actor_user_id,actor_role,action,detail,created_at)
+               VALUES(?, 'operator','data_task_claim',?,?)""",
+            (operator_id, f"task={row['task_id']}", now_text),
+        )
+        c.commit()
+        claimed = c.execute(
+            "SELECT * FROM data_enrichment_queue WHERE task_id=?",
+            (row["task_id"],),
+        ).fetchone()
+        return dict(claimed)
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def complete_data_enrichment_task(task_id, operator_id, status="COMPLETED",
+                                  error=""):
+    status = str(status or "").upper()
+    if status not in ("COMPLETED", "CONFLICT", "FAILED"):
+        raise ValueError("invalid task status")
+    c = conn()
+    ts = now_iso()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            "SELECT * FROM data_enrichment_queue WHERE task_id=?",
+            (task_id,),
+        ).fetchone()
+        if not row or row["status"] != "CLAIMED":
+            c.rollback()
+            return False
+        if row["claimed_by"] != operator_id:
+            c.rollback()
+            return False
+        c.execute(
+            """UPDATE data_enrichment_queue
+                  SET status=?,completed_at=?,lease_expires_at=NULL,
+                      last_error=?,retry_count=retry_count+
+                        CASE WHEN ?='FAILED' THEN 1 ELSE 0 END,updated_at=?
+                WHERE task_id=?""",
+            (status, ts, str(error or "")[:1000], status, ts, task_id),
+        )
+        c.execute(
+            """INSERT INTO audit_logs(
+                 actor_user_id,actor_role,action,detail,created_at)
+               VALUES(?, 'operator','data_task_complete',?,?)""",
+            (operator_id, f"task={task_id} status={status}", ts),
+        )
+        c.commit()
+        return True
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def list_data_enrichment_tasks(operator_id=None, status=None):
+    c = conn()
+    clauses = []
+    params = []
+    if operator_id:
+        clauses.append("claimed_by=?")
+        params.append(str(operator_id))
+    if status:
+        clauses.append("status=?")
+        params.append(str(status).upper())
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    rows = c.execute(
+        "SELECT * FROM data_enrichment_queue" + where
+        + " ORDER BY priority DESC,created_at",
+        tuple(params),
+    ).fetchall()
+    c.close()
+    return [dict(row) for row in rows]
+
+
+def record_sync_upload_receipt(idempotency_key, client_id, payload_hash,
+                               status, dry_run, response):
+    """Insert an upload receipt without overwriting a previous result."""
+    c = conn()
+    now = now_iso()
+    c.execute(
+        """INSERT OR IGNORE INTO sync_upload_receipts(
+             idempotency_key,client_id,payload_hash,status,dry_run,response_json,
+             created_at,completed_at)
+           VALUES(?,?,?,?,?,?,?,?)""",
+        (str(idempotency_key), str(client_id), str(payload_hash), str(status),
+         1 if dry_run else 0, json.dumps(response, ensure_ascii=False),
+         now, now),
+    )
+    c.commit()
+    row = c.execute(
+        "SELECT * FROM sync_upload_receipts WHERE idempotency_key=?",
+        (str(idempotency_key),),
+    ).fetchone()
+    c.close()
+    return dict(row) if row else None
+
 def stage_snapshot(final_name, payload):
     """先把快照写入临时文件, 校验通过后再原子重命名为最终文件(验收 #一.4:
     绝不让半截/损坏快照以“已完成”面貌出现)。返回最终路径。"""
@@ -1761,6 +2591,19 @@ def latest_staged_snapshot():
     if not cands:
         return None
     return max(cands, key=os.path.getmtime)
+
+
+def claim_staged_snapshot(path):
+    """Atomically claim one staged file across concurrent cron processes."""
+    if not path or not path.endswith(".json"):
+        return None
+    claimed = path + ".processing"
+    try:
+        os.replace(path, claimed)
+    except FileNotFoundError:
+        return None
+    return claimed
+
 
 def mark_snapshot_processed(path):
     """处理完成后移入 processed/ 子目录(避免 cron 重复处理)。"""
@@ -1804,31 +2647,633 @@ def profile_to_scoring(uid):
     }
 
 # ============ 岗位池(共享) ============
-def _upsert_source_record(c, job_id, sources, j, ts):
+def stable_source_record_key(source_id, source_job):
+    """Build the stable, source-local identity used by atomic UPSERT."""
+    source_job = source_job or {}
+    candidates = (
+        ("source_record_key", source_job.get("source_record_key")),
+        ("source_job_key", source_job.get("source_job_key")),
+        ("external_job_id", source_job.get("external_job_id")),
+        ("external_requisition_id", source_job.get("external_requisition_id")),
+        ("requisition_id", source_job.get("requisition_id")),
+        ("source_job_id", source_job.get("source_job_id")),
+        ("external_application_id", source_job.get("external_application_id")),
+        ("permanent_row_id", source_job.get("permanent_row_id")),
+        ("job_id", source_job.get("job_id")),
+    )
+    for label, value in candidates:
+        value = _norm_ws(value)
+        if value:
+            return f"{label}:{value}"[:500]
+    company = re.sub(r"[^\w\u4e00-\u9fff]+", "", str(
+        source_job.get("company") or "").lower())
+    title = opening_normalization.normalize_position(
+        source_job.get("position") or "")
+    location = normalize_job_location(source_job.get("location") or "")
+    apply_url = canonical_job_url(source_job.get("apply_url") or "")
+    campaign = _norm_ws(source_job.get("batch") or "")
+    req = _norm_ws(source_job.get("external_requisition_id")
+                   or source_job.get("requisition_id") or "")
+    material = "\0".join((
+        str(source_id or ""), company, title, location, apply_url, campaign, req))
+    return "fingerprint:" + hashlib.sha256(
+        material.encode("utf-8")).hexdigest()
+
+
+def source_record_content_hash(source_job):
+    ignored = {
+        "_import_batch_id", "_source_filename", "_source_row_number",
+        "_imported_at", "_sync_client_id", "_operator_name",
+        "job_id", "job_key", "sources", "source_record_key",
+        "source_job_key",
+        "source_updated_at", "updated_at", "updated_date",
+        "last_modified_at",
+    }
+    payload = {
+        key: value for key, value in (source_job or {}).items()
+        if key not in ignored and not key.startswith("_runtime_")
+    }
+    canon = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def _source_updated_at(source_job, fallback=""):
+    for key in (
+        "source_updated_at", "updated_at", "updated_date", "last_modified_at",
+        "publish_time", "posted_date",
+    ):
+        value = str((source_job or {}).get(key) or "").strip()
+        if value:
+            return value
+    return str(fallback or "")
+
+
+def source_record_ingest_policy(source_id, source_job, connection=None):
+    """Resolve stable identity and stale/conflict handling before job merge."""
+    own = connection is None
+    c = connection or conn()
+    key = stable_source_record_key(source_id, source_job)
+    content_hash = source_record_content_hash(source_job)
+    row = c.execute(
+        """SELECT * FROM job_source_records
+            WHERE source_id=? AND
+                  (source_record_key=? OR job_id=?)
+            ORDER BY CASE WHEN source_record_key=? THEN 0 ELSE 1 END
+            LIMIT 1""",
+        (source_id, key, str(source_job.get("job_id") or ""), key),
+    ).fetchone()
+    if own:
+        c.close()
+    if not row:
+        return {
+            "action": "INSERT", "job_id": str(source_job.get("job_id") or ""),
+            "source_record_key": key, "content_hash": content_hash,
+            "existing_job": None,
+        }
+    existing = dict(row)
+    try:
+        existing_job = json.loads(existing.get("raw_json") or "{}")
+    except (TypeError, ValueError):
+        existing_job = {}
+    existing_job["job_id"] = existing["job_id"]
+    existing_job["sources"] = [source_id]
+    incoming_updated = _source_updated_at(source_job)
+    existing_updated = str(existing.get("source_updated_at") or "")
+    if existing.get("content_hash") == content_hash:
+        action = "SKIP"
+    elif incoming_updated and existing_updated and incoming_updated < existing_updated:
+        action = "STALE"
+    elif (incoming_updated and existing_updated
+          and incoming_updated == existing_updated):
+        action = "CONFLICT"
+    else:
+        action = "UPDATE"
+    return {
+        "action": action, "job_id": existing["job_id"],
+        "source_record_key": key, "content_hash": content_hash,
+        "existing_job": existing_job,
+    }
+
+
+def match_canonical_job(source_id, source_job, source_record_key,
+                        connection=None):
+    """Conservative cross-source matcher for the production ``jobs`` entity."""
+    own = connection is None
+    c = connection or conn()
+    incoming_id = str(source_job.get("job_id") or "")
+    company = str(source_job.get("company") or "").strip()
+    company_id = company_key(company)
+    title = opening_normalization.normalize_position(
+        source_job.get("position") or "")
+    location = normalize_job_location(source_job.get("location") or "")
+    campaign = _norm_ws(source_job.get("batch") or "")
+    req_id = _norm_ws(source_job.get("external_requisition_id")
+                      or source_job.get("requisition_id") or "")
+    official_url = canonical_job_url(
+        source_job.get("official_url")
+        or source_job.get("canonical_url") or "")
+    apply_url = canonical_job_url(source_job.get("apply_url") or "")
+    body = job_body_fingerprint(
+        source_job.get("position") or "", source_job.get("location") or "",
+        source_job.get("requirements") or source_job.get("description") or "")
+    match = None
+    match_type = "NO_MATCH"
+    confidence = 0.0
+    evidence = {}
+    if req_id and company:
+        match = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND requisition_id<>'' AND requisition_id=?
+                  AND company_key(company)=? LIMIT 1""",
+            (incoming_id, req_id, company_id),
+        ).fetchone()
+        if match:
+            match_type, confidence = "EXACT_MATCH", 1.0
+            evidence = {"external_requisition_id": req_id}
+    if not match and official_url:
+        match = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND canonical_url=? LIMIT 1""",
+            (incoming_id, official_url),
+        ).fetchone()
+        if match:
+            match_type, confidence = "EXACT_MATCH", 1.0
+            evidence = {"official_url": official_url}
+    if not match and apply_url:
+        match = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND
+                      (canonical_url=? OR apply_url=?) LIMIT 1""",
+            (incoming_id, apply_url, source_job.get("apply_url") or ""),
+        ).fetchone()
+        if match:
+            match_type, confidence = "EXACT_MATCH", 0.99
+            evidence = {"application_url": apply_url}
+    if (not match and company and title and location and campaign):
+        match = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND company_key(company)=?
+                  AND normalized_position=? AND normalized_location=?
+                  AND REPLACE(REPLACE(COALESCE(batch,''),' ',''),char(9),'')=?
+                LIMIT 1""",
+            (incoming_id, company_id, title, location, campaign),
+        ).fetchone()
+        if match:
+            match_type, confidence = "HIGH_CONFIDENCE", 0.96
+            evidence = {
+                "employer_title_location_campaign": [
+                    company, title, location, campaign]}
+    if not match and company and title and location and body:
+        match = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND company_key(company)=?
+                  AND normalized_position=? AND normalized_location=?
+                  AND body_fingerprint=? LIMIT 1""",
+            (incoming_id, company_id, title, location, body),
+        ).fetchone()
+        if match:
+            match_type, confidence = "HIGH_CONFIDENCE", 0.93
+            evidence = {"employer_title_location_body": True}
+    possible = None
+    if not match and company and title and location:
+        possible = c.execute(
+            """SELECT job_id FROM jobs
+                WHERE job_id<>? AND company_key(company)=?
+                  AND normalized_position=? AND normalized_location=?
+                LIMIT 1""",
+            (incoming_id, company_id, title, location),
+        ).fetchone()
+        if possible:
+            match_type, confidence = "POSSIBLE_MATCH", 0.72
+            evidence = {"employer_title_location": [company, title, location]}
+    canonical_job_id = match["job_id"] if match else None
+    match_id = "sjm_" + hashlib.sha256(
+        f"{source_id}\0{source_record_key}\0{incoming_id}".encode("utf-8")
+    ).hexdigest()[:28]
+    c.execute(
+        """INSERT INTO sync_job_match_audit(
+             match_id,source_id,source_record_key,incoming_job_id,
+             canonical_job_id,match_type,confidence,evidence,review_required,
+             created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(source_id,source_record_key,incoming_job_id) DO UPDATE SET
+             canonical_job_id=excluded.canonical_job_id,
+             match_type=excluded.match_type,confidence=excluded.confidence,
+             evidence=excluded.evidence,review_required=excluded.review_required""",
+        (match_id, source_id, source_record_key, incoming_id,
+         canonical_job_id, match_type, confidence,
+         json.dumps(evidence, ensure_ascii=False),
+         1 if match_type == "POSSIBLE_MATCH" else 0, now_iso()),
+    )
+    if match_type == "POSSIBLE_MATCH":
+        task_id = "task_" + hashlib.sha256(
+            f"JOB_DEDUPLICATION\0{source_id}\0{source_record_key}".encode(
+                "utf-8")).hexdigest()[:24]
+        c.execute(
+            """INSERT OR IGNORE INTO data_enrichment_queue(
+                 task_id,task_type,source_id,target_id,priority,status,
+                 created_at,updated_at)
+               VALUES(?, 'JOB_DEDUPLICATION',?,?,80,'PENDING',?,?)""",
+            (task_id, source_id, incoming_id, now_iso(), now_iso()),
+        )
+    if own:
+        c.commit()
+        c.close()
+    return {
+        "match_type": match_type, "confidence": confidence,
+        "canonical_job_id": canonical_job_id,
+        "possible_job_id": possible["job_id"] if possible else None,
+        "evidence": evidence,
+    }
+
+
+def _verified_source_type(source_job):
+    value = str(
+        source_job.get("_source_type")
+        or source_job.get("enrichment_type")
+        or source_job.get("verification_status") or "").strip().upper()
+    aliases = {
+        "MANUAL_VERIFIED_ENRICHMENT": "VERIFIED_MANUAL",
+        "MANUAL_VERIFIED": "VERIFIED_MANUAL",
+        "OFFICIAL_VERIFIED": "VERIFIED_OFFICIAL",
+    }
+    return aliases.get(value, value)
+
+
+def _record_verified_field_overrides(c, job_id, source_records, ts):
+    allowed = {
+        "company", "position", "location", "industry", "company_nature",
+        "batch", "requirements", "apply_url", "apply_instruction",
+        "notice_url", "deadline_at", "deadline_raw", "recruit_status",
+    }
+    for source_id, row in (source_records or {}).items():
+        source_type = _verified_source_type(row)
+        if source_type not in ("VERIFIED_OFFICIAL", "VERIFIED_MANUAL"):
+            continue
+        operator = str(row.get("_operator_name")
+                       or row.get("_sync_client_id") or "")
+        verified_at = _source_updated_at(row, ts)
+        for field in allowed:
+            value = row.get(field)
+            if value is None or (isinstance(value, str) and not value.strip()):
+                continue
+            text_value = (json.dumps(value, ensure_ascii=False)
+                          if isinstance(value, (dict, list)) else str(value))
+            override_id = "fov_" + hashlib.sha256(
+                f"{job_id}\0{field}\0{source_type}\0{verified_at}\0{text_value}"
+                .encode("utf-8")).hexdigest()[:28]
+            c.execute(
+                """INSERT OR IGNORE INTO field_overrides(
+                     override_id,target_type,target_id,field_name,value,
+                     source_type,source_id,operator_id,confidence,evidence,
+                     verified_at,created_at)
+                   VALUES(?,'JOB',?,?,?,?,?,?,1,'{}',?,?)""",
+                (override_id, job_id, field, text_value, source_type, source_id,
+                 operator, verified_at, ts),
+            )
+
+
+def _active_job_field_overrides(c, job_id):
+    priority = {"VERIFIED_OFFICIAL": 4, "VERIFIED_MANUAL": 3,
+                "MULTI_SOURCE_CONSENSUS": 2, "SINGLE_SPREADSHEET": 1}
+    rows = c.execute(
+        """SELECT * FROM field_overrides
+            WHERE target_type='JOB' AND target_id=? AND superseded_at IS NULL
+            ORDER BY verified_at DESC,created_at DESC""",
+        (job_id,),
+    ).fetchall()
+    selected = {}
+    selected_priority = {}
+    for row in rows:
+        field = row["field_name"]
+        rank = priority.get(row["source_type"], 0)
+        if field not in selected or rank > selected_priority[field]:
+            selected[field] = row["value"]
+            selected_priority[field] = rank
+    return selected
+
+
+def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
     """upsert job_source_records(验收 #一.3): 保留每个来源对该岗位的原始字段快照。
-    来源证据不被「最后写入者覆盖」; 失败来源不删已有来源记录。"""
-    for sid in (sources or []):
-        raw = {k: (j.get(k) if k != "jiebie_years" else (j.get("jiebie_years") or []))
+
+    ``upsert_job`` normally receives one source-shaped record.  A client snapshot
+    can contain the same canonical job in multiple sources, though, and the
+    shared ``jobs`` row is intentionally merged before it is written.  When
+    ``source_records`` is supplied, write each source's own raw fields instead of
+    copying the priority winner into every source row.  Existing source rows are
+    updated only for sources present in the successful snapshot; failed sources
+    are never deleted.
+    """
+    records = source_records if isinstance(source_records, dict) else {
+        sid: j for sid in (sources or [])
+    }
+    for sid, source_job in records.items():
+        import_batch_id = str(source_job.get("_import_batch_id") or "")
+        source_filename = str(source_job.get("_source_filename") or "")
+        source_row_number = source_job.get("_source_row_number")
+        imported_at = str(source_job.get("_imported_at") or ts)
+        provenance_quality = str(
+            source_job.get("_provenance_quality") or "captured")
+        source_record_key = stable_source_record_key(sid, source_job)
+        content_hash = source_record_content_hash(source_job)
+        source_updated_at = _source_updated_at(source_job, imported_at)
+        uploaded_by = str(source_job.get("_sync_client_id") or "")
+        raw = {k: (source_job.get(k) if k != "jiebie_years" else (source_job.get("jiebie_years") or []))
                for k in ("company","position","location","industry","company_nature","batch","jiebie_years",
                          "requirements","apply_url","apply_instruction","notice_url","deadline_at","deadline_raw","recruit_status")}
-        exist = c.execute("SELECT 1 FROM job_source_records WHERE source_id=? AND job_id=?", (sid, job_id)).fetchone()
+        exist = c.execute(
+            """SELECT * FROM job_source_records
+                WHERE source_id=? AND
+                      (source_record_key=? OR job_id=?)
+                ORDER BY CASE WHEN source_record_key=? THEN 0 ELSE 1 END
+                LIMIT 1""",
+            (sid, source_record_key, job_id, source_record_key),
+        ).fetchone()
         vals = (sid, job_id, (raw["company"] or ""), (raw["position"] or ""), (raw["location"] or ""),
                 (raw["industry"] or ""), (raw["company_nature"] or ""), (raw["batch"] or ""), json.dumps(raw["jiebie_years"], ensure_ascii=False),
                 (raw["requirements"] or ""), (raw["apply_url"] or ""), (raw["apply_instruction"] or ""), (raw["notice_url"] or ""),
                 (raw["deadline_at"] or ""), (raw["deadline_raw"] or ""), (raw["recruit_status"] or ""),
                 ts, ts, json.dumps(raw, ensure_ascii=False))
+        raw_json = vals[18]
+        if import_batch_id:
+            payload_hash = hashlib.sha256(
+                raw_json.encode("utf-8")).hexdigest()
+            record_version_id = "ssrv_" + hashlib.sha256(
+                f"{sid}\0{job_id}\0{import_batch_id}\0{payload_hash}".encode("utf-8")
+            ).hexdigest()[:24]
+            c.execute(
+                """INSERT OR IGNORE INTO spreadsheet_source_record_versions(
+                     record_version_id,source_id,job_id,import_batch_id,
+                     source_filename,source_row_number,imported_at,payload_hash,
+                     raw_json,provenance_quality)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (record_version_id, sid, job_id, import_batch_id, source_filename,
+                 source_row_number, imported_at, payload_hash, raw_json,
+                 provenance_quality),
+            )
+        action = "INSERT"
+        revision = 1
         if exist:
-            c.execute("""UPDATE job_source_records SET company=?,position=?,location=?,industry=?,company_nature=?,batch=?,
-                         jiebie_years=?,requirements=?,apply_url=?,apply_instruction=?,notice_url=?,deadline_at=?,deadline_raw=?,
-                         recruit_status=?,last_seen_at=?,raw_json=? WHERE source_id=? AND job_id=?""", 
-                      (vals[2],vals[3],vals[4],vals[5],vals[6],vals[7],vals[8],vals[9],vals[10],vals[11],vals[12],
-                       vals[13],vals[14],vals[15],ts,vals[18],sid,job_id))
-        else:
-            c.execute("""INSERT INTO job_source_records(source_id,job_id,company,position,location,industry,company_nature,batch,
-                         jiebie_years,requirements,apply_url,apply_instruction,notice_url,deadline_at,deadline_raw,recruit_status,
-                         first_seen_at,last_seen_at,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", vals)
+            if exist["source_record_key"]:
+                source_record_key = exist["source_record_key"]
+            revision = int(exist["revision_number"] or 1)
+            if exist["content_hash"] == content_hash:
+                action = "SKIP"
+            elif (source_updated_at and exist["source_updated_at"]
+                  and source_updated_at < exist["source_updated_at"]):
+                action = "STALE"
+            elif (source_updated_at and exist["source_updated_at"]
+                  and source_updated_at == exist["source_updated_at"]):
+                action = "CONFLICT"
+            else:
+                action = "UPDATE"
+        if action in ("STALE", "CONFLICT"):
+            conflict_id = "srcf_" + hashlib.sha256(
+                f"{sid}\0{source_record_key}\0{content_hash}".encode("utf-8")
+            ).hexdigest()[:28]
+            c.execute(
+                """INSERT OR IGNORE INTO source_record_conflicts(
+                     conflict_id,source_id,source_record_key,job_id,
+                     existing_content_hash,incoming_content_hash,
+                     source_updated_at,existing_raw_json,incoming_raw_json,
+                     uploaded_by,status,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (conflict_id, sid, source_record_key,
+                 exist["job_id"] if exist else job_id,
+                 str(exist["content_hash"] or ""), content_hash,
+                 source_updated_at, str(exist["raw_json"] or "{}"),
+                 raw_json, uploaded_by,
+                "STALE_IGNORED" if action == "STALE" else "PENDING", ts),
+            )
+        if exist and action == "UPDATE":
+            previous_revision_id = "srvr_" + hashlib.sha256(
+                f"{sid}\0{source_record_key}\0{revision}".encode("utf-8")
+            ).hexdigest()[:28]
+            c.execute(
+                """INSERT OR IGNORE INTO source_record_revisions(
+                     revision_id,source_id,source_record_key,job_id,
+                     revision_number,content_hash,source_updated_at,raw_json,
+                     uploaded_by,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (previous_revision_id, sid, source_record_key,
+                 exist["job_id"], revision, exist["content_hash"] or "",
+                 exist["source_updated_at"], exist["raw_json"] or "{}",
+                 exist["last_uploaded_by"] or "", ts),
+            )
+        should_replace = action in ("INSERT", "UPDATE")
+        next_revision = revision + 1 if action == "UPDATE" else revision
+        c.execute(
+            """INSERT INTO job_source_records(
+                 source_id,job_id,source_record_key,content_hash,
+                 source_updated_at,last_uploaded_by,revision_number,
+                 company,position,location,industry,company_nature,batch,
+                 jiebie_years,requirements,apply_url,apply_instruction,
+                 notice_url,deadline_at,deadline_raw,recruit_status,
+                 first_seen_at,last_seen_at,raw_json,import_batch_id,
+                 source_filename,source_row_number,imported_at,
+                 provenance_quality)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT DO UPDATE SET
+                 source_record_key=COALESCE(
+                   job_source_records.source_record_key,
+                   excluded.source_record_key),
+                 content_hash=CASE WHEN ? THEN excluded.content_hash
+                                   ELSE job_source_records.content_hash END,
+                 source_updated_at=CASE WHEN ? THEN excluded.source_updated_at
+                                        ELSE job_source_records.source_updated_at END,
+                 last_uploaded_by=excluded.last_uploaded_by,
+                 revision_number=CASE WHEN ? THEN ?
+                                      ELSE job_source_records.revision_number END,
+                 company=CASE WHEN ? THEN excluded.company ELSE job_source_records.company END,
+                 position=CASE WHEN ? THEN excluded.position ELSE job_source_records.position END,
+                 location=CASE WHEN ? THEN excluded.location ELSE job_source_records.location END,
+                 industry=CASE WHEN ? THEN excluded.industry ELSE job_source_records.industry END,
+                 company_nature=CASE WHEN ? THEN excluded.company_nature ELSE job_source_records.company_nature END,
+                 batch=CASE WHEN ? THEN excluded.batch ELSE job_source_records.batch END,
+                 jiebie_years=CASE WHEN ? THEN excluded.jiebie_years ELSE job_source_records.jiebie_years END,
+                 requirements=CASE WHEN ? THEN excluded.requirements ELSE job_source_records.requirements END,
+                 apply_url=CASE WHEN ? THEN excluded.apply_url ELSE job_source_records.apply_url END,
+                 apply_instruction=CASE WHEN ? THEN excluded.apply_instruction ELSE job_source_records.apply_instruction END,
+                 notice_url=CASE WHEN ? THEN excluded.notice_url ELSE job_source_records.notice_url END,
+                 deadline_at=CASE WHEN ? THEN excluded.deadline_at ELSE job_source_records.deadline_at END,
+                 deadline_raw=CASE WHEN ? THEN excluded.deadline_raw ELSE job_source_records.deadline_raw END,
+                 recruit_status=CASE WHEN ? THEN excluded.recruit_status ELSE job_source_records.recruit_status END,
+                 last_seen_at=excluded.last_seen_at,
+                 raw_json=CASE WHEN ? THEN excluded.raw_json ELSE job_source_records.raw_json END,
+                 import_batch_id=CASE WHEN ? AND excluded.import_batch_id<>''
+                                      THEN excluded.import_batch_id ELSE job_source_records.import_batch_id END,
+                 source_filename=CASE WHEN ? AND excluded.source_filename<>''
+                                      THEN excluded.source_filename ELSE job_source_records.source_filename END,
+                 source_row_number=CASE WHEN ? THEN COALESCE(
+                                      excluded.source_row_number,job_source_records.source_row_number)
+                                      ELSE job_source_records.source_row_number END,
+                 imported_at=CASE WHEN ? THEN excluded.imported_at ELSE job_source_records.imported_at END,
+                 provenance_quality=CASE WHEN ? THEN excluded.provenance_quality
+                                         ELSE job_source_records.provenance_quality END""",
+            (
+                sid, job_id, source_record_key, content_hash,
+                source_updated_at, uploaded_by, next_revision,
+                vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
+                vals[8], vals[9], vals[10], vals[11], vals[12], vals[13],
+                vals[14], vals[15], ts, ts, raw_json, import_batch_id,
+                source_filename, source_row_number, imported_at,
+                provenance_quality,
+                *([1 if should_replace else 0] * 2),
+                1 if should_replace else 0, next_revision,
+                *([1 if should_replace else 0] * 20),
+            ),
+        )
+        current = c.execute(
+            """SELECT * FROM job_source_records
+                WHERE source_id=? AND source_record_key=?""",
+            (sid, source_record_key),
+        ).fetchone()
+        current_revision = int(current["revision_number"] or 1)
+        if action in ("INSERT", "UPDATE"):
+            revision_id = "srvr_" + hashlib.sha256(
+                f"{sid}\0{source_record_key}\0{current_revision}"
+                .encode("utf-8")).hexdigest()[:28]
+            c.execute(
+                """INSERT OR IGNORE INTO source_record_revisions(
+                     revision_id,source_id,source_record_key,job_id,
+                     revision_number,content_hash,source_updated_at,raw_json,
+                     uploaded_by,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (revision_id, sid, source_record_key, current["job_id"],
+                 current_revision, current["content_hash"] or content_hash,
+                 current["source_updated_at"], current["raw_json"] or raw_json,
+                 uploaded_by, ts),
+            )
 
-def upsert_job(j, changed_fields=None, record_diff=True):
+
+def record_source_import_batch(source_id, import_batch_id, source_filename,
+                               origin, raw_record_count, structured_job_count,
+                               metadata=None, imported_at=None,
+                               provenance_quality="captured",
+                               connection=None):
+    """Append one source-scoped import batch without mutating serving jobs."""
+    own = connection is None
+    c = connection or conn()
+    ts = imported_at or now_iso()
+    metadata = metadata or {}
+    c.execute(
+        """INSERT OR IGNORE INTO source_import_batches(
+             import_batch_id,source_id,source_filename,origin,imported_at,
+             raw_record_count,structured_job_count,provenance_quality,metadata_json,
+             source_file_hash,sheet_name,failure_count,importer_version,raw_file_reference)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (import_batch_id, source_id, source_filename or "", origin or "unknown",
+         ts, max(0, int(raw_record_count or 0)),
+         max(0, int(structured_job_count or 0)), provenance_quality,
+         json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+         str(metadata.get("sourceFileHash") or ""),
+         str(metadata.get("sheetName") or ""),
+         max(0, int(metadata.get("failureCount") or 0)),
+         str(metadata.get("importerVersion") or "document-import-v1"),
+         str(metadata.get("rawFileReference") or "")),
+    )
+    if own:
+        c.commit()
+        c.close()
+
+
+def backfill_legacy_source_provenance(source_metadata=None):
+    """Backfill additive provenance for rows imported before row metadata existed.
+
+    Historical row numbers cannot be reconstructed from the old schema. They
+    receive a stable derived order and are explicitly labeled
+    ``derived_legacy_order`` so the audit UI never presents them as captured
+    spreadsheet coordinates.
+    """
+    source_metadata = source_metadata or {}
+    c = conn()
+    ts = now_iso()
+    updated = versions = batches = 0
+    try:
+        source_rows = c.execute(
+            """SELECT source_id,COUNT(*) AS n
+                 FROM job_source_records
+                GROUP BY source_id ORDER BY source_id"""
+        ).fetchall()
+        for source_row in source_rows:
+            source_id = source_row["source_id"]
+            metadata = source_metadata.get(source_id) or {}
+            filename = str(
+                metadata.get("title") or metadata.get("filename")
+                or f"legacy-source-{source_id}")
+            batch_id = f"legacy-preserved:{source_id}"
+            c.execute(
+                """INSERT OR IGNORE INTO source_import_batches(
+                     import_batch_id,source_id,source_filename,origin,imported_at,
+                     raw_record_count,structured_job_count,provenance_quality,
+                     metadata_json)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (batch_id, source_id, filename, "pre_migration_backfill", ts,
+                 int(source_row["n"] or 0), int(source_row["n"] or 0),
+                 "derived_legacy_order",
+                 json.dumps({
+                     "sourceUrl": metadata.get("url") or "",
+                     "note": "Original row coordinate was not stored by the legacy schema.",
+                 }, ensure_ascii=False, sort_keys=True)),
+            )
+            batches += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+            rows = c.execute(
+                """SELECT source_id,job_id,first_seen_at,raw_json
+                     FROM job_source_records
+                    WHERE source_id=?
+                    ORDER BY COALESCE(first_seen_at,''),job_id""",
+                (source_id,),
+            ).fetchall()
+            for row_number, row in enumerate(rows, start=1):
+                imported_at = row["first_seen_at"] or ts
+                c.execute(
+                    """UPDATE job_source_records
+                          SET import_batch_id=COALESCE(NULLIF(import_batch_id,''),?),
+                              source_filename=COALESCE(NULLIF(source_filename,''),?),
+                              source_row_number=COALESCE(source_row_number,?),
+                              imported_at=COALESCE(NULLIF(imported_at,''),?),
+                              provenance_quality=CASE
+                                WHEN import_batch_id IS NULL OR import_batch_id=''
+                                THEN 'derived_legacy_order'
+                                ELSE provenance_quality END
+                        WHERE source_id=? AND job_id=?""",
+                    (batch_id, filename, row_number, imported_at,
+                     source_id, row["job_id"]),
+                )
+                updated += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+                raw_json = row["raw_json"] or "{}"
+                payload_hash = hashlib.sha256(
+                    raw_json.encode("utf-8")).hexdigest()
+                version_id = "ssrv_" + hashlib.sha256(
+                    f"{source_id}\0{row['job_id']}\0{batch_id}\0{payload_hash}".encode("utf-8")
+                ).hexdigest()[:24]
+                c.execute(
+                    """INSERT OR IGNORE INTO spreadsheet_source_record_versions(
+                         record_version_id,source_id,job_id,import_batch_id,
+                         source_filename,source_row_number,imported_at,payload_hash,
+                         raw_json,provenance_quality)
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                    (version_id, source_id, row["job_id"], batch_id, filename,
+                     row_number, imported_at, payload_hash, raw_json,
+                     "derived_legacy_order"),
+                )
+                versions += int(c.execute("SELECT changes()").fetchone()[0] or 0)
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+    return {
+        "rowsUpdated": updated,
+        "versionsInserted": versions,
+        "batchesInserted": batches,
+        "provenanceQuality": "derived_legacy_order",
+    }
+
+def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
+               connection=None):
     """写入/更新岗位; 返回 ('new'|'changed'|'unchanged')。
     record_diff=False 用于基线导入(首次导入只建立基线, 不计入今日新增)。
     v4.2(验收 #一.3): 全字段监控(company/position/location/industry/batch/jiebie_years/requirements/
@@ -1839,9 +3284,13 @@ def upsert_job(j, changed_fields=None, record_diff=True):
     """
     dl_raw = (j.get("deadline_raw", "") or "").strip()
     dl_ev = (j.get("deadline_evidence", "") or "").strip() or detect_rolling_evidence(dl_raw)
-    st, dl = classify_deadline(j.get("deadline_at", ""), dl_raw, dl_ev)
+    st, dl = classify_deadline(
+        j.get("deadline_at", ""), dl_raw, dl_ev,
+        recruit_status=j.get("recruit_status", ""))
     j = dict(j); j["deadline_status"] = st; j["days_left"] = dl
-    c = conn(); ts = now_iso()
+    own_connection = connection is None
+    c = connection or conn()
+    ts = now_iso()
     f_company = (j.get("company") or "").strip()
     f_position = (j.get("position") or "").strip()
     f_location = (j.get("location") or "").strip()
@@ -1856,6 +3305,22 @@ def upsert_job(j, changed_fields=None, record_diff=True):
     f_apply = (j.get("apply_url") or "").strip()
     if not (f_apply.lower().startswith("http://") or f_apply.lower().startswith("https://")):
         f_apply = ""
+    f_canonical_url = canonical_job_url(j.get("canonical_url") or f_apply)
+    f_company_domain = (j.get("company_domain") or company_domain(f_apply)).strip().lower()
+    f_source_job_id = str(j.get("source_job_id") or j.get("source_job_key") or "").strip()
+    f_requisition_id = str(j.get("requisition_id") or "").strip()
+    f_normalized_position = str(j.get("normalized_position")
+                                or opening_normalization.normalize_position(f_position)).strip()
+    f_normalized_location = str(j.get("normalized_location")
+                               or normalize_job_location(f_location)).strip()
+    f_body_fingerprint = str(j.get("body_fingerprint")
+                             or job_body_fingerprint(f_position, f_location, f_requirements)).strip()
+    incoming_discovery = j.get("discovery_sources") or j.get("sources") or []
+    incoming_verification = j.get("verification_sources") or []
+    if isinstance(incoming_discovery, str):
+        incoming_discovery = [incoming_discovery]
+    if isinstance(incoming_verification, str):
+        incoming_verification = [incoming_verification]
     f_instruction = (j.get("apply_instruction") or "").strip()
     f_notice = (j.get("notice_url") or "").strip()
     if not (f_notice.lower().startswith("http://") or f_notice.lower().startswith("https://")):
@@ -1866,28 +3331,83 @@ def upsert_job(j, changed_fields=None, record_diff=True):
     # 避免新增数据只能等到服务重启后才获得正确分类。
     f_record_kind = classify_record_kind(f_position, f_company)
     incoming_sources = j.get("sources", []) or []
+    if f_canonical_url or (f_company_domain and f_requisition_id):
+        identity = c.execute(
+            """SELECT job_id FROM jobs
+               WHERE job_id<>? AND (
+                 (canonical_url<>'' AND canonical_url=? AND company_domain=?
+                  AND normalized_position=? AND normalized_location=? AND body_fingerprint=?)
+                 OR (company_domain<>'' AND requisition_id<>'' AND company_domain=? AND requisition_id=?)
+               ) LIMIT 1""",
+            (j["job_id"], f_canonical_url, f_company_domain,
+             f_normalized_position, f_normalized_location, f_body_fingerprint,
+             f_company_domain, f_requisition_id),
+        ).fetchone()
+        if identity:
+            j["job_id"] = identity["job_id"]
+    _record_verified_field_overrides(
+        c, j["job_id"], source_records or {}, ts)
+    overrides = _active_job_field_overrides(c, j["job_id"])
+    f_company = overrides.get("company", f_company)
+    f_position = overrides.get("position", f_position)
+    f_location = overrides.get("location", f_location)
+    f_industry = overrides.get("industry", f_industry)
+    f_company_nature = overrides.get("company_nature", f_company_nature)
+    f_batch = overrides.get("batch", f_batch)
+    f_requirements = overrides.get("requirements", f_requirements)
+    f_apply = overrides.get("apply_url", f_apply)
+    f_instruction = overrides.get("apply_instruction", f_instruction)
+    f_notice = overrides.get("notice_url", f_notice)
+    f_dl_at = overrides.get("deadline_at", f_dl_at)
+    dl_raw = overrides.get("deadline_raw", dl_raw)
+    f_recruit = overrides.get("recruit_status", f_recruit)
+    f_canonical_url = canonical_job_url(
+        overrides.get("official_url") or f_apply or f_canonical_url)
+    f_company_domain = company_domain(f_canonical_url or f_apply)
+    f_normalized_position = opening_normalization.normalize_position(f_position)
+    f_normalized_location = normalize_job_location(f_location)
+    f_body_fingerprint = job_body_fingerprint(
+        f_position, f_location, f_requirements)
+    dl_ev = detect_rolling_evidence(dl_raw) or dl_ev
+    st, dl = classify_deadline(
+        f_dl_at, dl_raw, dl_ev, recruit_status=f_recruit)
     cur = c.execute("""SELECT job_version,company,position,location,industry,industry_basis,
                         company_nature,company_nature_basis,batch,jiebie_years,requirements,
                         apply_url,apply_instruction,notice_url,deadline_status,days_left,deadline_at,deadline_raw,deadline_evidence,
-                        sources,recruit_status,job_collection,record_kind FROM jobs WHERE job_id=?""",  (j["job_id"],)).fetchone()
+                        sources,recruit_status,job_collection,record_kind,source_job_id,requisition_id,
+                        canonical_url,company_domain,normalized_position,normalized_location,body_fingerprint,
+                        discovery_sources,verification_sources FROM jobs WHERE job_id=?""",  (j["job_id"],)).fetchone()
     if cur is None:
         jv = 1
         merged_sources = sorted(set(incoming_sources))
         c.execute("""INSERT INTO jobs(job_id,job_key,company,position,location,industry,industry_basis,
                      company_nature,company_nature_basis,batch,jiebie_years,
                      requirements,apply_url,apply_instruction,notice_url,deadline_status,days_left,deadline_at,deadline_raw,deadline_evidence,
-                     job_version,first_seen_at,last_change_at,sources,recruit_status,job_collection,record_kind)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     job_version,first_seen_at,last_change_at,sources,recruit_status,job_collection,record_kind,
+                     source_job_id,requisition_id,canonical_url,company_domain,normalized_position,normalized_location,
+                     body_fingerprint,discovery_sources,verification_sources)
+                     VALUES(
+                       ?,?,?,?,?,?,?,?,?,
+                       ?,?,?,?,?,?,?,?,?,
+                       ?,?,?,?,?,?,?,?,?,
+                       ?,?,?,?,?,?,?,?,?
+                     )""",
                   (j["job_id"], j.get("job_key", j["job_id"]), f_company, f_position, f_location,
                    f_industry, f_industry_basis, f_company_nature, f_company_nature_basis,
                    f_batch, f_jiebie, f_requirements, f_apply, f_instruction, f_notice, st, dl,
                    f_dl_at, dl_raw, dl_ev, jv, ts, ts, json.dumps(merged_sources, ensure_ascii=False),
-                   f_recruit, 1 if f_record_kind == "collection" else 0, f_record_kind))
-        _upsert_source_record(c, j["job_id"], incoming_sources, j, ts)
+                   f_recruit, 1 if f_record_kind == "collection" else 0, f_record_kind,
+                   f_source_job_id, f_requisition_id, f_canonical_url, f_company_domain,
+                   f_normalized_position, f_normalized_location, f_body_fingerprint,
+                   json.dumps(sorted(set(incoming_discovery)), ensure_ascii=False),
+                   json.dumps(sorted(set(incoming_verification)), ensure_ascii=False)))
+        _upsert_source_record(c, j["job_id"], incoming_sources, j, ts, source_records=source_records)
         if record_diff:
             c.execute("INSERT INTO job_diff_log(job_id,change_type,changed_fields,at) VALUES(?,?,?,?)",
                       (j["job_id"], "new", json.dumps(changed_fields or {}, ensure_ascii=False), ts))
-        c.commit(); c.close()
+        if own_connection:
+            c.commit()
+            c.close()
         return "new"
     # 同源同步没有企业性质字段时，不能把已有的来源明示/同公司一致性结果清空，
     # 也不应把“空值同步”误报为岗位变更。来源原始空值仍由 job_source_records 如实保留。
@@ -1901,6 +3421,62 @@ def upsert_job(j, changed_fields=None, record_diff=True):
         f_company_nature_basis = (cur["company_nature_basis"] or "").strip()
     elif not f_company_nature_basis:
         f_company_nature_basis = (cur["company_nature_basis"] or "").strip()
+    if not f_recruit and (cur["recruit_status"] or "").strip():
+        # A missing status cell is not evidence that a previously explicit
+        # closure has been reversed. Reopening requires a new explicit status.
+        f_recruit = (cur["recruit_status"] or "").strip()
+        st, dl = classify_deadline(
+            f_dl_at, dl_raw, dl_ev, recruit_status=f_recruit)
+    # A sparse or older spreadsheet row may enrich one field while omitting
+    # others.  Empty values are never destructive evidence.
+    preserve_pairs = (
+        ("company", "f_company"), ("position", "f_position"),
+        ("location", "f_location"), ("batch", "f_batch"),
+        ("requirements", "f_requirements"), ("apply_url", "f_apply"),
+        ("apply_instruction", "f_instruction"), ("notice_url", "f_notice"),
+        ("deadline_at", "f_dl_at"), ("deadline_raw", "dl_raw"),
+        ("deadline_evidence", "dl_ev"), ("source_job_id", "f_source_job_id"),
+        ("requisition_id", "f_requisition_id"),
+        ("canonical_url", "f_canonical_url"),
+        ("company_domain", "f_company_domain"),
+    )
+    values = {
+        "f_company": f_company, "f_position": f_position,
+        "f_location": f_location, "f_batch": f_batch,
+        "f_requirements": f_requirements, "f_apply": f_apply,
+        "f_instruction": f_instruction, "f_notice": f_notice,
+        "f_dl_at": f_dl_at, "dl_raw": dl_raw, "dl_ev": dl_ev,
+        "f_source_job_id": f_source_job_id,
+        "f_requisition_id": f_requisition_id,
+        "f_canonical_url": f_canonical_url,
+        "f_company_domain": f_company_domain,
+    }
+    for db_field, local_name in preserve_pairs:
+        if not str(values[local_name] or "").strip():
+            values[local_name] = cur[db_field] or ""
+    f_company = values["f_company"]
+    f_position = values["f_position"]
+    f_location = values["f_location"]
+    f_batch = values["f_batch"]
+    f_requirements = values["f_requirements"]
+    f_apply = values["f_apply"]
+    f_instruction = values["f_instruction"]
+    f_notice = values["f_notice"]
+    f_dl_at = values["f_dl_at"]
+    dl_raw = values["dl_raw"]
+    dl_ev = values["dl_ev"]
+    f_source_job_id = values["f_source_job_id"]
+    f_requisition_id = values["f_requisition_id"]
+    f_canonical_url = values["f_canonical_url"]
+    f_company_domain = values["f_company_domain"]
+    if f_jiebie in ("", "[]") and (cur["jiebie_years"] or "").strip():
+        f_jiebie = cur["jiebie_years"]
+    f_normalized_position = opening_normalization.normalize_position(f_position)
+    f_normalized_location = normalize_job_location(f_location)
+    f_body_fingerprint = job_body_fingerprint(
+        f_position, f_location, f_requirements)
+    st, dl = classify_deadline(
+        f_dl_at, dl_raw, dl_ev, recruit_status=f_recruit)
     # sources 集合合并(不被最后来源覆盖)
     try:
         exist_sources = json.loads(cur["sources"]) if cur["sources"] else []
@@ -1908,6 +3484,28 @@ def upsert_job(j, changed_fields=None, record_diff=True):
         exist_sources = []
     merged_sources = sorted(set(exist_sources) | set(incoming_sources))
     sources_changed = set(exist_sources) != set(merged_sources)
+    def _json_set(value):
+        if not value:
+            return set()
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except Exception:
+                value = [value]
+        return {str(item).strip() for item in (value or []) if str(item).strip()}
+    merged_discovery = sorted(_json_set(cur["discovery_sources"]) | set(incoming_discovery))
+    merged_verification = sorted(_json_set(cur["verification_sources"]) | set(incoming_verification))
+    identity_changed = any((
+        _norm_ws(cur["source_job_id"] or "") != _norm_ws(f_source_job_id),
+        _norm_ws(cur["requisition_id"] or "") != _norm_ws(f_requisition_id),
+        _norm_ws(cur["canonical_url"] or "") != _norm_ws(f_canonical_url),
+        _norm_ws(cur["company_domain"] or "") != _norm_ws(f_company_domain),
+        _norm_ws(cur["normalized_position"] or "") != _norm_ws(f_normalized_position),
+        _norm_ws(cur["normalized_location"] or "") != _norm_ws(f_normalized_location),
+        _norm_ws(cur["body_fingerprint"] or "") != _norm_ws(f_body_fingerprint),
+        _json_set(cur["discovery_sources"]) != set(merged_discovery),
+        _json_set(cur["verification_sources"]) != set(merged_verification),
+    ))
     # 全字段变化检测(文本字段去空白归一化; 记录 old+new)
     _txt = ("company", "position", "location", "requirements", "industry", "industry_basis",
             "company_nature", "company_nature_basis", "batch")
@@ -1917,14 +3515,26 @@ def upsert_job(j, changed_fields=None, record_diff=True):
                 "batch": f_batch, "jiebie_years": f_jiebie,
                 "requirements": f_requirements, "apply_url": f_apply, "apply_instruction": f_instruction, "notice_url": f_notice,
                 "deadline_at": f_dl_at, "deadline_raw": dl_raw, "deadline_evidence": dl_ev,
-                "deadline_status": st, "days_left": dl, "recruit_status": f_recruit}
+                "deadline_status": st, "days_left": dl, "recruit_status": f_recruit,
+                "source_job_id": f_source_job_id, "requisition_id": f_requisition_id,
+                "canonical_url": f_canonical_url, "company_domain": f_company_domain,
+                "normalized_position": f_normalized_position, "normalized_location": f_normalized_location,
+                "body_fingerprint": f_body_fingerprint,
+                "discovery_sources": json.dumps(merged_discovery, ensure_ascii=False),
+                "verification_sources": json.dumps(merged_verification, ensure_ascii=False)}
     cur_map = {"company": cur["company"] or "", "position": cur["position"] or "", "location": cur["location"] or "",
                "industry": cur["industry"] or "", "industry_basis": cur["industry_basis"] or "",
                "company_nature": cur["company_nature"] or "", "company_nature_basis": cur["company_nature_basis"] or "",
                "batch": cur["batch"] or "", "jiebie_years": cur["jiebie_years"] or "[]",
                "requirements": cur["requirements"] or "", "apply_url": cur["apply_url"] or "", "apply_instruction": cur["apply_instruction"] or "", "notice_url": cur["notice_url"] or "",
                "deadline_at": cur["deadline_at"] or "", "deadline_raw": cur["deadline_raw"] or "", "deadline_evidence": cur["deadline_evidence"] or "",
-               "deadline_status": cur["deadline_status"] or "", "days_left": cur["days_left"], "recruit_status": cur["recruit_status"] or ""}
+               "deadline_status": cur["deadline_status"] or "", "days_left": cur["days_left"], "recruit_status": cur["recruit_status"] or "",
+               "source_job_id": cur["source_job_id"] or "", "requisition_id": cur["requisition_id"] or "",
+               "canonical_url": cur["canonical_url"] or "", "company_domain": cur["company_domain"] or "",
+               "normalized_position": cur["normalized_position"] or "", "normalized_location": cur["normalized_location"] or "",
+               "body_fingerprint": cur["body_fingerprint"] or "",
+               "discovery_sources": cur["discovery_sources"] or "[]",
+               "verification_sources": cur["verification_sources"] or "[]"}
     diffs = {}
     for k, v in incoming.items():
         old = cur_map[k]
@@ -1940,23 +3550,47 @@ def upsert_job(j, changed_fields=None, record_diff=True):
             diffs[k] = {"old": old, "new": v}
     if sources_changed:
         diffs["sources"] = {"old": exist_sources, "new": merged_sources}
+    if identity_changed:
+        diffs["canonical_identity"] = {
+            "old": {
+                "source_job_id": cur["source_job_id"] or "",
+                "requisition_id": cur["requisition_id"] or "",
+                "canonical_url": cur["canonical_url"] or "",
+                "company_domain": cur["company_domain"] or "",
+            },
+            "new": {
+                "source_job_id": f_source_job_id,
+                "requisition_id": f_requisition_id,
+                "canonical_url": f_canonical_url,
+                "company_domain": f_company_domain,
+            },
+        }
     if diffs:
         jv = cur["job_version"] + 1
         c.execute("""UPDATE jobs SET company=?,position=?,location=?,industry=?,industry_basis=?,
                      company_nature=?,company_nature_basis=?,batch=?,jiebie_years=?,
                      requirements=?,apply_url=?,apply_instruction=?,notice_url=?,deadline_status=?,days_left=?,deadline_at=?,
                      deadline_raw=?,deadline_evidence=?,recruit_status=?,job_version=?,last_change_at=?,sources=?,
-                     record_kind=?,job_collection=? WHERE job_id=?""",
+                     record_kind=?,job_collection=?,source_job_id=?,requisition_id=?,canonical_url=?,company_domain=?,
+                     normalized_position=?,normalized_location=?,body_fingerprint=?,discovery_sources=?,verification_sources=?
+                     WHERE job_id=?""",
                   (f_company, f_position, f_location, f_industry, f_industry_basis,
                    f_company_nature, f_company_nature_basis, f_batch, f_jiebie,
                    f_requirements, f_apply, f_instruction, f_notice, st, dl, f_dl_at, dl_raw, dl_ev, f_recruit,
                    jv, ts, json.dumps(merged_sources, ensure_ascii=False), f_record_kind,
-                   1 if f_record_kind == "collection" else 0, j["job_id"]))
+                   1 if f_record_kind == "collection" else 0, f_source_job_id, f_requisition_id,
+                   f_canonical_url, f_company_domain, f_normalized_position, f_normalized_location,
+                   f_body_fingerprint, json.dumps(merged_discovery, ensure_ascii=False),
+                   json.dumps(merged_verification, ensure_ascii=False), j["job_id"]))
         if record_diff:
             c.execute("INSERT INTO job_diff_log(job_id,change_type,changed_fields,at) VALUES(?,?,?,?)",
                       (j["job_id"], "changed", json.dumps(diffs, ensure_ascii=False), ts))
-    _upsert_source_record(c, j["job_id"], incoming_sources, j, ts)
-    c.commit(); c.close()
+    _upsert_source_record(c, j["job_id"], incoming_sources, j, ts, source_records=source_records)
+    c.execute("""UPDATE job_openings SET deadline_status=?,deadline_at=?,updated_at=?
+                 WHERE parent_job_id=?""", (st, f_dl_at, ts, j["job_id"]))
+    if own_connection:
+        c.commit()
+        c.close()
     return "changed" if diffs else "unchanged"
 
 def get_jobs_index():
@@ -2214,6 +3848,17 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
               AND child.review_status IN ('structured','verified')
               AND TRIM(COALESCE(child.position,''))<>''
         )
+          AND NOT EXISTS (
+            SELECT 1
+              FROM company_migration_job_baselines migration_baseline
+              JOIN company_source_migrations migration
+                ON migration.company_id=migration_baseline.company_id
+             WHERE migration_baseline.job_id=jobs.job_id
+               AND migration_baseline.was_legacy_present=0
+               AND migration.migration_state NOT IN (
+                 'OFFICIAL_PRIMARY','FALLBACK_ACTIVE','ROLLBACK_REQUIRED'
+               )
+          )
           AND (is_single_position(jobs.position)=1
                OR jobs.data_quality='verified_public_platform_single_job'
                OR is_explicit_multi_position_scope(jobs.position)=1)
@@ -2331,7 +3976,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
     total = c.execute(opportunity_cte + " SELECT COUNT(*)" + from_sql + where_sql,
                       cte_params + params).fetchone()[0]
     sql = opportunity_cte + " SELECT opp.*," + enrichment_fields + "," + translation_fields + from_sql + where_sql
-    sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["recommended"])
+    sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["complete"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
                      cte_params + params + [page_size, (page - 1) * page_size]).fetchall()
     c.close()
@@ -2358,8 +4003,16 @@ def get_job_catalog_stats():
           AND (is_single_position(jobs.position)=1 OR jobs.data_quality='verified_public_platform_single_job')
           THEN 1 ELSE 0 END) AS direct_jobs,
         SUM(CASE WHEN NOT {has_children}
+          AND (is_single_position(jobs.position)=1 OR jobs.data_quality='verified_public_platform_single_job')
+          AND COALESCE(jobs.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          THEN 1 ELSE 0 END) AS active_direct_jobs,
+        SUM(CASE WHEN NOT {has_children}
           AND is_explicit_multi_position_scope(jobs.position)=1
           THEN 1 ELSE 0 END) AS pending_split_rows,
+        SUM(CASE WHEN NOT {has_children}
+          AND is_explicit_multi_position_scope(jobs.position)=1
+          AND COALESCE(jobs.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          THEN 1 ELSE 0 END) AS active_pending_split_rows,
         SUM(CASE WHEN NOT {has_children}
           AND is_single_position(jobs.position)=0
           AND COALESCE(jobs.data_quality,'')<>'verified_public_platform_single_job'
@@ -2369,7 +4022,9 @@ def get_job_catalog_stats():
     split = c.execute("""SELECT
         COUNT(*) AS split_jobs,
         SUM(CASE WHEN o.review_status='verified' THEN 1 ELSE 0 END) AS verified_split_jobs,
-        SUM(CASE WHEN o.review_status='structured' THEN 1 ELSE 0 END) AS structured_split_jobs
+        SUM(CASE WHEN o.review_status='structured' THEN 1 ELSE 0 END) AS structured_split_jobs,
+        SUM(CASE WHEN COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN')
+                      NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_split_jobs
         FROM job_openings o JOIN jobs p ON p.job_id=o.parent_job_id
         WHERE o.review_status IN ('structured','verified')
           AND TRIM(COALESCE(o.position,''))<>''""").fetchone()
@@ -2380,8 +4035,10 @@ def get_job_catalog_stats():
     pending_split = int(base["pending_split_rows"] or 0)
     unpublished = int(base["unpublished_rows"] or 0)
     split_count = int(split["split_jobs"] or 0)
+    active_visible = int(base["active_direct_jobs"] or 0) + int(base["active_pending_split_rows"] or 0) + int(split["active_split_jobs"] or 0)
     return {
         "visibleRows": direct + split_count + pending_split,
+        "activeVisibleRows": active_visible,
         "recruitmentRecords": int(base["recruitment_records"] or 0),
         "directJobs": direct,
         "splitJobs": split_count,
@@ -2392,6 +4049,114 @@ def get_job_catalog_stats():
         "sourceRecords": int(source_records or 0),
         "sourceOccurrences": int(source_occurrences or 0),
         "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层",
+    }
+
+def get_catalog_consistency_audit():
+    """Compare the three admin-facing catalog views using one count definition.
+
+    The public job catalog and company catalog intentionally exclude expired or
+    officially closed openings.  Source registry counts are kept separately
+    because one opening may be reported by several sources; they are therefore
+    compared as an audit trail, never added to the public opportunity total.
+    """
+    catalog = get_job_catalog_stats()
+    c = conn()
+    company_row = c.execute(_company_catalog_cte() + """ SELECT
+            COUNT(*) AS companies, COALESCE(SUM(job_count),0) AS active_jobs
+        FROM (
+            SELECT company_key(cj.company) AS company_key, COUNT(*) AS job_count
+            FROM company_jobs cj
+            GROUP BY company_key(cj.company)
+        ) grouped""").fetchone()
+    watched_row = c.execute(
+        "SELECT COUNT(*) AS total, COUNT(DISTINCT company_key) AS companies "
+        "FROM company_watches").fetchone()
+    watched_active = c.execute(_company_catalog_cte() + """ SELECT COUNT(DISTINCT w.company_key)
+        FROM company_watches w
+        WHERE EXISTS (SELECT 1 FROM company_jobs cj
+                      WHERE company_key(cj.company)=w.company_key)""").fetchone()[0] or 0
+    no_company_direct = c.execute("""SELECT COUNT(*) FROM jobs
+        WHERE TRIM(COALESCE(company,''))=''
+          AND NOT EXISTS (SELECT 1 FROM job_openings child
+                          WHERE child.parent_job_id=jobs.job_id
+                            AND child.review_status IN ('structured','verified')
+                            AND TRIM(COALESCE(child.position,''))<>'')
+          AND (is_single_position(position)=1
+               OR data_quality='verified_public_platform_single_job'
+               OR is_explicit_multi_position_scope(position)=1)
+          AND COALESCE(deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')""").fetchone()[0] or 0
+    no_company_split = c.execute("""SELECT COUNT(*) FROM job_openings o
+        JOIN jobs p ON p.job_id=o.parent_job_id
+        WHERE o.review_status IN ('structured','verified')
+          AND TRIM(COALESCE(o.position,''))<>''
+          AND TRIM(COALESCE(o.company,p.company,''))=''
+          AND COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN')
+              NOT IN ('EXPIRED','OFFICIAL_CLOSED')""").fetchone()[0] or 0
+    c.close()
+
+    registry = get_company_source_registry_rows(include_pending=True)
+    registry_recruitment = sum(int(row.get("recruitmentRecords") or 0) for row in registry)
+    registry_independent = sum(int(row.get("independentJobCount") or 0) for row in registry)
+    registry_active = sum(int(row.get("activeVisibleRows") or 0) for row in registry)
+    health = {}
+    for row in registry:
+        state = str(row.get("health_status") or row.get("state") or "not_run")
+        health[state] = health.get(state, 0) + 1
+
+    company_active_jobs = int(company_row["active_jobs"] or 0)
+    checks = {
+        "jobCompanyActiveRows": {
+            "ok": company_active_jobs + int(no_company_direct) + int(no_company_split) == int(catalog["activeVisibleRows"]),
+            "jobCatalog": int(catalog["activeVisibleRows"]),
+            "companyCatalog": company_active_jobs,
+            "withoutCompany": int(no_company_direct) + int(no_company_split),
+            "difference": company_active_jobs + int(no_company_direct) + int(no_company_split) - int(catalog["activeVisibleRows"]),
+        },
+        "recruitmentRecords": {
+            "ok": int(catalog["visibleRows"]) == (
+                int(catalog["directJobs"]) + int(catalog["pendingSplitRows"]) + int(catalog["splitJobs"])
+            ),
+            "recruitmentRecords": int(catalog["recruitmentRecords"]),
+            "visibleRows": int(catalog["visibleRows"]),
+            "directJobs": int(catalog["directJobs"]),
+            "pendingSplitRows": int(catalog["pendingSplitRows"]),
+            "splitJobs": int(catalog["splitJobs"]),
+        },
+        "sourceOccurrences": {
+            "ok": int(catalog["sourceOccurrences"]) >= int(catalog["sourceRecords"]),
+            "sourceRecords": int(catalog["sourceRecords"]),
+            "sourceOccurrences": int(catalog["sourceOccurrences"]),
+        },
+        "watchedCompanies": {
+            "ok": int(watched_active) <= int(watched_row["total"] or 0),
+            "total": int(watched_row["total"] or 0),
+            "active": int(watched_active),
+        },
+    }
+    return {
+        "generatedAt": now_iso(),
+        "ok": all(item["ok"] for item in checks.values()),
+        "checks": checks,
+        "catalog": catalog,
+        "companyCatalog": {
+            "activeCompanies": int(company_row["companies"] or 0),
+            "activeJobRows": company_active_jobs,
+            "withoutCompanyRows": int(no_company_direct) + int(no_company_split),
+        },
+        "watch": {
+            "watchedRows": int(watched_row["total"] or 0),
+            "watchedCompanies": int(watched_row["companies"] or 0),
+            "watchedActiveCompanies": int(watched_active),
+        },
+        "sourceRegistry": {
+            "registeredSources": len(registry),
+            "verifiedSources": sum(1 for row in registry if row.get("review_status") == "verified"),
+            "recruitmentRecordsAcrossSources": registry_recruitment,
+            "independentJobsAcrossSources": registry_independent,
+            "activeRowsAcrossSources": registry_active,
+            "health": health,
+        },
+        "definition": "岗位库与公司库均按当前在招的直接单岗位+已结构化拆分岗位计数；来源注册表为来源维度审计，重复上报不合并进岗位库总数。",
     }
 
 def _company_catalog_cte():
@@ -2422,6 +4187,137 @@ def _company_catalog_cte():
           AND TRIM(COALESCE(o.company,p.company,''))<>''
           AND COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
     )"""
+
+
+def get_company_visibility_audit():
+    """Explain why an upstream company is or is not present in the public catalog."""
+    c = conn()
+    source = c.execute("""SELECT
+        COUNT(DISTINCT TRIM(company)) AS names,
+        COUNT(DISTINCT company_key(company)) AS entities
+        FROM (
+          SELECT company FROM job_source_records
+          UNION ALL
+          SELECT company FROM source_company_leads
+        ) WHERE TRIM(COALESCE(company,''))<>''""").fetchone()
+    active = c.execute("""SELECT
+        COUNT(DISTINCT TRIM(company)) AS names,
+        COUNT(DISTINCT company_key(company)) AS entities
+        FROM (
+          SELECT company FROM jobs
+           WHERE COALESCE(deadline_status,'UNKNOWN')
+                 NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          UNION ALL
+          SELECT company FROM source_company_leads WHERE active=1
+        ) WHERE TRIM(COALESCE(company,''))<>''""").fetchone()
+    visible = c.execute(_company_catalog_cte() + """ SELECT
+        COUNT(DISTINCT TRIM(company)) AS names,
+        COUNT(DISTINCT company_key(company)) AS entities,
+        COUNT(*) AS jobs FROM company_jobs""").fetchone()
+    governance_only = c.execute(_company_catalog_cte() + """,
+        active_companies AS (
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM jobs WHERE TRIM(COALESCE(company,''))<>''
+            AND COALESCE(deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          UNION
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM source_company_leads
+          WHERE active=1 AND TRIM(COALESCE(company,''))<>''
+        ),
+        visible_companies AS (
+          SELECT DISTINCT company_key(company) AS company_id FROM company_jobs
+        )
+        SELECT COUNT(*) FROM active_companies a
+        WHERE NOT EXISTS (
+          SELECT 1 FROM visible_companies v WHERE v.company_id=a.company_id
+        )""").fetchone()[0] or 0
+    closed_only = c.execute("""WITH source_companies AS (
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM job_source_records WHERE TRIM(COALESCE(company,''))<>''
+          UNION
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM source_company_leads WHERE TRIM(COALESCE(company,''))<>''
+        ), active_companies AS (
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM jobs WHERE TRIM(COALESCE(company,''))<>''
+            AND COALESCE(deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          UNION
+          SELECT DISTINCT company_key(company) AS company_id
+          FROM source_company_leads
+          WHERE active=1 AND TRIM(COALESCE(company,''))<>''
+        )
+        SELECT COUNT(*) FROM source_companies s
+        WHERE NOT EXISTS (
+          SELECT 1 FROM active_companies a WHERE a.company_id=s.company_id
+        )""").fetchone()[0] or 0
+    direct = c.execute("""SELECT COUNT(DISTINCT company_key(j.company))
+        FROM jobs j
+        WHERE TRIM(COALESCE(j.company,''))<>''
+          AND COALESCE(j.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          AND NOT EXISTS (
+            SELECT 1 FROM job_openings child
+            WHERE child.parent_job_id=j.job_id
+              AND child.review_status IN ('structured','verified')
+              AND TRIM(COALESCE(child.position,''))<>''
+          )
+          AND (is_single_position(j.position)=1
+               OR j.data_quality='verified_public_platform_single_job'
+               OR is_explicit_multi_position_scope(j.position)=1)""").fetchone()[0] or 0
+    split = c.execute("""SELECT COUNT(DISTINCT company_key(
+          COALESCE(NULLIF(o.company,''),p.company)))
+        FROM job_openings o JOIN jobs p ON p.job_id=o.parent_job_id
+        WHERE o.review_status IN ('structured','verified')
+          AND TRIM(COALESCE(o.position,''))<>''
+          AND COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN')
+              NOT IN ('EXPIRED','OFFICIAL_CLOSED')""").fetchone()[0] or 0
+    by_source = c.execute("""WITH source_visibility AS (
+        SELECT r.source_id,company_key(r.company) AS company_id,
+          CASE WHEN (
+            EXISTS (
+              SELECT 1 FROM job_openings child
+              WHERE child.parent_job_id=j.job_id
+                AND child.review_status IN ('structured','verified')
+                AND TRIM(COALESCE(child.position,''))<>''
+            ) OR (
+              (is_single_position(j.position)=1
+               OR j.data_quality='verified_public_platform_single_job'
+               OR is_explicit_multi_position_scope(j.position)=1)
+            )
+          ) AND COALESCE(j.deadline_status,'UNKNOWN')
+                NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+          THEN 1 ELSE 0 END AS visible
+        FROM job_source_records r JOIN jobs j ON j.job_id=r.job_id
+        WHERE TRIM(COALESCE(r.company,''))<>''
+        UNION ALL
+        SELECT source_id,company_key(company) AS company_id,0 AS visible
+          FROM source_company_leads
+         WHERE TRIM(COALESCE(company,''))<>''
+      )
+      SELECT source_id,COUNT(DISTINCT company_id) AS upstream_companies,
+             COUNT(DISTINCT CASE WHEN visible=1 THEN company_id END) AS visible_companies
+        FROM source_visibility GROUP BY source_id
+       ORDER BY upstream_companies DESC""").fetchall()
+    c.close()
+    active_entities = int(active["entities"] or 0)
+    visible_entities = int(visible["entities"] or 0)
+    return {
+        "generatedAt": now_iso(),
+        "sourceCompanyNames": int(source["names"] or 0),
+        "sourceCompanyEntities": int(source["entities"] or 0),
+        "activeRecruitmentCompanyNames": int(active["names"] or 0),
+        "activeRecruitmentCompanies": active_entities,
+        "visibleCompanyNames": int(visible["names"] or 0),
+        "visibleCompanies": visible_entities,
+        "visibleJobs": int(visible["jobs"] or 0),
+        "directVisibleCompanies": int(direct),
+        "splitVisibleCompanies": int(split),
+        "governanceOnlyActiveCompanies": int(governance_only),
+        "closedOnlyCompanies": int(closed_only),
+        "visibilityRate": round(
+            visible_entities * 100 / active_entities, 1) if active_entities else 0,
+        "bySource": [dict(row) for row in by_source],
+        "definition": "有上游招聘记录不等于已有独立岗位；只有岗位名和企业证据足够明确的记录进入公司库，未公开岗位名的公司继续保留在治理层等待来源补充。",
+    }
 
 def list_companies(uid, keyword="", industry="", company_nature="", watched_only=False,
                    page=1, page_size=24, sort="jobs"):
@@ -2459,10 +4355,12 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         GROUP_CONCAT(DISTINCT cj.location) AS locations,
         SUM(CASE WHEN cj.deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
         MAX(cj.last_change_at) AS last_updated,
+        MAX(w.updated_at) AS watch_updated_at,
         MAX(CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END) AS is_watched
         """ + from_sql + where_sql + group_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
         params_with_uid + [page_size, (page - 1) * page_size]).fetchall()
     c.close()
+    reputation_map = verified_company_reputations()
     items = []
     for row in rows:
         item = dict(row)
@@ -2474,6 +4372,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
                     locations.append(value)
         item["locations"] = locations[:8]
         item["is_watched"] = bool(item["is_watched"])
+        item["reputation"] = reputation_map.get(item["company_key"])
         items.append(item)
     return items, total, page, page_size
 
@@ -2588,26 +4487,66 @@ def verified_company_reputations():
 
 def get_notification_preferences(uid):
     c = conn()
-    row = c.execute("""SELECT email_enabled,frequency,min_score,updated_at
+    row = c.execute("""SELECT email_enabled,frequency,min_score,quiet_start,quiet_end,updated_at
         FROM notification_preferences WHERE user_id=?""", (uid,)).fetchone()
     c.close()
     if not row:
-        return {"emailEnabled": True, "frequency": "daily", "minScore": 75, "updatedAt": None}
+        return {"emailEnabled": True, "frequency": "daily", "minScore": 75,
+                "quietStart": "22:00", "quietEnd": "08:00", "updatedAt": None}
     return {"emailEnabled": bool(row["email_enabled"]), "frequency": row["frequency"],
-            "minScore": row["min_score"], "updatedAt": row["updated_at"]}
+            "minScore": row["min_score"], "quietStart": row["quiet_start"],
+            "quietEnd": row["quiet_end"], "updatedAt": row["updated_at"]}
 
-def save_notification_preferences(uid, email_enabled, frequency, min_score):
+def save_notification_preferences(uid, email_enabled, frequency, min_score,
+                                  quiet_start="22:00", quiet_end="08:00"):
     if frequency not in ("instant", "daily", "weekly"):
         return "invalid_frequency"
     try: min_score = max(60, min(int(min_score), 95))
     except (TypeError, ValueError): return "invalid_score"
+    quiet_start = str(quiet_start or "22:00")
+    quiet_end = str(quiet_end or "08:00")
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", quiet_start):
+        return "invalid_quiet_time"
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", quiet_end):
+        return "invalid_quiet_time"
     c = conn(); ts = now_iso()
-    c.execute("""INSERT INTO notification_preferences(user_id,email_enabled,frequency,min_score,updated_at)
-        VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET email_enabled=excluded.email_enabled,
-        frequency=excluded.frequency,min_score=excluded.min_score,updated_at=excluded.updated_at""",
-        (uid, 1 if email_enabled else 0, frequency, min_score, ts))
+    c.execute("""INSERT INTO notification_preferences(
+        user_id,email_enabled,frequency,min_score,quiet_start,quiet_end,updated_at)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+        email_enabled=excluded.email_enabled,frequency=excluded.frequency,
+        min_score=excluded.min_score,quiet_start=excluded.quiet_start,
+        quiet_end=excluded.quiet_end,updated_at=excluded.updated_at""",
+        (uid, 1 if email_enabled else 0, frequency, min_score, quiet_start, quiet_end, ts))
     c.commit(); c.close()
     return "ok"
+
+def get_privacy_preferences(uid):
+    c = conn()
+    row = c.execute("""SELECT recommendation_learning,usage_analytics,updated_at
+        FROM user_privacy_preferences WHERE user_id=?""", (uid,)).fetchone()
+    c.close()
+    if not row:
+        return {"recommendationLearning": True, "usageAnalytics": False, "updatedAt": None}
+    return {
+        "recommendationLearning": bool(row["recommendation_learning"]),
+        "usageAnalytics": bool(row["usage_analytics"]),
+        "updatedAt": row["updated_at"],
+    }
+
+def save_privacy_preferences(uid, recommendation_learning, usage_analytics):
+    ts = now_iso()
+    c = conn()
+    c.execute("""INSERT INTO user_privacy_preferences(
+        user_id,recommendation_learning,usage_analytics,updated_at)
+        VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+        recommendation_learning=excluded.recommendation_learning,
+        usage_analytics=excluded.usage_analytics,updated_at=excluded.updated_at""",
+        (uid, 1 if recommendation_learning else 0, 1 if usage_analytics else 0, ts))
+    c.commit(); c.close()
+    return "ok"
+
+def recommendation_learning_enabled(uid):
+    return bool(get_privacy_preferences(uid)["recommendationLearning"])
 
 def get_job_filter_facets():
     """只从岗位实体生成筛选选项；空字段继续补全但不制造虚假筛选值。"""
@@ -3010,11 +4949,818 @@ def set_source_status(source_id, state, detail="", job_count=None, attempt_at=No
                    job_count if job_count is not None else cur["job_count"], snapshot_tag, ts, source_id))
     c.commit(); c.close()
 
+
+def upsert_company_source(source, actor_user_id="system", review_status=None):
+    """Create or update one public company source without storing credentials."""
+    source = dict(source or {})
+    source_id = str(source.get("source_id") or "").strip()
+    company_name = str(source.get("company_name") or "").strip()
+    domain = company_domain(source.get("company_domain") or source.get("careers_url") or "")
+    careers_url = canonical_job_url(source.get("careers_url") or "")
+    ats_type = str(source.get("ats_type") or "generic_site").strip().lower()
+    tenant_key = str(source.get("tenant_key") or "").strip()
+    if not source_id or len(company_name) < 2 or not domain or not careers_url:
+        return "invalid", None
+    company_id = str(source.get("company_id") or company_key(company_name)).strip()
+    ts = now_iso()
+    c = conn()
+    current = c.execute("SELECT * FROM company_source_registry WHERE source_id=?", (source_id,)).fetchone()
+    effective_review = (review_status or source.get("review_status")
+                        or (current["review_status"] if current else "verified"))
+    if effective_review not in ("pending", "verified", "rejected", "paused"):
+        effective_review = "pending"
+    values = (
+        source_id, company_id, company_name, domain, careers_url, ats_type, tenant_key,
+        str(source.get("country") or (current["country"] if current else "") or "").strip(),
+        int(source.get("source_priority") or (current["source_priority"] if current else 50) or 50),
+        str(source.get("discovery_source") or (current["discovery_source"] if current else "manual")).strip(),
+        effective_review, 1 if source.get("sync_enabled", current["sync_enabled"] if current else 1) else 0,
+        str(source.get("access_status") or (current["access_status"] if current else "not_checked")),
+        str(source.get("health_status") or (current["health_status"] if current else "not_run")),
+        str(source.get("health_detail") or (current["health_detail"] if current else "") or "")[:500],
+        current["last_success_at"] if current else None,
+        current["last_attempt_at"] if current else None,
+        int(current["last_job_count"] if current else 0),
+        int(current["last_recruitment_count"] if current else 0),
+        int(current["last_independent_job_count"] if current else 0),
+        int(current["consecutive_failures"] if current else 0),
+        current["last_snapshot_tag"] if current else None,
+        current["verified_at"] if current else (ts if effective_review == "verified" else None),
+        current["verified_by"] if current else (actor_user_id if effective_review == "verified" else None),
+        current["created_at"] if current else ts, ts,
+    )
+    try:
+        c.execute("""INSERT INTO company_source_registry(
+            source_id,company_id,company_name,company_domain,careers_url,ats_type,tenant_key,
+            country,source_priority,discovery_source,review_status,sync_enabled,access_status,
+            health_status,health_detail,last_success_at,last_attempt_at,last_job_count,
+            last_recruitment_count,last_independent_job_count,consecutive_failures,last_snapshot_tag,
+            verified_at,verified_by,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(source_id) DO UPDATE SET
+              company_id=excluded.company_id,company_name=excluded.company_name,
+              company_domain=excluded.company_domain,careers_url=excluded.careers_url,
+              ats_type=excluded.ats_type,tenant_key=excluded.tenant_key,country=excluded.country,
+              source_priority=excluded.source_priority,discovery_source=excluded.discovery_source,
+              review_status=excluded.review_status,sync_enabled=excluded.sync_enabled,
+              access_status=excluded.access_status,health_status=excluded.health_status,
+              health_detail=excluded.health_detail,verified_at=COALESCE(excluded.verified_at,company_source_registry.verified_at),
+              verified_by=COALESCE(excluded.verified_by,company_source_registry.verified_by),
+              updated_at=excluded.updated_at""", values)
+    except sqlite3.IntegrityError:
+        c.close()
+        return "duplicate", None
+    c.commit()
+    row = c.execute("SELECT * FROM company_source_registry WHERE source_id=?", (source_id,)).fetchone()
+    c.close()
+    return "ok", dict(row)
+
+
+def _company_source_metrics(c, source_id):
+    raw = c.execute("""SELECT COUNT(*) AS records,
+                              COUNT(DISTINCT NULLIF(TRIM(company),'')) AS companies
+                         FROM job_source_records WHERE source_id=?""", (source_id,)).fetchone()
+    kinds = c.execute("""SELECT
+               SUM(CASE WHEN j.record_kind='atomic' THEN 1 ELSE 0 END) AS atomic_records,
+               SUM(CASE WHEN j.record_kind='collection' THEN 1 ELSE 0 END) AS collection_records,
+               SUM(CASE WHEN j.record_kind='unresolved' THEN 1 ELSE 0 END) AS unresolved_records
+             FROM job_source_records r JOIN jobs j ON j.job_id=r.job_id
+             WHERE r.source_id=?""", (source_id,)).fetchone()
+    split = c.execute("""SELECT COUNT(*) AS n
+                           FROM job_openings o
+                           WHERE o.review_status IN ('structured','verified')
+                             AND EXISTS (SELECT 1 FROM job_source_records r
+                                         WHERE r.source_id=? AND r.job_id=o.parent_job_id)""",
+                      (source_id,)).fetchone()[0] or 0
+    active = c.execute("""SELECT COUNT(DISTINCT o.job_id) FROM job_source_occurrences o
+                           JOIN jobs j ON j.job_id=o.job_id
+                           WHERE o.source_id=? AND o.active=1
+                             AND (j.record_kind='atomic' OR j.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN'))""",
+                       (source_id,)).fetchone()[0] or 0
+    return {
+        "recruitmentRecords": int(raw["records"] or 0),
+        "companies": int(raw["companies"] or 0),
+        "atomicRecords": int(kinds["atomic_records"] or 0),
+        "collectionRecords": int(kinds["collection_records"] or 0),
+        "unresolvedRecords": int(kinds["unresolved_records"] or 0),
+        "splitOpenings": int(split),
+        "visibleRows": int(kinds["atomic_records"] or 0) + int(split),
+        "activeVisibleRows": int(active),
+    }
+
+
+def get_company_source_registry_rows(include_pending=False):
+    """Return public company-source health plus auditable ingestion counts."""
+    c = conn()
+    where = "" if include_pending else "WHERE r.review_status IN ('verified','paused')"
+    rows = c.execute(f"SELECT r.*,s.state AS source_state,s.detail AS source_detail,"
+                     "s.last_success_at AS source_last_success_at,s.last_attempt_at AS source_last_attempt_at,"
+                     "s.job_count AS source_job_count,s.consecutive_failures AS source_failures "
+                     "FROM company_source_registry r LEFT JOIN source_status s ON s.source_id=r.source_id "
+                     f"{where} ORDER BY r.source_priority ASC,r.company_name ASC").fetchall()
+    result = []
+    for row in rows:
+        metrics = _company_source_metrics(c, row["source_id"])
+        item = dict(row)
+        item.update(metrics)
+        item["state"] = item.get("source_state") or item.get("health_status") or "not_run"
+        item["detail"] = item.get("source_detail") or item.get("health_detail") or ""
+        item["lastSuccessAt"] = item.get("source_last_success_at") or item.get("last_success_at")
+        item["lastAttemptAt"] = item.get("source_last_attempt_at") or item.get("last_attempt_at")
+        item["jobCount"] = int(item.get("source_job_count") or item["recruitmentRecords"])
+        item["consecutiveFailures"] = int(item.get("source_failures") or item.get("consecutive_failures") or 0)
+        item["rawRecords"] = item["recruitmentRecords"]
+        item["companyCount"] = item["companies"]
+        item["independentJobCount"] = int(item.get("last_independent_job_count") or item["visibleRows"])
+        result.append(item)
+    c.close()
+    return result
+
+
+def record_company_source_sync(source_id, state, recruitment_count, independent_job_count,
+                               new_count=0, changed_count=0, closed_count=0,
+                               reopened_count=0, snapshot_tag="", error="",
+                               trigger_kind="scheduler", adapter_type="", duration_ms=0,
+                               attempt_number=1, error_code="", processing_status=""):
+    """Persist one source run and update its durable health counters atomically."""
+    ts = now_iso()
+    c = conn()
+    current = c.execute("""SELECT consecutive_failures,source_priority
+                           FROM company_source_registry WHERE source_id=?""",
+                        (source_id,)).fetchone()
+    failure_states = {"error", "quarantined", "retrying"}
+    current_failures = int(current["consecutive_failures"] if current else 0)
+    failures = 0 if state == "healthy" else (
+        current_failures + 1 if state in failure_states else current_failures)
+    if not processing_status:
+        processing_status = {
+            "healthy": "ready",
+            "adapter_pending": "waiting_adapter",
+            "authorization_required": "waiting_authorization",
+            "paused": "paused",
+            "quarantined": "quarantined",
+            "retrying": "retry_scheduled",
+            "error": "retry_scheduled",
+        }.get(state, "ready")
+    priority = int(current["source_priority"] if current else 50)
+    interval_minutes = 60 if priority <= 20 else (180 if priority <= 50 else 360)
+    try:
+        attempt_number = max(1, int(attempt_number or 1))
+        duration_ms = max(0, int(duration_ms or 0))
+    except (TypeError, ValueError):
+        attempt_number, duration_ms = 1, 0
+    retry_after = None
+    if state in failure_states:
+        retry_minutes = min(360, 5 * (2 ** max(0, min(failures - 1, 6))))
+        retry_after = (datetime.datetime.now(TZ) + datetime.timedelta(
+            minutes=retry_minutes)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    next_poll = (datetime.datetime.now(TZ) + datetime.timedelta(
+        minutes=interval_minutes)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    c.execute("""INSERT INTO company_source_sync_runs(
+        source_id,run_at,snapshot_tag,state,recruitment_count,independent_job_count,
+        new_count,changed_count,closed_count,reopened_count,trigger_kind,adapter_type,
+        duration_ms,attempt_number,error)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (source_id, ts, snapshot_tag, state, recruitment_count, independent_job_count,
+         new_count, changed_count, closed_count, reopened_count,
+         str(trigger_kind or "scheduler")[:40], str(adapter_type or "")[:60],
+         duration_ms, attempt_number, str(error or "")[:500]))
+    c.execute("""UPDATE company_source_registry
+        SET health_status=?,health_detail=?,last_success_at=CASE WHEN ?='healthy' THEN ? ELSE last_success_at END,
+            last_attempt_at=?,last_job_count=?,last_recruitment_count=?,last_independent_job_count=?,
+            consecutive_failures=?,last_snapshot_tag=?,processing_status=?,next_poll_at=?,
+            retry_after_at=?,last_run_duration_ms=?,last_error_code=?,updated_at=?
+        WHERE source_id=?""",
+        (state, str(error or "")[:500], state, ts, ts, recruitment_count, recruitment_count,
+         independent_job_count, failures, snapshot_tag, processing_status, next_poll,
+         retry_after, duration_ms, str(error_code or "")[:80] or None, ts, source_id))
+    c.commit(); c.close()
+    return {"state": state, "closed": int(closed_count), "reopened": int(reopened_count)}
+
+
+def mark_company_source_processing(source_id, status="syncing"):
+    """Expose an in-flight source state without manufacturing a completed run."""
+    allowed = {
+        "queued", "syncing", "normalizing", "ready", "waiting_adapter",
+        "waiting_authorization", "retry_scheduled", "quarantined", "paused",
+    }
+    if status not in allowed:
+        return False
+    c = conn()
+    changed = c.execute("""UPDATE company_source_registry
+                           SET processing_status=?,updated_at=? WHERE source_id=?""",
+                        (status, now_iso(), source_id)).rowcount
+    c.commit(); c.close()
+    return bool(changed)
+
+
+def list_company_source_sync_runs(source_id="", limit=50):
+    c = conn()
+    if source_id:
+        rows = c.execute("""SELECT * FROM company_source_sync_runs WHERE source_id=?
+                            ORDER BY run_at DESC LIMIT ?""", (source_id, max(1, min(int(limit), 200)))).fetchall()
+    else:
+        rows = c.execute("""SELECT * FROM company_source_sync_runs
+                            ORDER BY run_at DESC LIMIT ?""", (max(1, min(int(limit), 200)),)).fetchall()
+    c.close()
+    return [dict(row) for row in rows]
+
+
+def upsert_source_discovery_candidate(candidate):
+    """Upsert a real discovered source into the pending review pool."""
+    candidate = dict(candidate or {})
+    domain = company_domain(candidate.get("company_domain") or candidate.get("evidence_url"))
+    evidence_url = canonical_job_url(candidate.get("evidence_url") or "")
+    if len(str(candidate.get("company_name") or "").strip()) < 2 or not domain or not evidence_url:
+        return "invalid", None
+    detected = str(candidate.get("detected_ats_type") or "generic_site").strip().lower()
+    tenant = str(candidate.get("tenant_key") or "").strip()
+    candidate_id = str(candidate.get("candidate_id") or
+                        "dc_" + hashlib.sha256((domain + "\0" + detected + "\0" + tenant + "\0" + evidence_url).encode("utf-8")).hexdigest()[:24])
+    ts = now_iso()
+    c = conn()
+    existing = c.execute("""SELECT candidate_id FROM source_discovery_candidates
+                            WHERE company_domain=? AND detected_ats_type=? AND COALESCE(tenant_key,'')=? AND evidence_url=?""",
+                         (domain, detected, tenant, evidence_url)).fetchone()
+    if existing:
+        c.execute("""UPDATE source_discovery_candidates
+                     SET last_seen_at=?,occurrence_count=occurrence_count+1,confidence=MAX(confidence,?),
+                         careers_url=COALESCE(NULLIF(? ,''),careers_url),reason=COALESCE(NULLIF(? ,''),reason)
+                     WHERE candidate_id=?""",
+                  (ts, float(candidate.get("confidence") or 0), candidate.get("careers_url") or "",
+                   str(candidate.get("reason") or "")[:500], existing["candidate_id"]))
+        candidate_id = existing["candidate_id"]
+    else:
+        c.execute("""INSERT INTO source_discovery_candidates(
+            candidate_id,company_id,company_name,company_domain,careers_url,detected_ats_type,
+            tenant_key,discovery_source,evidence_url,confidence,status,reason,first_seen_at,last_seen_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,?,?)""",
+                  (candidate_id, candidate.get("company_id") or company_key(candidate["company_name"]),
+                   str(candidate["company_name"]).strip(), domain,
+                   canonical_job_url(candidate.get("careers_url") or ""),
+                   detected, tenant, str(candidate.get("discovery_source") or "job_apply_url"),
+                   evidence_url, float(candidate.get("confidence") or 0),
+                   str(candidate.get("reason") or "")[:500], ts, ts))
+    company_id = candidate.get("company_id") or company_key(candidate["company_name"])
+    c.execute("""INSERT INTO company_source_evidence(
+            company_id,company_name,evidence_url,evidence_domain,detected_ats_type,
+            tenant_key,discovery_source,confidence,first_seen_at,last_seen_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(company_id,evidence_url) DO UPDATE SET
+            company_name=excluded.company_name,
+            evidence_domain=excluded.evidence_domain,
+            detected_ats_type=excluded.detected_ats_type,
+            tenant_key=excluded.tenant_key,
+            discovery_source=excluded.discovery_source,
+            confidence=MAX(company_source_evidence.confidence,excluded.confidence),
+            last_seen_at=excluded.last_seen_at,
+            occurrence_count=company_source_evidence.occurrence_count+1""", (
+        company_id, str(candidate["company_name"]).strip(), evidence_url, domain,
+        detected, tenant, str(candidate.get("discovery_source") or "job_apply_url"),
+        float(candidate.get("confidence") or 0), ts, ts,
+    ))
+    c.commit()
+    row = c.execute("SELECT * FROM source_discovery_candidates WHERE candidate_id=?", (candidate_id,)).fetchone()
+    c.close()
+    return "ok", dict(row)
+
+
+def list_source_discovery_candidates(status="", limit=100):
+    c = conn()
+    if status:
+        rows = c.execute("""SELECT * FROM source_discovery_candidates WHERE status=?
+                            ORDER BY confidence DESC,last_seen_at DESC LIMIT ?""",
+                         (status, max(1, min(int(limit), 500)))).fetchall()
+    else:
+        rows = c.execute("""SELECT * FROM source_discovery_candidates
+                            ORDER BY confidence DESC,last_seen_at DESC LIMIT ?""",
+                         (max(1, min(int(limit), 500)),)).fetchall()
+    c.close()
+    return [dict(row) for row in rows]
+
+
+def count_source_discovery_candidates(status=""):
+    """Return the full review-queue size without applying the UI page limit."""
+    c = conn()
+    if status:
+        row = c.execute(
+            "SELECT COUNT(*) AS total,COUNT(DISTINCT company_id) AS companies "
+            "FROM source_discovery_candidates WHERE status=?",
+            (status,),
+        ).fetchone()
+    else:
+        row = c.execute(
+            "SELECT COUNT(*) AS total,COUNT(DISTINCT company_id) AS companies "
+            "FROM source_discovery_candidates"
+        ).fetchone()
+    c.close()
+    return {
+        "total": int(row["total"] or 0),
+        "companies": int(row["companies"] or 0),
+    }
+
+
+def upsert_source_company_leads(source_id, leads):
+    """Persist company-level recruitment evidence without creating fake jobs."""
+    leads = [dict(lead) for lead in (leads or []) if isinstance(lead, dict)]
+    if not leads:
+        raise ValueError("empty_company_leads")
+    ts = now_iso()
+    c = conn()
+    existing = {
+        row["lead_key"]: dict(row)
+        for row in c.execute(
+            "SELECT * FROM source_company_leads WHERE source_id=?", (source_id,)
+        )
+    }
+    active_before = sum(int(row.get("active") or 0) for row in existing.values())
+    safe_to_deactivate = (
+        active_before == 0
+        or len(leads) >= max(5, int(active_before * 0.35))
+    )
+    if safe_to_deactivate:
+        c.execute(
+            "UPDATE source_company_leads SET active=0 WHERE source_id=?",
+            (source_id,),
+        )
+    new_count = changed_count = 0
+    fields = (
+        "company", "industry", "company_nature", "batch", "jiebie",
+        "apply_url", "apply_instruction", "recruit_status",
+    )
+    for lead in leads:
+        lead_key = str(lead.get("lead_key") or "").strip()
+        company = str(lead.get("company") or "").strip()
+        if not lead_key or len(company) < 2:
+            continue
+        old = existing.get(lead_key)
+        values = [str(lead.get(field) or "").strip() for field in fields]
+        if old is None:
+            new_count += 1
+        elif any(str(old.get(field) or "") != value
+                 for field, value in zip(fields, values)):
+            changed_count += 1
+        c.execute("""INSERT INTO source_company_leads(
+                source_id,lead_key,company,industry,company_nature,batch,jiebie,
+                apply_url,apply_instruction,recruit_status,first_seen_at,last_seen_at,active)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)
+            ON CONFLICT(source_id,lead_key) DO UPDATE SET
+                company=excluded.company,industry=excluded.industry,
+                company_nature=excluded.company_nature,batch=excluded.batch,
+                jiebie=excluded.jiebie,apply_url=excluded.apply_url,
+                apply_instruction=excluded.apply_instruction,
+                recruit_status=excluded.recruit_status,
+                last_seen_at=excluded.last_seen_at,active=1""", (
+            source_id, lead_key, *values, ts, ts,
+        ))
+    c.commit()
+    active_after = int(c.execute(
+        "SELECT COUNT(*) FROM source_company_leads "
+        "WHERE source_id=? AND active=1", (source_id,)
+    ).fetchone()[0] or 0)
+    c.close()
+    for lead in leads:
+        apply_url = canonical_job_url(lead.get("apply_url") or "")
+        if not apply_url:
+            continue
+        detected = __import__("source_registry").detect_ats(apply_url)
+        upsert_source_discovery_candidate({
+            "company_id": company_key(lead.get("company")),
+            "company_name": lead.get("company"),
+            "company_domain": company_domain(apply_url),
+            "careers_url": apply_url,
+            "detected_ats_type": detected["ats_type"],
+            "tenant_key": detected["tenant_key"],
+            "discovery_source": f"company_lead:{source_id}",
+            "evidence_url": apply_url,
+            "confidence": detected["confidence"],
+            "reason": "；".join(detected["evidence"]),
+        })
+    return {
+        "rows": active_after,
+        "new": new_count,
+        "changed": changed_count,
+        "deactivationSuppressed": not safe_to_deactivate,
+    }
+
+
+def refresh_company_source_assets():
+    """Materialize every source-backed company without promoting unverified URLs.
+
+    The asset pool is deliberately append-preserving: if an upstream document
+    is accidentally cleared, companies missing from the current snapshot are
+    marked historical and retained instead of being deleted.
+    """
+    c = conn()
+    companies = c.execute("""WITH source_entities AS (
+            SELECT company,'job:' || job_id AS record_key,source_id,
+                   first_seen_at,last_seen_at
+              FROM job_source_records
+            UNION ALL
+            SELECT company,'lead:' || lead_key AS record_key,source_id,
+                   first_seen_at,last_seen_at
+              FROM source_company_leads
+        ), name_counts AS (
+            SELECT company_key(company) AS company_id,TRIM(company) AS company_name,
+                   COUNT(*) AS name_count,MIN(first_seen_at) AS first_seen_at,
+                   MAX(last_seen_at) AS last_seen_at
+              FROM source_entities
+             WHERE TRIM(COALESCE(company,''))<>''
+             GROUP BY company_key(company),TRIM(company)
+        ), ranked AS (
+            SELECT *,ROW_NUMBER() OVER (
+                PARTITION BY company_id
+                ORDER BY name_count DESC,LENGTH(company_name) DESC,company_name ASC
+            ) AS rank_number
+              FROM name_counts
+        ), metrics AS (
+            SELECT company_key(company) AS company_id,
+                   COUNT(DISTINCT record_key) AS recruitment_records,
+                   COUNT(DISTINCT source_id) AS evidence_source_count,
+                   GROUP_CONCAT(DISTINCT source_id) AS evidence_sources,
+                   MIN(first_seen_at) AS first_seen_at,
+                   MAX(last_seen_at) AS last_seen_at
+              FROM source_entities
+             WHERE TRIM(COALESCE(company,''))<>''
+             GROUP BY company_key(company)
+        )
+        SELECT ranked.company_id,ranked.company_name,metrics.*
+          FROM ranked JOIN metrics USING(company_id)
+         WHERE ranked.rank_number=1
+         ORDER BY ranked.company_name""").fetchall()
+
+    current_company_ids = {row["company_id"] for row in companies}
+    active_rows = c.execute("""SELECT company_id,SUM(n) AS n FROM (
+            SELECT company_key(company) AS company_id,COUNT(*) AS n
+              FROM jobs
+             WHERE TRIM(COALESCE(company,''))<>''
+               AND COALESCE(deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
+             GROUP BY company_key(company)
+            UNION ALL
+            SELECT company_key(company) AS company_id,COUNT(*) AS n
+              FROM source_company_leads
+             WHERE active=1 AND TRIM(COALESCE(company,''))<>''
+             GROUP BY company_key(company)
+        ) GROUP BY company_id""").fetchall()
+    active_by_company = {row["company_id"]: int(row["n"] or 0) for row in active_rows}
+    visible_rows = c.execute(_company_catalog_cte() + """
+        SELECT company_key(company) AS company_id,COUNT(*) AS n
+          FROM company_jobs GROUP BY company_key(company)""").fetchall()
+    visible_by_company = {row["company_id"]: int(row["n"] or 0) for row in visible_rows}
+
+    candidate_rows = c.execute("""SELECT * FROM company_source_evidence
+          ORDER BY company_id ASC,
+                   CASE WHEN detected_ats_type<>'generic_site' THEN 0 ELSE 1 END,
+                   confidence DESC,occurrence_count DESC,last_seen_at DESC""").fetchall()
+    candidates = {}
+    candidate_counts = {}
+    candidate_urls = {}
+    for row in candidate_rows:
+        company_id = row["company_id"] or company_key(row["company_name"])
+        candidate_counts[company_id] = candidate_counts.get(company_id, 0) + 1
+        candidate_urls.setdefault(company_id, set()).add(row["evidence_url"])
+        candidates.setdefault(company_id, dict(row))
+
+    registry_rows = c.execute("""SELECT * FROM company_source_registry
+          WHERE review_status IN ('verified','paused','pending')
+          ORDER BY company_id ASC,
+                   CASE review_status WHEN 'verified' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
+                   sync_enabled DESC,source_priority ASC,updated_at DESC""").fetchall()
+    registry = {}
+    for row in registry_rows:
+        registry.setdefault(row["company_id"], dict(row))
+
+    ts = now_iso()
+    c.execute("""UPDATE company_source_assets
+                    SET identity_status='historical_preserved',refreshed_at=?
+                  WHERE identity_status<>'historical_preserved'""", (ts,))
+    for row in companies:
+        company_id = row["company_id"]
+        candidate = candidates.get(company_id, {})
+        registered = registry.get(company_id, {})
+        evidence_url = (
+            registered.get("careers_url") or candidate.get("careers_url")
+            or candidate.get("evidence_url") or ""
+        )
+        evidence_domain = company_domain(
+            registered.get("company_domain") or candidate.get("company_domain")
+            or evidence_url
+        )
+        review_status = registered.get("review_status")
+        if review_status == "verified":
+            official_status = "verified"
+        elif review_status == "paused":
+            official_status = "paused"
+        elif candidate.get("detected_ats_type") not in (None, "", "generic_site"):
+            official_status = "ats_candidate"
+        elif evidence_url:
+            official_status = "link_candidate"
+        else:
+            official_status = "document_only"
+        ats_type = (
+            registered.get("ats_type") or candidate.get("detected_ats_type")
+            or "unknown"
+        )
+        evidence_sources = sorted(filter(
+            None, str(row["evidence_sources"] or "").split(",")
+        ))
+        active_count = active_by_company.get(company_id, 0)
+        visible_count = visible_by_company.get(company_id, 0)
+        c.execute("""INSERT INTO company_source_assets(
+                company_id,company_name,identity_status,official_source_status,
+                detected_ats_type,tenant_key,best_evidence_url,best_evidence_domain,
+                canonical_source_id,evidence_sources,evidence_url_count,candidate_count,
+                recruitment_record_count,active_recruitment_count,independent_job_count,
+                current_open_job_count,first_seen_at,last_seen_at,refreshed_at)
+            VALUES(?,?,'source_backed',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(company_id) DO UPDATE SET
+                company_name=excluded.company_name,
+                identity_status='source_backed',
+                official_source_status=excluded.official_source_status,
+                detected_ats_type=excluded.detected_ats_type,
+                tenant_key=excluded.tenant_key,
+                best_evidence_url=excluded.best_evidence_url,
+                best_evidence_domain=excluded.best_evidence_domain,
+                canonical_source_id=excluded.canonical_source_id,
+                evidence_sources=excluded.evidence_sources,
+                evidence_url_count=excluded.evidence_url_count,
+                candidate_count=excluded.candidate_count,
+                recruitment_record_count=excluded.recruitment_record_count,
+                active_recruitment_count=excluded.active_recruitment_count,
+                independent_job_count=excluded.independent_job_count,
+                current_open_job_count=excluded.current_open_job_count,
+                first_seen_at=COALESCE(company_source_assets.first_seen_at,excluded.first_seen_at),
+                last_seen_at=excluded.last_seen_at,
+                refreshed_at=excluded.refreshed_at""", (
+            company_id, row["company_name"], official_status, ats_type,
+            registered.get("tenant_key") or candidate.get("tenant_key") or "",
+            evidence_url, evidence_domain, registered.get("source_id"),
+            json.dumps(evidence_sources, ensure_ascii=False),
+            len(candidate_urls.get(company_id, set())),
+            candidate_counts.get(company_id, 0),
+            int(row["recruitment_records"] or 0), active_count, visible_count,
+            visible_count, row["first_seen_at"], row["last_seen_at"], ts,
+        ))
+    c.commit()
+    totals = c.execute("""SELECT COUNT(*) AS total,
+            SUM(identity_status='source_backed') AS current_assets,
+            SUM(official_source_status='verified') AS verified,
+            SUM(official_source_status='ats_candidate') AS ats_candidates,
+            SUM(official_source_status='link_candidate') AS link_candidates,
+            SUM(official_source_status='document_only') AS document_only,
+            SUM(identity_status='historical_preserved') AS historical_preserved
+          FROM company_source_assets""").fetchone()
+    c.close()
+    return {key: int(totals[key] or 0) for key in totals.keys()}
+
+
+def list_company_source_assets(keyword="", status="", page=1, page_size=100):
+    """Return a searchable page of the complete superadmin-only asset pool."""
+    page = max(1, int(page or 1))
+    page_size = max(20, min(int(page_size or 100), 200))
+    where, params = [], []
+    keyword = str(keyword or "").strip()
+    if keyword:
+        term = "%" + keyword + "%"
+        where.append("""(company_name LIKE ? OR best_evidence_domain LIKE ?
+                         OR best_evidence_url LIKE ? OR detected_ats_type LIKE ?)""")
+        params.extend([term, term, term, term])
+    allowed_statuses = {
+        "verified", "paused", "ats_candidate", "link_candidate",
+        "document_only", "historical_preserved",
+    }
+    if status in allowed_statuses:
+        if status == "historical_preserved":
+            where.append("identity_status='historical_preserved'")
+        else:
+            where.append("official_source_status=?")
+            params.append(status)
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    c = conn()
+    total = int(c.execute(
+        "SELECT COUNT(*) FROM company_source_assets" + clause, params
+    ).fetchone()[0] or 0)
+    rows = c.execute("""SELECT * FROM company_source_assets""" + clause + """
+        ORDER BY CASE official_source_status
+                   WHEN 'verified' THEN 0 WHEN 'ats_candidate' THEN 1
+                   WHEN 'link_candidate' THEN 2 WHEN 'document_only' THEN 3 ELSE 4 END,
+                 active_recruitment_count DESC,company_name ASC
+        LIMIT ? OFFSET ?""", params + [page_size, (page - 1) * page_size]).fetchall()
+    summary = c.execute("""SELECT COUNT(*) AS total,
+            SUM(identity_status='source_backed') AS current_assets,
+            SUM(official_source_status='verified') AS verified,
+            SUM(official_source_status='ats_candidate') AS ats_candidates,
+            SUM(official_source_status='link_candidate') AS link_candidates,
+            SUM(official_source_status='document_only') AS document_only,
+            SUM(identity_status='historical_preserved') AS historical_preserved,
+            SUM(active_recruitment_count>0) AS active_companies,
+            SUM(candidate_count>0) AS with_link_evidence,
+            (SELECT COUNT(*) FROM source_discovery_candidates
+              WHERE status='pending') AS pending_candidate_evidence,
+            (SELECT COUNT(DISTINCT company_id) FROM source_discovery_candidates
+              WHERE status='pending') AS pending_candidate_companies
+          FROM company_source_assets""").fetchone()
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["evidence_sources"] = json.loads(item.get("evidence_sources") or "[]")
+        except (TypeError, ValueError):
+            item["evidence_sources"] = []
+        items.append(item)
+    c.close()
+    return {
+        "items": items,
+        "page": page,
+        "pageSize": page_size,
+        "total": total,
+        "totalPages": max(1, (total + page_size - 1) // page_size),
+        "summary": {key: int(summary[key] or 0) for key in summary.keys()},
+        "definition": "全部规范化公司实体均已收录到来源监控库；只有官网或 ATS 访问验证成功后才启用自动轮询，表格清空不会删除历史公司资产。",
+    }
+
+
+def review_source_discovery_candidate(candidate_id, actor_user_id, decision):
+    if decision not in ("approved", "rejected", "duplicate"):
+        return "invalid", None
+    c = conn()
+    row = c.execute("SELECT * FROM source_discovery_candidates WHERE candidate_id=?", (candidate_id,)).fetchone()
+    if not row:
+        c.close()
+        return "not_found", None
+    ts = now_iso()
+    c.execute("""UPDATE source_discovery_candidates SET status=?,reviewed_by=?,reviewed_at=?
+                 WHERE candidate_id=?""", (decision, actor_user_id, ts, candidate_id))
+    c.commit(); c.close()
+    if decision == "approved":
+        status, source = upsert_company_source({
+            "source_id": "company:" + row["candidate_id"],
+            "company_id": row["company_id"],
+            "company_name": row["company_name"],
+            "company_domain": row["company_domain"],
+            "careers_url": row["careers_url"] or row["evidence_url"],
+            "ats_type": row["detected_ats_type"],
+            "tenant_key": row["tenant_key"],
+            "discovery_source": row["discovery_source"],
+            "review_status": "verified",
+        }, actor_user_id=actor_user_id, review_status="verified")
+        return status, source
+    return "ok", dict(row)
+
 def get_source_statuses():
     c = conn()
     rows = c.execute("SELECT * FROM source_status ORDER BY source_id").fetchall()
     c.close()
     return [dict(r) for r in rows]
+
+def get_source_ingestion_audit():
+    """Return one auditable count set for all ten registered document sources.
+
+    The source rows are deliberately kept separate from the public opportunity
+    view.  This makes the numbers explainable: ``rawRecords`` is what has been
+    normalized into ``job_source_records``; ``recruitmentRecords`` is the
+    de-duplicated shared ``jobs`` entity; ``visibleRows`` follows the same
+    direct/split/pending-split formula as the public job catalog.  A missing or
+    failed source is reported with zero *new* rows but never removes its
+    historical source records.
+    """
+    document_path = os.path.join(config.APP_DIR, "document_sources.json")
+    try:
+        documents = json.load(open(document_path, "r", encoding="utf-8")).get("sources", [])
+    except (OSError, ValueError, TypeError):
+        documents = []
+    document_by_id = {row.get("id"): row for row in documents if row.get("id")}
+    status_by_id = {row["source_id"]: row for row in get_source_statuses()}
+
+    c = conn()
+    rows = []
+    for source in config.SOURCES:
+        sid = source["id"]
+        pattern = '%"' + sid + '"%'
+        raw = c.execute("""SELECT COUNT(*) AS n,
+                COUNT(DISTINCT company_key(company)) AS companies
+              FROM (
+                SELECT company FROM job_source_records WHERE source_id=?
+                UNION ALL
+                SELECT company FROM source_company_leads WHERE source_id=?
+              )""", (sid, sid)).fetchone()
+        lead_count = int(c.execute(
+            "SELECT COUNT(*) FROM source_company_leads WHERE source_id=?",
+            (sid,),
+        ).fetchone()[0] or 0)
+        kinds = c.execute(
+            """SELECT j.record_kind,COUNT(DISTINCT r.job_id) AS n
+               FROM job_source_records r JOIN jobs j ON j.job_id=r.job_id
+               WHERE r.source_id=? GROUP BY j.record_kind""", (sid,)).fetchall()
+        kind_counts = {row["record_kind"]: int(row["n"] or 0) for row in kinds}
+        occurrence = c.execute(
+            "SELECT COUNT(*) AS total,SUM(CASE WHEN active=1 THEN 1 ELSE 0 END) AS active "
+            "FROM job_source_occurrences WHERE source_id=?", (sid,)).fetchone()
+        source_filter = "j.sources LIKE ?"
+        # Direct rows and explicit multi-position scope rows are mutually
+        # exclusive with accepted child openings.
+        direct_sql = f"""SELECT COUNT(*) FROM jobs j
+            WHERE {source_filter}
+              AND NOT EXISTS (
+                SELECT 1 FROM job_openings child
+                WHERE child.parent_job_id=j.job_id
+                  AND child.review_status IN ('structured','verified')
+                  AND TRIM(COALESCE(child.position,''))<>''
+              )
+              AND (is_single_position(j.position)=1
+                   OR j.data_quality='verified_public_platform_single_job')"""
+        pending_sql = f"""SELECT COUNT(*) FROM jobs j
+            WHERE {source_filter}
+              AND NOT EXISTS (
+                SELECT 1 FROM job_openings child
+                WHERE child.parent_job_id=j.job_id
+                  AND child.review_status IN ('structured','verified')
+                  AND TRIM(COALESCE(child.position,''))<>''
+              )
+              AND is_explicit_multi_position_scope(j.position)=1"""
+        split_sql = f"""SELECT COUNT(*) FROM job_openings o
+            JOIN jobs j ON j.job_id=o.parent_job_id
+            WHERE {source_filter}
+              AND o.review_status IN ('structured','verified')
+              AND TRIM(COALESCE(o.position,''))<>''"""
+        active_suffix = " AND COALESCE(j.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')"
+        active_direct_sql = direct_sql + active_suffix
+        active_pending_sql = pending_sql + active_suffix
+        active_split_sql = f"""SELECT COUNT(*) FROM job_openings o
+            JOIN jobs j ON j.job_id=o.parent_job_id
+            WHERE {source_filter}
+              AND o.review_status IN ('structured','verified')
+              AND TRIM(COALESCE(o.position,''))<>''
+              AND COALESCE(NULLIF(o.deadline_status,''),j.deadline_status,'UNKNOWN')
+                  NOT IN ('EXPIRED','OFFICIAL_CLOSED')"""
+        direct = int(c.execute(direct_sql, (pattern,)).fetchone()[0] or 0)
+        pending = int(c.execute(pending_sql, (pattern,)).fetchone()[0] or 0)
+        split = int(c.execute(split_sql, (pattern,)).fetchone()[0] or 0)
+        active_direct = int(c.execute(active_direct_sql, (pattern,)).fetchone()[0] or 0)
+        active_pending = int(c.execute(active_pending_sql, (pattern,)).fetchone()[0] or 0)
+        active_split = int(c.execute(active_split_sql, (pattern,)).fetchone()[0] or 0)
+        status = status_by_id.get(sid, {})
+        document = document_by_id.get(sid, {})
+        rows.append({
+            "sourceId": sid,
+            "name": source["name"],
+            "provider": document.get("provider") or source.get("kind") or "document",
+            "sourceUrl": document.get("url") or "",
+            "observedRecordCount": int(document.get("browserObservedRecords") or 0),
+            "upstreamClaimedRecords": int(
+                (document.get("upstreamClaimedCampusRecords") or 0)
+                + (document.get("upstreamClaimedInternshipRecords") or 0)
+            ),
+            "accessibleScope": document.get("accessibleScope") or "",
+            "registered": True,
+            "state": status.get("state") or "not_run",
+            "detail": status.get("detail") or "尚未运行",
+            "rawRecords": int(raw["n"] or 0),
+            "companies": int(raw["companies"] or 0),
+            "companyLeadRecords": lead_count,
+            "recruitmentRecords": int(raw["n"] or 0),
+            "atomicRecords": kind_counts.get("atomic", 0),
+            "collectionRecords": kind_counts.get("collection", 0),
+            "unresolvedRecords": kind_counts.get("unresolved", 0),
+            "totalOccurrences": int(occurrence["total"] or 0),
+            "activeOccurrences": int(occurrence["active"] or 0),
+            "splitOpenings": split,
+            "visibleRows": direct + pending + split,
+            "activeVisibleRows": active_direct + active_pending + active_split,
+            "lastSuccessAt": status.get("last_success_at"),
+            "lastAttemptAt": status.get("last_attempt_at"),
+            "lastSnapshotAt": status.get("last_successful_snapshot_at"),
+            "jobCount": int(status.get("job_count") or 0),
+            "consecutiveFailures": int(status.get("consecutive_failures") or 0),
+        })
+    shared_company_count = int(c.execute(
+        """SELECT COUNT(DISTINCT company_key(company)) FROM (
+              SELECT company FROM jobs
+              UNION ALL
+              SELECT company FROM source_company_leads
+            ) WHERE TRIM(COALESCE(company,''))<>''""").fetchone()[0] or 0)
+    c.close()
+
+    catalog = get_job_catalog_stats()
+    return {
+        "generatedAt": now_iso(),
+        "registeredSources": len(rows),
+        "sourcesWithRecords": sum(1 for row in rows if row["rawRecords"] > 0),
+        "totals": {
+            "rawRecords": sum(row["rawRecords"] for row in rows),
+            "companies": shared_company_count,
+            "recruitmentRecords": catalog["recruitmentRecords"],
+            "directJobs": catalog["directJobs"],
+            "splitJobs": catalog["splitJobs"],
+            "pendingSplitRows": catalog["pendingSplitRows"],
+            "unpublishedRows": catalog["unpublishedRows"],
+            "visibleRows": catalog["visibleRows"],
+            "activeVisibleRows": catalog.get("activeVisibleRows", catalog["visibleRows"]),
+            "sourceRecords": catalog["sourceRecords"],
+            "sourceOccurrences": catalog["sourceOccurrences"],
+        },
+        "sources": rows,
+    }
 
 def get_source_management_rows():
     """Superadmin-only source registry with health and reauthorization state."""
@@ -3030,6 +5776,40 @@ def get_source_management_rows():
     overrides = {row["source_id"]: dict(row) for row in c.execute("SELECT * FROM source_overrides")}
     credentials = {row["provider"]: dict(row) for row in c.execute(
         "SELECT provider,state,granted_at,last_verified_at,expires_at,last_error,updated_at FROM source_credentials")}
+    access_checks = {row["source_id"]: dict(row) for row in c.execute(
+        "SELECT source_id,state,checked_at,error FROM source_access_checks")}
+    source_counts = {
+        row["source_id"]: {
+            "records": int(row["records"] or 0),
+            "companies": int(row["companies"] or 0),
+        }
+        for row in c.execute(
+            """SELECT source_id,
+                      COUNT(*) AS records,
+                      COUNT(DISTINCT NULLIF(TRIM(company),'')) AS companies
+                 FROM job_source_records
+                GROUP BY source_id"""
+        )
+    }
+    lead_counts = {
+        row["source_id"]: int(row["records"] or 0)
+        for row in c.execute(
+            """SELECT source_id,COUNT(*) AS records
+                 FROM source_company_leads GROUP BY source_id"""
+        )
+    }
+    company_counts = {
+        row["source_id"]: int(row["companies"] or 0)
+        for row in c.execute(
+            """SELECT source_id,COUNT(DISTINCT company_key(company)) AS companies
+                 FROM (
+                   SELECT source_id,company FROM job_source_records
+                   UNION ALL
+                   SELECT source_id,company FROM source_company_leads
+                 )
+                GROUP BY source_id"""
+        )
+    }
     latest_sessions = {}
     for row in c.execute("""SELECT * FROM source_authorization_sessions
                             ORDER BY created_at DESC"""):
@@ -3043,7 +5823,15 @@ def get_source_management_rows():
             "sourceId": source["id"], "name": source["name"],
             "provider": document.get("provider") or source.get("kind") or "document",
             "sourceUrl": document.get("url") or "", "capability": "client_sync",
-            "requiresLogin": True,
+            "requiresLogin": bool(document.get(
+                "requiresLogin", source.get("requires_login", True))),
+            "publicBrowserCapture": bool(document.get("publicBrowserCapture", False)),
+            "observedRecordCount": int(document.get("browserObservedRecords") or 0),
+            "upstreamClaimedRecords": int(
+                (document.get("upstreamClaimedCampusRecords") or 0)
+                + (document.get("upstreamClaimedInternshipRecords") or 0)
+            ),
+            "accessibleScope": document.get("accessibleScope") or "",
         })
     for source in config.PUBLIC_SOURCE_CATALOG:
         if source.get("status") != "active":
@@ -3074,7 +5862,11 @@ def get_source_management_rows():
                 "sessionId": latest_session["session_id"],
                 "status": latest_session["status"],
                 "expiresAt": latest_session["expires_at"],
+                "interactionMode": latest_session.get("interaction_mode") or "qr",
             }
+        access_check = access_checks.get(source["sourceId"], {})
+        source_count = source_counts.get(source["sourceId"], {})
+        lead_count = lead_counts.get(source["sourceId"], 0)
         result.append({
             **source,
             "sourceUrl": override.get("source_url") or source["sourceUrl"],
@@ -3084,6 +5876,9 @@ def get_source_management_rows():
             "state": state,
             "detail": status.get("detail") or "尚未运行",
             "jobCount": int(status.get("job_count") or 0),
+            "recordCount": int(source_count.get("records") or 0) + lead_count,
+            "companyCount": company_counts.get(source["sourceId"], 0),
+            "companyLeadCount": lead_count,
             "lastSuccessAt": status.get("last_success_at"),
             "lastAttemptAt": status.get("last_attempt_at"),
             "lastSnapshotAt": status.get("last_successful_snapshot_at"),
@@ -3094,6 +5889,9 @@ def get_source_management_rows():
             "providerLastVerifiedAt": credential.get("last_verified_at"),
             "providerCredentialExpiresAt": credential.get("expires_at"),
             "providerCredentialError": credential.get("last_error") or "",
+            "accessState": access_check.get("state") or "not_checked",
+            "accessCheckedAt": access_check.get("checked_at"),
+            "accessError": access_check.get("error") or "",
             "authorizationScopeCount": sum(
                 1 for candidate in registry if candidate["provider"] == source["provider"]
             ),
@@ -3153,6 +5951,7 @@ def get_source_authorization_session(session_id):
         "expiresAt": item["expires_at"],
         "completedAt": item.get("completed_at"),
         "lastError": item.get("last_error") or "",
+        "interactionMode": item.get("interaction_mode") or "qr",
         "screenshotAvailable": source_authorization_screenshot_exists(session_id),
     }
 
@@ -3165,6 +5964,27 @@ def set_source_authorization_worker(session_id, worker_pid):
     c = conn()
     c.execute("""UPDATE source_authorization_sessions SET worker_pid=?,updated_at=?
                  WHERE session_id=?""", (int(worker_pid or 0), now_iso(), session_id))
+    c.commit(); c.close()
+
+def set_source_authorization_interaction(session_id, interaction_mode):
+    if interaction_mode not in ("qr", "feishu_sms"):
+        raise ValueError("invalid interaction mode")
+    c = conn()
+    c.execute("""UPDATE source_authorization_sessions
+                 SET interaction_mode=?,updated_at=? WHERE session_id=?""",
+              (interaction_mode, now_iso(), session_id))
+    c.commit(); c.close()
+    return get_source_authorization_session(session_id)
+
+def set_source_access_check(source_id, success, error=""):
+    state = "accessible" if success else (
+        "login_required" if str(error or "").startswith("login_required") else "error")
+    c = conn()
+    c.execute("""INSERT INTO source_access_checks(source_id,state,checked_at,error)
+                 VALUES(?,?,?,?)
+                 ON CONFLICT(source_id) DO UPDATE SET
+                   state=excluded.state,checked_at=excluded.checked_at,error=excluded.error""",
+              (source_id, state, now_iso(), str(error or "")[:500]))
     c.commit(); c.close()
 
 def update_source_authorization_session(session_id, status, last_error="", completed=False):
@@ -3320,9 +6140,12 @@ def set_source_baseline(source_id, job_count, capability="client_sync"):
     c.commit(); c.close()
 
 # ============ 来源级出现轨迹(单来源消失不关岗, 多来源联合才可关闭) ============
-def upsert_source_occurrence(source_id, source_job_key, job_id, snapshot_at=None):
+def upsert_source_occurrence(source_id, source_job_key, job_id,
+                             snapshot_at=None, connection=None):
     """记录/更新某来源内某岗位的出现。active=1 表示本轮快照仍可见。"""
-    c = conn(); ts = snapshot_at or now_iso()
+    own = connection is None
+    c = connection or conn()
+    ts = snapshot_at or now_iso()
     cur = c.execute("SELECT * FROM job_source_occurrences WHERE source_id=? AND source_job_key=?",
                     (source_id, source_job_key)).fetchone()
     if cur is None:
@@ -3332,7 +6155,9 @@ def upsert_source_occurrence(source_id, source_job_key, job_id, snapshot_at=None
         c.execute("""UPDATE job_source_occurrences SET job_id=?, last_seen_at=?, last_successful_snapshot_at=?, active=1
                      WHERE source_id=? AND source_job_key=?""",
                   (job_id, ts, ts, source_id, source_job_key))
-    c.commit(); c.close()
+    if own:
+        c.commit()
+        c.close()
 
 def deactivate_source_occurrences(source_id, still_active_keys):
     """将本轮快照中未出现的来源岗位标记为 active=0(消失)。绝不关岗, 仅记录轨迹。"""
@@ -3343,6 +6168,107 @@ def deactivate_source_occurrences(source_id, still_active_keys):
         c.execute("UPDATE job_source_occurrences SET active=0 WHERE source_id=? AND source_job_key=?", (source_id, k))
     c.commit(); c.close()
     return gone
+
+
+def reconcile_company_source_occurrences(source_id, still_active_keys,
+                                         sync_outcome=None, snapshot_id="",
+                                         company_id=None):
+    """Reconcile a verified public snapshot with quarantine protection.
+
+    Empty, partial or sharply reduced snapshots never close jobs. Only a
+    COMPLETE_SUCCESS for an OFFICIAL_PRIMARY company can advance an absence
+    streak, and a configurable number of consecutive complete absences is
+    required before closure.
+    """
+    c = conn()
+    try:
+        previous = c.execute(
+            "SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=? AND active=1",
+            (source_id,),
+        ).fetchone()[0] or 0
+        keys = set(still_active_keys or [])
+        if sync_outcome != "COMPLETE_SUCCESS":
+            return {"state": "failure_protected", "gone": 0, "closed": 0}
+        if previous and (
+                not keys
+                or (previous >= 3
+                    and len(keys) < previous * (1.0 - config.SOURCE_DROP_REVIEW_RATIO))):
+            return {"state": "quarantined", "gone": 0, "closed": 0}
+        registry = c.execute(
+            "SELECT company_id FROM company_source_registry WHERE source_id=?",
+            (source_id,),
+        ).fetchone()
+        company_id = company_id or (registry["company_id"] if registry else "")
+        migration = c.execute(
+            "SELECT migration_state FROM company_source_migrations WHERE company_id=?",
+            (company_id,),
+        ).fetchone()
+        if not migration or migration["migration_state"] != "OFFICIAL_PRIMARY":
+            return {"state": "shadow_protected", "gone": 0, "closed": 0}
+        rows = c.execute(
+            "SELECT source_job_key,job_id FROM job_source_occurrences WHERE source_id=? AND active=1",
+            (source_id,),
+        ).fetchall()
+        gone = [row for row in rows if row["source_job_key"] not in keys]
+        for active_key in keys:
+            c.execute(
+                """INSERT INTO source_job_absence_streaks(
+                     source_id,source_job_key,consecutive_complete_absences,
+                     last_complete_snapshot_id,updated_at)
+                   VALUES(?,?,0,?,?)
+                   ON CONFLICT(source_id,source_job_key) DO UPDATE SET
+                     consecutive_complete_absences=0,
+                     last_complete_snapshot_id=excluded.last_complete_snapshot_id,
+                     updated_at=excluded.updated_at""",
+                (source_id, active_key, snapshot_id or None, now_iso()),
+            )
+        closed = reopened = 0
+        ts = now_iso()
+        for row in gone:
+            current_streak = c.execute(
+                """SELECT consecutive_complete_absences
+                     FROM source_job_absence_streaks
+                    WHERE source_id=? AND source_job_key=?""",
+                (source_id, row["source_job_key"]),
+            ).fetchone()
+            streak = int(current_streak["consecutive_complete_absences"]
+                         if current_streak else 0) + 1
+            c.execute(
+                """INSERT INTO source_job_absence_streaks(
+                     source_id,source_job_key,canonical_job_id,
+                     consecutive_complete_absences,last_complete_snapshot_id,updated_at)
+                   VALUES(?,?,?,?,?,?)
+                   ON CONFLICT(source_id,source_job_key) DO UPDATE SET
+                     canonical_job_id=excluded.canonical_job_id,
+                     consecutive_complete_absences=excluded.consecutive_complete_absences,
+                     last_complete_snapshot_id=excluded.last_complete_snapshot_id,
+                     updated_at=excluded.updated_at""",
+                (source_id, row["source_job_key"], row["job_id"], streak,
+                 snapshot_id or None, ts),
+            )
+            if streak < config.SOURCE_CLOSE_MISSING_SUCCESSES:
+                continue
+            c.execute(
+                """UPDATE job_source_occurrences SET active=0
+                   WHERE source_id=? AND source_job_key=?""",
+                (source_id, row["source_job_key"]))
+            cursor = c.execute(
+                """UPDATE jobs SET deadline_status='OFFICIAL_CLOSED',days_left=0,
+                   recruit_status='已下线',last_change_at=?,job_version=job_version+1
+                   WHERE job_id=? AND deadline_status NOT IN ('OFFICIAL_CLOSED','CLOSED')""",
+                (ts, row["job_id"]))
+            if cursor.rowcount:
+                closed += 1
+        c.commit()
+        return {
+            "state": "healthy", "gone": len(gone), "closed": closed,
+            "reopened": reopened,
+        }
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 def count_source_occurrences(source_id, active=None):
     """统计某来源出现轨迹条数。active=None 全部; True 仅 active=1; False 仅 active=0。"""

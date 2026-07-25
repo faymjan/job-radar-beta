@@ -29,6 +29,19 @@ def _job_payload(item):
         "action": match.get("action_suggestion") or "",
     }
 
+def _outside_quiet_time(candidate, prefs):
+    start = datetime.time.fromisoformat(prefs.get("quietStart") or "22:00")
+    end = datetime.time.fromisoformat(prefs.get("quietEnd") or "08:00")
+    local_time = candidate.timetz().replace(tzinfo=None)
+    in_quiet = start <= local_time < end if start < end else (
+        local_time >= start or local_time < end)
+    if not in_quiet:
+        return candidate
+    end_candidate = candidate.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+    if start >= end and local_time >= start:
+        end_candidate += datetime.timedelta(days=1)
+    return end_candidate
+
 
 def prepare_vip_alerts(limit_per_user=5):
     """Queue one daily digest per active VIP; no SMTP call occurs here."""
@@ -67,8 +80,13 @@ def prepare_vip_alerts(limit_per_user=5):
         if not selected:
             skipped += 1
             continue
-        subject = f"岗见 · {len(selected)} 个新匹配岗位值得你查看"
-        available_at = store.now_iso() if prefs["frequency"] == "instant" else today + "T08:30:00+08:00"
+        subject = f"所向有信 · {len(selected)} 个新匹配岗位值得你查看"
+        if prefs["frequency"] == "instant":
+            candidate = datetime.datetime.now(store.TZ)
+        else:
+            candidate = datetime.datetime.combine(
+                datetime.date.fromisoformat(today), datetime.time(8, 30), tzinfo=store.TZ)
+        available_at = _outside_quiet_time(candidate, prefs).strftime("%Y-%m-%dT%H:%M:%S+08:00")
         payload = {"displayName": user.get("display_name") or "你好", "jobs": selected,
                    "frequency": prefs["frequency"], "generatedAt": store.now_iso()}
         c = store.conn()
@@ -120,7 +138,7 @@ def render_digest(payload):
     return f"""<!doctype html><html><body style="margin:0;background:#f8f6f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;color:#292531">
       <main style="max-width:680px;margin:auto;padding:28px 18px">
         <header style="padding:25px;border:1px solid #eadfea;border-radius:17px;background:linear-gradient(135deg,#f2eaf3,#e5f2f3 58%,#fff1d8)">
-          <div style="color:#714c78;font-size:12px;font-weight:800;letter-spacing:.12em">岗见 · VIP 精选</div>
+          <div style="color:#714c78;font-size:12px;font-weight:800;letter-spacing:.12em">所向有信 · VIP 精选</div>
           <h1 style="margin:8px 0 4px;font-size:25px">{name}，今天有新的岗位值得查看</h1>
           <p style="margin:0;color:#625b69;font-size:13px;line-height:1.7">只推送仍可投递、达到你设置阈值的真实具体岗位；未公开字段会明确标注，不用内部来源信息打扰阅读。</p>
         </header>
@@ -154,7 +172,7 @@ def send_pending(limit=20, now=None):
         message["From"] = os.environ["SMTP_FROM"]
         message["To"] = row["email"]
         payload = json.loads(row["payload_json"] or "{}")
-        message.set_content("你的岗见 VIP 岗位提醒已生成，请使用支持 HTML 的邮件客户端查看。")
+        message.set_content("你的所向有信 VIP 岗位提醒已生成，请使用支持 HTML 的邮件客户端查看。")
         message.add_alternative(render_digest(payload), subtype="html")
         try:
             client = smtplib.SMTP_SSL(host, port, timeout=15) if use_ssl else smtplib.SMTP(host, port, timeout=15)

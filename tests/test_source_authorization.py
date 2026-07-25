@@ -40,10 +40,15 @@ with tempfile.TemporaryDirectory() as temp_dir:
         store.init_db()
         rows = store.get_source_management_rows()
         protected = [row for row in rows if row["requiresLogin"]]
-        expect(len(protected) == 8, "超级管理员来源中心完整登记 8 个登录型表格")
+        public_browser = [row for row in rows if row.get("publicBrowserCapture")]
+        expect(
+            len([row for row in rows if row["capability"] == "client_sync"]) == 10
+            and len(protected) == 9 and len(public_browser) == 1,
+            "超级管理员来源中心完整登记 10 张表：9 张需授权、1 张公开采集",
+        )
         expect(
             {row["provider"] for row in protected} == {"wps", "tencent_docs", "feishu"},
-            "8 个表格按 WPS、腾讯文档、飞书三个授权域去重",
+            "9 张登录型表格按 WPS、腾讯文档、飞书三个授权域分组",
         )
         td1_url = next(row["sourceUrl"] for row in protected if row["sourceId"] == "td1")
         duplicate_status, _ = store.update_source_override(
@@ -56,6 +61,33 @@ with tempfile.TemporaryDirectory() as temp_dir:
         expect(status == "ok" and session["status"] == "starting",
                "可创建短时且可审计的云端授权会话")
         expect("worker_pid" not in session, "授权 API 元数据不暴露工作进程信息")
+        expect(session["interactionMode"] == "qr", "普通平台授权默认使用二维码模式")
+
+        feishu_status, feishu_session = store.create_source_authorization_session(
+            "fs24", "superadmin-test", ttl_minutes=10)
+        expect(feishu_status == "ok", "飞书可建立独立授权会话")
+        store.set_source_authorization_interaction(
+            feishu_session["sessionId"], "feishu_sms")
+        feishu_session = store.get_source_authorization_session(feishu_session["sessionId"])
+        expect(feishu_session["interactionMode"] == "feishu_sms",
+               "飞书手机号验证码模式会明确返回给超级管理员界面")
+        input_status, _ = broker.submit_interaction(
+            feishu_session["sessionId"], "superadmin-test", "sms_code", "123456")
+        encrypted_command = broker.command_path(feishu_session["sessionId"])
+        with open(encrypted_command, "rb") as handle:
+            encrypted_value = handle.read()
+        expect(input_status == "ok" and b"123456" not in encrypted_value,
+               "飞书验证码仅以加密的一次性命令转发")
+        consumed = broker._consume_interaction(feishu_session["sessionId"])
+        expect(consumed["value"] == "123456" and not os.path.exists(encrypted_command),
+               "飞书验证码读取一次后立即删除且不写数据库")
+
+        store.set_source_access_check("fs24", True)
+        store.set_source_access_check("xiaolin", False, "login_required")
+        access_rows = {row["sourceId"]: row for row in store.get_source_management_rows()}
+        expect(access_rows["fs24"]["accessState"] == "accessible"
+               and access_rows["xiaolin"]["accessState"] == "login_required",
+               "每张表分别记录访问验证，平台登录态不冒充逐表通过")
 
         encrypted_path = os.path.join(temp_dir, "source-auth", "credentials", "wps.state.enc")
         os.makedirs(os.path.dirname(encrypted_path), exist_ok=True)

@@ -55,7 +55,15 @@ def start_server(data_dir, db_path):
                 return p
         except Exception:
             time.sleep(0.25)
-    raise RuntimeError("server did not become healthy")
+    p.terminate()
+    try:
+        output = p.communicate(timeout=5)[0].decode("utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        p.kill()
+        output = p.communicate(timeout=5)[0].decode("utf-8", errors="replace")
+    raise RuntimeError(
+        "server did not become healthy\n" + output[-4000:]
+    )
 
 def req(method, path, body=None, cookie=None, csrf=None):
     url = BASE + path
@@ -174,6 +182,69 @@ def main():
         c.commit(); c.close()
         cookieA, csrfA = login_get_cookie("a@example.com","Str0ngPass!1")
         cookieB, csrfB = login_get_cookie("b@example.com","Str0ngPass!2")
+
+        # ===== 个人中心账户能力：提醒、安全、隐私和用户隔离 =====
+        st, security_a = req("GET", "/api/v2/account/security", cookie=cookieA)
+        st_b_security, security_b = req("GET", "/api/v2/account/security", cookie=cookieB)
+        a_sessions = security_a.get("sessions") or []
+        check(st==200 and st_b_security==200 and a_sessions and
+              security_a.get("account", {}).get("email")=="a@example.com" and
+              security_b.get("account", {}).get("email")=="b@example.com",
+              "账号安全接口只返回当前账号和自己的登录设备")
+        if a_sessions:
+            st_cross, _ = req("PUT", f"/api/v2/account/sessions/{a_sessions[0]['sessionId']}",
+                              {}, cookie=cookieB, csrf=csrfB)
+            check(st_cross==404, f"B 不能撤销 A 的登录设备 (status={st_cross})")
+
+        st, quiet_saved = req("PUT", "/api/v2/notification-preferences",
+            {"emailEnabled":True,"frequency":"daily","minScore":80,
+             "quietStart":"23:30","quietEnd":"07:15"}, cookie=cookieB, csrf=csrfB)
+        quiet = quiet_saved.get("preferences") or {}
+        check(st==200 and quiet.get("quietStart")=="23:30" and quiet.get("quietEnd")=="07:15",
+              "岗位邮件提醒保存发送频率、阈值和免打扰时段")
+        st_bad_quiet, _ = req("PUT", "/api/v2/notification-preferences",
+            {"emailEnabled":True,"frequency":"daily","minScore":80,
+             "quietStart":"25:00","quietEnd":"07:15"}, cookie=cookieB, csrf=csrfB)
+        check(st_bad_quiet==400, f"非法免打扰时间被拒 (status={st_bad_quiet})")
+
+        st, privacy_saved = req("PUT", "/api/v2/account/privacy",
+            {"recommendationLearning":False,"usageAnalytics":False},
+            cookie=cookieB, csrf=csrfB)
+        st_a_privacy, privacy_a = req("GET", "/api/v2/account/privacy", cookie=cookieA)
+        check(st==200 and privacy_saved.get("preferences", {}).get("recommendationLearning") is False and
+              st_a_privacy==200 and privacy_a.get("preferences", {}).get("recommendationLearning") is True,
+              "隐私偏好按用户隔离，B 的选择不会修改 A")
+
+        st_a_export, export_a = req("GET", "/api/v2/account/export", cookie=cookieA)
+        st_b_export, export_b = req("GET", "/api/v2/account/export", cookie=cookieB)
+        export_a_text = json.dumps(export_a.get("export") or {}, ensure_ascii=False)
+        export_b_text = json.dumps(export_b.get("export") or {}, ensure_ascii=False)
+        check(st_a_export==200 and st_b_export==200 and
+              "a@example.com" in export_a_text and "a@example.com" not in export_b_text,
+              "数据导出只包含当前用户拥有的数据")
+
+        st_wrong_pwd, _ = req("PUT", "/api/v2/account/password",
+            {"currentPassword":"wrong-password","newPassword":"TempPass!2"},
+            cookie=cookieB, csrf=csrfB)
+        st_change_pwd, _ = req("PUT", "/api/v2/account/password",
+            {"currentPassword":"Str0ngPass!2","newPassword":"TempPass!2"},
+            cookie=cookieB, csrf=csrfB)
+        st_session_kept, _ = req("GET", "/api/v2/account/security", cookie=cookieB)
+        st_restore_pwd, _ = req("PUT", "/api/v2/account/password",
+            {"currentPassword":"TempPass!2","newPassword":"Str0ngPass!2"},
+            cookie=cookieB, csrf=csrfB)
+        check(st_wrong_pwd==403 and st_change_pwd==200 and st_session_kept==200 and st_restore_pwd==200,
+              "普通用户修改密码需验证当前密码，保留当前会话并在临时库恢复原测试密码")
+
+        c = _db(data_dir)
+        c.execute("UPDATE users SET role='superadmin' WHERE email='a@example.com'")
+        c.commit(); c.close()
+        st_super_delete, _ = req("PUT", "/api/v2/account/delete",
+            {"password":"Str0ngPass!1"}, cookie=cookieA, csrf=csrfA)
+        c = _db(data_dir)
+        c.execute("UPDATE users SET role='user' WHERE email='a@example.com'")
+        c.commit(); c.close()
+        check(st_super_delete==409, f"超级管理员账号禁止自助注销 (status={st_super_delete})")
 
         # 取一个真实 job_id(授权后)用于未授权岗位详情测试
         st_j, rec_all = req("GET","/api/jobs?tab=all&page_size=50", cookie=cookieA)
@@ -297,6 +368,16 @@ def main():
         check(x1.get("ok"), "邀请码首次使用成功")
         st, x2 = req("POST","/api/register",{"invite_code":invX,"email":"x2@example.com","display_name":"X2","password":"Str0ngPass!8"})
         check(st in (400,409), f"邀请码二次使用被拒 (status={st})")
+        cookieX, csrfX = login_get_cookie("x@example.com", "Str0ngPass!9")
+        st_delete_x, _ = req("PUT", "/api/v2/account/delete",
+            {"password":"Str0ngPass!9"}, cookie=cookieX, csrf=csrfX)
+        c = _db(data_dir)
+        x_deleted = c.execute(
+            "SELECT account_status,email FROM users WHERE user_id=?", (x1.get("user_id"),)).fetchone()
+        c.close()
+        check(st_delete_x==200 and x_deleted and x_deleted[0]=="deleted" and
+              str(x_deleted[1]).endswith("@local.invalid"),
+              "普通账号注销后个人数据删除、账号匿名化并退出登录")
 
         # ===== #11 登录限流: 高频失败触发 429 =====
         got_429 = False
@@ -352,14 +433,20 @@ def main():
               (admin_session.get("user") or {}).get("membershipTier")=="vip" and
               (admin_session.get("features") or {}).get("vipMatching") is True,
               "管理员角色与VIP能力由会话接口明确返回")
+        st, admin_users_denied = req("GET", "/api/v2/admin/users", cookie=cookieA)
+        check(st==403 and (admin_users_denied.get("error") or {}).get("code")=="superadmin_required",
+              "普通管理员不能查看超级管理员的用户管理中心")
 
         # ===== 招聘信息→独立岗位候选：仅管理员生成/审核 =====
+        st_opening_before, opening_before = req(
+            "GET", "/api/v2/admin/openings/stats", cookie=cookieA)
+        verified_before = (opening_before.get("stats") or {}).get("verified", 0)
         st, generated = req("POST", "/api/v2/admin/openings/extract", {"limit": 100}, cookie=cookieA, csrf=csrfA)
         opening_result = generated.get("result") or {}
         check(st==200 and (generated.get("stats") or {}).get("candidates",0)>0,
               f"系统已生成待审核子岗位(本次新增 {opening_result.get('newCandidates',0)} 个)")
-        check((generated.get("stats") or {}).get("verified",0)==0,
-              "生成候选后不自动计为已核验独立岗位")
+        check((generated.get("stats") or {}).get("verified",0)==verified_before,
+              "生成候选不会把本次新结果自动计为已核验独立岗位")
         opening_stats = generated.get("stats") or {}
         check("duplicateGroups" in opening_stats and opening_stats.get("aiAvailable") is False,
               "管理员统计明确返回疑似重复组和AI服务可用状态")

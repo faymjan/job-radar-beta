@@ -4,7 +4,7 @@ import type { JobFilterOptions, JobFilters } from '../../types'
 const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isAdmin?: boolean; isVip?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JobFilters] }>()
 const set = (key: keyof JobFilters, value: string) => emit('update:modelValue', { ...props.modelValue, [key]: value, page: 1 })
-const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'recommended', scope: 'opportunities' })
+const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'complete', scope: 'opportunities' })
 </script>
 
 <template>

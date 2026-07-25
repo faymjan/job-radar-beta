@@ -1,2 +1,111 @@
-import{describe,it,expect}from'vitest';import{createMemoryHistory,createRouter}from'vue-router';import{routes}from'./index';
-describe('router',()=>{it('opens the jobs workspace directly',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next');expect(r.currentRoute.value.path).toBe('/jobs-next')});it('opens the VIP recommendation decision list',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/recommendations');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/recommendations')});it('opens the VIP resume workspace',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/resumes?jobId=j_123');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/resumes');expect(r.currentRoute.value.query.jobId).toBe('j_123')});it('opens the Vue application tracker without falling back to the legacy page',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/applications');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/applications')});it('opens the career profile directly',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/profile');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/profile')});it('opens the personal account and membership center',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/account');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/account')});it('opens the admin user and membership manager',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/admin/users');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/admin/users')});it('opens a job detail directly on desktop or mobile',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/job/j_123');expect(r.currentRoute.value.params.id).toBe('j_123');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/job/:id')});it('keeps the opening review workflow on an independent admin route',async()=>{const r=createRouter({history:createMemoryHistory(),routes});await r.push('/jobs-next/review');expect(r.currentRoute.value.matched[0].path).toBe('/jobs-next/review')})});
+import { describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+const session = vi.hoisted(() => ({ role: 'user' }))
+vi.mock('../api/client', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/client')>(),
+  getSessionRole: () => session.role,
+}))
+
+import { routes } from './index'
+
+const makeRouter = () => createRouter({ history: createMemoryHistory(), routes })
+
+describe('router', () => {
+  session.role = 'user'
+
+  it('opens the jobs workspace directly', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next')
+    expect(router.currentRoute.value.path).toBe('/jobs-next')
+  })
+
+  it('opens account on application management by default', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/account')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/account')
+  })
+
+  it('moves company monitoring into personal account', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/companies/watch?sort=updated#watching')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/companies')
+    expect(router.currentRoute.value.query.sort).toBe('updated')
+    expect(router.currentRoute.value.hash).toBe('#watching')
+  })
+
+  it('opens the standalone resume center and preserves a target job', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/resumes?jobId=j_123')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/resumes')
+    expect(router.currentRoute.value.query.jobId).toBe('j_123')
+  })
+
+  it('moves old personal profile links to the standalone VIP page', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/account/profile')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/profile')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/profile')
+  })
+
+  it('keeps old career-tool links working without the wrapper', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/tools/resumes?jobId=j_456')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/resumes')
+    expect(router.currentRoute.value.query.jobId).toBe('j_456')
+  })
+
+  it('redirects old membership anchors to the membership page', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/account#membership-plans')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/membership')
+    expect(router.currentRoute.value.hash).toBe('#membership-plans')
+  })
+
+  it('does not let a standard session open the superadmin workspace', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/admin/users')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    await router.push('/jobs-next/account/sources')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+  })
+
+  it('moves the old application tracker URL into personal account', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/applications?stage=interview#current')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    expect(router.currentRoute.value.query.stage).toBe('interview')
+    expect(router.currentRoute.value.hash).toBe('#current')
+  })
+
+  it('lets only a superadmin open user and source administration in account', async () => {
+    session.role = 'superadmin'
+    const router = makeRouter()
+    await router.push('/jobs-next/admin/users?keyword=test')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/users')
+    expect(router.currentRoute.value.query.keyword).toBe('test')
+    await router.push('/jobs-next/account/sources')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/sources')
+    session.role = 'user'
+  })
+
+  it('opens the VIP recommendation decision list', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/recommendations')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/recommendations')
+  })
+
+  it('opens a job detail directly on desktop or mobile', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/job/j_123')
+    expect(router.currentRoute.value.params.id).toBe('j_123')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/job/:id')
+  })
+
+  it('keeps the opening review workflow on an independent admin route', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/review')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/review')
+  })
+})

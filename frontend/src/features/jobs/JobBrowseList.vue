@@ -72,10 +72,6 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
             <strong>{{ displayCompanyName(job) }}</strong>
             <small v-if="job.company_zh && job.company_zh !== job.company" class="company-translation">{{ job.company_zh }}</small>
           </span>
-          <span v-if="job.industry || job.company_nature" class="company-tags">
-            <b v-if="job.industry">{{ job.industry }}</b>
-            <b v-if="job.company_nature">{{ job.company_nature }}</b>
-          </span>
         </div>
       </button>
       <footer>

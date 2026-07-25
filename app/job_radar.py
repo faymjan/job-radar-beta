@@ -15,8 +15,16 @@
   python job_radar.py ai-extract-openings    # AI提取模糊记录(仍只生成候选)
   python job_radar.py enrich-jobs             # 从公开官网页保守补全岗位字段
   python job_radar.py monitor-ats              # 同步已登记的公开 ATS 职位板
+  python job_radar.py source-discovery          # 从现有申请链接发现待审核 ATS/官网来源
+  python job_radar.py classify-graduate-jobs    # 旁路生成应届/往届资格与证据
+  python job_radar.py graduate-inventory        # 生成用人单位和目标人群覆盖报告
+  python job_radar.py catalog-audit             # 校验岗位库、公司库、来源注册表计数口径
   python job_radar.py translate-jobs           # 建立英文岗位中文检索缓存
   python job_radar.py cloud-source-monitor      # 验证 WPS/腾讯文档/飞书云端授权
+  python job_radar.py monitor-public-documents  # 采集无需登录的公开文档表格
+  python job_radar.py data-fusion [--companies N] [--jobs N]  # 旁路融合岗位资产试运行
+  python job_radar.py data-fusion-report  # 生成来源重叠、公司合并、岗位去重报告
+  python job_radar.py beta-audit          # 生成 Beta 数量、可见性和混合读取审计
   python job_radar.py prepare-notifications     # 为 VIP 生成 HTML 邮件队列
   python job_radar.py send-notifications        # 发送到期的 HTML 邮件
 """
@@ -83,6 +91,30 @@ def main():
     p_ats.add_argument("--limit", type=int, default=50, help="本次最多检查的已登记职位板")
     p_ats.add_argument("--delay", type=float, default=0.4, help="各公开 ATS 请求间隔秒数")
     p_ats.add_argument("--dry-run", action="store_true", help="只验证连通性和解析，不写入数据库")
+    p_company_sources = sub.add_parser(
+        "monitor-company-sources", help="从公司来源注册表并发轮询全部已审核来源")
+    p_company_sources.add_argument("--source", action="append", default=[],
+                                   help="仅轮询指定 source_id，可重复传入")
+    p_company_sources.add_argument("--limit", type=int, default=0,
+                                   help="最多轮询来源数，0=全部")
+    p_company_sources.add_argument("--workers", type=int, default=4,
+                                   help="并发来源数，范围 1-8")
+    p_company_sources.add_argument("--attempts", type=int, default=2,
+                                   help="每个来源最多尝试次数，范围 1-4")
+    p_company_sources.add_argument("--due-only", action="store_true",
+                                   help="仅轮询已到计划时间的来源")
+    p_company_sources.add_argument("--dry-run", action="store_true",
+                                   help="仅验证公开接口和解析，不写入岗位")
+    p_company_sources.add_argument("--no-normalize", action="store_true",
+                                   help="同步后不运行确定性岗位拆分")
+    sub.add_parser("source-discovery", help="从现有申请链接建立待审核来源候选池")
+    p_graduate = sub.add_parser(
+        "classify-graduate-jobs", help="旁路生成应届/往届资格证据，不改变线上展示")
+    p_graduate.add_argument("--limit", type=int, default=0)
+    p_inventory = sub.add_parser(
+        "graduate-inventory", help="生成毕业生用人单位、来源和覆盖基线")
+    p_inventory.add_argument("--output-dir", default=None)
+    sub.add_parser("catalog-audit", help="输出岗位库、公司库和来源注册表一致性审计")
     p_translate = sub.add_parser("translate-jobs", help="为英文岗位建立中文检索与阅读缓存")
     p_translate.add_argument("--limit", type=int, default=200, help="本次最多处理数量(上限50000)")
     p_translate.add_argument("--ai", action="store_true",
@@ -91,6 +123,25 @@ def main():
         "cloud-source-monitor", help="验证登录型文档的加密云端授权状态")
     p_cloud_sources.add_argument(
         "--provider", choices=("all", "wps", "tencent_docs", "feishu"), default="all")
+    p_public_documents = sub.add_parser(
+        "monitor-public-documents", help="采集无需登录的公开文档表格")
+    p_public_documents.add_argument(
+        "--source", action="append", default=[],
+        help="仅采集指定 source_id，可重复传入；缺省采集全部公开文档")
+    p_fusion = sub.add_parser(
+        "data-fusion", help="把保留来源写入原始仓库并运行 bounded canonical job 融合")
+    p_fusion.add_argument("--companies", type=int, default=100,
+                          help="试运行公司数(默认100)")
+    p_fusion.add_argument("--jobs", type=int, default=5000,
+                          help="试运行生产岗位数上限(默认5000)")
+    p_fusion.add_argument("--report-dir", default=None,
+                          help="报告目录，默认仓库 reports/")
+    p_fusion_report = sub.add_parser(
+        "data-fusion-report", help="生成多来源重叠、公司合并和岗位去重报告")
+    p_fusion_report.add_argument("--report-dir", default=None)
+    p_beta = sub.add_parser(
+        "beta-audit", help="生成岗位数量、来源覆盖、未展示岗位和混合读取审计")
+    p_beta.add_argument("--report-dir", default=None)
     p_curated = sub.add_parser("import-official-details",
                                help="导入公司/岗位/链接均匹配的官方详情证据清单")
     p_curated.add_argument("--registry", default=os.path.join(os.path.dirname(__file__),
@@ -273,6 +324,26 @@ def main():
         print("仅读取官方文档允许匿名 GET 的公开职位板；同步后自动更新中文岗位检索缓存。")
         return
 
+    if cmd == "monitor-company-sources":
+        config.require_secrets()
+        store.init_db()
+        import source_orchestrator, json as _json
+        result = source_orchestrator.monitor_company_sources(
+            limit=args.limit, source_ids=args.source, due_only=args.due_only,
+            max_workers=args.workers, attempts=args.attempts, dry_run=args.dry_run,
+            trigger_kind="cli", normalize=not args.no_normalize)
+        if not args.dry_run:
+            store.audit(
+                None, "system", "company_source_registry_monitor",
+                detail=f"eligible={result['eligible']} checked={result['checked']} "
+                       f"healthy={result['healthy']} failed={result['failed']} "
+                       f"found={result['found']} new={result['new']} changed={result['changed']}")
+            import job_translation
+            result["translations"] = job_translation.backfill(limit=50000, use_ai=False)
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        print("调度事实源为 company_source_registry；失败、空快照和骤降均保留历史岗位。")
+        return
+
     if cmd == "import-official-details":
         config.require_secrets()
         store.init_db()
@@ -307,6 +378,95 @@ def main():
         result = (source_authorization.verify_all() if args.provider == "all"
                   else source_authorization.verify_provider(args.provider))
         print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "monitor-public-documents":
+        config.require_secrets()
+        store.init_db()
+        import source_authorization, json as _json
+        result = source_authorization.capture_public_sources(args.source)
+        store.audit(
+            None, "system", "public_document_monitor",
+            detail=_json.dumps({
+                "checked": result.get("checked", 0),
+                "imported": len(result.get("imported") or []),
+                "failed": len(result.get("failed") or []),
+            }, ensure_ascii=False))
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "data-fusion":
+        config.require_secrets()
+        store.init_db()
+        import data_fusion, json as _json
+        result = data_fusion.run_fusion(
+            company_limit=args.companies, job_limit=args.jobs,
+            report_dir=args.report_dir)
+        store.audit(
+            None, "system", "data_fusion_pilot",
+            detail=_json.dumps({
+                "companies": result.get("pilot", {}).get("companies", 0),
+                "jobs": result.get("pilot", {}).get("jobs", 0),
+                "canonicalJobs": result.get("pilot", {}).get("canonicalJobs", 0),
+                "rawRecords": result.get("raw", {}).get("rows", 0),
+            }, ensure_ascii=False))
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        print("融合资产层为旁路数据；既有表格导入、jobs 主键和线上展示未改变。")
+        return
+
+    if cmd == "data-fusion-report":
+        config.require_secrets()
+        store.init_db()
+        import data_fusion, json as _json
+        result = data_fusion.generate_reports(report_dir=args.report_dir)
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "beta-audit":
+        config.require_secrets()
+        store.init_db()
+        import beta_readiness, json as _json
+        result = beta_readiness.generate(args.report_dir)
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "source-discovery":
+        config.require_secrets()
+        store.init_db()
+        import source_registry, json as _json
+        result = source_registry.discover_from_existing_jobs()
+        store.audit(None, "system", "source_discovery_run",
+                    detail=_json.dumps(result, ensure_ascii=False))
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "classify-graduate-jobs":
+        config.require_secrets()
+        store.init_db()
+        import graduate_eligibility, json as _json
+        if not config.ENABLE_GRADUATE_ELIGIBILITY_CLASSIFICATION:
+            print("graduate eligibility classification disabled")
+            return
+        result = graduate_eligibility.classify_all(args.limit)
+        store.audit(None, "system", "graduate_eligibility_classification",
+                    detail=_json.dumps(result, ensure_ascii=False))
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "graduate-inventory":
+        config.require_secrets()
+        store.init_db()
+        import graduate_inventory, json as _json
+        result = graduate_inventory.generate(args.output_dir)
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "catalog-audit":
+        config.require_secrets()
+        store.init_db()
+        import json as _json
+        print(_json.dumps(store.get_catalog_consistency_audit(),
+                          ensure_ascii=False, indent=2))
         return
 
     if cmd == "import-baseline":

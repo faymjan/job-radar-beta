@@ -60,6 +60,7 @@ DEMO_SNIPPET = {
 SOURCE_IDS = [
     "wps_summary", "td1", "td_spring26", "wps_foreign_june",
     "fs24", "xiaolin", "td4", "wps_foreign_july",
+    "fs27_early", "td27_delivery",
 ]
 
 
@@ -132,12 +133,16 @@ def _to_v4_demo(raw, source_id):
     }
 
 
-def build_snapshot(sources_spec, client_id):
+def build_snapshot(sources_spec, client_id, sync_mode="FULL_SNAPSHOT"):
     """构造待签名的快照负载(状态承载结构)。"""
+    mode = str(sync_mode or "FULL_SNAPSHOT").strip().upper()
+    if mode not in ("FULL_SNAPSHOT", "INCREMENTAL"):
+        raise ValueError("sync_mode must be FULL_SNAPSHOT or INCREMENTAL")
     return {
         "client_id": client_id,
         "timestamp": int(time.time()),
         "generated_at": time.strftime("%Y%m%dT%H%M%S"),
+        "sync_mode": mode,
         "sources": sources_spec,
     }
 
@@ -186,7 +191,7 @@ def _log(msg):
 
 def generate_cmd(args):
     sources = collect_all(args.app, demo=args.demo)
-    snap = build_snapshot(sources, args.client_id)
+    snap = build_snapshot(sources, args.client_id, args.sync_mode)
     out = args.out or "snapshot_%s.json" % snap["generated_at"]
     with open(out, "w", encoding="utf-8") as f:
         json.dump(snap, f, ensure_ascii=False, indent=2)
@@ -209,11 +214,15 @@ def run_cmd(args):
     if _all_failed(sources):
         _log("[fatal] 全部登记来源 unavailable/error, 不上传成功快照(请先在本机完成真实导出)。")
         sys.exit(3)
-    snap = build_snapshot(sources, args.client_id)
+    snap = build_snapshot(sources, args.client_id, args.sync_mode)
     snap["nonce"] = os.urandom(16).hex()
-    secret = (os.environ.get("SYNC_SECRET") or "").strip()
+    snap["idempotency_key"] = (
+        args.idempotency_key
+        or f"{args.client_id}:{snap['sync_mode']}:{snap['generated_at']}")
+    secret = (os.environ.get("SYNC_CLIENT_SECRET")
+              or os.environ.get("SYNC_SECRET") or "").strip()
     if not secret:
-        _log("[fatal] 缺少 SYNC_SECRET 环境变量(用于上传签名)。")
+        _log("[fatal] 缺少 SYNC_CLIENT_SECRET 环境变量(兼容旧 SYNC_SECRET)。")
         sys.exit(2)
     signed = sign_payload(snap, secret)
     st, resp = upload_snapshot(signed, args.server)
@@ -233,9 +242,17 @@ def upload_cmd(args):
         _log("[fatal] 快照全部来源失败, 不视为成功快照, 拒绝上传。")
         sys.exit(3)
     snap["nonce"] = os.urandom(16).hex()
-    secret = (os.environ.get("SYNC_SECRET") or "").strip()
+    snap["client_id"] = args.client_id
+    snap["sync_mode"] = args.sync_mode
+    snap["timestamp"] = int(time.time())
+    snap["idempotency_key"] = (
+        args.idempotency_key
+        or snap.get("idempotency_key")
+        or f"{args.client_id}:{args.sync_mode}:{snap.get('generated_at') or int(time.time())}")
+    secret = (os.environ.get("SYNC_CLIENT_SECRET")
+              or os.environ.get("SYNC_SECRET") or "").strip()
     if not secret:
-        _log("[fatal] 缺少 SYNC_SECRET 环境变量。")
+        _log("[fatal] 缺少 SYNC_CLIENT_SECRET 环境变量(兼容旧 SYNC_SECRET)。")
         sys.exit(2)
     signed = sign_payload(snap, secret)
     st, resp = upload_snapshot(signed, args.server)
@@ -253,6 +270,9 @@ def main():
     p_run.add_argument("--app", default=default_app)
     p_run.add_argument("--server", default="https://jobradar.rice.vin")
     p_run.add_argument("--client-id", default=os.environ.get("SYNC_CLIENT_ID", "default-client"))
+    p_run.add_argument("--sync-mode", choices=("FULL_SNAPSHOT", "INCREMENTAL"),
+                       default=os.environ.get("SYNC_MODE", "FULL_SNAPSHOT"))
+    p_run.add_argument("--idempotency-key", default=None)
     p_run.add_argument("--demo", action="store_true", help="【仅闭环验证】使用内置样本, 不读真实导出(服务端会拒绝)")
     p_run.set_defaults(func=run_cmd)
 
@@ -260,6 +280,8 @@ def main():
     p_gen.add_argument("--app", default=default_app)
     p_gen.add_argument("--out", default=None)
     p_gen.add_argument("--client-id", default=os.environ.get("SYNC_CLIENT_ID", "default-client"))
+    p_gen.add_argument("--sync-mode", choices=("FULL_SNAPSHOT", "INCREMENTAL"),
+                       default=os.environ.get("SYNC_MODE", "FULL_SNAPSHOT"))
     p_gen.add_argument("--demo", action="store_true")
     p_gen.set_defaults(func=generate_cmd)
 
@@ -267,6 +289,9 @@ def main():
     p_up.add_argument("--in", dest="infile", required=True)
     p_up.add_argument("--server", default="https://jobradar.rice.vin")
     p_up.add_argument("--client-id", default=os.environ.get("SYNC_CLIENT_ID", "default-client"))
+    p_up.add_argument("--sync-mode", choices=("FULL_SNAPSHOT", "INCREMENTAL"),
+                      default=os.environ.get("SYNC_MODE", "FULL_SNAPSHOT"))
+    p_up.add_argument("--idempotency-key", default=None)
     p_up.set_defaults(func=upload_cmd)
 
     args = ap.parse_args()
@@ -275,6 +300,8 @@ def main():
         args.app = default_app
         args.server = "https://jobradar.rice.vin"
         args.client_id = os.environ.get("SYNC_CLIENT_ID", "default-client")
+        args.sync_mode = os.environ.get("SYNC_MODE", "FULL_SNAPSHOT")
+        args.idempotency_key = None
         args.demo = False
         args.func = run_cmd
     args.func(args)

@@ -1,0 +1,2 @@
+﻿来源A,来源B,source_a_id,source_b_id,共同公司数量,共同岗位数量,重复率,字段互补情况,source_a_jobs,source_b_jobs,union_jobs
+sheet-a,sheet-b,sheet-a,sheet-b,1,1,100.0,100.0,1,1,1

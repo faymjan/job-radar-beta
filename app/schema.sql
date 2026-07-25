@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   excluded_positions TEXT,                        -- JSON
   career_direction   TEXT, self_intro TEXT,
   pref_weights       TEXT,                         -- JSON: 可配置偏好权重
+  graduation_status  TEXT NOT NULL DEFAULT 'UNKNOWN',
+  work_experience_months INTEGER,
+  current_employment_status TEXT,
+  accepts_internship INTEGER,
+  accepts_public_sector INTEGER,
+  accepts_enterprise_roles INTEGER,
+  accepts_fixed_term_programs INTEGER,
   updated_at         TEXT
 );
 
@@ -115,7 +122,16 @@ CREATE TABLE IF NOT EXISTS jobs (
   data_quality    TEXT,                          -- JSON: 完整性标记(如 网页线索|待核验 / 岗位合集 / 信息充分度低)
   recruit_status  TEXT,                          -- 招聘状态(如 招聘中/已截止), 来自来源 网申状态 列
   job_collection  INTEGER DEFAULT 0,             -- 1=多岗位招聘合集, 0=非合集或尚未判断
-  record_kind     TEXT DEFAULT 'unresolved'       -- atomic / collection / unresolved; 计量单位始终是招聘信息
+  record_kind     TEXT DEFAULT 'unresolved',      -- atomic / collection / unresolved; 计量单位始终是招聘信息
+  source_job_id   TEXT,                            -- 来源原始岗位 ID
+  requisition_id  TEXT,                            -- 招聘申请/职位编号
+  canonical_url   TEXT,                            -- 去追踪参数后的 canonical 岗位链接
+  company_domain  TEXT,                            -- 企业主域名
+  normalized_position TEXT,                        -- 统一职位名
+  normalized_location TEXT,                        -- 统一地点
+  body_fingerprint TEXT,                           -- 正文指纹，辅助跨来源去重
+  discovery_sources TEXT,                          -- JSON: 发现来源集合
+  verification_sources TEXT                        -- JSON: 核验来源集合
 );
 
 -- 官网招聘页补全层：不覆盖四来源原始字段，避免下一次同步把补全内容当成来源原文。
@@ -174,13 +190,250 @@ CREATE INDEX IF NOT EXISTS idx_company_verification_name ON company_verification
 CREATE TABLE IF NOT EXISTS job_source_records (
   source_id     TEXT NOT NULL,
   job_id        TEXT NOT NULL,
+  source_record_key TEXT,
+  content_hash TEXT,
+  source_updated_at TEXT,
+  last_uploaded_by TEXT,
+  revision_number INTEGER NOT NULL DEFAULT 1,
   company       TEXT, position TEXT, location TEXT, industry TEXT, company_nature TEXT, batch TEXT,
   jiebie_years  TEXT, requirements TEXT, apply_url TEXT, notice_url TEXT,
   deadline_at   TEXT, deadline_raw TEXT, recruit_status TEXT, apply_instruction TEXT,
   first_seen_at TEXT, last_seen_at TEXT,
+  import_batch_id TEXT,
+  source_filename TEXT,
+  source_row_number INTEGER,
+  imported_at TEXT,
+  provenance_quality TEXT NOT NULL DEFAULT 'captured',
   raw_json      TEXT,                            -- 该来源原始字段 JSON(审计用)
   PRIMARY KEY (source_id, job_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_job_source_record_stable_key
+  ON job_source_records(source_id,source_record_key);
+-- 表格每次导入的 append-only 批次账本；历史数据补录不会改动岗位实体。
+CREATE TABLE IF NOT EXISTS source_import_batches (
+  import_batch_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_filename TEXT,
+  source_file_hash TEXT,
+  sheet_name TEXT,
+  origin TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  raw_record_count INTEGER NOT NULL DEFAULT 0,
+  structured_job_count INTEGER NOT NULL DEFAULT 0,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  importer_version TEXT,
+  raw_file_reference TEXT,
+  provenance_quality TEXT NOT NULL DEFAULT 'captured',
+  metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_source_import_batches_source
+  ON source_import_batches(source_id, imported_at DESC);
+
+-- 多来源融合原始仓库。与 job_source_records 的兼容读取层并行存在，
+-- 每个来源/批次/原始岗位均保留稳定 raw_record_id，不因融合或重跑删除。
+CREATE TABLE IF NOT EXISTS raw_job_source_record (
+  raw_record_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  batch_id TEXT NOT NULL,
+  source_file_name TEXT,
+  sheet_name TEXT,
+  row_number INTEGER,
+  raw_company_name TEXT,
+  raw_company_alias TEXT,
+  raw_job_title TEXT,
+  raw_job_description TEXT,
+  raw_requirement TEXT,
+  raw_location TEXT,
+  raw_salary TEXT,
+  raw_url TEXT,
+  raw_apply_url TEXT,
+  raw_publish_time TEXT,
+  raw_deadline TEXT,
+  raw_tags TEXT,
+  raw_payload TEXT NOT NULL,
+  import_time TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  first_seen_at TEXT,
+  last_seen_at TEXT,
+  UNIQUE(source_id,batch_id,content_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_raw_job_source_source
+  ON raw_job_source_record(source_id, import_time DESC);
+CREATE INDEX IF NOT EXISTS idx_raw_job_source_company
+  ON raw_job_source_record(raw_company_name);
+CREATE INDEX IF NOT EXISTS idx_raw_job_source_hash
+  ON raw_job_source_record(content_hash);
+
+-- 来源批次补充字段；旧 source_import_batches 表仍是兼容入口。
+CREATE TABLE IF NOT EXISTS source_import_batch (
+  batch_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_name TEXT,
+  file_name TEXT,
+  file_hash TEXT,
+  import_time TEXT NOT NULL,
+  record_count INTEGER NOT NULL DEFAULT 0,
+  success_count INTEGER NOT NULL DEFAULT 0,
+  failure_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'COMPLETE',
+  operator TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fusion_import_batch_source
+  ON source_import_batch(source_id, import_time DESC);
+
+CREATE TABLE IF NOT EXISTS employer_entity_mapping (
+  raw_company_id TEXT PRIMARY KEY,
+  canonical_employer_id TEXT,
+  raw_company_name TEXT NOT NULL,
+  match_type TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+  confidence REAL NOT NULL DEFAULT 0,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  review_required INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(canonical_employer_id) REFERENCES employer_entities(employer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_entity_mapping_canonical
+  ON employer_entity_mapping(canonical_employer_id, review_required);
+
+CREATE TABLE IF NOT EXISTS fusion_canonical_jobs (
+  canonical_job_id TEXT PRIMARY KEY,
+  canonical_employer_id TEXT NOT NULL,
+  canonical_title TEXT NOT NULL,
+  department TEXT,
+  job_family TEXT,
+  location TEXT,
+  employment_type TEXT,
+  job_description TEXT,
+  requirement TEXT,
+  salary TEXT,
+  application_url TEXT,
+  official_url TEXT,
+  source_count INTEGER NOT NULL DEFAULT 0,
+  quality_score REAL NOT NULL DEFAULT 0,
+  quality_level TEXT NOT NULL DEFAULT 'C',
+  first_seen_at TEXT,
+  last_seen_at TEXT,
+  job_status TEXT NOT NULL DEFAULT 'ACTIVE',
+  production_job_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(canonical_employer_id) REFERENCES employer_entities(employer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_fusion_canonical_employer
+  ON fusion_canonical_jobs(canonical_employer_id, job_status, quality_score DESC);
+CREATE INDEX IF NOT EXISTS idx_fusion_canonical_quality
+  ON fusion_canonical_jobs(quality_level, quality_score DESC);
+
+CREATE TABLE IF NOT EXISTS fusion_source_job_record (
+  source_record_id TEXT PRIMARY KEY,
+  raw_record_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  canonical_job_id TEXT,
+  raw_title TEXT,
+  raw_description TEXT,
+  raw_url TEXT,
+  content_hash TEXT NOT NULL,
+  source_last_seen_at TEXT,
+  match_type TEXT NOT NULL DEFAULT 'NO_MATCH',
+  match_confidence REAL NOT NULL DEFAULT 0,
+  match_evidence TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(raw_record_id),
+  FOREIGN KEY(raw_record_id) REFERENCES raw_job_source_record(raw_record_id),
+  FOREIGN KEY(canonical_job_id) REFERENCES fusion_canonical_jobs(canonical_job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_fusion_source_record_job
+  ON fusion_source_job_record(canonical_job_id, match_confidence DESC);
+CREATE INDEX IF NOT EXISTS idx_fusion_source_record_confidence
+  ON fusion_source_job_record(match_type, match_confidence);
+
+CREATE TABLE IF NOT EXISTS job_match_confidence (
+  match_id TEXT PRIMARY KEY,
+  raw_record_id_a TEXT NOT NULL,
+  raw_record_id_b TEXT NOT NULL,
+  canonical_job_id TEXT,
+  match_type TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  review_required INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE(raw_record_id_a,raw_record_id_b)
+);
+
+CREATE TABLE IF NOT EXISTS job_field_enrichment (
+  enrichment_id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL,
+  field_name TEXT NOT NULL,
+  old_value TEXT,
+  new_value TEXT,
+  source TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE(job_id,field_name,source,new_value)
+);
+CREATE INDEX IF NOT EXISTS idx_job_field_enrichment_job
+  ON job_field_enrichment(job_id, field_name);
+
+CREATE TABLE IF NOT EXISTS job_quality_scores (
+  job_id TEXT PRIMARY KEY,
+  source_trust_score REAL NOT NULL DEFAULT 0,
+  field_completeness_score REAL NOT NULL DEFAULT 0,
+  freshness_score REAL NOT NULL DEFAULT 0,
+  consistency_score REAL NOT NULL DEFAULT 0,
+  official_verification_score REAL NOT NULL DEFAULT 0,
+  quality_score REAL NOT NULL DEFAULT 0,
+  quality_level TEXT NOT NULL DEFAULT 'C',
+  evidence TEXT NOT NULL DEFAULT '{}',
+  calculated_at TEXT NOT NULL,
+  FOREIGN KEY(job_id) REFERENCES fusion_canonical_jobs(canonical_job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_job_quality_score
+  ON job_quality_scores(quality_level, quality_score DESC);
+
+CREATE TABLE IF NOT EXISTS data_enrichment_queue (
+  task_id TEXT PRIMARY KEY,
+  task_type TEXT NOT NULL,
+  source_id TEXT,
+  target_id TEXT NOT NULL,
+  priority INTEGER NOT NULL DEFAULT 50,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  claimed_by TEXT,
+  claimed_at TEXT,
+  lease_expires_at TEXT,
+  completed_at TEXT,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(task_type,target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_data_enrichment_queue
+  ON data_enrichment_queue(status, priority DESC, created_at);
+CREATE INDEX IF NOT EXISTS idx_data_enrichment_queue_claim
+  ON data_enrichment_queue(status, lease_expires_at, claimed_by);
+
+-- 表格来源记录的不可变版本历史。job_source_records 保持旧读取兼容，
+-- 每次成功导入同时追加本表，避免后续更新覆盖历史原文和行级溯源。
+CREATE TABLE IF NOT EXISTS spreadsheet_source_record_versions (
+  record_version_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  import_batch_id TEXT NOT NULL,
+  source_filename TEXT,
+  source_row_number INTEGER,
+  imported_at TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  raw_json TEXT NOT NULL,
+  provenance_quality TEXT NOT NULL DEFAULT 'captured',
+  UNIQUE(source_id, job_id, import_batch_id)
+);
+CREATE INDEX IF NOT EXISTS idx_spreadsheet_record_versions_source
+  ON spreadsheet_source_record_versions(source_id, imported_at DESC);
+CREATE INDEX IF NOT EXISTS idx_spreadsheet_record_versions_job
+  ON spreadsheet_source_record_versions(job_id, imported_at DESC);
 
 -- 岗位实体层：jobs 保留不可丢失的来源父记录；structured 表示岗位边界已有原文证据、
 -- 企业字段仍在补全，verified 表示岗位及企业字段均已完成证据校验。
@@ -437,9 +690,21 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
   email_enabled INTEGER NOT NULL DEFAULT 1,
   frequency     TEXT NOT NULL DEFAULT 'daily', -- instant / daily / weekly
   min_score     INTEGER NOT NULL DEFAULT 75,
+  quiet_start   TEXT NOT NULL DEFAULT '22:00',
+  quiet_end     TEXT NOT NULL DEFAULT '08:00',
   updated_at    TEXT NOT NULL,
   FOREIGN KEY(user_id) REFERENCES users(user_id)
 );
+
+-- 用户可控的非必要数据使用偏好。安全审计、限流和履行账号服务所需处理不受此开关影响。
+CREATE TABLE IF NOT EXISTS user_privacy_preferences (
+  user_id                 TEXT PRIMARY KEY,
+  recommendation_learning INTEGER NOT NULL DEFAULT 1,
+  usage_analytics         INTEGER NOT NULL DEFAULT 0,
+  updated_at              TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+
 CREATE TABLE IF NOT EXISTS notification_queue (
   notification_id TEXT PRIMARY KEY,
   user_id          TEXT NOT NULL,
@@ -484,11 +749,20 @@ CREATE TABLE IF NOT EXISTS source_authorization_sessions (
   expires_at       TEXT NOT NULL,
   completed_at     TEXT,
   last_error       TEXT,
+  interaction_mode TEXT NOT NULL DEFAULT 'qr', -- qr / feishu_sms
   worker_pid       INTEGER,
   updated_at       TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_source_auth_sessions_provider
   ON source_authorization_sessions(provider, created_at);
+
+-- 登录态只代表平台级凭据存在；每张表仍需逐一验证访问权限。
+CREATE TABLE IF NOT EXISTS source_access_checks (
+  source_id       TEXT PRIMARY KEY,
+  state           TEXT NOT NULL, -- accessible / login_required / error
+  checked_at      TEXT NOT NULL,
+  error           TEXT
+);
 
 -- 一个提供商共享一次最小权限授权：3 个 WPS、3 个腾讯文档、2 个飞书分别复用各自会话。
 -- encrypted_state_path 指向 DATA_DIR/source-auth 下的加密文件，接口永不返回该路径或密文。
@@ -529,6 +803,664 @@ CREATE TABLE IF NOT EXISTS source_status (
   updated_at          TEXT
 );
 
+-- 企业来源注册表：一个企业可以同时登记官网、ATS 职位板和公开发现入口。
+-- source_id 稳定不变，tenant_key/board token 只描述公开租户，不保存登录凭据。
+CREATE TABLE IF NOT EXISTS company_source_registry (
+  source_id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL,
+  company_name TEXT NOT NULL,
+  company_domain TEXT NOT NULL,
+  careers_url TEXT NOT NULL,
+  ats_type TEXT NOT NULL,
+  tenant_key TEXT,
+  country TEXT,
+  source_priority INTEGER NOT NULL DEFAULT 50,
+  discovery_source TEXT NOT NULL,
+  review_status TEXT NOT NULL DEFAULT 'verified',
+  sync_enabled INTEGER NOT NULL DEFAULT 1,
+  access_status TEXT NOT NULL DEFAULT 'not_checked',
+  health_status TEXT NOT NULL DEFAULT 'not_run',
+  health_detail TEXT,
+  last_success_at TEXT,
+  last_attempt_at TEXT,
+  last_job_count INTEGER NOT NULL DEFAULT 0,
+  last_recruitment_count INTEGER NOT NULL DEFAULT 0,
+  last_independent_job_count INTEGER NOT NULL DEFAULT 0,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  last_snapshot_tag TEXT,
+  processing_status TEXT NOT NULL DEFAULT 'ready',
+  next_poll_at TEXT,
+  retry_after_at TEXT,
+  last_run_duration_ms INTEGER NOT NULL DEFAULT 0,
+  last_error_code TEXT,
+  source_quality_score REAL NOT NULL DEFAULT 0,
+  field_completeness_score REAL NOT NULL DEFAULT 0,
+  stability_score REAL NOT NULL DEFAULT 0,
+  source_quality_factors TEXT NOT NULL DEFAULT '{}',
+  source_quality_status TEXT NOT NULL DEFAULT 'WARNING',
+  verified_at TEXT,
+  verified_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(ats_type, tenant_key, company_domain)
+);
+CREATE INDEX IF NOT EXISTS idx_company_source_company ON company_source_registry(company_id);
+CREATE INDEX IF NOT EXISTS idx_company_source_health ON company_source_registry(health_status, sync_enabled);
+CREATE INDEX IF NOT EXISTS idx_company_source_review ON company_source_registry(review_status, created_at);
+CREATE INDEX IF NOT EXISTS idx_company_source_quality
+  ON company_source_registry(source_quality_status, source_quality_score DESC);
+
+-- 自动发现候选池：只记录真实页面/岗位链接推导出的候选，不自动公开、不自动启用。
+CREATE TABLE IF NOT EXISTS source_discovery_candidates (
+  candidate_id TEXT PRIMARY KEY,
+  company_id TEXT,
+  company_name TEXT NOT NULL,
+  company_domain TEXT NOT NULL,
+  careers_url TEXT,
+  detected_ats_type TEXT NOT NULL DEFAULT 'generic_site',
+  tenant_key TEXT,
+  discovery_source TEXT NOT NULL,
+  evidence_url TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending',
+  reason TEXT,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  occurrence_count INTEGER NOT NULL DEFAULT 1,
+  reviewed_by TEXT,
+  reviewed_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_source_discovery_evidence
+  ON source_discovery_candidates(company_domain, detected_ats_type, COALESCE(tenant_key,''), evidence_url);
+CREATE INDEX IF NOT EXISTS idx_source_discovery_status ON source_discovery_candidates(status, confidence DESC);
+
+-- 公司与来源证据的多对多关联。同一集团招聘页可服务多个子公司，不能因为 URL
+-- 相同就只把证据归给第一家公司。
+CREATE TABLE IF NOT EXISTS company_source_evidence (
+  company_id TEXT NOT NULL,
+  company_name TEXT NOT NULL,
+  evidence_url TEXT NOT NULL,
+  evidence_domain TEXT NOT NULL,
+  detected_ats_type TEXT NOT NULL DEFAULT 'generic_site',
+  tenant_key TEXT,
+  discovery_source TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  occurrence_count INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY(company_id,evidence_url)
+);
+CREATE INDEX IF NOT EXISTS idx_company_evidence_ats
+  ON company_source_evidence(detected_ats_type,company_id);
+CREATE INDEX IF NOT EXISTS idx_company_evidence_domain
+  ON company_source_evidence(evidence_domain,company_id);
+
+-- 公司来源资产池：完整保存从上游记录识别出的公司实体。
+-- 这里允许只有表格证据、尚未核实官网的公司；只有 canonical_source_id 指向
+-- company_source_registry 的已核实来源才会进入自动轮询。
+CREATE TABLE IF NOT EXISTS company_source_assets (
+  company_id TEXT PRIMARY KEY,
+  company_name TEXT NOT NULL,
+  identity_status TEXT NOT NULL DEFAULT 'source_backed',
+  official_source_status TEXT NOT NULL DEFAULT 'pending_verification',
+  detected_ats_type TEXT NOT NULL DEFAULT 'unknown',
+  tenant_key TEXT,
+  best_evidence_url TEXT,
+  best_evidence_domain TEXT,
+  canonical_source_id TEXT,
+  evidence_sources TEXT NOT NULL DEFAULT '[]',
+  evidence_url_count INTEGER NOT NULL DEFAULT 0,
+  candidate_count INTEGER NOT NULL DEFAULT 0,
+  recruitment_record_count INTEGER NOT NULL DEFAULT 0,
+  active_recruitment_count INTEGER NOT NULL DEFAULT 0,
+  independent_job_count INTEGER NOT NULL DEFAULT 0,
+  current_open_job_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT,
+  last_seen_at TEXT,
+  refreshed_at TEXT NOT NULL,
+  FOREIGN KEY(canonical_source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_assets_status
+  ON company_source_assets(official_source_status, company_name);
+CREATE INDEX IF NOT EXISTS idx_company_assets_ats
+  ON company_source_assets(detected_ats_type, company_name);
+CREATE INDEX IF NOT EXISTS idx_company_assets_domain
+  ON company_source_assets(best_evidence_domain);
+
+-- 只有公司级招聘入口、尚未提供明确岗位名的结构化线索。
+-- 线索进入公司来源治理和官网/ATS 发现，但绝不伪装成用户可见岗位。
+CREATE TABLE IF NOT EXISTS source_company_leads (
+  source_id TEXT NOT NULL,
+  lead_key TEXT NOT NULL,
+  company TEXT NOT NULL,
+  industry TEXT,
+  company_nature TEXT,
+  batch TEXT,
+  jiebie TEXT,
+  apply_url TEXT,
+  apply_instruction TEXT,
+  recruit_status TEXT,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY(source_id, lead_key)
+);
+CREATE INDEX IF NOT EXISTS idx_source_company_leads_company
+  ON source_company_leads(company, active);
+CREATE INDEX IF NOT EXISTS idx_source_company_leads_source
+  ON source_company_leads(source_id, active);
+
+-- 企业来源每轮同步审计：区分上游招聘信息数和用户可见独立岗位数。
+CREATE TABLE IF NOT EXISTS company_source_sync_runs (
+  run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL,
+  run_at TEXT NOT NULL,
+  snapshot_tag TEXT,
+  state TEXT NOT NULL,
+  recruitment_count INTEGER NOT NULL DEFAULT 0,
+  independent_job_count INTEGER NOT NULL DEFAULT 0,
+  new_count INTEGER NOT NULL DEFAULT 0,
+  changed_count INTEGER NOT NULL DEFAULT 0,
+  closed_count INTEGER NOT NULL DEFAULT 0,
+  reopened_count INTEGER NOT NULL DEFAULT 0,
+  trigger_kind TEXT NOT NULL DEFAULT 'scheduler',
+  adapter_type TEXT,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  attempt_number INTEGER NOT NULL DEFAULT 1,
+  error TEXT,
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_source_sync_runs
+  ON company_source_sync_runs(source_id, run_at DESC);
+
+-- 公司级双轨迁移状态。它与 company_source_registry 分离，确保来源注册、
+-- 调度状态和线上切换决策互不覆盖；未登记公司等价于 LEGACY_ONLY。
+CREATE TABLE IF NOT EXISTS company_source_migrations (
+  company_id TEXT PRIMARY KEY,
+  company_name TEXT NOT NULL,
+  migration_state TEXT NOT NULL DEFAULT 'LEGACY_ONLY',
+  previous_state TEXT,
+  official_source_id TEXT,
+  legacy_source_ids TEXT NOT NULL DEFAULT '[]',
+  fallback_source_ids TEXT NOT NULL DEFAULT '[]',
+  state_version INTEGER NOT NULL DEFAULT 1,
+  consecutive_complete_successes INTEGER NOT NULL DEFAULT 0,
+  last_complete_success_at TEXT,
+  last_good_snapshot_id TEXT,
+  last_diff_report_id TEXT,
+  field_completeness REAL NOT NULL DEFAULT 0,
+  match_rate REAL NOT NULL DEFAULT 0,
+  rollback_ready INTEGER NOT NULL DEFAULT 1,
+  manual_switch_approved_by TEXT,
+  manual_switch_approved_at TEXT,
+  official_primary_since TEXT,
+  rollback_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(official_source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_migration_state
+  ON company_source_migrations(migration_state, updated_at);
+CREATE INDEX IF NOT EXISTS idx_company_migration_source
+  ON company_source_migrations(official_source_id, migration_state);
+
+-- 一个官方招聘入口可能服务集团内多个公司实体；迁移按 company_id 独立控制。
+CREATE TABLE IF NOT EXISTS company_migration_sources (
+  company_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  source_role TEXT NOT NULL DEFAULT 'official_candidate',
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(company_id, source_id),
+  FOREIGN KEY(company_id) REFERENCES company_source_migrations(company_id),
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_migration_sources_source
+  ON company_migration_sources(source_id, enabled);
+
+-- 每次官方来源同步的不可变结果。只有 COMPLETE_SUCCESS 会成为 last known good；
+-- 请求失败、分页不完整、解析失败、空结果异常和骤降都只记审计，不改变线上岗位。
+CREATE TABLE IF NOT EXISTS source_sync_snapshots (
+  snapshot_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  company_id TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  completed_at TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  is_complete INTEGER NOT NULL DEFAULT 0,
+  page_count INTEGER NOT NULL DEFAULT 0,
+  expected_page_count INTEGER,
+  detail_total INTEGER NOT NULL DEFAULT 0,
+  detail_succeeded INTEGER NOT NULL DEFAULT 0,
+  detail_failed INTEGER NOT NULL DEFAULT 0,
+  job_count INTEGER NOT NULL DEFAULT 0,
+  previous_good_job_count INTEGER NOT NULL DEFAULT 0,
+  drop_ratio REAL NOT NULL DEFAULT 0,
+  payload_hash TEXT,
+  error_code TEXT,
+  error_detail TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_source_snapshots_source
+  ON source_sync_snapshots(source_id, completed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_source_snapshots_company
+  ON source_sync_snapshots(company_id, completed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_source_snapshots_outcome
+  ON source_sync_snapshots(outcome, completed_at DESC);
+
+-- 来源记录版本层。jobs 继续是 canonical_job；影子同步只写本表，不覆盖 jobs。
+-- import_batch/file/row/imported_at/raw_json 为原始来源可追溯字段。
+CREATE TABLE IF NOT EXISTS source_job_record_versions (
+  record_version_id TEXT PRIMARY KEY,
+  snapshot_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  company_id TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_job_id TEXT NOT NULL,
+  canonical_job_id TEXT,
+  requisition_id TEXT,
+  company TEXT,
+  position TEXT,
+  location TEXT,
+  requirements TEXT,
+  apply_url TEXT,
+  canonical_url TEXT,
+  normalized_position TEXT,
+  normalized_location TEXT,
+  body_fingerprint TEXT,
+  record_status TEXT NOT NULL DEFAULT 'OPEN',
+  import_batch_id TEXT,
+  source_filename TEXT,
+  source_row_number INTEGER,
+  imported_at TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  raw_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(snapshot_id, source_id, source_job_id),
+  FOREIGN KEY(snapshot_id) REFERENCES source_sync_snapshots(snapshot_id)
+);
+CREATE INDEX IF NOT EXISTS idx_source_record_versions_source
+  ON source_job_record_versions(source_id, source_job_id, imported_at DESC);
+CREATE INDEX IF NOT EXISTS idx_source_record_versions_company
+  ON source_job_record_versions(company_id, imported_at DESC);
+CREATE INDEX IF NOT EXISTS idx_source_record_versions_canonical
+  ON source_job_record_versions(canonical_job_id, imported_at DESC);
+
+-- canonical_job(jobs) 与各来源记录版本的多对多关联。
+CREATE TABLE IF NOT EXISTS canonical_job_source_links (
+  canonical_job_id TEXT NOT NULL,
+  record_version_id TEXT NOT NULL,
+  source_relationship TEXT NOT NULL,
+  match_method TEXT NOT NULL,
+  match_confidence REAL NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  linked_at TEXT NOT NULL,
+  linked_by TEXT NOT NULL,
+  PRIMARY KEY(canonical_job_id, record_version_id),
+  FOREIGN KEY(canonical_job_id) REFERENCES jobs(job_id),
+  FOREIGN KEY(record_version_id) REFERENCES source_job_record_versions(record_version_id)
+);
+CREATE INDEX IF NOT EXISTS idx_canonical_source_links_record
+  ON canonical_job_source_links(record_version_id, active);
+
+-- 每家公司每次影子对比的固定报告，支持切换前审计与批次汇总。
+CREATE TABLE IF NOT EXISTS company_source_diff_reports (
+  report_id TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL,
+  company_name TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  snapshot_id TEXT NOT NULL,
+  generated_at TEXT NOT NULL,
+  legacy_job_count INTEGER NOT NULL DEFAULT 0,
+  official_job_count INTEGER NOT NULL DEFAULT 0,
+  matched_count INTEGER NOT NULL DEFAULT 0,
+  legacy_only_count INTEGER NOT NULL DEFAULT 0,
+  official_only_count INTEGER NOT NULL DEFAULT 0,
+  duplicate_count INTEGER NOT NULL DEFAULT 0,
+  field_completeness REAL NOT NULL DEFAULT 0,
+  match_rate REAL NOT NULL DEFAULT 0,
+  sync_success_rate REAL NOT NULL DEFAULT 0,
+  anomaly_source_count INTEGER NOT NULL DEFAULT 0,
+  effective_jobs_before INTEGER NOT NULL DEFAULT 0,
+  projected_jobs_after INTEGER NOT NULL DEFAULT 0,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  FOREIGN KEY(snapshot_id) REFERENCES source_sync_snapshots(snapshot_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_diff_reports_company
+  ON company_source_diff_reports(company_id, generated_at DESC);
+
+-- 连续完整成功快照中的岗位缺失计数。异常/失败快照绝不增加 streak。
+CREATE TABLE IF NOT EXISTS source_job_absence_streaks (
+  source_id TEXT NOT NULL,
+  source_job_key TEXT NOT NULL,
+  canonical_job_id TEXT,
+  consecutive_complete_absences INTEGER NOT NULL DEFAULT 0,
+  last_complete_snapshot_id TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(source_id, source_job_key)
+);
+
+-- 公司迁移状态变化的 append-only 审计和乐观锁回滚依据。
+CREATE TABLE IF NOT EXISTS company_migration_events (
+  event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id TEXT NOT NULL,
+  from_state TEXT,
+  to_state TEXT NOT NULL,
+  state_version INTEGER NOT NULL,
+  actor_user_id TEXT NOT NULL,
+  reason TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_company_migration_events_company
+  ON company_migration_events(company_id, created_at DESC);
+
+-- 每家公司首次正式切换前的岗位服务基线。回滚只恢复这些状态；
+-- 官方独有岗位继续保留在 jobs 中供审计，但 LEGACY_ONLY 时不对用户展示。
+CREATE TABLE IF NOT EXISTS company_migration_job_baselines (
+  company_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  was_legacy_present INTEGER NOT NULL DEFAULT 1,
+  deadline_status TEXT,
+  days_left INTEGER,
+  recruit_status TEXT,
+  captured_at TEXT NOT NULL,
+  introduced_by_snapshot_id TEXT,
+  PRIMARY KEY(company_id, job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_company_migration_job_baselines_job
+  ON company_migration_job_baselines(job_id, company_id);
+
+-- 毕业生就业第一阶段：兼容 company 的通用用人单位实体。原 company_id/company
+-- 及原始记录全部保留；任何自动合并只写候选证据，不改现有岗位外键或名称。
+CREATE TABLE IF NOT EXISTS employer_entities (
+  employer_id TEXT PRIMARY KEY,
+  canonical_name TEXT NOT NULL,
+  english_name TEXT,
+  official_domain TEXT,
+  entity_type TEXT NOT NULL DEFAULT 'OTHER',
+  ownership_type TEXT,
+  parent_employer_id TEXT,
+  industry TEXT,
+  country TEXT,
+  province TEXT,
+  city TEXT,
+  target_regions TEXT NOT NULL DEFAULT '[]',
+  employer_status TEXT NOT NULL DEFAULT 'ACTIVE',
+  fresh_graduate_recruiting_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  previous_graduate_recruiting_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  fresh_graduate_fit_score REAL NOT NULL DEFAULT 0,
+  previous_graduate_fit_score REAL NOT NULL DEFAULT 0,
+  recruiting_activity_score REAL NOT NULL DEFAULT 0,
+  source_control_score REAL NOT NULL DEFAULT 0,
+  user_demand_score REAL NOT NULL DEFAULT 0,
+  data_completeness_score REAL NOT NULL DEFAULT 0,
+  monitoring_priority_score REAL NOT NULL DEFAULT 0,
+  monitoring_tier TEXT NOT NULL DEFAULT 'TIER_3',
+  mapping_status TEXT NOT NULL DEFAULT 'MAPPED',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(parent_employer_id) REFERENCES employer_entities(employer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_entity_type
+  ON employer_entities(entity_type, canonical_name);
+CREATE INDEX IF NOT EXISTS idx_employer_monitoring
+  ON employer_entities(monitoring_tier, monitoring_priority_score DESC);
+
+CREATE TABLE IF NOT EXISTS employer_aliases (
+  alias_id TEXT PRIMARY KEY,
+  employer_id TEXT NOT NULL,
+  alias_name TEXT NOT NULL,
+  alias_type TEXT NOT NULL DEFAULT 'SOURCE_NAME',
+  normalized_alias TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 1,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  mapping_status TEXT NOT NULL DEFAULT 'VERIFIED',
+  created_at TEXT NOT NULL,
+  UNIQUE(employer_id, normalized_alias),
+  FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_alias_lookup
+  ON employer_aliases(normalized_alias, mapping_status);
+
+CREATE TABLE IF NOT EXISTS employer_merge_evidence (
+  evidence_id TEXT PRIMARY KEY,
+  source_employer_id TEXT NOT NULL,
+  target_employer_id TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  decision TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+-- 现有 company_source_registry 保持调度权威；本映射使同一来源可覆盖多个
+-- 用人单位并分别声明应届/往届范围。
+CREATE TABLE IF NOT EXISTS employer_source_mappings (
+  employer_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  relationship_type TEXT NOT NULL DEFAULT 'RECRUITING_SOURCE',
+  audience_scope TEXT NOT NULL DEFAULT 'UNKNOWN',
+  coverage_scope TEXT NOT NULL DEFAULT '[]',
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  valid_from TEXT,
+  valid_to TEXT,
+  confidence REAL NOT NULL DEFAULT 0,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(employer_id, source_id, audience_scope),
+  FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id),
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_source_mapping_source
+  ON employer_source_mappings(source_id, audience_scope);
+
+CREATE TABLE IF NOT EXISTS recruitment_campaigns (
+  campaign_id TEXT PRIMARY KEY,
+  campaign_name TEXT NOT NULL,
+  campaign_type TEXT NOT NULL DEFAULT 'OTHER',
+  source_id TEXT,
+  organizer_employer_id TEXT,
+  audience_scope TEXT NOT NULL DEFAULT 'UNKNOWN',
+  graduation_cohort TEXT,
+  eligible_graduation_years TEXT NOT NULL DEFAULT '[]',
+  graduation_year_start INTEGER,
+  graduation_year_end INTEGER,
+  maximum_years_since_graduation INTEGER,
+  recruitment_season TEXT,
+  application_start_at TEXT,
+  application_deadline TEXT,
+  exam_date TEXT,
+  interview_period TEXT,
+  target_regions TEXT NOT NULL DEFAULT '[]',
+  target_degrees TEXT NOT NULL DEFAULT '[]',
+  target_majors TEXT NOT NULL DEFAULT '[]',
+  employment_status_requirements TEXT NOT NULL DEFAULT '[]',
+  announcement_url TEXT,
+  official_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  last_verified_at TEXT,
+  content_hash TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id),
+  FOREIGN KEY(organizer_employer_id) REFERENCES employer_entities(employer_id)
+);
+
+CREATE TABLE IF NOT EXISTS recruitment_announcements (
+  announcement_id TEXT PRIMARY KEY,
+  campaign_id TEXT,
+  source_id TEXT,
+  title TEXT NOT NULL,
+  announcement_url TEXT NOT NULL,
+  raw_content TEXT,
+  audience_scope TEXT NOT NULL DEFAULT 'UNKNOWN',
+  content_hash TEXT,
+  official_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  last_verified_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(campaign_id) REFERENCES recruitment_campaigns(campaign_id),
+  FOREIGN KEY(source_id) REFERENCES company_source_registry(source_id)
+);
+
+CREATE TABLE IF NOT EXISTS campaign_employers (
+  campaign_id TEXT NOT NULL,
+  employer_id TEXT NOT NULL,
+  relationship_type TEXT NOT NULL DEFAULT 'PARTICIPATING_EMPLOYER',
+  PRIMARY KEY(campaign_id, employer_id),
+  FOREIGN KEY(campaign_id) REFERENCES recruitment_campaigns(campaign_id),
+  FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+);
+
+CREATE TABLE IF NOT EXISTS campaign_jobs (
+  campaign_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 1,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY(campaign_id, job_id),
+  FOREIGN KEY(campaign_id) REFERENCES recruitment_campaigns(campaign_id),
+  FOREIGN KEY(job_id) REFERENCES jobs(job_id)
+);
+
+-- 岗位资格旁路层：不参与现有 jobs 查询，保存规则版本、原文证据和复核状态。
+CREATE TABLE IF NOT EXISTS job_graduate_eligibility (
+  job_id TEXT PRIMARY KEY,
+  current_student_eligible INTEGER,
+  fresh_graduate_eligible INTEGER,
+  previous_graduate_eligible INTEGER,
+  audience_type TEXT NOT NULL DEFAULT 'UNCERTAIN',
+  eligible_graduation_years TEXT NOT NULL DEFAULT '[]',
+  graduation_year_start INTEGER,
+  graduation_year_end INTEGER,
+  maximum_years_since_graduation INTEGER,
+  work_experience_min INTEGER,
+  work_experience_max INTEGER,
+  employment_status_requirements TEXT NOT NULL DEFAULT '[]',
+  eligibility_confidence REAL NOT NULL DEFAULT 0,
+  eligibility_positive_evidence TEXT NOT NULL DEFAULT '[]',
+  eligibility_negative_evidence TEXT NOT NULL DEFAULT '[]',
+  eligibility_review_required INTEGER NOT NULL DEFAULT 1,
+  raw_requirement_text TEXT,
+  raw_eligibility_text TEXT,
+  raw_announcement_text TEXT,
+  classifier_version TEXT NOT NULL,
+  input_hash TEXT NOT NULL,
+  classified_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(job_id) REFERENCES jobs(job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_job_graduate_audience
+  ON job_graduate_eligibility(audience_type, eligibility_review_required);
+
+-- 切换最小单位：用人单位 + 目标人群。公司级旧表仍保留用于兼容。
+CREATE TABLE IF NOT EXISTS employer_audience_migrations (
+  employer_id TEXT NOT NULL,
+  audience_scope TEXT NOT NULL,
+  migration_state TEXT NOT NULL DEFAULT 'LEGACY_ONLY',
+  previous_state TEXT,
+  official_source_id TEXT,
+  legacy_source_ids TEXT NOT NULL DEFAULT '[]',
+  fallback_source_ids TEXT NOT NULL DEFAULT '[]',
+  state_version INTEGER NOT NULL DEFAULT 1,
+  consecutive_complete_successes INTEGER NOT NULL DEFAULT 0,
+  last_complete_success_at TEXT,
+  last_good_snapshot_id TEXT,
+  last_diff_report_id TEXT,
+  field_completeness REAL NOT NULL DEFAULT 0,
+  match_rate REAL NOT NULL DEFAULT 0,
+  rollback_ready INTEGER NOT NULL DEFAULT 1,
+  manual_switch_approved_by TEXT,
+  manual_switch_approved_at TEXT,
+  rollback_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(employer_id, audience_scope),
+  FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id),
+  FOREIGN KEY(official_source_id) REFERENCES company_source_registry(source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_audience_migration_state
+  ON employer_audience_migrations(audience_scope, migration_state, updated_at);
+
+CREATE TABLE IF NOT EXISTS employer_audience_diff_reports (
+  report_id TEXT PRIMARY KEY,
+  employer_id TEXT NOT NULL,
+  audience_scope TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  snapshot_id TEXT,
+  legacy_job_count INTEGER NOT NULL DEFAULT 0,
+  official_job_count INTEGER NOT NULL DEFAULT 0,
+  matched_count INTEGER NOT NULL DEFAULT 0,
+  legacy_only_count INTEGER NOT NULL DEFAULT 0,
+  official_only_count INTEGER NOT NULL DEFAULT 0,
+  duplicate_count INTEGER NOT NULL DEFAULT 0,
+  eligibility_conflict_count INTEGER NOT NULL DEFAULT 0,
+  graduation_year_conflict_count INTEGER NOT NULL DEFAULT 0,
+  field_completeness REAL NOT NULL DEFAULT 0,
+  sync_success_rate REAL NOT NULL DEFAULT 0,
+  anomaly_count INTEGER NOT NULL DEFAULT 0,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  generated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS employer_opportunity_scores (
+  employer_id TEXT PRIMARY KEY,
+  score REAL NOT NULL DEFAULT 0,
+  ranking INTEGER,
+  early_career_fit REAL NOT NULL DEFAULT 0,
+  recruiting_activity REAL NOT NULL DEFAULT 0,
+  source_quality REAL NOT NULL DEFAULT 0,
+  career_value REAL NOT NULL DEFAULT 0,
+  user_interest REAL NOT NULL DEFAULT 0,
+  evidence_json TEXT NOT NULL DEFAULT '{}',
+  monitoring_tier TEXT NOT NULL DEFAULT 'TIER_3',
+  calculated_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_employer_opportunity_score
+  ON employer_opportunity_scores(score DESC, monitoring_tier);
+
+CREATE TABLE IF NOT EXISTS audience_snapshot_counts (
+  snapshot_id TEXT NOT NULL,
+  employer_id TEXT NOT NULL,
+  audience_scope TEXT NOT NULL,
+  job_count INTEGER NOT NULL DEFAULT 0,
+  is_complete INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(snapshot_id, employer_id, audience_scope),
+  FOREIGN KEY(snapshot_id) REFERENCES source_sync_snapshots(snapshot_id)
+);
+
+-- 兼容命名：现有 jobs 与 company_source_registry 分别是 canonical job 和来源注册权威。
+CREATE VIEW IF NOT EXISTS canonical_jobs AS SELECT * FROM jobs;
+CREATE VIEW IF NOT EXISTS employer_source_registry AS
+  SELECT source_id,
+         company_name || ' · ' || ats_type AS source_name,
+         careers_url AS source_url,
+         company_domain AS source_domain,
+         CASE WHEN ats_type IN ('greenhouse','lever','ashby','workday','smartrecruiters',
+              'workable','teamtailor','jobvite','icims','recruitee','personio','bamboohr',
+              'oracle_recruiting','sap_successfactors','eightfold') THEN 'ATS_BOARD'
+              ELSE 'EMPLOYER_CAREERS_SITE' END AS source_type,
+         'EMPLOYER' AS source_scope, 'UNKNOWN' AS audience_scope, ats_type, tenant_key,
+         NULL AS board_token, ats_type AS parser_type, 'PUBLIC_API' AS access_mode,
+         1 AS is_official, 1 AS is_canonical, 0 AS is_discovery_source,
+         0 AS is_fallback_source, 1.0 AS source_confidence,
+         review_status AS source_status, health_status, NULL AS sync_frequency,
+         'TIER_2' AS monitoring_tier, verified_at AS last_verified_at,
+         last_attempt_at AS last_sync_at, last_success_at, NULL AS last_failure_at,
+         consecutive_failures, last_job_count, last_job_count AS current_job_count,
+         created_at, updated_at
+    FROM company_source_registry;
+
 -- 来源级出现轨迹: 每个来源内某条岗位的“出现/消失”记录。
 -- 单来源消失不得直接关岗; 仅在多来源联合证据下才可标记待关闭/关闭。
 CREATE TABLE IF NOT EXISTS job_source_occurrences (
@@ -550,6 +1482,146 @@ CREATE TABLE IF NOT EXISTS sync_nonces (
   exp_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_nonce_exp ON sync_nonces(exp_at);
+
+-- 每台可信本地同步客户端使用独立身份。高熵密钥仅来自进程环境；
+-- 数据库只保留不可逆 SHA-256 摘要用于配置漂移审计和单客户端撤销。
+CREATE TABLE IF NOT EXISTS sync_clients (
+  client_id TEXT PRIMARY KEY,
+  client_name TEXT NOT NULL,
+  operator_name TEXT NOT NULL,
+  secret_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ACTIVE',
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_clients_operator
+  ON sync_clients(operator_name,status);
+
+-- 客户端上传收据：幂等键只允许对应同一 payload，重复提交返回原结果。
+CREATE TABLE IF NOT EXISTS sync_upload_receipts (
+  idempotency_key TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  status TEXT NOT NULL,
+  dry_run INTEGER NOT NULL DEFAULT 0,
+  response_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sync_receipts_client
+  ON sync_upload_receipts(client_id, created_at DESC);
+
+-- v2 回执保留旧表兼容，同时把幂等边界改为客户端级并由唯一约束仲裁并发。
+CREATE TABLE IF NOT EXISTS sync_upload_receipts_v2 (
+  receipt_id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  operator_name TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  batch_id TEXT NOT NULL,
+  sync_mode TEXT NOT NULL DEFAULT 'FULL_SNAPSHOT',
+  status TEXT NOT NULL,
+  dry_run INTEGER NOT NULL DEFAULT 0,
+  response_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  completed_at TEXT,
+  UNIQUE(client_id,idempotency_key),
+  FOREIGN KEY(client_id) REFERENCES sync_clients(client_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_receipts_v2_status
+  ON sync_upload_receipts_v2(status,created_at);
+
+-- 相同来源、相同标准数据包即使由不同客户端提交，也只能预留一次。
+CREATE TABLE IF NOT EXISTS sync_source_uploads (
+  source_upload_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_payload_hash TEXT NOT NULL,
+  snapshot_scope TEXT NOT NULL,
+  receipt_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  batch_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'STAGED',
+  created_at TEXT NOT NULL,
+  committed_at TEXT,
+  UNIQUE(source_id,source_payload_hash,snapshot_scope),
+  FOREIGN KEY(receipt_id) REFERENCES sync_upload_receipts_v2(receipt_id),
+  FOREIGN KEY(client_id) REFERENCES sync_clients(client_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_source_uploads_receipt
+  ON sync_source_uploads(receipt_id,status);
+
+-- 来源记录不可变修订历史与同一 source_updated_at 的冲突审计。
+CREATE TABLE IF NOT EXISTS source_record_revisions (
+  revision_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_record_key TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  revision_number INTEGER NOT NULL,
+  content_hash TEXT NOT NULL,
+  source_updated_at TEXT,
+  raw_json TEXT NOT NULL,
+  uploaded_by TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(source_id,source_record_key,revision_number)
+);
+CREATE INDEX IF NOT EXISTS idx_source_record_revisions_job
+  ON source_record_revisions(job_id,created_at);
+
+CREATE TABLE IF NOT EXISTS source_record_conflicts (
+  conflict_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_record_key TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  existing_content_hash TEXT NOT NULL,
+  incoming_content_hash TEXT NOT NULL,
+  source_updated_at TEXT,
+  existing_raw_json TEXT NOT NULL,
+  incoming_raw_json TEXT NOT NULL,
+  uploaded_by TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  created_at TEXT NOT NULL,
+  UNIQUE(source_id,source_record_key,incoming_content_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_source_record_conflicts_status
+  ON source_record_conflicts(status,created_at);
+
+-- 人工或官方核实字段覆盖。普通表格更新不能覆盖仍有效的高优先级值。
+CREATE TABLE IF NOT EXISTS field_overrides (
+  override_id TEXT PRIMARY KEY,
+  target_type TEXT NOT NULL DEFAULT 'JOB',
+  target_id TEXT NOT NULL,
+  field_name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id TEXT,
+  operator_id TEXT,
+  confidence REAL NOT NULL DEFAULT 1,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  verified_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  superseded_at TEXT,
+  UNIQUE(target_type,target_id,field_name,source_type,verified_at)
+);
+CREATE INDEX IF NOT EXISTS idx_field_overrides_active
+  ON field_overrides(target_type,target_id,field_name,superseded_at);
+
+CREATE TABLE IF NOT EXISTS sync_job_match_audit (
+  match_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  source_record_key TEXT NOT NULL,
+  incoming_job_id TEXT NOT NULL,
+  canonical_job_id TEXT,
+  match_type TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  evidence TEXT NOT NULL DEFAULT '{}',
+  review_required INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE(source_id,source_record_key,incoming_job_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_job_match_review
+  ON sync_job_match_audit(match_type,review_required,created_at);
 
 -- 客户端同步处理记录(验收 #一.7): 记录每次 cron 处理的最近快照 / “无新客户端快照”
 CREATE TABLE IF NOT EXISTS sync_runs (

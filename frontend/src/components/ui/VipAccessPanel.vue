@@ -5,11 +5,11 @@ import { ArrowRight, Check, Crown, LockKeyhole, Sparkles } from 'lucide-vue-next
 <template>
   <section class="access" aria-labelledby="vip-access-title">
     <div class="hero">
-      <span class="eyebrow"><Crown :size="15" /> 岗见 VIP</span>
+      <span class="eyebrow"><Crown :size="15" /> 所向有信 VIP</span>
       <h2 id="vip-access-title">不是再给你一份岗位合集，而是直接给出决策清单</h2>
       <p>普通版保留完整岗位库和投递管理；VIP 在你的画像上逐岗分析匹配、风险和下一步行动，帮你少筛、少猜、更快投。</p>
       <div class="hero-actions">
-        <RouterLink class="button" to="/jobs-next/account#membership-plans"><Sparkles :size="17" />查看低成本会员方案</RouterLink>
+        <RouterLink class="button" to="/jobs-next/account/membership"><Sparkles :size="17" />查看低成本会员方案</RouterLink>
         <RouterLink class="button secondary" to="/jobs-next">继续浏览全部岗位 <ArrowRight :size="17" /></RouterLink>
       </div>
       <small><LockKeyhole :size="13" />当前为普通账号，画像、推荐与简历分析不会在本账号运行</small>

@@ -20,6 +20,14 @@ DOCUMENT_FEEDS = {
         "name": "WPS·校招外企岗位7月指南",
         "env": "JOBRADAR_COLLECT_WPS_FOREIGN_JULY",
     },
+    "fs27_early": {
+        "name": "飞书·27届秋招提前批招聘信息汇总表",
+        "env": "JOBRADAR_COLLECT_FS27_EARLY",
+    },
+    "td27_delivery": {
+        "name": "腾讯文档·2027校招投递表",
+        "env": "JOBRADAR_COLLECT_TD27_DELIVERY",
+    },
 }
 
 

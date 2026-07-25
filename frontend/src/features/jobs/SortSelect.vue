@@ -6,10 +6,10 @@ defineEmits<{ 'update:modelValue': [string] }>()
 <template>
   <label class="sort">排序
     <select class="field" :value="modelValue" @change="$emit('update:modelValue', ($event.target as HTMLSelectElement).value)">
+      <option value="complete">信息最完整</option>
       <option value="recommended">校招与可投优先</option>
       <option value="updated">最近更新</option>
       <option value="deadline">即将截止</option>
-      <option value="complete">信息最完整</option>
       <option value="company">公司名称</option>
     </select>
   </label>

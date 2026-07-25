@@ -45,7 +45,7 @@ const filters = ref<JobFilters>({
   app_status: String(route.query.app_status || ''),
   scope: 'opportunities',
   source: isAdmin ? String(route.query.source || '') : '',
-  sort: String(route.query.sort || 'recommended'),
+  sort: String(route.query.sort || 'complete'),
   page: Number(route.query.page || 1),
   pageSize: Number(route.query.pageSize || route.query.page_size || 40),
   selected: String(route.query.selected || ''),

@@ -1,3 +1,79 @@
-import{createRouter,createWebHistory,type RouteRecordRaw}from'vue-router'; import JobsPage from'../features/jobs/JobsPage.vue'; import JobDetailPage from'../features/jobs/JobDetailPage.vue'; import OpeningReviewPage from'../features/jobs/OpeningReviewPage.vue'; import RecommendationsPage from'../features/jobs/RecommendationsPage.vue'; import ApplicationsPage from'../features/applications/ApplicationsPage.vue'; import ProfilePage from'../features/profile/ProfilePage.vue'; import ResumesPage from'../features/resumes/ResumesPage.vue'; import AccountPage from'../features/account/AccountPage.vue'; import AdminUsersPage from'../features/account/AdminUsersPage.vue'; import SourceManagementPage from'../features/account/SourceManagementPage.vue'; import CompaniesPage from'../features/companies/CompaniesPage.vue'; import CompanyDetailPage from'../features/companies/CompanyDetailPage.vue';
-export const routes:RouteRecordRaw[]=[{path:'/jobs-next',component:JobsPage},{path:'/jobs-next/companies',component:CompaniesPage},{path:'/jobs-next/companies/:key',component:CompanyDetailPage},{path:'/jobs-next/recommendations',component:RecommendationsPage},{path:'/jobs-next/resumes',component:ResumesPage},{path:'/jobs-next/applications',component:ApplicationsPage},{path:'/jobs-next/profile',component:ProfilePage},{path:'/jobs-next/account',component:AccountPage},{path:'/jobs-next/admin/users',component:AdminUsersPage},{path:'/jobs-next/admin/sources',component:SourceManagementPage},{path:'/jobs-next/job/:id',component:JobDetailPage},{path:'/jobs-next/review',component:OpeningReviewPage},{path:'/:pathMatch(.*)*',redirect:'/jobs-next'}];
-export default createRouter({history:createWebHistory(),routes,scrollBehavior(to,from,saved){return saved||{top:0}}});
+import { createRouter, createWebHistory, type RouteRecordRedirectOption, type RouteRecordRaw } from 'vue-router'
+import { getSessionRole } from '../api/client'
+import JobsPage from '../features/jobs/JobsPage.vue'
+import JobDetailPage from '../features/jobs/JobDetailPage.vue'
+import OpeningReviewPage from '../features/jobs/OpeningReviewPage.vue'
+import RecommendationsPage from '../features/jobs/RecommendationsPage.vue'
+import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
+import ProfilePage from '../features/profile/ProfilePage.vue'
+import ResumesPage from '../features/resumes/ResumesPage.vue'
+import AccountPage from '../features/account/AccountPage.vue'
+import AccountNotificationsPage from '../features/account/AccountNotificationsPage.vue'
+import AccountMembershipPage from '../features/account/AccountMembershipPage.vue'
+import AccountSecurityPage from '../features/account/AccountSecurityPage.vue'
+import AccountPrivacyPage from '../features/account/AccountPrivacyPage.vue'
+import AdminUsersPage from '../features/account/AdminUsersPage.vue'
+import SourceManagementPage from '../features/account/SourceManagementPage.vue'
+import CompaniesPage from '../features/companies/CompaniesPage.vue'
+import CompanyDetailPage from '../features/companies/CompanyDetailPage.vue'
+import WatchPage from '../features/companies/WatchPage.vue'
+
+const redirectWithState = (path: string): RouteRecordRedirectOption => to => ({
+  path,
+  query: to.query,
+  hash: to.hash,
+})
+
+const requireSuperadmin = () =>
+  getSessionRole() === 'superadmin' ? true : '/jobs-next/account/applications'
+
+export const routes: RouteRecordRaw[] = [
+  { path: '/jobs-next', component: JobsPage },
+  { path: '/jobs-next/companies', component: CompaniesPage },
+  { path: '/jobs-next/companies/watch', redirect: redirectWithState('/jobs-next/account/companies') },
+  { path: '/jobs-next/companies/:key', component: CompanyDetailPage },
+  { path: '/jobs-next/recommendations', component: RecommendationsPage },
+  { path: '/jobs-next/profile', component: ProfilePage },
+  { path: '/jobs-next/resumes', component: ResumesPage },
+  {
+    path: '/jobs-next/account',
+    component: AccountPage,
+    redirect: to => ({
+      path: to.hash === '#membership-plans'
+        ? '/jobs-next/account/membership'
+        : '/jobs-next/account/applications',
+      query: to.query,
+      hash: to.hash,
+    }),
+    children: [
+      { path: 'applications', component: ApplicationsPage },
+      { path: 'companies', component: WatchPage },
+      { path: 'notifications', component: AccountNotificationsPage },
+      { path: 'membership', component: AccountMembershipPage },
+      { path: 'security', component: AccountSecurityPage },
+      { path: 'privacy', component: AccountPrivacyPage },
+      { path: 'users', component: AdminUsersPage, beforeEnter: requireSuperadmin },
+      { path: 'sources', component: SourceManagementPage, beforeEnter: requireSuperadmin },
+    ],
+  },
+  { path: '/jobs-next/applications', redirect: redirectWithState('/jobs-next/account/applications') },
+  { path: '/jobs-next/admin', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },
+  { path: '/jobs-next/admin/users', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },
+  { path: '/jobs-next/admin/sources', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/sources') },
+  { path: '/jobs-next/account/profile', redirect: redirectWithState('/jobs-next/profile') },
+  { path: '/jobs-next/account/resumes', redirect: redirectWithState('/jobs-next/resumes') },
+  { path: '/jobs-next/tools', redirect: redirectWithState('/jobs-next/profile') },
+  { path: '/jobs-next/tools/profile', redirect: redirectWithState('/jobs-next/profile') },
+  { path: '/jobs-next/tools/resumes', redirect: redirectWithState('/jobs-next/resumes') },
+  { path: '/jobs-next/job/:id', component: JobDetailPage },
+  { path: '/jobs-next/review', component: OpeningReviewPage },
+  { path: '/:pathMatch(.*)*', redirect: '/jobs-next' },
+]
+
+export default createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior(_to, _from, saved) {
+    return saved || { top: 0 }
+  },
+})

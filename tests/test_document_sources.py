@@ -73,13 +73,21 @@ def _write_minimal_xlsx(path):
 def main():
     registry = json.load(open(os.path.join(APP, "document_sources.json"), encoding="utf-8"))
     sources = registry["sources"]
-    assert len(sources) == 8
-    assert len({item["url"].split("?")[0] for item in sources}) == 8
-    assert registry["deduplication"]["submittedLinks"] == 9
-    assert registry["deduplication"]["uniqueSources"] == 8
+    assert len(sources) == 10
+    assert len({item["url"].split("?")[0] for item in sources}) == 10
+    assert registry["deduplication"]["submittedLinks"] == 11
+    assert registry["deduplication"]["uniqueSources"] == 10
     configured_ids = {item["id"] for item in config.SOURCES}
     assert configured_ids == {item["id"] for item in sources}
     assert set(server.Handler._ALLOWED_SOURCES) == configured_ids
+    public_browser_sources = {
+        item["id"] for item in sources if item.get("publicBrowserCapture")
+    }
+    assert public_browser_sources == {"td27_delivery"}
+    assert all(
+        item.get("requiresLogin") is False
+        for item in sources if item["id"] in public_browser_sources
+    )
 
     payload = {
         "rows": [
@@ -109,7 +117,7 @@ def main():
         assert xlsx_jobs[0]["position"] == "Graduate Business Analyst"
         assert xlsx_jobs[0]["apply_url"] == "https://careers.example.com/jobs/graduate-analyst"
 
-    print("[OK] 9 行链接真实去重为 8 个来源，WPS 二维表/XLSX/超链接均可归一化")
+    print("[OK] 10 个唯一来源完整登记，WPS/腾讯/飞书导出均进入统一归一化入口")
 
 
 if __name__ == "__main__":

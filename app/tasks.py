@@ -12,13 +12,36 @@
   python job_radar.py import-baseline [--path POOL.json]   # 首次导入真实池
   python job_radar.py collect                              # 每日监控
 """
-import json, os, hashlib, datetime
+import csv, io, json, os, hashlib, datetime
 
 import config, store, scoring
-from collectors import get_adapter, SourceUnavailable
+from collectors import get_adapter, SourceParseError, SourceUnavailable
 from canonical import canonical_job_key, canonical_key_repr, source_job_key
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
+
+
+def normalize_openings_after_ingest(actor_user_id=None):
+    """Refresh the public opening index after a successful source snapshot.
+
+    Deterministic candidates are published only when their title is an exact
+    source span and the single-position boundary passes the second validator.
+    Ambiguous or duplicate candidates remain internal for review.
+    """
+    generated = store.ensure_opening_candidates()
+    released = store.verify_deterministic_openings()
+    if generated.get("newCandidates") or released.get("verified") or released.get("structured"):
+        store.audit(
+            actor_user_id, "superadmin" if actor_user_id else "system",
+            "source_openings_normalized",
+            detail=(
+                f"generated={generated.get('newCandidates', 0)} "
+                f"verified={released.get('verified', 0)} "
+                f"structured={released.get('structured', 0)} "
+                f"held_duplicates={released.get('duplicateHeldForReview', 0)}"
+            ),
+        )
+    return {"generated": generated, "released": released}
 
 def pool_job_to_v4(j):
     """将真实池(pool_cleaned.json)的单条记录映射为 v4 jobs 表结构。
@@ -92,19 +115,200 @@ def import_baseline(path=None):
     来源状态置 baseline_loaded(绝不填充 last_success_at, 不显示「今日采集成功」)。
     """
     jobs, skipped = load_baseline(path)
-    new_n, unchanged_n = store.import_baseline_jobs(jobs)
+    # Build the static baseline with the same source-priority merge used by
+    # live snapshots.  A legacy pool can contain one shared job id repeated
+    # with richer fields from different sources; importing rows in file order
+    # would make the first live sync look like hundreds of false changes.
+    by_source = {sid: [] for sid in SOURCE_PRIORITY}
+    unscoped = []
+    for job in jobs:
+        sources = [sid for sid in (job.get("sources") or []) if sid in by_source]
+        if sources:
+            for sid in sources:
+                by_source[sid].append(dict(job))
+        else:
+            unscoped.append(dict(job))
+    merged_jobs = list(_merge_jobs_by_priority(by_source).values()) + unscoped
+    new_n, unchanged_n = store.import_baseline_jobs(merged_jobs)
     # 数据质量标记 + 截止日期重算
     store.flag_web_clue_jobs()
     store.recompute_deadlines()
     # 记录各来源基线计数(诚实四态: baseline_loaded)
     for s in config.SOURCES:
-        n = sum(1 for j in jobs if s["id"] in (j.get("sources") or []))
+        n = sum(1 for j in merged_jobs if s["id"] in (j.get("sources") or []))
         store.set_source_baseline(s["id"], n, capability="client_sync")
         # 基线出现轨迹(active=1): 与实时快照共用同一稳定 key f"{source_id}:{job_id}"(验收 #四)
-        for j in jobs:
+        for j in merged_jobs:
             if s["id"] in (j.get("sources") or []):
                 store.upsert_source_occurrence(s["id"], source_job_key(s["id"], j["job_id"]), j["job_id"])
     return new_n, unchanged_n, skipped
+
+def parse_authorized_source_export(source_id, raw_bytes, filename=""):
+    """Parse one superadmin-uploaded, user-authorized table export.
+
+    The upload is an explicit replacement for a browser-only source snapshot,
+    never a credential hand-off.  Only structured rows move into the database;
+    the original export is not retained.  JSON/XLSX/CSV all route through the
+    same vetted table parser used by the local snapshot client.
+    """
+    if source_id not in ALLOWED_SOURCES:
+        raise ValueError("unknown_source")
+    if not isinstance(raw_bytes, (bytes, bytearray)) or not raw_bytes:
+        raise ValueError("empty_export")
+    name = str(filename or "").lower()
+    from collectors import parse_tabular_export, parse_xlsx_export, parse_xiaolin
+    if name.endswith(".xlsx") or raw_bytes[:4] == b"PK\x03\x04":
+        payload = parse_xlsx_export(raw_bytes)
+    else:
+        try:
+            text = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("unsupported_export_encoding") from exc
+        if name.endswith(".csv"):
+            payload = {"rows": list(csv.reader(io.StringIO(text)))}
+        else:
+            try:
+                payload = json.loads(text)
+            except ValueError as exc:
+                raise ValueError("invalid_export_json") from exc
+    # 小林历史导出有自己的多附表/IN_POOL envelope.  The generic parser
+    # correctly handles all other source formats, including WPS/Tencent XLSX.
+    if source_id == "xiaolin" and isinstance(payload, dict) and (
+            isinstance(payload.get("inpool"), list) or isinstance(payload.get("all_rows"), list)):
+        return parse_xiaolin(payload, source_id)
+    return parse_tabular_export(payload, source_id)
+
+def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="cloud",
+                                  normalize_openings=True, source_filename="",
+                                  raw_record_count=None, source_metadata=None):
+    """Import normalized jobs from one authorized source through the durable pipeline."""
+    if source_id not in ALLOWED_SOURCES:
+        raise ValueError("unknown_source")
+    if not isinstance(jobs, list):
+        raise ValueError("invalid_source_jobs")
+    snapshot_tag = (
+        str(origin or "cloud").replace(" ", "_")[:24] + "_"
+        + datetime.datetime.now(TZ).strftime("%Y%m%dT%H%M%S%f")
+    )
+    import_batch_id = f"{source_id}:{snapshot_tag}"
+    imported_at = store.now_iso()
+    effective_filename = (
+        str(source_filename or "").strip()
+        or f"{source_id}-{str(origin or 'cloud').strip() or 'cloud'}")
+    store.record_source_import_batch(
+        source_id, import_batch_id, effective_filename, origin,
+        len(jobs) if raw_record_count is None else raw_record_count, len(jobs),
+        imported_at=imported_at,
+        metadata={"actorUserId": actor_user_id or "", **(source_metadata or {})},
+    )
+    new_n = changed_n = 0
+    seen_keys = set()
+    for row_number, job in enumerate(jobs, start=1):
+        source_record = {
+            **job,
+            "_import_batch_id": import_batch_id,
+            "_source_filename": effective_filename,
+            "_source_row_number": row_number,
+            "_imported_at": imported_at,
+            "_provenance_quality": "captured",
+        }
+        result = store.upsert_job(
+            job, record_diff=True,
+            source_records={source_id: source_record})
+        if result == "new":
+            new_n += 1
+        elif result == "changed":
+            changed_n += 1
+        key = source_job_key(source_id, job["job_id"])
+        store.upsert_source_occurrence(source_id, key, job["job_id"], snapshot_at=snapshot_tag)
+        seen_keys.add(key)
+    state = _finalize_ok_source(source_id, len(jobs), seen_keys, snapshot_tag,
+                                suppress_deactivate=False, state_on_ok="live_ok")
+    store.flag_web_clue_jobs()
+    store.recompute_deadlines()
+    openings = (
+        normalize_openings_after_ingest(actor_user_id)
+        if normalize_openings else None
+    )
+    import source_registry
+    source_assets = source_registry.discover_from_existing_jobs()
+    store.audit(actor_user_id, "superadmin", "source_export_import",
+                detail=f"source={source_id} origin={origin} rows={len(jobs)} new={new_n} changed={changed_n} state={state}")
+    return {
+        "sourceId": source_id,
+        "rows": len(jobs),
+        "new": new_n,
+        "changed": changed_n,
+        "state": state,
+        "snapshotTag": snapshot_tag,
+        "importBatchId": import_batch_id,
+        "openings": openings,
+        "sourceAssets": source_assets.get("assets"),
+    }
+
+
+def import_authorized_source_payload(source_id, payload, actor_user_id=None, origin="cloud",
+                                     normalize_openings=True):
+    """Parse one in-memory authorized browser capture and import it."""
+    from collectors import parse_company_leads, parse_tabular_export
+    try:
+        jobs = parse_tabular_export(payload, source_id)
+    except SourceParseError:
+        leads = parse_company_leads(payload, source_id)
+        snapshot_tag = (
+            str(origin or "cloud").replace(" ", "_")[:24] + "_"
+            + datetime.datetime.now(TZ).strftime("%Y%m%dT%H%M%S")
+        )
+        result = store.upsert_source_company_leads(source_id, leads)
+        store.set_source_status(
+            source_id, "live_ok",
+            f"结构化公司级招聘线索 {result['rows']} 条；未伪造岗位",
+            job_count=0, success=True, capability=str(origin or "cloud"),
+            snapshot_tag=snapshot_tag,
+            last_successful_snapshot_at=store.now_iso(),
+        )
+        assets = store.refresh_company_source_assets()
+        store.audit(
+            actor_user_id, "superadmin" if actor_user_id else "system",
+            "source_company_leads_import",
+            detail=(
+                f"source={source_id} origin={origin} rows={result['rows']} "
+                f"new={result['new']} changed={result['changed']}"
+            ),
+        )
+        return {
+            "sourceId": source_id,
+            **result,
+            "state": "live_ok",
+            "snapshotTag": snapshot_tag,
+            "kind": "company_leads",
+            "openings": None,
+            "sourceAssets": assets,
+        }
+    return import_authorized_source_jobs(
+        source_id, jobs, actor_user_id=actor_user_id, origin=origin,
+        normalize_openings=normalize_openings,
+        source_filename=f"{source_id}-{origin}")
+
+
+def import_authorized_source_export(source_id, raw_bytes, filename="", actor_user_id=None):
+    """Import an explicit authorized export as a real source snapshot.
+
+    The operation is source-scoped: it updates rows present in the export,
+    records disappeared occurrences only after the normal empty/volume-drop
+    safeguards, and never deletes historical jobs or evidence from another
+    source.  It gives the four currently-empty registered sources a safe route
+    into the same durable incremental monitoring pipeline.
+    """
+    jobs = parse_authorized_source_export(source_id, raw_bytes, filename)
+    return import_authorized_source_jobs(
+        source_id, jobs, actor_user_id=actor_user_id, origin="manual_export",
+        source_filename=filename or f"{source_id}-manual-export",
+        source_metadata={
+            "sourceFileHash": hashlib.sha256(raw_bytes).hexdigest(),
+            "rawFileReference": filename or f"{source_id}-manual-export",
+            "importerVersion": "authorized-export-v1",
+        })
 
 def collect(snapshot_tag=None):
     """每日采集监控: 读取全部登记来源 → 差异 → 全量重评 → shadow 推送。
@@ -136,8 +340,23 @@ def collect(snapshot_tag=None):
             continue
         # 成功读取 → 差异写入 + 出现轨迹(仅新/变更计为今日更新)
         seen_keys = set()
-        for j in jobs:
-            r = store.upsert_job(j)
+        import_batch_id = f"{s['id']}:{snapshot_tag}"
+        imported_at = store.now_iso()
+        source_filename = f"{s['id']}-collector"
+        store.record_source_import_batch(
+            s["id"], import_batch_id, source_filename, "server_collector",
+            len(jobs), len(jobs), imported_at=imported_at)
+        for row_number, j in enumerate(jobs, start=1):
+            source_record = {
+                **j,
+                "_import_batch_id": import_batch_id,
+                "_source_filename": source_filename,
+                "_source_row_number": row_number,
+                "_imported_at": imported_at,
+                "_provenance_quality": "captured",
+            }
+            r = store.upsert_job(
+                j, source_records={s["id"]: source_record})
             if r == "new": new_n += 1
             elif r == "changed": changed_n += 1
             # 统一出现轨迹 key(验收 #四): f"{source_id}:{job_id}", 与基线导入一致
@@ -156,6 +375,9 @@ def collect(snapshot_tag=None):
     # 数据质量标记 + 截止日期重算(每日)
     store.flag_web_clue_jobs()
     store.recompute_deadlines()
+    normalize_openings_after_ingest()
+    import source_registry
+    source_registry.discover_from_existing_jobs()
 
     # 评分所有已注册且有画像的用户(多用户重评)
     c = store.conn()
@@ -340,6 +562,7 @@ SOURCE_PRIORITY = {
     "td1": 1, "td4": 2, "fs24": 3, "xiaolin": 4,
     "wps_summary": 5, "td_spring26": 6,
     "wps_foreign_june": 7, "wps_foreign_july": 8,
+    "fs27_early": 9, "td27_delivery": 10,
 }
 _MERGE_FIELDS = ("company", "position", "location", "industry", "batch", "jiebie_years",
                  "requirements", "apply_url", "apply_instruction", "notice_url",
@@ -420,6 +643,12 @@ def process_client_snapshot(path):
                     detail="生产环境拒绝携带 demo 标记的快照(示例科技/example.com/job/)")
         raise ValueError("demo 标记数据禁止进入生产服务器")
     snapshot_tag = data.get("generated_at") or datetime.datetime.now(TZ).strftime("%Y%m%dT%H%M%S")
+    sync_mode = str(data.get("sync_mode") or "FULL_SNAPSHOT").upper()
+    if sync_mode not in ("FULL_SNAPSHOT", "INCREMENTAL"):
+        raise ValueError("未知 sync_mode")
+    client_id = str(data.get("client_id") or "legacy-client")
+    operator_name = str(data.get("operator_name") or client_id)
+    batch_id = str(data.get("batch_id") or f"legacy:{client_id}:{snapshot_tag}")
 
     established = store.get_meta("live_baseline_status") == "established"
     stable = int(store.get_meta("stable_snapshot_count") or 0)
@@ -430,9 +659,9 @@ def process_client_snapshot(path):
 
     seen_sources = []
     any_ok = False
-    ok_source_jobs = {}     # sid -> list[job]
-    ok_seen_keys = {}       # sid -> set(source_job_key)
-    # Phase 1: 逐来源收集 + 出现轨迹(失败来源仅记录状态)
+    valid_sources = {}
+    # Phase 1: validate source outcomes before opening the one write
+    # transaction. Failed/partial sources never participate in absence logic.
     for sid, spec in sources.items():
         if sid not in ALLOWED_SOURCES:
             store.audit(None, "system", "source_rejected", detail=f"未知来源被拒绝: {sid}")
@@ -441,44 +670,184 @@ def process_client_snapshot(path):
             store.set_source_status(sid, "error", "快照条目格式错误", success=False, capability="client_sync")
             seen_sources.append(sid); continue
         status = (spec.get("status") or "").strip().lower()
-        if status in ("unavailable", "error"):
+        if status in (
+                "unavailable", "error", "partial_result", "request_failed",
+                "timeout", "blocked", "parser_failed", "schema_changed"):
             err_code = spec.get("error_code") or ""
             store.set_source_status(sid, status, err_code, success=False, capability="client_sync", snapshot_tag=snapshot_tag)
             store.audit(None, "system", "source_" + status, detail=f"source={sid} :: {err_code}")
             seen_sources.append(sid); continue
-        if status != "ok":
+        if status not in ("ok", "complete_success"):
             store.set_source_status(sid, "error", f"未知快照状态: {status!r}", success=False, capability="client_sync")
             seen_sources.append(sid); continue
-        jobs = [j for j in (spec.get("jobs") or []) if isinstance(j, dict) and j.get("job_id")]
-        ok_source_jobs[sid] = jobs
-        ok_seen_keys[sid] = set()
-        for j in jobs:
-            sk = source_job_key(sid, j["job_id"])
-            store.upsert_source_occurrence(sid, sk, j["job_id"], snapshot_at=snapshot_tag)
-            ok_seen_keys[sid].add(sk)
+        jobs = [
+            j for j in (spec.get("jobs") or [])
+            if isinstance(j, dict) and j.get("job_id")]
+        valid_sources[sid] = jobs
         seen_sources.append(sid)
         any_ok = True
 
-    # Phase 2: 多来源同岗位按优先级合并 → upsert 共享 jobs(避免最后写入者覆盖/振荡)
-    merged = _merge_jobs_by_priority(ok_source_jobs)
+    ok_source_jobs = {}
+    ok_source_records = {}
+    ok_seen_keys = {}
+    metrics = {
+        "inserted_source_record_count": 0,
+        "updated_source_record_count": 0,
+        "skipped_source_record_count": 0,
+        "canonical_job_created_count": 0,
+        "canonical_job_linked_count": 0,
+        "possible_match_count": 0,
+        "conflict_count": 0,
+    }
     new_n = changed_n = 0
     new_jobs_for_classify = []
-    for jid, j in merged.items():
-        r = store.upsert_job(j, record_diff=True)
-        if r == "new":
-            new_n += 1
-            if is_reconcile and jid not in baseline_index["ids"]:
-                new_jobs_for_classify.append(j)
-        elif r == "changed":
-            changed_n += 1
+    transaction = store.conn()
+    try:
+        # BEGIN IMMEDIATE is the SQLite single-writer/source-lock equivalent.
+        # It is short (only DB normalization/upsert work) and bounded by the
+        # connection busy_timeout.
+        transaction.execute("BEGIN IMMEDIATE")
+        for sid, jobs in valid_sources.items():
+            ok_source_jobs[sid] = []
+            ok_source_records[sid] = {}
+            ok_seen_keys[sid] = set()
+            source_filename = os.path.basename(path)
+            import_batch_id = f"{batch_id}:{sid}"
+            imported_at = store.now_iso()
+            store.record_source_import_batch(
+                sid, import_batch_id, source_filename, "client_snapshot",
+                len(jobs), len(jobs), imported_at=imported_at,
+                metadata={
+                    "snapshotPath": source_filename,
+                    "clientId": client_id,
+                    "operator": operator_name,
+                    "syncMode": sync_mode,
+                },
+                connection=transaction)
+            in_batch_keys = {}
+            for row_number, incoming in enumerate(jobs, start=1):
+                source_record = {
+                    **incoming,
+                    "_import_batch_id": import_batch_id,
+                    "_source_filename": source_filename,
+                    "_source_row_number": row_number,
+                    "_imported_at": imported_at,
+                    "_provenance_quality": "captured",
+                    "_sync_client_id": client_id,
+                    "_operator_name": operator_name,
+                }
+                stable_key = store.stable_source_record_key(
+                    sid, source_record)
+                content_hash = store.source_record_content_hash(source_record)
+                if stable_key in in_batch_keys:
+                    metrics["skipped_source_record_count"] += 1
+                    if in_batch_keys[stable_key] != content_hash:
+                        metrics["conflict_count"] += 1
+                    continue
+                in_batch_keys[stable_key] = content_hash
+                policy = store.source_record_ingest_policy(
+                    sid, source_record, connection=transaction)
+                actual_job_id = policy["job_id"] or incoming["job_id"]
+                display_job = dict(source_record)
+                display_job["job_id"] = actual_job_id
+                display_job["job_key"] = actual_job_id
+                display_job["sources"] = [sid]
+                if policy["action"] == "INSERT":
+                    match = store.match_canonical_job(
+                        sid, display_job, stable_key, connection=transaction)
+                    if match["match_type"] in (
+                            "EXACT_MATCH", "HIGH_CONFIDENCE"):
+                        actual_job_id = match["canonical_job_id"]
+                        display_job["job_id"] = actual_job_id
+                        display_job["job_key"] = actual_job_id
+                        metrics["canonical_job_linked_count"] += 1
+                    elif match["match_type"] == "POSSIBLE_MATCH":
+                        metrics["possible_match_count"] += 1
+                    metrics["inserted_source_record_count"] += 1
+                elif policy["action"] == "UPDATE":
+                    metrics["updated_source_record_count"] += 1
+                else:
+                    metrics["skipped_source_record_count"] += 1
+                    if policy["action"] == "CONFLICT":
+                        metrics["conflict_count"] += 1
+                    # A stale/equal-time conflicting row remains evidence, but
+                    # must not mutate the public canonical fields.
+                    if policy["existing_job"]:
+                        display_job = {
+                            **display_job, **policy["existing_job"],
+                            "job_id": actual_job_id,
+                            "job_key": actual_job_id,
+                            "sources": [sid],
+                        }
+                source_record["_runtime_source_record_key"] = stable_key
+                ok_source_records[sid].setdefault(
+                    actual_job_id, source_record)
+                ok_source_jobs[sid].append(display_job)
+                # Occurrence history predates source_record_key and has a
+                # stable source_id:canonical_job_id contract. Keep that key
+                # space unchanged so the first upgraded snapshot does not
+                # duplicate every baseline occurrence.
+                occurrence_key = source_job_key(sid, actual_job_id)
+                store.upsert_source_occurrence(
+                    sid, occurrence_key, actual_job_id,
+                    snapshot_at=snapshot_tag, connection=transaction)
+                ok_seen_keys[sid].add(occurrence_key)
+
+        # Phase 2: merge source-shaped fields, then commit canonical + source
+        # records in the same transaction.
+        merged = _merge_jobs_by_priority(ok_source_jobs)
+        for jid, job in merged.items():
+            source_records = {
+                sid: records.get(jid)
+                for sid, records in ok_source_records.items()
+            }
+            source_records = {
+                sid: row for sid, row in source_records.items() if row}
+            result = store.upsert_job(
+                job, record_diff=not is_reconcile,
+                source_records=source_records, connection=transaction)
+            if result == "new":
+                new_n += 1
+                metrics["canonical_job_created_count"] += 1
+                if is_reconcile and jid not in baseline_index["ids"]:
+                    new_jobs_for_classify.append(job)
+            elif result == "changed" and not is_reconcile:
+                changed_n += 1
+        transaction.commit()
+    except Exception as exc:
+        transaction.rollback()
+        store.mark_snapshot_receipt(
+            data, "FAILED",
+            {"ok": False, "status": "FAILED",
+             "error": type(exc).__name__})
+        raise
+    finally:
+        transaction.close()
+
+    store.mark_snapshot_receipt(
+        data, "COMMITTED",
+        {"ok": True, "status": "COMMITTED", "batchId": batch_id,
+         "new": new_n, "changed": changed_n, **metrics})
 
     # Phase 3: ok 来源状态机(空/骤降/suppress/live_ok + deactivate)
     state_on_ok = "live_baseline" if is_reconcile else "live_ok"
     for sid, jobs in ok_source_jobs.items():
-        _finalize_ok_source(sid, len(jobs), ok_seen_keys[sid], snapshot_tag, suppress_deactivate, state_on_ok)
+        if sync_mode == "FULL_SNAPSHOT":
+            _finalize_ok_source(
+                sid, len(jobs), ok_seen_keys[sid], snapshot_tag,
+                suppress_deactivate, state_on_ok)
+        else:
+            store.set_source_status(
+                sid, "live_ok",
+                f"增量同步 {len(jobs)} 条；未执行缺失或关闭判断",
+                job_count=len(jobs), success=True, capability="client_sync",
+                snapshot_tag=snapshot_tag)
 
     store.flag_web_clue_jobs()
     store.recompute_deadlines()
+    normalize_openings_after_ingest()
+    import source_registry
+    source_registry.discover_from_existing_jobs()
 
     # 首次真实快照 reconcile: 只对齐+审计, 不通知
     if is_reconcile:
@@ -496,6 +865,7 @@ def process_client_snapshot(path):
         store.set_meta("live_baseline_status", "established")
         store.set_meta("live_baseline_established_at", store.now_iso())
         store.set_meta("stable_snapshot_count", 0)
+        report["metrics"] = metrics
         return new_n, changed_n, seen_sources, "live_baseline_established", 0, 0, report
 
     # established 模式: 更新稳定计数 + push 门禁
@@ -512,7 +882,8 @@ def process_client_snapshot(path):
     if push_enabled and (push_new or push_changed):
         store.audit(None, "system", "sync_push_enabled",
                     detail=f"已开启新增推送: push_new={push_new} push_changed={push_changed}")
-    return new_n, changed_n, seen_sources, event, push_new, push_changed, None
+    return new_n, changed_n, seen_sources, event, push_new, push_changed, {
+        "metrics": metrics}
 
 
 def sync_cron():
@@ -528,6 +899,15 @@ def sync_cron():
                               detail="无新客户端快照(服务器不会独立读取登录型来源, 也不重放旧快照)")
         store.audit(None, "system", "sync_cron_no_snapshot", detail="无新客户端快照")
         return {"event": "no_new_snapshot", "new": 0, "changed": 0, "push_new": 0, "push_changed": 0}
+    path = store.claim_staged_snapshot(path)
+    if not path:
+        store.record_sync_run(
+            "snapshot_already_claimed", snapshot="", new_jobs=0,
+            changed_jobs=0,
+            detail="并发同步进程已领取该快照；本进程未执行重复入库")
+        return {
+            "event": "snapshot_already_claimed", "new": 0, "changed": 0,
+            "push_new": 0, "push_changed": 0}
     new_n, changed_n, seen, event, push_new, push_changed, report = process_client_snapshot(path)
     fname = os.path.basename(path)
     store.mark_snapshot_processed(path)
@@ -537,6 +917,8 @@ def sync_cron():
                 detail=f"snapshot={fname} new={new_n} changed={changed_n} push_new={push_new} push_changed={push_changed} sources={seen} event={event}")
     out = {"event": event, "new": new_n, "changed": changed_n,
            "push_new": push_new, "push_changed": push_changed, "sources": seen}
-    if report is not None:
+    if report is not None and "classification" in report:
         out["classification"] = {k: v["count"] for k, v in report["classification"].items()}
+    if report is not None and "metrics" in report:
+        out["metrics"] = report["metrics"]
     return out

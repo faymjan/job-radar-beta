@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-07-25T03:49:33+08:00",
+  "operation": "dry-run-on-consistent-copy",
+  "before": {
+    "jobs": 15397,
+    "job_openings": 16662,
+    "job_source_records": 17099,
+    "job_source_occurrences": 17099,
+    "company_source_assets": 9771,
+    "company_source_registry": 9,
+    "company_source_migrations": null,
+    "source_sync_snapshots": null,
+    "source_job_record_versions": null,
+    "company_source_diff_reports": null,
+    "company_migration_events": null,
+    "active_jobs": 15357
+  },
+  "after": {
+    "jobs": 15397,
+    "job_openings": 16662,
+    "job_source_records": 17099,
+    "job_source_occurrences": 17099,
+    "company_source_assets": 9771,
+    "company_source_registry": 16,
+    "company_source_migrations": 20,
+    "source_sync_snapshots": 0,
+    "source_job_record_versions": 0,
+    "company_source_diff_reports": 0,
+    "company_migration_events": 20,
+    "active_jobs": 15357
+  },
+  "protectedCountsUnchanged": {
+    "jobs": true,
+    "active_jobs": true,
+    "job_openings": true,
+    "job_source_records": true,
+    "job_source_occurrences": true
+  },
+  "noUnexpectedJobDrop": true
+}

@@ -57,11 +57,34 @@
       "title": "校招外企岗位7月指南",
       "url": "https://www.kdocs.cn/l/csASwdBT78i0",
       "capability": "client_sync"
+    },
+    {
+      "id": "fs27_early",
+      "provider": "feishu",
+      "title": "27 届秋招（提前批）招聘信息汇总表",
+      "url": "https://tcnslz9nf0no.feishu.cn/wiki/NrtAw5tHMiUnmikVYh5cf6t2nOh?table=tblyOvvoidZbt6UU&view=vewDcn9i00",
+      "capability": "client_sync",
+      "requiresLogin": true,
+      "browserObservedRecords": 2252,
+      "browserObservedAt": "2026-07-24T23:40:00+08:00"
+    },
+    {
+      "id": "td27_delivery",
+      "provider": "tencent_docs",
+      "title": "2027校招投递表",
+      "url": "https://docs.qq.com/sheet/DSk5mSGV0Z1BEcklw?tab=BB08J2",
+      "capability": "client_sync",
+      "requiresLogin": false,
+      "publicBrowserCapture": true,
+      "upstreamClaimedCampusRecords": 1151,
+      "upstreamClaimedInternshipRecords": 1715,
+      "accessibleScope": "公开表已结构化公司级招聘线索；无可靠岗位标题，不进入岗位库",
+      "browserObservedAt": "2026-07-24T23:40:00+08:00"
     }
   ],
   "deduplication": {
-    "submittedLinks": 9,
-    "uniqueSources": 8,
+    "submittedLinks": 11,
+    "uniqueSources": 10,
     "duplicateUrl": "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK"
   }
 }

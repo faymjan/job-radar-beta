@@ -1,0 +1,13 @@
+﻿metric,value
+legacyTotal,16901
+hybridTotal,16901
+canonicalOverlayCount,265
+legacyPassthroughCount,16636
+confirmedDuplicateReduction,0
+possibleDuplicateCount,229
+incompleteCount,520
+unknownEligibilityCount,1366
+closedCount,40
+newVisibleRows,[]
+removedRows,[]
+coverageRate,100.0

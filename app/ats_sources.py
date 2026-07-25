@@ -11,14 +11,18 @@ import ipaddress
 import json
 import re
 import time
+from contextlib import nullcontext
 import urllib.parse
+import urllib.request
 
 import job_enrichment
 import store
 from collectors import _to_v4_job
 
 
-PROVIDERS = {"greenhouse", "lever", "ashby", "workable"}
+PROVIDERS = {
+    "greenhouse", "lever", "ashby", "workday", "smartrecruiters", "workable",
+}
 
 
 def _public_http_url(value):
@@ -108,10 +112,11 @@ def _identifier(provider, board, value, title, apply_url):
     return hashlib.sha256((provider + "\0" + board + "\0" + title + "\0" + apply_url).encode("utf-8")).hexdigest()[:28]
 
 
-def _job(feed, identifier, title, location, description, apply_url, employment="", industry="", salary=""):
+def _job(feed, identifier, title, location, description, apply_url, employment="", industry="", salary="",
+         requisition_id=""):
     provider = feed["provider"]
     board = feed["board"]
-    source_id = f"ats:{provider}:{feed['id']}"
+    source_id = str(feed.get("sourceId") or f"ats:{provider}:{feed['id']}")
     company = str(feed.get("company") or "").strip()
     title = re.sub(r"\s+", " ", str(title or "")).strip()
     apply_url = str(apply_url or "").strip()
@@ -141,6 +146,12 @@ def _job(feed, identifier, title, location, description, apply_url, employment="
     job["ats_board"] = board
     job["employment_type"] = str(employment or "")
     job["salary_text"] = str(salary or "")
+    job["source_job_id"] = str(identifier or "")
+    job["requisition_id"] = str(requisition_id or identifier or "")
+    job["canonical_url"] = store.canonical_job_url(apply_url)
+    job["company_domain"] = store.company_domain(feed.get("companyDomain") or apply_url)
+    job["discovery_sources"] = [source_id]
+    job["verification_sources"] = [f"public_{provider}_api"]
     return job
 
 
@@ -194,6 +205,90 @@ def parse_ashby(payload, feed):
     return result
 
 
+def parse_workday(payload, feed):
+    """Parse the public Workday CXS list response.
+
+    Workday has no single global API; the tenant/site endpoint is registered
+    per company and the request body is handled by the fetcher.
+    """
+    result = []
+    items = payload.get("jobPostings") if isinstance(payload, dict) else []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or item.get("jobStatus") or "").lower()
+        if item.get("isActive") is False or status in {"closed", "inactive", "expired"}:
+            continue
+        bullet = item.get("bulletFields") or {}
+        description = "\n".join(filter(None, [
+            item.get("jobDescription"),
+            item.get("description"),
+            item.get("jobDescriptionPlainText"),
+            *[str(value) for value in bullet.values()],
+        ]))
+        external_path = item.get("externalPath") or item.get("externalUrl") or ""
+        apply_url = external_path
+        if apply_url and apply_url.startswith("/"):
+            apply_url = str(feed.get("careersUrl") or "").rstrip("/") + apply_url
+        source_key = (
+            item.get("jobPostingId") or item.get("externalJobId")
+            or bullet.get("jobPostingId") or bullet.get("requisitionId")
+            or external_path
+        )
+        job = _job(
+            feed, source_key,
+            item.get("title") or item.get("jobPostingTitle"),
+            item.get("locationsText") or item.get("location"),
+            description, apply_url, item.get("timeType") or item.get("employmentType") or "",
+            feed.get("industry", ""), requisition_id=(
+                item.get("requisitionId") or bullet.get("requisitionId")
+                or item.get("externalJobId") or source_key or ""),
+        )
+        if job:
+            job["posted_date"] = item.get("postedOn") or item.get("postedDate") or ""
+            job["updated_date"] = item.get("updatedOn") or item.get("lastUpdated") or ""
+            job["eligibility_text"] = str(
+                item.get("eligibilityText") or item.get("requirements") or description)
+            job["source_metadata"] = {
+                "provider": "workday",
+                "tenant": feed.get("board") or feed.get("tenantKey") or "",
+                "site": feed.get("workdaySite") or "",
+                "jobPostingId": item.get("jobPostingId") or "",
+                "externalJobId": item.get("externalJobId") or "",
+                "postedDate": job["posted_date"],
+                "updatedDate": job["updated_date"],
+                "status": status or "open",
+            }
+            result.append(job)
+    return result
+
+
+def parse_smartrecruiters(payload, feed):
+    result = []
+    items = payload.get("content") if isinstance(payload, dict) else payload
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        identifier = item.get("id") or item.get("refNumber")
+        ref = item.get("ref") or ""
+        apply_url = ref if str(ref).startswith("http") else (
+            f"https://jobs.smartrecruiters.com/{feed['board']}/{identifier}" if identifier else "")
+        location = item.get("location") or {}
+        location_text = _location(
+            location.get("city") if isinstance(location, dict) else location,
+            location.get("country") if isinstance(location, dict) else "",
+        )
+        job = _job(
+            feed, identifier, item.get("name") or item.get("title"), location_text,
+            item.get("jobAd") or item.get("description") or "",
+            apply_url, item.get("typeOfEmployment") or "", feed.get("industry", ""),
+            requisition_id=item.get("refNumber") or identifier or "",
+        )
+        if job:
+            result.append(job)
+    return result
+
+
 def parse_workable(payload, feed):
     result = []
     company = str(payload.get("name") or "").strip() if isinstance(payload, dict) else ""
@@ -212,6 +307,8 @@ PARSERS = {
     "greenhouse": parse_greenhouse,
     "lever": parse_lever,
     "ashby": parse_ashby,
+    "workday": parse_workday,
+    "smartrecruiters": parse_smartrecruiters,
     "workable": parse_workable,
 }
 
@@ -240,6 +337,25 @@ def load_registry(path):
     return result
 
 
+def _workday_endpoint(feed):
+    configured = str(feed.get("apiUrl") or "").strip()
+    if "/wday/cxs/" in configured:
+        return configured.rstrip("/")
+    parsed = urllib.parse.urlsplit(str(
+        feed.get("careersUrl") or feed.get("evidenceUrl") or ""))
+    host = (parsed.hostname or "").lower()
+    parts = [part for part in (parsed.path or "").split("/")
+             if part and part.lower() not in {
+                 "en-us", "en-gb", "zh-cn", "zh-tw", "ja-jp", "de-de", "fr-fr",
+             }]
+    site = str(feed.get("workdaySite") or (parts[0] if parts else "")).strip()
+    tenant = str(feed.get("tenantKey") or feed.get("board") or
+                 (host.split(".")[0] if host else "")).strip()
+    if not host or not site or not tenant or "myworkdayjobs.com" not in host:
+        return configured
+    return f"https://{host}/wday/cxs/{urllib.parse.quote(tenant)}/{urllib.parse.quote(site)}/jobs"
+
+
 def endpoint(feed):
     board = urllib.parse.quote(feed["board"], safe="._-")
     provider = feed["provider"]
@@ -249,11 +365,94 @@ def endpoint(feed):
         return f"https://api.lever.co/v0/postings/{board}?mode=json&limit=1000"
     if provider == "ashby":
         return f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true"
+    if provider == "workday":
+        return _workday_endpoint(feed)
+    if provider == "smartrecruiters":
+        return f"https://api.smartrecruiters.com/v1/companies/{board}/postings?limit=100"
     return f"https://www.workable.com/api/accounts/{board}?details=true"
 
 
-def _fetch_json(url, fetcher=None):
-    content = fetcher(url) if fetcher else job_enrichment.fetch_page(url, timeout=25, max_bytes=12 * 1024 * 1024)[0]
+def _workday_request(url, offset=0, limit=20, locale="en-US"):
+    payload = json.dumps({
+        "appliedFacets": {},
+        "limit": max(1, min(int(limit or 20), 20)),
+        "offset": max(0, int(offset or 0)),
+        "searchText": "",
+    }).encode("utf-8")
+    origin = urllib.parse.urlsplit(url)
+    request = urllib.request.Request(url, data=payload, method="POST", headers={
+        "User-Agent": "Mozilla/5.0 (compatible; Suoxiang-Source-Monitor/2.0)",
+        "Accept": "application/json",
+        "Accept-Language": f"{locale},en;q=0.8",
+        "Content-Type": "application/json",
+        "Origin": urllib.parse.urlunsplit((origin.scheme, origin.netloc, "", "", "")),
+        "Referer": urllib.parse.urlunsplit((origin.scheme, origin.netloc, "/", "", "")),
+    })
+    opener = urllib.request.build_opener(job_enrichment._SafeRedirect())
+    with opener.open(request, timeout=25) as response:
+        raw = response.read(12 * 1024 * 1024)
+        return json.loads(raw.decode("utf-8", errors="replace"))
+
+
+def _workday_fetch_all(feed, fetcher=None):
+    """Fetch a bounded, complete Workday CXS list without authenticated APIs."""
+    url = endpoint(feed)
+    page_size = max(1, min(int(feed.get("pageSize") or 20), 20))
+    max_pages = max(1, min(int(feed.get("maxPages") or 100), 250))
+    locale = str(feed.get("locale") or "en-US")
+    all_items, total_hint, pages = [], 0, 0
+    while pages < max_pages:
+        offset = pages * page_size
+        if fetcher:
+            try:
+                payload = fetcher(url, feed, {
+                    "offset": offset, "limit": page_size, "locale": locale,
+                })
+            except TypeError:
+                try:
+                    payload = fetcher(url, feed)
+                except TypeError:
+                    payload = fetcher(url)
+        else:
+            payload = _workday_request(url, offset=offset, limit=page_size, locale=locale)
+        if isinstance(payload, tuple):
+            payload = payload[0]
+        if not isinstance(payload, dict):
+            payload = json.loads(str(payload))
+        items = payload.get("jobPostings") or payload.get("jobs") or []
+        try:
+            total_hint = max(total_hint, int(payload.get("total") or payload.get("totalFound") or 0))
+        except (TypeError, ValueError):
+            pass
+        all_items.extend(item for item in items if isinstance(item, dict))
+        pages += 1
+        if not items or len(items) < page_size or (total_hint and len(all_items) >= total_hint):
+            break
+    combined = {
+        "total": total_hint or len(all_items),
+        "jobPostings": all_items,
+        "_workday": {
+            "pageCount": pages,
+            "expectedPageCount": (
+                max(1, (total_hint + page_size - 1) // page_size)
+                if total_hint else pages
+            ),
+            "complete": not total_hint or len(all_items) >= total_hint,
+        },
+    }
+    return combined
+
+
+def _fetch_json(url, fetcher=None, feed=None):
+    if fetcher:
+        try:
+            content = fetcher(url, feed)
+        except TypeError:
+            content = fetcher(url)
+    elif feed and feed.get("provider") == "workday":
+        content = _workday_request(url)
+    else:
+        content = job_enrichment.fetch_page(url, timeout=25, max_bytes=12 * 1024 * 1024)[0]
     if isinstance(content, tuple):
         content = content[0]
     if isinstance(content, (dict, list)):
@@ -261,36 +460,253 @@ def _fetch_json(url, fetcher=None):
     return json.loads(str(content))
 
 
-def monitor_registry(path, limit=50, delay=0.4, dry_run=False, fetcher=None):
-    feeds = load_registry(path)[:max(1, min(int(limit or 50), 200))]
+def _snapshot_diagnostics(payload, jobs):
+    total_hint = 0
+    if isinstance(payload, dict):
+        for key in ("total", "totalFound", "count"):
+            try:
+                total_hint = max(total_hint, int(payload.get(key) or 0))
+            except (TypeError, ValueError):
+                pass
+    complete = not total_hint or total_hint <= len(jobs)
+    expected_pages = 1
+    if total_hint:
+        expected_pages = max(1, (total_hint + max(1, len(jobs)) - 1) // max(1, len(jobs)))
+    workday_meta = payload.get("_workday") if isinstance(payload, dict) else {}
+    if isinstance(workday_meta, dict):
+        complete = complete and bool(workday_meta.get("complete", True))
+        expected_pages = int(workday_meta.get("expectedPageCount") or expected_pages)
+    return {
+        "outcome": "COMPLETE_SUCCESS" if complete else "PARTIAL_RESULT",
+        "complete": complete,
+        "pageCount": int(workday_meta.get("pageCount") or 1) if isinstance(workday_meta, dict) else 1,
+        "expectedPageCount": expected_pages,
+        "detailTotal": len(jobs),
+        "detailSucceeded": len(jobs),
+        "detailFailed": 0,
+    }
+
+
+def _sync_migrated_feed(feed, payload, jobs, trigger_kind, attempt_number):
+    """Persist an official snapshot without touching the legacy serving model."""
+    import source_migration
+
+    source_id = feed["sourceId"]
+    migrations = [
+        row for row in source_migration.get_source_migrations(source_id)
+        if row["migration_state"] not in ("LEGACY_ONLY", "PAUSED")
+    ]
+    if not migrations:
+        return None
+    diagnostics = _snapshot_diagnostics(payload, jobs)
+    snapshots = [
+        source_migration.record_shadow_snapshot(
+            source_id, jobs, diagnostics, company_id=row["company_id"])
+        for row in migrations
+    ]
+    accepted = all(item["outcome"] == "COMPLETE_SUCCESS" for item in snapshots)
+    state = "live_ok" if accepted else "quarantined"
+    detail = "" if accepted else ",".join(sorted({
+        item["outcome"] for item in snapshots if item["outcome"] != "COMPLETE_SUCCESS"
+    }))
+    store.set_source_status(
+        source_id, state if accepted else "quarantine",
+        "shadow snapshot accepted" if accepted else detail,
+        job_count=len(jobs), success=accepted, capability="public_ats_api",
+        snapshot_tag=snapshots[0]["snapshotId"] if snapshots else None,
+        last_successful_snapshot_at=store.now_iso() if accepted else None)
+    promoted = []
+    reconciled = []
+    if accepted:
+        for row, snapshot in zip(migrations, snapshots):
+            if row["migration_state"] == "OFFICIAL_PRIMARY":
+                promoted.append(source_migration.promote_latest_snapshot(
+                    row["company_id"], "official_sync"))
+                reconciled.append(store.reconcile_company_source_occurrences(
+                    source_id,
+                    {job["source_job_key"] for job in jobs},
+                    sync_outcome=snapshot["outcome"],
+                    snapshot_id=snapshot["snapshotId"],
+                    company_id=row["company_id"]))
+    new_count = sum(item.get("promotedOfficialOnlyJobs", 0) for item in promoted)
+    closed_count = sum(int(item.get("closed", 0)) for item in reconciled)
+    store.record_company_source_sync(
+        source_id, "healthy" if accepted else "quarantined", len(jobs), len(jobs),
+        new_count=new_count, changed_count=0, closed_count=closed_count,
+        reopened_count=0,
+        snapshot_tag=snapshots[0]["snapshotId"] if snapshots else None,
+        error=detail, trigger_kind=trigger_kind, adapter_type=feed["provider"],
+        attempt_number=attempt_number,
+        error_code="" if accepted else "shadow_snapshot_quarantined",
+        processing_status="ready" if accepted else "quarantined")
+    return {
+        "id": feed["id"],
+        "sourceId": source_id,
+        "provider": feed["provider"],
+        "found": len(jobs),
+        "new": new_count,
+        "changed": 0,
+        "closed": closed_count,
+        "reopened": 0,
+        "state": state,
+        "detail": detail,
+        "shadow": True,
+        "snapshots": snapshots,
+    }
+
+
+def sync_feed(feed, dry_run=False, fetcher=None, trigger_kind="scheduler",
+              attempt_number=1, register=True, write_lock=None):
+    """Synchronize one validated public ATS tenant and return a durable run result."""
+    started = time.monotonic()
+    feed = dict(feed)
+    source_id = str(feed.get("sourceId") or f"ats:{feed['provider']}:{feed['id']}")
+    feed["sourceId"] = source_id
+    feed.setdefault("careersUrl", feed.get("evidenceUrl") or endpoint(feed) or "")
+    feed.setdefault(
+        "companyDomain",
+        store.company_domain(
+            feed.get("companyDomain") or feed.get("evidenceUrl") or endpoint(feed) or ""),
+    )
+    registry_status = "ok"
+    if register:
+        registry_status, _ = store.upsert_company_source({
+            "source_id": source_id,
+            "company_name": feed["company"],
+            "company_domain": feed.get("companyDomain") or feed.get("evidenceUrl"),
+            "careers_url": feed.get("careersUrl") or feed.get("evidenceUrl"),
+            "ats_type": feed["provider"],
+            "tenant_key": feed["board"],
+            "country": feed.get("country") or "",
+            "source_priority": feed.get("sourcePriority", 30),
+            "discovery_source": feed.get("discoverySource") or "ats_registry",
+            "review_status": "verified",
+        })
+    if registry_status not in ("ok", "duplicate"):
+        return {
+            "id": feed["id"], "sourceId": source_id, "provider": feed["provider"],
+            "found": 0, "new": 0, "changed": 0, "closed": 0, "reopened": 0,
+            "state": "error", "detail": "invalid_source_registry",
+        }
+    if not dry_run:
+        store.mark_company_source_processing(source_id, "syncing")
+    try:
+        if feed["provider"] == "workday":
+            payload = _workday_fetch_all(feed, fetcher=fetcher)
+        else:
+            payload = _fetch_json(endpoint(feed), fetcher=fetcher, feed=feed)
+        jobs = list({job["job_id"]: job for job in PARSERS[feed["provider"]](payload, feed)}.values())
+        if not dry_run:
+            migrated = _sync_migrated_feed(
+                feed, payload, jobs, trigger_kind, attempt_number)
+            if migrated is not None:
+                migrated["durationMs"] = int((time.monotonic() - started) * 1000)
+                return migrated
+        feed_new = feed_changed = reopened = 0
+        reconciliation = {"state": "dry_run", "closed": 0}
+        state, detail = "live_ok", ""
+        if not dry_run:
+            with (write_lock or nullcontext()):
+                for job in jobs:
+                    before = store.get_job(job["job_id"])
+                    outcome = store.upsert_job(job)
+                    feed_new += int(outcome == "new")
+                    feed_changed += int(outcome == "changed")
+                    store.upsert_source_occurrence(
+                        source_id, job["source_job_key"], job["job_id"])
+                    store.mark_verified_public_single_job(job["job_id"])
+                    if before and before.get("deadline_status") in ("OFFICIAL_CLOSED", "CLOSED"):
+                        reopened += 1
+                reconciliation = store.reconcile_company_source_occurrences(
+                    source_id, {job["source_job_key"] for job in jobs})
+                duration_ms = int((time.monotonic() - started) * 1000)
+                if reconciliation["state"] == "quarantined":
+                    state, detail = "quarantined", "snapshot_drop_protected"
+                    store.set_source_status(
+                        source_id, "quarantine", "公开快照数量骤降，保留历史岗位",
+                        job_count=len(jobs), success=False, capability="public_ats_api")
+                    store.record_company_source_sync(
+                        source_id, "quarantined", len(jobs), len(jobs),
+                        feed_new, feed_changed, 0, reopened,
+                        snapshot_tag=f"ats-{store.today_str()}", error=detail,
+                        trigger_kind=trigger_kind, adapter_type=feed["provider"],
+                        duration_ms=duration_ms, attempt_number=attempt_number,
+                        error_code="snapshot_drop_protected", processing_status="quarantined")
+                else:
+                    store.set_source_status(
+                        source_id, "live_ok", "documented anonymous public ATS endpoint",
+                        job_count=len(jobs), success=True, capability="public_ats_api")
+                    store.record_company_source_sync(
+                        source_id, "healthy", len(jobs), len(jobs),
+                        feed_new, feed_changed, reconciliation.get("closed", 0), reopened,
+                        snapshot_tag=f"ats-{store.today_str()}",
+                        trigger_kind=trigger_kind, adapter_type=feed["provider"],
+                        duration_ms=duration_ms, attempt_number=attempt_number)
+        return {
+            "id": feed["id"], "sourceId": source_id, "provider": feed["provider"],
+            "found": len(jobs), "new": feed_new, "changed": feed_changed,
+            "closed": int(reconciliation.get("closed", 0)), "reopened": reopened,
+            "state": state, "detail": detail,
+            "durationMs": int((time.monotonic() - started) * 1000),
+        }
+    except Exception as exc:
+        detail = str(exc)[:160]
+        duration_ms = int((time.monotonic() - started) * 1000)
+        if not dry_run:
+            with (write_lock or nullcontext()):
+                try:
+                    import source_migration
+                    for migration in source_migration.get_source_migrations(source_id):
+                        if migration["migration_state"] not in ("LEGACY_ONLY", "PAUSED"):
+                            source_migration.record_shadow_failure(
+                                source_id, exc,
+                                company_id=migration["company_id"])
+                except Exception:
+                    # Health logging must still complete if the additive audit
+                    # layer itself is temporarily unavailable.
+                    pass
+                store.set_source_status(
+                    source_id, "error", detail, job_count=0,
+                    success=False, capability="public_ats_api")
+                store.record_company_source_sync(
+                    source_id, "error", 0, 0, error=str(exc)[:500],
+                    snapshot_tag=f"ats-{store.today_str()}", trigger_kind=trigger_kind,
+                    adapter_type=feed["provider"], duration_ms=duration_ms,
+                    attempt_number=attempt_number, error_code=type(exc).__name__)
+        return {
+            "id": feed["id"], "sourceId": source_id, "provider": feed["provider"],
+            "found": 0, "new": 0, "changed": 0, "closed": 0, "reopened": 0,
+            "state": "error", "detail": detail, "durationMs": duration_ms,
+        }
+
+
+def monitor_feeds(feeds, limit=50, delay=0.4, dry_run=False, fetcher=None,
+                  trigger_kind="scheduler"):
+    """Run already-materialized feed definitions.
+
+    The JSON registry is intentionally not required here. Production orchestration
+    supplies feeds from ``company_source_registry``; JSON remains a bootstrap seed.
+    """
+    feeds = list(feeds)[:max(1, min(int(limit or 50), 1000))]
     report = {"registered": len(feeds), "checked": 0, "failed": 0, "found": 0,
               "new": 0, "changed": 0, "unchanged": 0, "dryRun": bool(dry_run), "feeds": []}
     for feed in feeds:
-        source_id = f"ats:{feed['provider']}:{feed['id']}"
-        try:
-            payload = _fetch_json(endpoint(feed), fetcher=fetcher)
-            jobs = PARSERS[feed["provider"]](payload, feed)
-            unique = {job["job_id"]: job for job in jobs}
-            jobs = list(unique.values())
-            report["checked"] += 1
-            report["found"] += len(jobs)
-            feed_report = {"id": feed["id"], "provider": feed["provider"], "found": len(jobs), "state": "live_ok"}
-            if not dry_run:
-                for job in jobs:
-                    outcome = store.upsert_job(job)
-                    report[outcome] = report.get(outcome, 0) + 1
-                    store.upsert_source_occurrence(source_id, job["source_job_key"], job["job_id"])
-                    store.mark_verified_public_single_job(job["job_id"])
-                store.set_source_status(source_id, "live_ok", "documented anonymous public ATS GET endpoint",
-                                        job_count=len(jobs), success=True, capability="public_ats_api")
-            report["feeds"].append(feed_report)
-        except Exception as exc:
-            report["failed"] += 1
-            report["feeds"].append({"id": feed["id"], "provider": feed["provider"], "found": 0,
-                                    "state": "error", "detail": str(exc)[:160]})
-            if not dry_run:
-                store.set_source_status(source_id, "error", str(exc)[:160], job_count=0,
-                                        success=False, capability="public_ats_api")
+        result = sync_feed(
+            feed, dry_run=dry_run, fetcher=fetcher, trigger_kind=trigger_kind)
+        report["checked"] += int(result["state"] != "error")
+        report["failed"] += int(result["state"] == "error")
+        report["found"] += int(result["found"])
+        report["new"] += int(result["new"])
+        report["changed"] += int(result["changed"])
+        report["unchanged"] += max(0, int(result["found"]) - int(result["new"]) - int(result["changed"]))
+        report["feeds"].append(result)
         if delay:
             time.sleep(max(0, min(float(delay), 5.0)))
     return report
+
+
+def monitor_registry(path, limit=50, delay=0.4, dry_run=False, fetcher=None):
+    """Compatibility entrypoint that seeds/runs a JSON registry."""
+    return monitor_feeds(
+        load_registry(path), limit=limit, delay=delay, dry_run=dry_run,
+        fetcher=fetcher, trigger_kind="json_registry")

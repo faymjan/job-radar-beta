@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AlertTriangle, Bot, ChevronRight, Clock3, Compass, MapPin, MessageCircle, Search, Send, SlidersHorizontal, Target, X } from 'lucide-vue-next'
+import { AlertTriangle, Ban, Bot, ChevronRight, Clock3, Compass, MapPin, MessageCircle, Search, Send, SlidersHorizontal, Target, ThumbsDown, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ApplicationStatus, Job, RecommendationChatResponse, RecommendationFilters, RecommendationsResponse } from '../../types'
-import { createApplication, getJob, getRecommendationChat, getRecommendations, sendRecommendationMessage, updateApplication } from '../../api/jobs'
+import { createApplication, getJob, getRecommendationChat, getRecommendations, sendJobFeedback, sendRecommendationMessage, updateApplication } from '../../api/jobs'
 import { getSessionRole, isVipSession } from '../../api/client'
 import { useUiStore } from '../../stores/ui'
 import RecommendationFilterPanel from './RecommendationFilterPanel.vue'
@@ -108,6 +108,14 @@ const statusMutation = useMutation({
     queryClient.invalidateQueries({ queryKey: ['job', selectedId.value] })
     ui.toast('投递状态已更新')
   },
+})
+const feedbackMutation = useMutation({
+  mutationFn: ({ jobId, outcome }: { jobId: string; outcome: 'not_interested' | 'rejected' }) => sendJobFeedback(jobId, outcome),
+  onSuccess: (_data, variables) => {
+    queryClient.invalidateQueries({ queryKey: ['recommendations'] })
+    ui.toast(variables.outcome === 'rejected' ? '已记录投递未通过，后续会降低相似岗位权重' : '已记录不感兴趣，后续会减少相似岗位')
+  },
+  onError: () => ui.toast('反馈保存失败，请稍后重试'),
 })
 
 const score = (job: Job) => typeof job.match?.fit_estimate?.point === 'number'
@@ -242,6 +250,8 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
               <div class="deadline"><Clock3 :size="15" /><strong>{{ deadline(job) }}</strong><small v-if="job.days_left != null">剩 {{ job.days_left }} 天</small></div>
               <div class="row-actions" @click.stop>
                 <ApplicationStatusMenu :model-value="job.applicationStatus" :label="`更新${displayCompanyName(job)} ${job.position}投递状态`" @change="statusMutation.mutate({ id: job.job_id, status: $event })" />
+                <button class="feedback-button" type="button" title="不感兴趣" :aria-label="`对${displayCompanyName(job)} ${job.position}不感兴趣`" @click="feedbackMutation.mutate({ jobId: job.job_id, outcome: 'not_interested' })"><ThumbsDown :size="15" /></button>
+                <button class="feedback-button rejected" type="button" title="投递未通过" :aria-label="`${displayCompanyName(job)} ${job.position}投递未通过`" @click="feedbackMutation.mutate({ jobId: job.job_id, outcome: 'rejected' })"><Ban :size="15" /></button>
                 <button class="detail-button" type="button" :aria-label="`查看${displayCompanyName(job)} ${job.position}详情`" @click="selectJob(job)">详情<ChevronRight :size="16" /></button>
               </div>
             </article>
@@ -326,8 +336,11 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .action { color: var(--violet); }.action span { max-width: 100%; background: var(--violet-soft); color: var(--violet); }
 .deadline { display: grid; grid-template-columns: 17px 1fr; align-items: center; color: var(--warning); }
 .deadline strong { color: var(--text-primary); font-size: 12px; }.deadline small { grid-column: 2; color: var(--text-muted); font-size: 10px; }
-.row-actions { display: grid; gap: 6px; }
+.row-actions { display: grid; grid-template-columns: minmax(0,1fr) 34px 34px; gap: 6px; align-items: center; }
 .row-actions :deep(.status) { width: 100%; max-width: none; }
+.feedback-button { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); }
+.feedback-button:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.feedback-button.rejected:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
 .detail-button { min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; color: var(--primary); font-weight: 750; }
 .filter-layer, .detail-layer { position: fixed; z-index: 80; inset: 0; background: rgba(8, 34, 29, .46); backdrop-filter: blur(2px); }
 .filter-sheet { position: absolute; right: 0; bottom: 0; left: 0; max-height: 88vh; overflow: auto; padding: 16px 16px calc(140px + env(safe-area-inset-bottom)); background: var(--surface); border-radius: 16px 16px 0 0; }
@@ -363,7 +376,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
   .job-core { grid-column: 2; }
   .evidence-summary { grid-column: 1 / -1; padding-top: 10px; border-top: 1px dashed var(--border); }
   .deadline { grid-column: 1; align-self: start; grid-template-columns: 15px 1fr; }
-  .row-actions { grid-column: 2; grid-template-columns: minmax(0, 1fr) 64px; }
+  .row-actions { grid-column: 2; grid-template-columns: minmax(0,1fr) 32px 32px 64px; }
   .detail-layer { display: none; }
 }
 @media(min-width:901px) {

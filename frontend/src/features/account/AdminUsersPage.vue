@@ -10,7 +10,6 @@ import SkeletonList from '../jobs/SkeletonList.vue'
 import { useUiStore } from '../../stores/ui'
 
 const currentRole = getSessionRole()
-const isAdmin = ['admin', 'superadmin'].includes(currentRole)
 const isSuperadmin = currentRole === 'superadmin'
 const keyword = ref('')
 const page = ref(1)
@@ -20,7 +19,7 @@ const queryClient = useQueryClient()
 const query = useQuery({
   queryKey: computed(() => ['admin-users', keyword.value, page.value]),
   queryFn: () => getAdminUsers({ keyword: keyword.value, page: page.value, pageSize: 30 }),
-  enabled: isAdmin,
+  enabled: isSuperadmin,
 })
 const mutation = useMutation({
   mutationFn: ({ userId, changes }: { userId: string; changes: Parameters<typeof updateAdminUser>[1] }) =>
@@ -40,7 +39,7 @@ const changeRole = (user: AdminUser, event: Event) => {
   mutation.mutate({ userId: user.userId, changes: { role: value } })
 }
 const canModifyUser = (user: AdminUser) => user.role !== 'superadmin' && isSuperadmin
-const canModifyStatus = (user: AdminUser) => user.role !== 'superadmin'
+const canModifyStatus = (user: AdminUser) => user.role !== 'superadmin' && isSuperadmin
 const changeStatus = (user: AdminUser) => {
   if (!canModifyStatus(user)) return
   mutation.mutate({
@@ -53,8 +52,8 @@ const submitCustom = (user: AdminUser) => grant(user, Math.max(1, Math.min(custo
 
 <template>
   <main class="users-page">
-    <section v-if="!isAdmin" class="forbidden">
-      <ShieldCheck :size="34" /><h1>仅管理员可访问</h1><p>用户权限和会员发放记录不向普通账号展示。</p>
+    <section v-if="!isSuperadmin" class="forbidden">
+      <ShieldCheck :size="34" /><h1>仅超级管理员可访问</h1><p>用户、角色和会员权限不向其他账号展示。</p>
     </section>
     <template v-else>
       <header class="page-head">

@@ -185,7 +185,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
             <strong>个性化匹配为 VIP 功能</strong>
             <p>普通账号仍可查看完整岗位库、筛选岗位、记录想投状态和维护投递备注。</p>
           </div>
-          <RouterLink to="/jobs-next/account#membership-plans">查看 VIP 方案</RouterLink>
+          <RouterLink to="/jobs-next/account/membership">查看 VIP 方案</RouterLink>
         </div>
         <div v-if="isVip && detail.match?.decision_summary" class="decision-brief">
           <span>{{ displayAnalysisText(detail.match.action_suggestion) }}</span>

@@ -84,11 +84,11 @@ def _layout(title, body, user=None, csrf="", current=""):
 <link rel='stylesheet' href='/static/style.css'>
 </head><body>
 <a class='skip-link' href='#main-content'>跳到主内容</a>
-<header class='top'><a class='brand' href='/' aria-label='岗见首页'><span class='brand-mark' aria-hidden='true'>岗</span><span>岗见</span></a>{nav}<button class='theme-toggle' id='theme-toggle' type='button' aria-label='切换深浅主题' title='切换深浅主题'><span aria-hidden='true'>◐</span></button><button class='menu-toggle' type='button' aria-label='打开菜单' aria-expanded='false'>☰</button></header>
+<header class='top'><a class='brand' href='/' aria-label='所向有信首页'><span class='brand-mark' aria-hidden='true'>向</span><span>所向有信</span></a>{nav}<button class='theme-toggle' id='theme-toggle' type='button' aria-label='切换深浅主题' title='切换深浅主题'><span aria-hidden='true'>◐</span></button><button class='menu-toggle' type='button' aria-label='打开菜单' aria-expanded='false'>☰</button></header>
 <main class='container' id='main-content'>{body}</main>
 <nav class='mobile-nav' aria-label='移动端导航'>{('<a href="/jobs-next">信息</a><a href="/for_me">推荐</a><a href="/applications">进度</a><a href="/profile">我的</a>') if user else ''}</nav>
 <div id='toast' class='toast' role='status' aria-live='polite' hidden></div>
-<footer class='foot'>岗见 · 招聘信息逐岗拆分 · 数据按账号隔离</footer>
+<footer class='foot'>所向有信 · 招聘信息逐岗拆分 · 数据按账号隔离</footer>
 {_watermark(user)}
 <script src='/static/app.js'></script>
 </body></html>"""
@@ -180,7 +180,7 @@ def render_index(user, today_run, top_matches, sources=None):
     if not user:
         body = """
         <section class='hero hero-public'>
-          <p class='page-kicker'>岗见 · 全网岗位工作台</p>
+          <p class='page-kicker'>所向有信 · 全网岗位工作台</p>
           <h1>把分散的招聘信息<br>拆成看得懂的单岗位</h1>
           <p>按岗位、公司、地点、方向、届别与截止时间逐列筛选，再基于你的画像给出可追溯的匹配建议。</p>
           <a class='btn' href='/login'>登录 / 注册</a>
@@ -203,7 +203,7 @@ def render_index(user, today_run, top_matches, sources=None):
       <div class='empty-actions'><a class='btn ghost' href='/profile'>完善我的画像</a><a class='btn' href='/jobs-next'>浏览招聘信息</a></div>
     </div>"""
     body = f"""
-      {_page_head('校招岗位雷达 · 求职工作台', '你好，'+str(user['display_name']), '今天先处理高优先级招聘信息，再检查截止日期和投递进度。', "<a class='btn ghost' href='/today'>查看今日更新</a><a class='btn' href='/jobs-next'>打开招聘信息总表</a>")}
+      {_page_head('所向有信 · 求职工作台', '你好，'+str(user['display_name']), '今天先处理高优先级招聘信息，再检查截止日期和投递进度。', "<a class='btn ghost' href='/today'>查看今日更新</a><a class='btn' href='/jobs-next'>打开招聘信息总表</a>")}
       <section class='metric-grid {"" if is_admin else "metric-grid-3"}' aria-label='今日工作台摘要'>
         <article class='metric metric-blue'><span>今日新增</span><strong>{esc(new_jobs)}</strong><small>条招聘信息</small></article>
         <article class='metric metric-orange'><span>今日变更</span><strong>{esc(changed_jobs)}</strong><small>条招聘信息</small></article>
@@ -219,8 +219,8 @@ def render_index(user, today_run, top_matches, sources=None):
 
 def render_login(error=""):
     body = f"""
-    <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>岗见 · PRIVATE BETA</p><h1>让每一条岗位信息<br>都有清晰去处</h1><p>整理校招岗位，统一字段、筛选、匹配与投递跟进。</p><ul><li>岗位与公司分列展示</li><li>关键条件清晰易读</li><li>个人投递数据按账号隔离</li></ul></div>
-    <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>岗</span><div><h2>欢迎回来</h2><p>登录后继续管理你的求职进度</p></div></div>
+    <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>所向有信 · PRIVATE BETA</p><h1>让每一条岗位信息<br>都有清晰去处</h1><p>整理校招岗位，统一字段、筛选、匹配与投递跟进。</p><ul><li>岗位与公司分列展示</li><li>关键条件清晰易读</li><li>个人投递数据按账号隔离</li></ul></div>
+    <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>向</span><div><h2>欢迎回来</h2><p>登录后继续管理你的求职进度</p></div></div>
       <div id='msg' class='msg'>{esc(error)}</div>
       <div class='tabs' role='tablist'><button class='tab active' data-tab='login' role='tab'>已有账号</button><button class='tab' data-tab='reg' role='tab'>邀请码注册</button></div>
       <form id='f-login' class='auth-form'><label>邮箱<input name='email' type='email' autocomplete='email' required></label><label>密码<input name='password' type='password' autocomplete='current-password' required></label><button class='btn' type='submit'>登录</button></form>
