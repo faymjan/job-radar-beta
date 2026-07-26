@@ -2,6 +2,8 @@
 
 Validated 2026-07-26. No production server or production database was contacted.
 
+> **口径声明（2026-07-27 修订）**：本报告为**本地校验**，全程未连接生产库。文中以 `data/job-radar-beta.sqlite3` 备份为源的口径已**过时**——生产现已正式运行 **PostgreSQL 黄金库 + 代码 3b0a54b**。本报告的 **SQLite 数字仅作「本地量级复现和代码路径证据」**，不得引用为当前生产 PostgreSQL 的最终 P50/P95 或索引（index）结论；PostgreSQL 列同样来自本地 18.4 实例而非生产黄金库实测。生产 PG 的真实延迟 / 索引结论须以生产黄金库实测为准。
+
 ## Environment
 
 - Source: consistent backup of `data/job-radar-beta.sqlite3`, 321,843,200 bytes.
@@ -36,6 +38,8 @@ The first PostgreSQL run exposed a 752-row visible-count drift in the approximat
 ## Median read performance
 
 Three local warm/cold mixed iterations; milliseconds:
+
+> 注：下表 **SQLite 列仅作本地量级复现 / 代码路径证据**，非生产实测；不可据以得出生产 PostgreSQL 的最终 P50/P95 或索引结论。PostgreSQL 列来自本地 18.4 实例，亦非生产黄金库实测。
 
 | Read path | SQLite | PostgreSQL | Observation |
 |---|---:|---:|---|
