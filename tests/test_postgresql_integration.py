@@ -135,7 +135,12 @@ def main():
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005", "0006"]
+        "0001", "0002", "0003", "0004", "0005", "0006", "0007"]
+    for company_name in (
+            "TÜV NORD", "中国宝武设计院，宝钢工程",
+            " A-B（中国） · 测试公司 "):
+        assert connection.execute(
+            "SELECT company_key(?)", (company_name,)).fetchone()[0] == store.company_key(company_name)
     assert connection.execute(
         "SELECT COUNT(*) FROM sqlite_import_runs").fetchone()[0] >= 0
     connection.close()
@@ -166,6 +171,17 @@ def main():
     incomplete = dict(base_job, job_id=incomplete_id, position="数据分析助理",
                       location="", requirements="", apply_url="",
                       batch="", jiebie_years=[], sources=[ident("source_b")])
+    company_employer_id = store.company_key(base_job["company"])
+    company_connection = store.conn()
+    company_now = store.now_iso()
+    company_connection.execute(
+        """INSERT INTO employer_entities(
+             employer_id,canonical_name,created_at,updated_at)
+           VALUES(?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
+        (company_employer_id, base_job["company"], company_now, company_now),
+    )
+    company_connection.commit()
+    company_connection.close()
     assert store.upsert_job(
         complete, source_records={ident("source_a"): complete}) == "new"
     assert store.upsert_job(
@@ -342,7 +358,7 @@ def main():
 
     print("postgresql integration tests: ok")
     print({
-        "schemaMigrations": 6,
+        "schemaMigrations": len(versions),
         "legacyVisible": visible_total,
         "hybridOverlays": metadata["overlayCount"],
         "sourceRecordDuplicates": 0,

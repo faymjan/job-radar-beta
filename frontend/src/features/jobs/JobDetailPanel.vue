@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { ApplicationStatus, JobDetailResponse } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import ApplyActionBar from './ApplyActionBar.vue'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isAdmin?: boolean; isVip?: boolean }>()
@@ -98,6 +99,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
           <span v-if="detail.job.employment_type" class="violet">{{ detail.job.employment_type }}</span>
           <span v-if="detail.job.education_text" class="orange">{{ detail.job.education_text }}</span>
         </div>
+        <JobVisibilityBadges :job="detail.job" />
         <div v-if="detail.job.record_kind === 'collection'" class="collection-scope">
           <strong>招聘主题中识别到的岗位候选</strong>
           <div v-if="collectionPositions.length" class="collection-chips">

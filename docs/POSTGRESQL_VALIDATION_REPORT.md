@@ -16,15 +16,18 @@ Validated 2026-07-26. No production server or production database was contacted.
 | Production jobs | 15,397 | 15,397 |
 | Split jobs | 16,662 | 16,662 |
 | Source records | 17,099 | 17,099 |
-| Visible jobs | 16,901 | 16,901 |
-| Active visible jobs | 16,891 | 16,891 |
+| Legacy visible jobs | 16,901 | 16,901 |
+| Hybrid visible jobs | 16,656 | 16,656 |
+| Active Hybrid visible jobs | 16,646 | 16,646 |
 | Employer entities | 9,771 | 9,771 |
 | Canonical jobs | 1,861 | 1,861 |
-| Canonical overlays | 265 | 265 |
-| Legacy passthrough | 16,636 | 16,636 |
+| Hybrid canonical display rows | 467 | 467 |
+| Hybrid legacy passthrough rows | 16,189 | 16,189 |
+| Confirmed duplicate reduction | 245 | 245 |
 | Possible matches | 229 | 229 |
-| Unknown eligibility | 1,366 | 1,366 |
-| Core-field incomplete jobs | 520 | 520 |
+| Unknown eligibility in Hybrid rows | 1,203 | 1,203 |
+| Information pending in Hybrid rows | 15,093 | 15,093 |
+| Status unknown in Hybrid rows | 2,943 | 2,943 |
 | Source records pending enrichment | 15,669 | 15,669 |
 | Active source coverage | 100% | 100% |
 
@@ -50,7 +53,7 @@ Primary-key detail, source-record lookup and canonical association all used inde
 
 ## API and concurrency results
 
-- Full migrated snapshot HTTP: PASS for registration, login/session, 16,901-job ordinary list, search, detail, companies, Hybrid Read, ordinary permission denial, superadmin sources, notification preferences and recommendations.
+- Full migrated snapshot HTTP: PASS for registration, login/session, 16,656-job Hybrid ordinary list, search, detail, 9,771-company default list, page 30 jobs, page 76 companies, zero-job company detail, ordinary permission denial, superadmin sources, notification preferences and recommendations.
 - Two-client PostgreSQL sync: PASS, 17 upload requests, 12 committed batches, 3 duplicates, 8 source inserts, 2 source updates, 2 skips, 7 canonical creates, 1 canonical link, 1 possible match and 1 conflict.
 - Concurrent same-source claim: one winner.
 - Concurrent nonce: one accepted.
@@ -81,9 +84,16 @@ The fix preserves every source-local identity in
 `source_record_current_identities`, resolves the final canonical identity
 before writing occurrences, protects confirmed exact/high match evidence, and
 prevents one source's similar sibling rows from being force-merged through a
-same-batch signal. PostgreSQL migration `0006` is additive and applied; the
+same-batch signal. PostgreSQL migrations `0006` and `0007` are additive and applied; the
 published `0001` checksum remains
 `77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015`.
+
+Migration `0007` changes only the PostgreSQL `company_key()` implementation so
+Unicode lowercase and punctuation normalization match the persisted
+Python/SQLite identifier rule. Before this migration the PostgreSQL snapshot
+mapped five fewer companies even though table counts were identical. The
+migration uses an ICU collation; PostgreSQL 16 deployment validation must
+confirm ICU support before cutover.
 
 Normalized row-level evidence is recorded in
 `reports/reconcile_idempotency_evidence.*` (before) and

@@ -85,7 +85,6 @@ const companyCountQuery = useQuery({
   staleTime: 5 * 60_000,
 })
 const catalogStats = computed(() => jobsQuery.data.value?.catalogStats)
-const independentJobTotal = computed(() => (catalogStats.value?.directJobs || 0) + (catalogStats.value?.splitJobs || 0))
 const detailQuery = useQuery({
   queryKey: computed(() => ['job', selectedId.value]),
   queryFn: ({ signal }) => getJob(selectedId.value, signal),
@@ -183,7 +182,7 @@ onBeforeUnmount(() => {
       <section id="job-results" class="results">
         <div class="control-strip">
           <div class="result-count" aria-live="polite">
-            <strong>{{ (independentJobTotal || jobsQuery.data.value?.total || 0).toLocaleString() }}</strong>
+            <strong>{{ (jobsQuery.data.value?.total || 0).toLocaleString() }}</strong>
             <span>个独立岗位</span>
             <small v-if="catalogStats && companyCountQuery.data.value?.total">{{ catalogStats.splitJobs.toLocaleString() }} 个由合集逐岗拆分 · 覆盖 {{ companyCountQuery.data.value.total.toLocaleString() }} 家公司</small>
           </div>

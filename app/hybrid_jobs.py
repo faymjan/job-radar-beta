@@ -18,13 +18,8 @@ CONFIRMED_MATCHES = ("EXACT_MATCH", "HIGH_CONFIDENCE")
 
 
 def enabled_for(actor=None, is_admin=False) -> bool:
-    """Return whether a request may use the hybrid read path."""
-    if not config.ENABLE_HYBRID_JOB_READ:
-        return False
-    if is_admin:
-        return True
-    email = str((actor or {}).get("email") or "").strip().lower()
-    return email in config.HYBRID_READ_TEST_EMAILS
+    """The deployment flag controls the same read path for every authenticated role."""
+    return bool(config.ENABLE_HYBRID_JOB_READ)
 
 
 def _canonical_rows(job_ids):
@@ -33,17 +28,52 @@ def _canonical_rows(job_ids):
     placeholders = ",".join("?" for _ in job_ids)
     c = store.conn()
     rows = c.execute(
-        f"""SELECT fc.production_job_id,fc.canonical_job_id,fc.canonical_title,
+        f"""WITH canonical_match_type AS (
+                SELECT canonical_job_id,MIN(match_type) AS match_type
+                  FROM fusion_source_job_record
+                 WHERE match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 GROUP BY canonical_job_id
+            ), confirmed_job_members_raw AS (
+                SELECT fc.canonical_job_id,fc.production_job_id AS job_id
+                  FROM fusion_canonical_jobs fc
+                  JOIN canonical_match_type match
+                    ON match.canonical_job_id=fc.canonical_job_id
+                 WHERE fc.production_job_id IS NOT NULL
+                   AND TRIM(fc.production_job_id)<>''
+                UNION ALL
+                SELECT fsr.canonical_job_id,jsr.job_id
+                  FROM fusion_source_job_record fsr
+                  JOIN raw_job_source_record raw
+                    ON raw.raw_record_id=fsr.raw_record_id
+                  JOIN job_source_records jsr
+                    ON jsr.source_id=raw.source_id
+                   AND COALESCE(jsr.import_batch_id,'')=COALESCE(raw.batch_id,'')
+                   AND jsr.source_row_number=raw.row_number
+                 WHERE fsr.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+            ), confirmed_job_members_grouped AS (
+                SELECT canonical_job_id,job_id
+                  FROM confirmed_job_members_raw
+                 GROUP BY canonical_job_id,job_id
+            ), confirmed_job_members AS (
+                SELECT grouped.canonical_job_id,grouped.job_id
+                  FROM confirmed_job_members_grouped grouped
+                  JOIN (
+                    SELECT job_id FROM confirmed_job_members_grouped
+                     GROUP BY job_id HAVING COUNT(DISTINCT canonical_job_id)=1
+                  ) unambiguous ON unambiguous.job_id=grouped.job_id
+            )
+            SELECT members.job_id AS production_job_id,
+                   fc.canonical_job_id,fc.canonical_title,
                    fc.location AS canonical_location,fc.job_description,
                    fc.requirement,fc.salary,fc.application_url,fc.official_url,
                    fc.source_count,fc.quality_score,fc.quality_level,
-                   fc.last_seen_at,
-                   COALESCE(MIN(fsr.match_type),'NO_MATCH') AS match_type
-              FROM fusion_canonical_jobs fc
-              LEFT JOIN fusion_source_job_record fsr
-                ON fsr.canonical_job_id=fc.canonical_job_id
-             WHERE fc.production_job_id IN ({placeholders})
-             GROUP BY fc.canonical_job_id""",
+                   fc.last_seen_at,match.match_type
+              FROM confirmed_job_members members
+              JOIN fusion_canonical_jobs fc
+                ON fc.canonical_job_id=members.canonical_job_id
+              JOIN canonical_match_type match
+                ON match.canonical_job_id=fc.canonical_job_id
+             WHERE members.job_id IN ({placeholders})""",
         tuple(job_ids),
     ).fetchall()
     c.close()
@@ -103,25 +133,27 @@ def overlay_rows(rows):
 
 
 def search_job_opportunities(filters=None, page=1, page_size=None):
-    rows, total, page, page_size = store.search_job_opportunities(filters, page, page_size)
+    rows, total, page, page_size = store.search_job_opportunities(
+        filters, page, page_size, hybrid=True)
     overlaid, meta = overlay_rows(rows)
     meta["total"] = total
+    meta["enabled"] = True
     return overlaid, total, page, page_size, meta
 
 
 def comparison(filters=None, page_size=100):
     """Return a bounded admin preview comparing legacy and hybrid rows."""
     legacy, total, _, _ = store.search_job_opportunities(filters or {}, 1, page_size)
-    hybrid, _, _, _, meta = search_job_opportunities(filters or {}, 1, page_size)
+    hybrid, hybrid_total, _, _, meta = search_job_opportunities(filters or {}, 1, page_size)
     legacy_ids = {str(row.get("job_id")) for row in legacy}
     hybrid_ids = {str(row.get("job_id")) for row in hybrid}
     confirmed_total = _count_confirmed_production_jobs()
     return {
         "legacyTotal": total,
-        "hybridTotal": total,
+        "hybridTotal": hybrid_total,
         "canonicalOverlayCount": confirmed_total,
-        "legacyPassthroughCount": max(0, total - confirmed_total),
-        "confirmedDuplicateReduction": 0,
+        "legacyPassthroughCount": max(0, hybrid_total - confirmed_total),
+        "confirmedDuplicateReduction": max(0, total - hybrid_total),
         "possibleDuplicateCount": _count_possible_matches(),
         "incompleteCount": _count_incomplete(),
         "unknownEligibilityCount": _count_unknown_eligibility(),

@@ -107,7 +107,8 @@ def main():
         "JOBRADAR_RECONCILE_MODE": "0",
         "ENABLE_HYBRID_JOB_READ": "1",
         "HYBRID_READ_TEST_EMAILS": EMAIL,
-        "PYTHONPATH": APP,
+        "PYTHONPATH": os.pathsep.join(
+            value for value in (APP, environment.get("PYTHONPATH", "")) if value),
         "PYTHONPYCACHEPREFIX": f"/private/tmp/jobradar-pg-api-pycache-{TOKEN}",
     })
     os.environ.update(environment)
@@ -133,8 +134,20 @@ def main():
         assert status == 200 and session["user"]["role"] == "user"
         status, jobs, _ = request(
             "GET", "/api/v2/jobs?page=1&pageSize=20", cookie=cookie)
-        assert status == 200 and jobs["total"] == 16901 and len(jobs["items"]) == 20
-        assert jobs["hybridRead"].get("total") == 16901
+        assert status == 200 and jobs["total"] == 16656 and len(jobs["items"]) == 20
+        assert jobs["catalogStats"]["legacyVisibleRows"] == 16901
+        assert jobs["catalogStats"]["confirmedDuplicateReduction"] == 245
+        assert jobs["visibilityLedger"]["gap"] == 0
+        assert jobs["hybridRead"].get("total") == 16656
+        assert all(
+            all(field in item for field in (
+                "needs_information", "qualification_status",
+                "qualification_unknown", "status_unknown"))
+            for item in jobs["items"])
+        status, jobs_after_1000, _ = request(
+            "GET", "/api/v2/jobs?page=30&pageSize=40", cookie=cookie)
+        assert status == 200 and jobs_after_1000["total"] == 16656
+        assert len(jobs_after_1000["items"]) == 40
         first_job = jobs["items"][0]["job_id"]
         status, detail, _ = request(
             "GET", "/api/v2/jobs/" + urllib.parse.quote(first_job), cookie=cookie)
@@ -146,12 +159,36 @@ def main():
         assert status == 200 and filtered["total"] > 0
         status, companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
-        assert status == 200 and companies["total"] > 0 and companies["items"]
-        company_key = companies["items"][0]["company_key"]
-        status, company, _ = request(
-            "GET", "/api/v2/companies/" + urllib.parse.quote(company_key),
+        assert status == 200 and companies["total"] == 9771 and companies["items"]
+        assert companies["summary"] == {
+            "total_employers": 9771,
+            "with_visible_jobs": 3107,
+            "with_active_jobs": 3104,
+            "without_active_jobs": 6667,
+            "without_any_jobs": 6664,
+        }
+        status, companies_after_3000, _ = request(
+            "GET", "/api/v2/companies?page=76&pageSize=40", cookie=cookie)
+        assert status == 200 and companies_after_3000["total"] == 9771
+        assert len(companies_after_3000["items"]) == 40
+        status, inactive_companies, _ = request(
+            "GET", "/api/v2/companies?page=1&pageSize=20&status=inactive",
             cookie=cookie)
-        assert status == 200 and company["items"]
+        assert status == 200 and inactive_companies["total"] == 6667
+        inactive_key = inactive_companies["items"][0]["company_key"]
+        status, inactive_company, _ = request(
+            "GET", "/api/v2/companies/" + urllib.parse.quote(inactive_key),
+            cookie=cookie)
+        assert status == 200 and inactive_company["total"] == 0
+        status, active_companies, _ = request(
+            "GET", "/api/v2/companies?page=1&pageSize=20&status=active",
+            cookie=cookie)
+        assert status == 200 and active_companies["total"] == 3104
+        active_key = active_companies["items"][0]["company_key"]
+        status, active_company, _ = request(
+            "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
+            cookie=cookie)
+        assert status == 200 and active_company["items"]
 
         status, _, _ = request("GET", "/api/v2/admin/sources", cookie=cookie)
         assert status == 403

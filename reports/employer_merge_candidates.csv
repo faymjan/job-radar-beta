@@ -1,2 +1,5 @@
 ﻿原名称,候选主体,匹配理由,置信度,是否需要审核,证据
-融合测试科技,co_302bab0656d0c036c4,EXACT_NAME,1.0,0,"{""method"": ""company_key_exact""}"
+PG测试公司4b3ad80ebf5d,co_76483c15cd2dfd5495,EXACT_NAME,1.0,0,"{""method"": ""company_key_exact""}"
+PG测试公司4e07ef7cab92,co_adfc24bf6b9df4cd3d,EXACT_NAME,1.0,0,"{""method"": ""company_key_exact""}"
+PG测试公司51862d586eb9,co_4056bcdfa5fe19eb52,EXACT_NAME,1.0,0,"{""method"": ""company_key_exact""}"
+PG测试公司7ad2dbdcb063,co_709ac2d0668ab0a657,EXACT_NAME,1.0,0,"{""method"": ""company_key_exact""}"

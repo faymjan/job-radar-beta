@@ -404,6 +404,29 @@ def collect(snapshot_tag=None):
 # ============ 客户端同步处理(验收 #一.7 / #三 / #四) ============
 # 允许的来源集合只来自服务端静态登记，不接受客户端自报的新来源。
 ALLOWED_SOURCES = tuple(source["id"] for source in config.SOURCES)
+SOURCE_CONFIG = {source["id"]: source for source in config.SOURCES}
+
+
+def source_snapshot_absence_eligibility(source_id, spec, sync_mode="FULL_SNAPSHOT"):
+    """Return whether this signed source snapshot may advance absence streaks."""
+    spec = spec if isinstance(spec, dict) else {}
+    source = SOURCE_CONFIG.get(source_id) or {}
+    reasons = []
+    if str(sync_mode or "").upper() != "FULL_SNAPSHOT":
+        reasons.append("NOT_FULL_SNAPSHOT")
+    if str(spec.get("status") or "").strip().lower() != "complete_success":
+        reasons.append("SYNC_NOT_COMPLETE_SUCCESS")
+    if spec.get("is_complete") is not True:
+        reasons.append("COMPLETENESS_NOT_PROVEN")
+    if spec.get("schema_parse_success") is not True:
+        reasons.append("SCHEMA_PARSE_NOT_PROVEN")
+    if spec.get("row_count_valid") is not True:
+        reasons.append("ROW_COUNT_NOT_VALIDATED")
+    if source.get("requires_login") and spec.get("authorization_valid") is not True:
+        reasons.append("AUTHORIZATION_NOT_PROVEN")
+    if source_id not in config.SOURCE_ABSENCE_MEANS_INACTIVE:
+        reasons.append("ABSENCE_SEMANTICS_NOT_ALLOWED")
+    return not reasons, reasons
 
 # demo 标记(仅 TEST_MODE 闭环验证用; 生产环境禁止进入, 验收 #六)。
 _DEMO_MARKERS = ("示例科技", "example.com/job/")
@@ -422,7 +445,8 @@ def _snapshot_has_demo(sources):
                 return True
     return False
 
-def _process_source_snapshot(sid, spec, snapshot_tag, suppress_deactivate=False, state_on_ok="live_ok"):
+def _process_source_snapshot(sid, spec, snapshot_tag, suppress_deactivate=False,
+                             state_on_ok="live_ok", sync_mode="FULL_SNAPSHOT"):
     """处理单个来源的快照条目。spec 为状态承载结构:
         {"status": "ok"|"unavailable"|"error", "error_code": str, "jobs": [...]}
     返回该来源本轮的 (new, changed, gone_count, action)。
@@ -453,7 +477,7 @@ def _process_source_snapshot(sid, spec, snapshot_tag, suppress_deactivate=False,
                     detail=f"source={sid} :: {err_code} (失败来源不更新出现轨迹/不标记 live_ok)")
         return 0, 0, 0, status
 
-    if status != "ok":
+    if status not in ("ok", "complete_success"):
         store.set_source_status(sid, "error", f"未知快照状态: {status!r}", success=False,
                                 capability="client_sync")
         return 0, 0, 0, "unknown_status"
@@ -481,24 +505,30 @@ def _process_source_snapshot(sid, spec, snapshot_tag, suppress_deactivate=False,
         store.audit(None, "system", "source_empty_suspicious",
                     detail=f"source={sid} status=ok 但 0 条(基线 {baseline_cnt}); 隔离, 未 deactivate")
         return new_n, changed_n, 0, "empty_suspicious"
-    if baseline_cnt >= 10 and 0 < valid_jobs < baseline_cnt * 0.5:
+    minimum_count = baseline_cnt * (1.0 - config.SOURCE_DROP_REVIEW_RATIO)
+    if baseline_cnt >= 10 and 0 < valid_jobs < minimum_count:
         store.set_source_status(sid, "quarantine",
-                                f"岗位数骤降 {valid_jobs}/{baseline_cnt}(<50%); 已隔离, 未当作消失",
+                                f"岗位数骤降 {valid_jobs}/{baseline_cnt}; 已隔离, 未当作消失",
                                 job_count=valid_jobs, success=False, capability="client_sync",
                                 snapshot_tag=snapshot_tag)
         store.audit(None, "system", "source_quarantine",
                     detail=f"source={sid} 骤降 {valid_jobs}/{baseline_cnt}; 隔离, 未 deactivate")
         return new_n, changed_n, 0, "quarantine"
 
-    if suppress_deactivate:
+    absence_eligible, absence_reasons = source_snapshot_absence_eligibility(
+        sid, spec, sync_mode)
+    if suppress_deactivate or not absence_eligible:
         # reconcile/稳定确认期: 不 deactivate(不把基线/已建立轨迹标 gone), 不声称今日 live 成功
         store.set_source_status(sid, state_on_ok,
-                                f"客户端快照 {valid_jobs} 条(对齐/稳定确认期, 未 deactivate, 不通知)",
+                                f"客户端快照 {valid_jobs} 条(缺失判断受保护: "
+                                f"{','.join(absence_reasons) or '稳定确认期'}; 未 deactivate)",
                                 job_count=valid_jobs, success=True, capability="client_sync",
                                 snapshot_tag=snapshot_tag)
         return new_n, changed_n, 0, state_on_ok
 
-    gone = store.deactivate_source_occurrences(sid, seen_keys)
+    lifecycle = store.reconcile_source_occurrence_absences(
+        sid, seen_keys, snapshot_id=snapshot_tag)
+    gone = lifecycle["deactivated"]
     if gone:
         store.audit(None, "system", "source_job_gone",
                     detail=f"source={sid} 本轮快照消失 {len(gone)} 条(仅记录, 不关岗)")
@@ -677,7 +707,9 @@ def _resolve_snapshot_canonical_groups(nodes, connection):
                 connection=connection)
 
 
-def _finalize_ok_source(sid, valid_count, seen_keys, snapshot_tag, suppress_deactivate, state_on_ok):
+def _finalize_ok_source(sid, valid_count, seen_keys, snapshot_tag,
+                        suppress_deactivate, state_on_ok,
+                        absence_eligible=False, absence_reasons=()):
     """ok 来源状态机: empty_suspicious / quarantine / (suppress→不 deactivate) / live_ok。返回 action。"""
     baseline_cnt = store.count_source_occurrences(sid, active=True)
     if valid_count == 0 and baseline_cnt > 0:
@@ -687,19 +719,23 @@ def _finalize_ok_source(sid, valid_count, seen_keys, snapshot_tag, suppress_deac
         store.audit(None, "system", "source_empty_suspicious",
                     detail=f"source={sid} status=ok 但 0 条(基线 {baseline_cnt}); 隔离, 未 deactivate")
         return "empty_suspicious"
-    if baseline_cnt >= 10 and 0 < valid_count < baseline_cnt * 0.5:
+    minimum_count = baseline_cnt * (1.0 - config.SOURCE_DROP_REVIEW_RATIO)
+    if baseline_cnt >= 10 and 0 < valid_count < minimum_count:
         store.set_source_status(sid, "quarantine",
-                                f"岗位数骤降 {valid_count}/{baseline_cnt}(<50%); 已隔离, 未当作消失",
+                                f"岗位数骤降 {valid_count}/{baseline_cnt}; 已隔离, 未当作消失",
                                 job_count=valid_count, success=False, capability="client_sync", snapshot_tag=snapshot_tag)
         store.audit(None, "system", "source_quarantine",
                     detail=f"source={sid} 骤降 {valid_count}/{baseline_cnt}; 隔离, 未 deactivate")
         return "quarantine"
-    if suppress_deactivate:
+    if suppress_deactivate or not absence_eligible:
         store.set_source_status(sid, state_on_ok,
-                                f"客户端快照 {valid_count} 条(对齐/稳定确认期, 未 deactivate, 不通知)",
+                                f"客户端快照 {valid_count} 条(缺失判断受保护: "
+                                f"{','.join(absence_reasons) or '稳定确认期'}; 未 deactivate)",
                                 job_count=valid_count, success=True, capability="client_sync", snapshot_tag=snapshot_tag)
         return state_on_ok
-    gone = store.deactivate_source_occurrences(sid, seen_keys)
+    lifecycle = store.reconcile_source_occurrence_absences(
+        sid, seen_keys, snapshot_id=snapshot_tag)
+    gone = lifecycle["deactivated"]
     if gone:
         store.audit(None, "system", "source_job_gone",
                     detail=f"source={sid} 本轮快照消失 {len(gone)} 条(仅记录, 不关岗)")
@@ -743,6 +779,7 @@ def process_client_snapshot(path):
     seen_sources = []
     any_ok = False
     valid_sources = {}
+    valid_source_specs = {}
     # Phase 1: validate source outcomes before opening the one write
     # transaction. Failed/partial sources never participate in absence logic.
     for sid, spec in sources.items():
@@ -767,6 +804,7 @@ def process_client_snapshot(path):
             j for j in (spec.get("jobs") or [])
             if isinstance(j, dict) and j.get("job_id")]
         valid_sources[sid] = jobs
+        valid_source_specs[sid] = spec
         seen_sources.append(sid)
         any_ok = True
 
@@ -996,9 +1034,13 @@ def process_client_snapshot(path):
             state_on_ok = "live_baseline" if is_reconcile else "live_ok"
             for sid, jobs in ok_source_jobs.items():
                 if sync_mode == "FULL_SNAPSHOT":
+                    absence_eligible, absence_reasons = source_snapshot_absence_eligibility(
+                        sid, valid_source_specs.get(sid), sync_mode)
                     _finalize_ok_source(
                         sid, len(jobs), ok_seen_keys[sid], snapshot_tag,
-                        suppress_deactivate, state_on_ok)
+                        suppress_deactivate, state_on_ok,
+                        absence_eligible=absence_eligible,
+                        absence_reasons=absence_reasons)
                 else:
                     store.set_source_status(
                         sid, "live_ok",

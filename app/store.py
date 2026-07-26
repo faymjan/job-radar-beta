@@ -998,6 +998,29 @@ def migration_job_is_visible(job_id):
         "OFFICIAL_PRIMARY", "FALLBACK_ACTIVE", "ROLLBACK_REQUIRED")
 
 
+def _with_opportunity_visibility_fields(target):
+    """Attach the same incompleteness and uncertainty flags used by list SQL."""
+    if not target:
+        return target
+    target = dict(target)
+    root_job_id = str(target.get("parent_job_id") or target.get("job_id") or "")
+    c = conn()
+    eligibility = c.execute(
+        "SELECT audience_type FROM job_graduate_eligibility WHERE job_id=?",
+        (root_job_id,),
+    ).fetchone()
+    c.close()
+    audience_type = str((eligibility or {}).get("audience_type") or "UNCERTAIN")
+    target["qualification_status"] = audience_type
+    target["qualification_unknown"] = audience_type in ("UNCERTAIN", "UNKNOWN")
+    target["status_unknown"] = str(target.get("deadline_status") or "UNKNOWN") == "UNKNOWN"
+    target["needs_information"] = any(
+        not str(target.get(field) or "").strip()
+        for field in ("location", "apply_url", "requirements")
+    ) or str(target.get("company") or "").strip() in ("", "企业未公开")
+    return target
+
+
 def get_job_opportunity_target(job_id):
     """返回直接单岗位或有明确岗位范围的待细分招聘信息。"""
     if not migration_job_is_visible(job_id):
@@ -1041,7 +1064,7 @@ def get_job_opportunity_target(job_id):
             else "真实招聘信息已保留，岗位范围待继续细分"
         ),
     })
-    return target
+    return _with_opportunity_visibility_fields(target)
 
 
 def get_opening_target(opening_id):
@@ -1085,7 +1108,7 @@ def get_opening_target(opening_id):
     })
     if translation_row:
         target.update(dict(translation_row))
-    return target
+    return _with_opportunity_visibility_fields(target)
 
 # ============ 一次性邀请 ============
 def create_invite(email):
@@ -4134,23 +4157,16 @@ def search_jobs(filters=None, page=1, page_size=None):
     c.close()
     return [dict(r) for r in rows], total, page, page_size
 
-def search_job_opportunities(filters=None, page=1, page_size=None):
-    """面向求职者的岗位机会视图。
+def _opportunity_cte(hybrid=False):
+    """Build the public opportunity set once for jobs, employers and audits.
 
-    展示约束：全部直接单岗位和全部已结构化/核验的拆分岗位都进入岗位库。
-    字段完整度和招聘状态只影响默认排序或显式筛选，绝不能再充当入库门槛。
-    无法形成具体岗位的上游父记录继续完整保留在治理层，但不混入岗位列表。
-
-    普通用户仍然不获取来源标识、原文证据或内部合并键。
+    Confirmed fusion membership is derived from preserved raw provenance.  A
+    canonical representative is selected only among roots that are already
+    publishable, so deduplication can never hide a canonical group whose stored
+    production representative is still a governance-only record.
     """
-    filters = filters or {}
-    if page_size is None:
-        page_size = config.DEFAULT_PAGE_SIZE
-    page_size = max(1, min(int(page_size), config.ABUSE_PAGE_SIZE))
-    page = max(1, int(page))
-    c = conn()
-    opportunity_cte = """WITH opportunities AS (
-        SELECT jobs.job_id,jobs.job_key,
+    base = """WITH base_opportunities AS (
+        SELECT jobs.job_id,jobs.job_id AS root_job_id,jobs.job_key,
                CASE WHEN TRIM(COALESCE(jobs.company,''))='' THEN '企业未公开' ELSE jobs.company END AS company,
                jobs.position AS position,
                jobs.location,jobs.industry,
@@ -4197,7 +4213,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
                OR jobs.data_quality='verified_public_platform_single_job'
                OR is_explicit_multi_position_scope(jobs.position)=1)
         UNION ALL
-        SELECT o.opening_id AS job_id,p.job_key,
+        SELECT o.opening_id AS job_id,p.job_id AS root_job_id,p.job_key,
                COALESCE(NULLIF(o.company,''),NULLIF(p.company,''),'企业未公开') AS company,
                o.position AS position,
                COALESCE(NULLIF(o.location,''),p.location) AS location,
@@ -4224,6 +4240,101 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         WHERE o.review_status IN ('structured','verified')
           AND TRIM(COALESCE(o.position,''))<>''
     )"""
+    if not hybrid:
+        return base + ", opportunities AS (SELECT base_opportunities.*,NULL AS hybrid_canonical_job_id FROM base_opportunities)"
+    return base + """,
+    confirmed_canonicals AS (
+        SELECT DISTINCT fc.canonical_job_id,fc.production_job_id
+          FROM fusion_canonical_jobs fc
+          JOIN fusion_source_job_record fsr
+            ON fsr.canonical_job_id=fc.canonical_job_id
+         WHERE fsr.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+           AND fc.production_job_id IS NOT NULL
+           AND TRIM(fc.production_job_id)<>''
+    ),
+    confirmed_job_members_raw AS (
+        SELECT canonical_job_id,production_job_id AS job_id,0 AS member_priority
+          FROM confirmed_canonicals
+        UNION ALL
+        SELECT fsr.canonical_job_id,jsr.job_id,
+               CASE WHEN jsr.job_id=fc.production_job_id THEN 0 ELSE 1 END
+          FROM fusion_source_job_record fsr
+          JOIN fusion_canonical_jobs fc
+            ON fc.canonical_job_id=fsr.canonical_job_id
+          JOIN raw_job_source_record raw
+            ON raw.raw_record_id=fsr.raw_record_id
+          JOIN job_source_records jsr
+            ON jsr.source_id=raw.source_id
+           AND COALESCE(jsr.import_batch_id,'')=COALESCE(raw.batch_id,'')
+           AND jsr.source_row_number=raw.row_number
+         WHERE fsr.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+    ),
+    confirmed_job_members_grouped AS (
+        SELECT canonical_job_id,job_id,MIN(member_priority) AS member_priority
+          FROM confirmed_job_members_raw
+         GROUP BY canonical_job_id,job_id
+    ),
+    confirmed_job_members AS (
+        SELECT grouped.canonical_job_id,grouped.job_id,grouped.member_priority
+          FROM confirmed_job_members_grouped grouped
+          JOIN (
+            SELECT job_id
+              FROM confirmed_job_members_grouped
+             GROUP BY job_id
+            HAVING COUNT(DISTINCT canonical_job_id)=1
+          ) unambiguous ON unambiguous.job_id=grouped.job_id
+    ),
+    visible_confirmed_members AS (
+        SELECT members.canonical_job_id,members.job_id,members.member_priority
+          FROM confirmed_job_members members
+          JOIN (SELECT DISTINCT root_job_id FROM base_opportunities) visible
+            ON visible.root_job_id=members.job_id
+    ),
+    ranked_canonical_members AS (
+        SELECT canonical_job_id,job_id,
+               ROW_NUMBER() OVER (
+                 PARTITION BY canonical_job_id
+                 ORDER BY member_priority,job_id
+               ) AS member_rank
+          FROM visible_confirmed_members
+    ),
+    canonical_job_representatives AS (
+        SELECT canonical_job_id,job_id
+          FROM ranked_canonical_members
+         WHERE member_rank=1
+    ),
+    opportunities AS (
+        SELECT base_opportunities.*,representative.canonical_job_id AS hybrid_canonical_job_id
+          FROM base_opportunities
+          LEFT JOIN canonical_job_representatives representative
+            ON representative.job_id=base_opportunities.root_job_id
+         WHERE NOT EXISTS (
+            SELECT 1
+              FROM visible_confirmed_members member
+              JOIN canonical_job_representatives selected
+                ON selected.canonical_job_id=member.canonical_job_id
+             WHERE member.job_id=base_opportunities.root_job_id
+               AND selected.job_id<>base_opportunities.root_job_id
+         )
+    )"""
+
+
+def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False):
+    """面向求职者的岗位机会视图。
+
+    展示约束：全部直接单岗位和全部已结构化/核验的拆分岗位都进入岗位库。
+    字段完整度和招聘状态只影响默认排序或显式筛选，绝不能再充当入库门槛。
+    无法形成具体岗位的上游父记录继续完整保留在治理层，但不混入岗位列表。
+
+    普通用户仍然不获取来源标识、原文证据或内部合并键。
+    """
+    filters = filters or {}
+    if page_size is None:
+        page_size = config.DEFAULT_PAGE_SIZE
+    page_size = max(1, min(int(page_size), config.ABUSE_PAGE_SIZE))
+    page = max(1, int(page))
+    c = conn()
+    opportunity_cte = _opportunity_cte(hybrid=hybrid)
     cte_params = []
     where, params = [
         "opp.opening_quality<>'unpublished'",
@@ -4281,9 +4392,20 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
         e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error"""
     translation_fields = """t.company_zh,t.position_zh,t.location_zh,t.requirements_zh,t.translation_mode"""
+    visibility_fields = """CASE WHEN TRIM(COALESCE(opp.company,'')) IN ('','企业未公开')
+            OR TRIM(COALESCE(opp.location,''))=''
+            OR TRIM(COALESCE(opp.apply_url,''))=''
+            OR TRIM(COALESCE(e.description,opp.requirements,''))=''
+          THEN 1 ELSE 0 END AS needs_information,
+        COALESCE(g.audience_type,'UNCERTAIN') AS qualification_status,
+        CASE WHEN COALESCE(g.audience_type,'UNCERTAIN') IN ('UNCERTAIN','UNKNOWN')
+          THEN 1 ELSE 0 END AS qualification_unknown,
+        CASE WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN'
+          THEN 1 ELSE 0 END AS status_unknown"""
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
-        LEFT JOIN job_translations t ON t.job_id=opp.job_id"""
+        LEFT JOIN job_translations t ON t.job_id=opp.job_id
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id"""
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     completeness_order = ",".join([
         "CASE WHEN TRIM(COALESCE(opp.company,''))<>'' THEN 0 ELSE 1 END",
@@ -4302,10 +4424,10 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
         else "COALESCE(opp.location,'') GLOB '*[一-鿿]*'"
     )
     sort_sql = {
-        "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC",
-        "updated": "opp.last_change_at DESC",
-        "complete": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC",
-        "company": "opp.company,opp.position",
+        "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC,opp.job_id",
+        "updated": "opp.last_change_at DESC,opp.job_id",
+        "complete": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
+        "company": "opp.company,opp.position,opp.job_id",
         # Within the same publication/quality tier, the stable job hash spreads
         # employers instead of filling the first page with one freshly-synced ATS
         # board.  This keeps pagination deterministic while still preserving the
@@ -4314,7 +4436,8 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
     }
     total = c.execute(opportunity_cte + " SELECT COUNT(*)" + from_sql + where_sql,
                       cte_params + params).fetchone()[0]
-    sql = opportunity_cte + " SELECT opp.*," + enrichment_fields + "," + translation_fields + from_sql + where_sql
+    sql = (opportunity_cte + " SELECT opp.*," + enrichment_fields + "," +
+           translation_fields + "," + visibility_fields + from_sql + where_sql)
     sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["complete"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
                      cte_params + params + [page_size, (page - 1) * page_size]).fetchall()
@@ -4322,7 +4445,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None):
     return [dict(row) for row in rows], total, page, page_size
 
 
-def get_job_catalog_stats():
+def get_job_catalog_stats(hybrid=False):
     """Return one auditable set of counts for the public opportunity catalog.
 
     The formulas intentionally mirror ``search_job_opportunities``.  A recruitment
@@ -4358,36 +4481,127 @@ def get_job_catalog_stats():
           AND is_explicit_multi_position_scope(jobs.position)=0
           THEN 1 ELSE 0 END) AS unpublished_rows
         FROM jobs""").fetchone()
-    split = c.execute("""SELECT
-        COUNT(*) AS split_jobs,
-        SUM(CASE WHEN o.review_status='verified' THEN 1 ELSE 0 END) AS verified_split_jobs,
-        SUM(CASE WHEN o.review_status='structured' THEN 1 ELSE 0 END) AS structured_split_jobs,
-        SUM(CASE WHEN COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN')
-                      NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_split_jobs
-        FROM job_openings o JOIN jobs p ON p.job_id=o.parent_job_id
-        WHERE o.review_status IN ('structured','verified')
-          AND TRIM(COALESCE(o.position,''))<>''""").fetchone()
+    visible = c.execute(_opportunity_cte(hybrid=hybrid) + """ SELECT
+        COUNT(*) AS visible_rows,
+        SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                      NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_visible_rows,
+        SUM(CASE WHEN parent_job_id IS NULL AND recommendation_target='atomic' THEN 1 ELSE 0 END) AS direct_jobs,
+        SUM(CASE WHEN parent_job_id IS NOT NULL THEN 1 ELSE 0 END) AS split_jobs,
+        SUM(CASE WHEN opening_quality='pending_split' THEN 1 ELSE 0 END) AS pending_split_rows,
+        SUM(CASE WHEN opening_quality='verified' THEN 1 ELSE 0 END) AS verified_split_jobs,
+        SUM(CASE WHEN opening_quality='structured' THEN 1 ELSE 0 END) AS structured_split_jobs
+        FROM opportunities""").fetchone()
+    legacy_visible = c.execute(
+        _opportunity_cte(hybrid=False) + " SELECT COUNT(*) FROM opportunities"
+    ).fetchone()[0]
     source_records = c.execute("SELECT COUNT(*) FROM job_source_records").fetchone()[0]
     source_occurrences = c.execute("SELECT COUNT(*) FROM job_source_occurrences").fetchone()[0]
     c.close()
-    direct = int(base["direct_jobs"] or 0)
-    pending_split = int(base["pending_split_rows"] or 0)
     unpublished = int(base["unpublished_rows"] or 0)
-    split_count = int(split["split_jobs"] or 0)
-    active_visible = int(base["active_direct_jobs"] or 0) + int(base["active_pending_split_rows"] or 0) + int(split["active_split_jobs"] or 0)
     return {
-        "visibleRows": direct + split_count + pending_split,
-        "activeVisibleRows": active_visible,
+        "visibleRows": int(visible["visible_rows"] or 0),
+        "legacyVisibleRows": int(legacy_visible or 0),
+        "activeVisibleRows": int(visible["active_visible_rows"] or 0),
         "recruitmentRecords": int(base["recruitment_records"] or 0),
-        "directJobs": direct,
-        "splitJobs": split_count,
-        "pendingSplitRows": pending_split,
-        "verifiedSplitJobs": int(split["verified_split_jobs"] or 0),
-        "structuredSplitJobs": int(split["structured_split_jobs"] or 0),
+        "directJobs": int(visible["direct_jobs"] or 0),
+        "splitJobs": int(visible["split_jobs"] or 0),
+        "pendingSplitRows": int(visible["pending_split_rows"] or 0),
+        "verifiedSplitJobs": int(visible["verified_split_jobs"] or 0),
+        "structuredSplitJobs": int(visible["structured_split_jobs"] or 0),
+        "confirmedDuplicateReduction": max(
+            0, int(legacy_visible or 0) - int(visible["visible_rows"] or 0)),
         "unpublishedRows": unpublished,
         "sourceRecords": int(source_records or 0),
         "sourceOccurrences": int(source_occurrences or 0),
         "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层",
+    }
+
+
+def get_job_visibility_ledger(hybrid=False):
+    """Return a closed, reason-coded ledger for every stored job/opening row."""
+    c = conn()
+    display = c.execute(_opportunity_cte(hybrid=hybrid) + """ SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                      NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active,
+        SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                      IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS historical,
+        SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')='UNKNOWN' THEN 1 ELSE 0 END) AS status_unknown
+        FROM opportunities""").fetchone()
+    legacy_total = c.execute(
+        _opportunity_cte(hybrid=False) + " SELECT COUNT(*) FROM opportunities"
+    ).fetchone()[0]
+    replaced_parent = c.execute("""SELECT COUNT(*) FROM jobs
+        WHERE EXISTS (SELECT 1 FROM job_openings child
+                       WHERE child.parent_job_id=jobs.job_id
+                         AND child.review_status IN ('structured','verified')
+                         AND TRIM(COALESCE(child.position,''))<>'')""").fetchone()[0]
+    migration_hidden = c.execute("""SELECT COUNT(*) FROM jobs
+        WHERE NOT EXISTS (SELECT 1 FROM job_openings child
+                          WHERE child.parent_job_id=jobs.job_id
+                            AND child.review_status IN ('structured','verified')
+                            AND TRIM(COALESCE(child.position,''))<>'')
+          AND EXISTS (SELECT 1 FROM company_migration_job_baselines baseline
+                      JOIN company_source_migrations migration
+                        ON migration.company_id=baseline.company_id
+                     WHERE baseline.job_id=jobs.job_id
+                       AND baseline.was_legacy_present=0
+                       AND migration.migration_state NOT IN
+                           ('OFFICIAL_PRIMARY','FALLBACK_ACTIVE','ROLLBACK_REQUIRED'))""").fetchone()[0]
+    not_single = c.execute("""SELECT COUNT(*) FROM jobs
+        WHERE NOT EXISTS (SELECT 1 FROM job_openings child
+                          WHERE child.parent_job_id=jobs.job_id
+                            AND child.review_status IN ('structured','verified')
+                            AND TRIM(COALESCE(child.position,''))<>'')
+          AND NOT EXISTS (SELECT 1 FROM company_migration_job_baselines baseline
+                          JOIN company_source_migrations migration
+                            ON migration.company_id=baseline.company_id
+                         WHERE baseline.job_id=jobs.job_id
+                           AND baseline.was_legacy_present=0
+                           AND migration.migration_state NOT IN
+                               ('OFFICIAL_PRIMARY','FALLBACK_ACTIVE','ROLLBACK_REQUIRED'))
+          AND is_single_position(position)=0
+          AND COALESCE(data_quality,'')<>'verified_public_platform_single_job'
+          AND is_explicit_multi_position_scope(position)=0""").fetchone()[0]
+    pending_opening = c.execute("""SELECT COUNT(*) FROM job_openings
+        WHERE review_status NOT IN ('structured','verified')
+           OR TRIM(COALESCE(position,''))=''""").fetchone()[0]
+    needs_information = c.execute(_opportunity_cte(hybrid=hybrid) + """ SELECT COUNT(*)
+        FROM opportunities opp
+        LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
+        WHERE TRIM(COALESCE(opp.company,'')) IN ('','企业未公开')
+           OR TRIM(COALESCE(opp.location,''))=''
+           OR TRIM(COALESCE(opp.apply_url,''))=''
+           OR TRIM(COALESCE(e.description,opp.requirements,''))=''""").fetchone()[0]
+    qualification_unknown = c.execute(_opportunity_cte(hybrid=hybrid) + """ SELECT COUNT(*)
+        FROM opportunities opp
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
+        WHERE COALESCE(g.audience_type,'UNCERTAIN') IN ('UNCERTAIN','UNKNOWN')""").fetchone()[0]
+    jobs_total = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+    openings_total = c.execute("SELECT COUNT(*) FROM job_openings").fetchone()[0]
+    c.close()
+    duplicate = max(0, int(legacy_total or 0) - int(display["total"] or 0))
+    excluded = {
+        "SPLIT_INTO_OPENINGS": int(replaced_parent or 0),
+        "MIGRATION_STATE_HIDDEN": int(migration_hidden or 0),
+        "NOT_A_SINGLE_JOB": int(not_single or 0),
+        "POSSIBLE_SPLIT_PENDING_REVIEW": int(pending_opening or 0),
+        "DUPLICATE_CONFIRMED": duplicate,
+    }
+    database_records = int(jobs_total or 0) + int(openings_total or 0)
+    reconciled = int(display["active"] or 0) + int(display["historical"] or 0) + sum(excluded.values())
+    return {
+        "databaseRelatedRecords": database_records,
+        "totalDisplayable": int(display["total"] or 0),
+        "active": int(display["active"] or 0),
+        "statusUnknown": int(display["status_unknown"] or 0),
+        "needsInformation": int(needs_information or 0),
+        "qualificationUnknown": int(qualification_unknown or 0),
+        "inactiveOrHistorical": int(display["historical"] or 0),
+        "excludedDuplicate": duplicate,
+        "excludedByReason": excluded,
+        "reconciledTotal": reconciled,
+        "gap": database_records - reconciled,
     }
 
 def get_catalog_consistency_audit():
@@ -4498,34 +4712,16 @@ def get_catalog_consistency_audit():
         "definition": "岗位库与公司库均按当前在招的直接单岗位+已结构化拆分岗位计数；来源注册表为来源维度审计，重复上报不合并进岗位库总数。",
     }
 
-def _company_catalog_cte():
-    """Currently-active opportunities grouped by company, independent of main catalog visibility."""
-    return """WITH company_jobs AS (
-        SELECT jobs.job_id,jobs.company,jobs.location,jobs.industry,jobs.company_nature,
-               jobs.deadline_status,jobs.last_change_at
-        FROM jobs
-        WHERE NOT EXISTS (
-            SELECT 1 FROM job_openings child
-            WHERE child.parent_job_id=jobs.job_id
-              AND child.review_status IN ('structured','verified')
-              AND TRIM(COALESCE(child.position,''))<>''
-        )
-          AND (is_single_position(jobs.position)=1
-               OR jobs.data_quality='verified_public_platform_single_job'
-               OR is_explicit_multi_position_scope(jobs.position)=1)
-          AND TRIM(COALESCE(jobs.company,''))<>''
-          AND COALESCE(jobs.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
-        UNION ALL
-        SELECT o.opening_id,COALESCE(NULLIF(o.company,''),p.company),
-               COALESCE(NULLIF(o.location,''),p.location),
-               COALESCE(NULLIF(o.industry,''),p.industry),p.company_nature,
-               COALESCE(NULLIF(o.deadline_status,''),p.deadline_status),p.last_change_at
-        FROM job_openings o JOIN jobs p ON p.job_id=o.parent_job_id
-        WHERE o.review_status IN ('structured','verified')
-          AND TRIM(COALESCE(o.position,''))<>''
-          AND TRIM(COALESCE(o.company,p.company,''))<>''
-          AND COALESCE(NULLIF(o.deadline_status,''),p.deadline_status,'UNKNOWN') NOT IN ('EXPIRED','OFFICIAL_CLOSED')
-    )"""
+def _company_catalog_cte(hybrid=False, active_only=True):
+    """Use the exact public opportunity identity for every company aggregation."""
+    active = (" AND COALESCE(deadline_status,'UNKNOWN') "
+              "NOT IN ('EXPIRED','OFFICIAL_CLOSED')") if active_only else ""
+    return _opportunity_cte(hybrid=hybrid) + """, company_jobs AS (
+        SELECT job_id,root_job_id,company,location,industry,company_nature,
+               deadline_status,last_change_at,hybrid_canonical_job_id
+          FROM opportunities
+         WHERE TRIM(COALESCE(company,''))<>''
+           AND company<>'企业未公开'""" + active + "\n    )"
 
 
 def get_company_visibility_audit():
@@ -4658,46 +4854,75 @@ def get_company_visibility_audit():
         "definition": "有上游招聘记录不等于已有独立岗位；只有岗位名和企业证据足够明确的记录进入公司库，未公开岗位名的公司继续保留在治理层等待来源补充。",
     }
 
+def _employer_catalog_cte(hybrid=False):
+    return _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
+    company_job_aggregates AS (
+        SELECT company_key(company) AS employer_id,
+               COUNT(*) AS visible_job_count,
+               SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                              NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_job_count,
+               SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                              IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS historical_job_count,
+               SUM(CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
+               MIN(industry) AS job_industry,MIN(company_nature) AS job_company_nature,
+               GROUP_CONCAT(DISTINCT location) AS locations,
+               MAX(last_change_at) AS last_updated
+          FROM company_jobs
+         GROUP BY company_key(company)
+    )"""
+
+
 def list_companies(uid, keyword="", industry="", company_nature="", watched_only=False,
-                   page=1, page_size=24, sort="jobs"):
-    """Group all professional, currently-open opportunities by normalized company."""
+                   page=1, page_size=24, sort="name", status="all", hybrid=False):
+    """List every active canonical employer, including zero-job entities."""
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
-    where, params = [], []
+    where = ["e.employer_status='ACTIVE'", "e.mapping_status='MAPPED'"]
+    params = [uid]
+    effective_industry = "COALESCE(NULLIF(e.industry,''),jobs.job_industry,'')"
+    effective_nature = ("COALESCE(NULLIF(e.ownership_type,''),"
+                        "jobs.job_company_nature,NULLIF(e.entity_type,'OTHER'),'')")
     if keyword:
-        where.append("(cj.company LIKE ? OR cj.industry LIKE ?)")
+        where.append("(e.canonical_name LIKE ? OR " + effective_industry + " LIKE ?)")
         term = "%" + str(keyword).strip() + "%"
         params += [term, term]
     if industry:
-        where.append("cj.industry LIKE ?"); params.append("%" + str(industry).strip() + "%")
+        where.append(effective_industry + " LIKE ?")
+        params.append("%" + str(industry).strip() + "%")
     if company_nature:
-        where.append("cj.company_nature LIKE ?"); params.append("%" + str(company_nature).strip() + "%")
-    if watched_only:
+        where.append(effective_nature + " LIKE ?")
+        params.append("%" + str(company_nature).strip() + "%")
+    if watched_only or status == "watched":
         where.append("w.user_id IS NOT NULL")
-    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
-    from_sql = """ FROM company_jobs cj
-        LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=company_key(cj.company)"""
-    params_with_uid = [uid] + params
+    elif status == "active":
+        where.append("COALESCE(jobs.active_job_count,0)>0")
+    elif status == "inactive":
+        where.append("COALESCE(jobs.active_job_count,0)=0")
+    where_sql = " WHERE " + " AND ".join(where)
+    from_sql = """ FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=e.employer_id"""
     c = conn()
-    group_sql = """ GROUP BY company_key(cj.company),TRIM(cj.company)"""
-    total = c.execute(_company_catalog_cte() + """ SELECT COUNT(*) FROM (
-        SELECT company_key(cj.company)""" + from_sql + where_sql + group_sql + ") grouped",
-        params_with_uid).fetchone()[0]
+    cte = _employer_catalog_cte(hybrid=hybrid)
+    total = c.execute(cte + " SELECT COUNT(*)" + from_sql + where_sql,
+                      params).fetchone()[0]
     order_sql = {
-        "updated": "last_updated DESC,job_count DESC,company",
-        "name": "company",
-        "watched": "is_watched DESC,job_count DESC,last_updated DESC",
-        "jobs": "job_count DESC,last_updated DESC,company",
-    }.get(sort, "job_count DESC,last_updated DESC,company")
-    rows = c.execute(_company_catalog_cte() + """ SELECT company_key(cj.company) AS company_key,
-        TRIM(cj.company) AS company,MIN(cj.industry) AS industry,
-        MIN(cj.company_nature) AS company_nature,COUNT(*) AS job_count,
-        GROUP_CONCAT(DISTINCT cj.location) AS locations,
-        SUM(CASE WHEN cj.deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
-        MAX(cj.last_change_at) AS last_updated,
-        MAX(w.updated_at) AS watch_updated_at,
-        MAX(CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END) AS is_watched
-        """ + from_sql + where_sql + group_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
-        params_with_uid + [page_size, (page - 1) * page_size]).fetchall()
+        "updated": "last_updated DESC,active_job_count DESC,company,company_key",
+        "name": "company,company_key",
+        "watched": "is_watched DESC,active_job_count DESC,company,company_key",
+        "jobs": "active_job_count DESC,last_updated DESC,company,company_key",
+    }.get(sort, "company,company_key")
+    rows = c.execute(cte + """ SELECT e.employer_id AS company_key,
+        e.canonical_name AS company,""" + effective_industry + """ AS industry,
+        """ + effective_nature + """ AS company_nature,
+        COALESCE(jobs.active_job_count,0) AS job_count,
+        COALESCE(jobs.active_job_count,0) AS active_job_count,
+        COALESCE(jobs.visible_job_count,0) AS visible_job_count,
+        COALESCE(jobs.historical_job_count,0) AS historical_job_count,
+        COALESCE(jobs.urgent_count,0) AS urgent_count,
+        jobs.locations,jobs.last_updated,w.updated_at AS watch_updated_at,
+        CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_watched
+        """ + from_sql + where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
+        params + [page_size, (page - 1) * page_size]).fetchall()
     c.close()
     reputation_map = verified_company_reputations()
     items = []
@@ -4715,13 +4940,38 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         items.append(item)
     return items, total, page, page_size
 
-def get_company_catalog(uid, key, page=1, page_size=40):
+
+def get_company_catalog_stats(hybrid=False):
     c = conn()
-    row = c.execute(_company_catalog_cte() + """ SELECT TRIM(company) AS company,
-        MIN(industry) AS industry,MIN(company_nature) AS company_nature,
-        COUNT(*) AS job_count,GROUP_CONCAT(DISTINCT location) AS locations,
-        MAX(last_change_at) AS last_updated
-        FROM company_jobs WHERE company_key(company)=? GROUP BY company_key(company),TRIM(company)""",
+    row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
+        COUNT(*) AS total_employers,
+        SUM(CASE WHEN COALESCE(jobs.visible_job_count,0)>0 THEN 1 ELSE 0 END) AS with_visible_jobs,
+        SUM(CASE WHEN COALESCE(jobs.active_job_count,0)>0 THEN 1 ELSE 0 END) AS with_active_jobs,
+        SUM(CASE WHEN COALESCE(jobs.active_job_count,0)=0 THEN 1 ELSE 0 END) AS without_active_jobs,
+        SUM(CASE WHEN COALESCE(jobs.visible_job_count,0)=0 THEN 1 ELSE 0 END) AS without_any_jobs
+        FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        WHERE e.employer_status='ACTIVE' AND e.mapping_status='MAPPED'""").fetchone()
+    c.close()
+    return {key: int(value or 0) for key, value in dict(row).items()}
+
+
+def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False):
+    c = conn()
+    row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
+        e.employer_id AS company_key,e.canonical_name AS company,
+        COALESCE(NULLIF(e.industry,''),jobs.job_industry,'') AS industry,
+        COALESCE(NULLIF(e.ownership_type,''),jobs.job_company_nature,
+                 NULLIF(e.entity_type,'OTHER'),'') AS company_nature,
+        COALESCE(jobs.active_job_count,0) AS job_count,
+        COALESCE(jobs.active_job_count,0) AS active_job_count,
+        COALESCE(jobs.visible_job_count,0) AS visible_job_count,
+        COALESCE(jobs.historical_job_count,0) AS historical_job_count,
+        COALESCE(jobs.urgent_count,0) AS urgent_count,
+        jobs.locations,jobs.last_updated
+        FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        WHERE e.employer_id=? AND e.employer_status='ACTIVE' AND e.mapping_status='MAPPED'""",
         (key,)).fetchone()
     reputation = c.execute("""SELECT worklife_score,benefits_score,overtime_risk,summary,evidence_title,
         evidence_date FROM company_reputations WHERE company_key=? AND review_status='verified'""",
@@ -4732,14 +4982,14 @@ def get_company_catalog(uid, key, page=1, page_size=40):
     if not row:
         return None
     company = dict(row)
-    company["company_key"] = key
     company["locations"] = [value.strip() for value in str(company.pop("locations") or "").split(",")
                             if value.strip()][:12]
     company["is_watched"] = bool(watched)
     company["reputation"] = dict(reputation) if reputation else None
     jobs, total, page, page_size = search_job_opportunities(
         {"_company_exact": key, "sort": "complete",
-         "deadline_status": "OPEN,CLOSING_SOON,DUE_TODAY,ROLLING,UNKNOWN"}, page, page_size)
+         "deadline_status": "OPEN,CLOSING_SOON,DUE_TODAY,ROLLING,UNKNOWN"},
+        page, page_size, hybrid=hybrid)
     return {"company": company, "items": jobs, "page": page, "pageSize": page_size,
             "total": total, "totalPages": max(1, (total + page_size - 1) // page_size)}
 
@@ -6538,6 +6788,15 @@ def upsert_source_occurrence(source_id, source_job_key, job_id,
         c.execute("""UPDATE job_source_occurrences SET job_id=?, last_seen_at=?, last_successful_snapshot_at=?, active=1
                      WHERE source_id=? AND source_job_key=?""",
                   (job_id, ts, ts, source_id, source_job_key))
+    # A reappearing source row starts a fresh absence window. Keep this reset
+    # in the same transaction as the active upsert so a retry cannot leave a
+    # stale streak attached to an active occurrence.
+    c.execute("""UPDATE source_job_absence_streaks
+                    SET consecutive_complete_absences=0,
+                        last_complete_snapshot_id=NULL,
+                        updated_at=?
+                  WHERE source_id=? AND source_job_key=?""",
+              (ts, source_id, source_job_key))
     if own:
         c.commit()
         c.close()
@@ -6565,6 +6824,77 @@ def deactivate_source_occurrences(source_id, still_active_keys):
         c.execute("UPDATE job_source_occurrences SET active=0 WHERE source_id=? AND source_job_key=?", (source_id, k))
     c.commit(); c.close()
     return gone
+
+
+def reconcile_source_occurrence_absences(source_id, still_active_keys,
+                                          snapshot_id="", threshold=None):
+    """Advance auditable absence streaks without closing canonical jobs.
+
+    The caller must already have proved that the snapshot is complete, healthy
+    and allowed to use absence-as-inactive semantics.  This function only owns
+    the consecutive-miss lifecycle and remains safe to retry for a snapshot ID.
+    """
+    threshold = max(2, int(threshold or config.SOURCE_CLOSE_MISSING_SUCCESSES))
+    keys = set(still_active_keys or [])
+    c = conn(); ts = now_iso()
+    try:
+        rows = c.execute(
+            """SELECT source_job_key,job_id FROM job_source_occurrences
+                WHERE source_id=? AND active=1""", (source_id,)).fetchall()
+        for active_key in keys:
+            c.execute(
+                """INSERT INTO source_job_absence_streaks(
+                     source_id,source_job_key,consecutive_complete_absences,
+                     last_complete_snapshot_id,updated_at)
+                   VALUES(?,?,0,?,?)
+                   ON CONFLICT(source_id,source_job_key) DO UPDATE SET
+                     consecutive_complete_absences=0,
+                     last_complete_snapshot_id=excluded.last_complete_snapshot_id,
+                     updated_at=excluded.updated_at""",
+                (source_id, active_key, snapshot_id or None, ts))
+        deactivated, pending = [], 0
+        for row in rows:
+            source_job_key = row["source_job_key"]
+            if source_job_key in keys:
+                continue
+            current = c.execute(
+                """SELECT consecutive_complete_absences,last_complete_snapshot_id
+                    FROM source_job_absence_streaks
+                    WHERE source_id=? AND source_job_key=?""",
+                (source_id, source_job_key)).fetchone()
+            if (snapshot_id and current
+                    and current["last_complete_snapshot_id"] == snapshot_id):
+                streak = int(current["consecutive_complete_absences"] or 0)
+            else:
+                streak = int(current["consecutive_complete_absences"] if current else 0) + 1
+                c.execute(
+                    """INSERT INTO source_job_absence_streaks(
+                         source_id,source_job_key,canonical_job_id,
+                         consecutive_complete_absences,last_complete_snapshot_id,updated_at)
+                       VALUES(?,?,?,?,?,?)
+                       ON CONFLICT(source_id,source_job_key) DO UPDATE SET
+                         canonical_job_id=excluded.canonical_job_id,
+                         consecutive_complete_absences=excluded.consecutive_complete_absences,
+                         last_complete_snapshot_id=excluded.last_complete_snapshot_id,
+                         updated_at=excluded.updated_at""",
+                    (source_id, source_job_key, row["job_id"], streak,
+                     snapshot_id or None, ts))
+            if streak < threshold:
+                pending += 1
+                continue
+            c.execute(
+                """UPDATE job_source_occurrences SET active=0
+                    WHERE source_id=? AND source_job_key=?""",
+                (source_id, source_job_key))
+            deactivated.append(source_job_key)
+        c.commit()
+        return {"deactivated": deactivated, "pending": pending,
+                "threshold": threshold}
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 
 def reconcile_company_source_occurrences(source_id, still_active_keys,

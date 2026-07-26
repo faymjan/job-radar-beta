@@ -218,6 +218,13 @@ SOURCE_CLOSE_MISSING_SUCCESSES = max(
     2, min(int(os.environ.get("JOBRADAR_SOURCE_CLOSE_MISSING_SUCCESSES", "3")), 10))
 SOURCE_DROP_REVIEW_RATIO = max(
     0.05, min(float(os.environ.get("JOBRADAR_SOURCE_DROP_REVIEW_RATIO", "0.30")), 0.95))
+# Server-owned allow-list. A signed client may report completeness, but cannot
+# unilaterally decide that a missing spreadsheet row means the job is offline.
+SOURCE_ABSENCE_MEANS_INACTIVE = frozenset(
+    value.strip()
+    for value in os.environ.get("JOBRADAR_SOURCE_ABSENCE_MEANS_INACTIVE", "").split(",")
+    if value.strip()
+)
 SOURCE_MIN_FIELD_COMPLETENESS = max(
     0.0, min(float(os.environ.get("JOBRADAR_SOURCE_MIN_FIELD_COMPLETENESS", "0.75")), 1.0))
 SOURCE_MIN_MATCH_RATE = max(

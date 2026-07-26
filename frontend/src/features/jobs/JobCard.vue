@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 const props = defineProps<{ job: Job; selected: boolean; isAdmin?: boolean; isVip?: boolean }>()
@@ -64,6 +65,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
             <div><h3>{{ displayPositionTitle(job) }}</h3><small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small></div>
             <span class="salary">{{ job.salary_text || '薪资未公开' }}</span>
           </div>
+          <JobVisibilityBadges :job="job" />
           <p v-if="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</p>
         </div>
 

@@ -278,6 +278,94 @@ def write_csv(path, evidence):
             writer.writerow(item)
 
 
+def write_deactivation_csv(path, before, after, snapshot):
+    before_rows = rows_by_key(
+        before, "job_source_occurrences", ("source_id", "source_job_key"))
+    after_rows = rows_by_key(
+        after, "job_source_occurrences", ("source_id", "source_job_key"))
+    source_names = {
+        "td1": "腾讯文档·2027届校招信息汇总表",
+        "td4": "腾讯文档·2027秋招提前批+正式批",
+        "fs24": "飞书·24-26届校招",
+        "xiaolin": "飞书·小林多附表",
+    }
+    fields = (
+        "source_id", "source_name", "occurrence_id", "source_job_key",
+        "job_id", "company", "position", "last_seen_at", "missing_count",
+        "snapshot_status", "snapshot_is_complete", "source_sync_healthy",
+        "requires_login", "authorization_valid", "schema_parse_success",
+        "row_count_valid", "absence_means_inactive", "explicitly_closed",
+        "active_in_other_sources", "canonical_redirect", "classification",
+        "audit_reason",
+    )
+    deactivated = [
+        (key, before_rows[key], after_rows[key])
+        for key in sorted(set(before_rows) & set(after_rows))
+        if int(before_rows[key].get("active") or 0) == 1
+        and int(after_rows[key].get("active") or 0) == 0
+    ]
+    sources = snapshot.get("sources") or {}
+    with open(path, "w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        for (source_id, source_job_key), old, new in deactivated:
+            job_id = new.get("job_id") or old.get("job_id") or ""
+            job = after.execute(
+                "SELECT company,position,deadline_status FROM jobs WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            other_active = after.execute(
+                """SELECT COUNT(*) FROM job_source_occurrences
+                    WHERE job_id=? AND source_id<>? AND active=1""",
+                (job_id, source_id),
+            ).fetchone()[0]
+            match = after.execute(
+                """SELECT match_type,incoming_job_id,canonical_job_id
+                    FROM sync_job_match_audit
+                    WHERE source_id=? AND canonical_job_id=?
+                    ORDER BY created_at DESC LIMIT 1""",
+                (source_id, job_id),
+            ).fetchone()
+            spec = sources.get(source_id) or {}
+            explicitly_closed = bool(
+                job and job["deadline_status"] in ("EXPIRED", "OFFICIAL_CLOSED"))
+            if explicitly_closed:
+                classification = "CONFIRMED_ALREADY_ENDED"
+            elif int(other_active or 0) > 0:
+                classification = "STILL_ACTIVE_IN_OTHER_SOURCE"
+            else:
+                classification = "SOURCE_INCOMPLETE_CANNOT_DEACTIVATE"
+            writer.writerow({
+                "source_id": source_id,
+                "source_name": source_names.get(source_id, source_id),
+                "occurrence_id": f"{source_id}:{source_job_key}",
+                "source_job_key": source_job_key,
+                "job_id": job_id,
+                "company": job["company"] if job else "",
+                "position": job["position"] if job else "",
+                "last_seen_at": old.get("last_seen_at") or "",
+                "missing_count": "NOT_TRACKED_BY_LEGACY_FINALIZER",
+                "snapshot_status": spec.get("status") or "",
+                "snapshot_is_complete": spec.get("is_complete"),
+                "source_sync_healthy": spec.get("status") == "complete_success",
+                "requires_login": True,
+                "authorization_valid": spec.get("authorization_valid"),
+                "schema_parse_success": spec.get("schema_parse_success"),
+                "row_count_valid": spec.get("row_count_valid"),
+                "absence_means_inactive": spec.get("absence_means_inactive"),
+                "explicitly_closed": explicitly_closed,
+                "active_in_other_sources": int(other_active or 0),
+                "canonical_redirect": (
+                    f"{match['incoming_job_id']}->{match['canonical_job_id']}"
+                    if match and match["incoming_job_id"] != match["canonical_job_id"] else ""),
+                "classification": classification,
+                "audit_reason": (
+                    "status=ok is not COMPLETE_SUCCESS; completeness, authorization, "
+                    "schema, row-count and absence-semantics evidence are absent"),
+            })
+    return len(deactivated)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--snapshot", default=DEFAULT_SNAPSHOT)
@@ -285,6 +373,9 @@ def main():
         "--report-prefix",
         default=os.path.join(ROOT, "reports", "reconcile_idempotency_evidence"))
     parser.add_argument("--keep-work-dir", action="store_true")
+    parser.add_argument(
+        "--deactivation-report",
+        default=os.path.join(ROOT, "reports", "occurrence_deactivation_992.csv"))
     args = parser.parse_args()
     if not os.path.isfile(args.snapshot):
         raise SystemExit(f"snapshot not found: {args.snapshot}")
@@ -363,6 +454,10 @@ def main():
                 1 for key in set(identities_second) & set(identities_third)
                 if identities_second[key].get("last_seen_at")
                 != identities_third[key].get("last_seen_at"))
+            with open(snapshot_path, "r", encoding="utf-8") as handle:
+                snapshot_payload = json.load(handle)
+            deactivation_count = write_deactivation_csv(
+                args.deactivation_report, after, after_third, snapshot_payload)
 
             evidence = []
             for key in new_job_keys:
@@ -423,6 +518,7 @@ def main():
                     "third_changed_jobs": len(third_changed_jobs),
                     "third_new_active_occurrences": len(third_new_occurrences),
                     "third_technical_identity_refreshes": technical_refreshes,
+                    "third_deactivated_occurrences": deactivation_count,
                 },
                 "evidence": evidence,
                 "work_dir": work_dir if args.keep_work_dir else "removed",
@@ -439,6 +535,7 @@ def main():
                 "counts": report["counts"],
                 "json": args.report_prefix + ".json",
                 "csv": args.report_prefix + ".csv",
+                "deactivationCsv": args.deactivation_report,
                 "workDir": report["work_dir"],
             }, ensure_ascii=False, indent=2))
         finally:

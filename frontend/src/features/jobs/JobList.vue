@@ -2,6 +2,7 @@
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobCard from './JobCard.vue'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string; isAdmin?: boolean; isVip?: boolean }>()
@@ -95,6 +96,7 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
                 <strong>{{ displayPositionTitle(job) }}</strong>
                 <span v-if="job.position_zh && job.position_zh !== job.position" class="role-translation">{{ job.position_zh }}</span>
                 <span v-if="displayPositionSummary(job)" class="role-direction" :title="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</span>
+                <JobVisibilityBadges :job="job" />
               </button>
             </td>
             <td class="location-cell">

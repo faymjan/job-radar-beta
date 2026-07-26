@@ -2,6 +2,7 @@
 import { Clock3, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { canTrackApplication, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
@@ -60,6 +61,7 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
             <Clock3 :size="15" aria-hidden="true" />{{ deadline(job) }}<template v-if="job.days_left != null"> · {{ job.days_left }}天</template>
           </span>
         </div>
+        <JobVisibilityBadges :job="job" />
         <div class="tags">
           <span v-if="displayPositionSummary(job)" class="direction" :title="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</span>
           <span v-if="job.employment_type" class="employment">{{ job.employment_type }}</span>

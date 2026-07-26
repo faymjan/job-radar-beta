@@ -81,6 +81,9 @@ def _job_public(job, include_internal=False):
         or str(out.get("location_zh") or "").strip()
         or str(out.get("requirements_zh") or "").strip()
     )
+    for key in ("needs_information", "qualification_unknown", "status_unknown"):
+        if key in out:
+            out[key] = bool(out[key])
     # VIP 推荐已经在岗位级质量门槛处确认了目标边界；不要在序列化时把
     # “研究岗/业务方向”等非典型岗位名重新降回待整理。
     if out.get("recommendation_target") in ("atomic", "opening"):
@@ -94,7 +97,8 @@ def _job_public(job, include_internal=False):
         for key in ("sources", "source_id", "source_job_key", "job_key", "job_version",
                     "deadline_raw", "deadline_evidence", "notice_url", "direction_inferred",
                     "enrichment_source_url", "enrichment_status", "enrichment_error",
-                    "company_nature_basis", "industry_basis"):
+                    "company_nature_basis", "industry_basis", "root_job_id",
+                    "hybrid_canonical_job_id"):
             out.pop(key, None)
     return out
 
@@ -572,14 +576,19 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError: page = 1
                     try: page_size = max(1, min(int(q.get("pageSize", ["24"])[0] or 24), 50))
                     except ValueError: page_size = 24
+                    import hybrid_jobs
+                    hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
                     items, total, page, page_size = store.list_companies(
                         uid, keyword=q.get("keyword", [""])[0],
                         industry=q.get("industry", [""])[0],
                         company_nature=q.get("companyNature", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
-                        page=page, page_size=page_size, sort=q.get("sort", ["jobs"])[0])
+                        page=page, page_size=page_size, sort=q.get("sort", ["name"])[0],
+                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
                     return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
-                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
+                        "summary":store.get_company_catalog_stats(hybrid=hybrid_enabled),
+                        "hybridRead":{"enabled":hybrid_enabled}})
                 if u.path.startswith("/api/v2/companies/"):
                     company_key = urllib.parse.unquote(u.path[len("/api/v2/companies/"):]).strip("/")
                     q = urllib.parse.parse_qs(u.query)
@@ -587,9 +596,14 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError: page = 1
                     try: page_size = max(1, min(int(q.get("pageSize", ["40"])[0] or 40), 50))
                     except ValueError: page_size = 40
-                    payload = store.get_company_catalog(uid, company_key, page, page_size)
+                    import hybrid_jobs
+                    hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    payload = store.get_company_catalog(
+                        uid, company_key, page, page_size, hybrid=hybrid_enabled)
                     if not payload:
-                        return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在或暂无可展示岗位"}})
+                        return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
+                    if hybrid_enabled:
+                        payload["items"], _ = hybrid_jobs.overlay_rows(payload["items"])
                     app_map = store.get_application_status_map(uid)
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in payload["items"]]) if is_vip else {}
                     public_jobs = []
@@ -599,6 +613,7 @@ class Handler(BaseHTTPRequestHandler):
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         public_jobs.append(item)
                     payload["items"] = public_jobs
+                    payload["hybridRead"] = {"enabled": hybrid_enabled}
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/recommendation-chat":
                     if not is_vip:
@@ -706,7 +721,10 @@ class Handler(BaseHTTPRequestHandler):
                                "countUnit":"job" if opportunity_scope else "source_record",
                                "scope":"opportunities" if opportunity_scope else "records"}
                     if opportunity_scope:
-                        payload["catalogStats"] = store.get_job_catalog_stats()
+                        payload["catalogStats"] = store.get_job_catalog_stats(
+                            hybrid=bool(hybrid_meta.get("enabled")))
+                        payload["visibilityLedger"] = store.get_job_visibility_ledger(
+                            hybrid=bool(hybrid_meta.get("enabled")))
                         payload["hybridRead"] = hybrid_meta
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/recommendations":
@@ -778,6 +796,9 @@ class Handler(BaseHTTPRequestHandler):
                         job = store.get_opening_target(job_id)
                         is_opening = bool(job)
                     if not job: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
+                    import hybrid_jobs
+                    if hybrid_jobs.enabled_for(actor, is_admin=is_superadmin):
+                        job = hybrid_jobs.overlay_rows([job])[0][0]
                     profile = store.profile_to_scoring(uid) if is_vip else None
                     target_match = scoring.score_vip_target(job, profile, store.get_primary_resume_text(uid)) if profile else None
                     match = _match_public(target_match or store.get_user_match(uid, job_id)) if is_vip else None
@@ -1425,9 +1446,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path.startswith("/api/v2/companies/") and u.path.endswith("/watch") and self.command == "PUT":
                 company_key = urllib.parse.unquote(
                     u.path[len("/api/v2/companies/"):-len("/watch")]).strip("/")
-                company_payload = store.get_company_catalog(uid, company_key, 1, 1)
+                import hybrid_jobs
+                company_payload = store.get_company_catalog(
+                    uid, company_key, 1, 1,
+                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))
                 if not company_payload:
-                    return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在或暂无可展示岗位"}})
+                    return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                 enabled = bool(p.get("enabled", True))
                 store.set_company_watch(uid, company_key, company_payload["company"]["company"],
                                         enabled=enabled, email_enabled=bool(p.get("emailEnabled", True)))
