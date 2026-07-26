@@ -137,8 +137,36 @@ def _match_public(match):
         out.pop(key, None)
     return out
 
+def _json_default(value):
+    """Serialize backend-specific scalar types the stdlib encoder cannot handle.
+
+    PostgreSQL (psycopg) returns ``decimal.Decimal`` for ``NUMERIC`` columns and
+    native ``datetime``/``date`` objects, whereas SQLite hands back ``int``/
+    ``float``/``str`` for the same logical values.  To keep the JSON payload
+    identical across both backends we normalise here:
+
+    - ``Decimal`` with an integral value  -> ``int`` (e.g. counts / totals)
+    - ``Decimal`` with a fractional value -> ``float`` (e.g. scores)
+    - ``datetime``/``date``/``time``      -> ISO-8601 string
+    - ``bytes``/``bytearray``             -> UTF-8 text (lossy replacement)
+
+    Anything else keeps raising ``TypeError`` so genuinely unserialisable
+    objects are still surfaced instead of being silently swallowed.
+    """
+    import decimal
+    if isinstance(value, decimal.Decimal):
+        if value == value.to_integral_value():
+            return int(value)
+        return float(value)
+    if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value).decode("utf-8", "replace")
+    raise TypeError(
+        f"Object of type {type(value).__name__} is not JSON serializable")
+
 def _send_json(h, code, obj, extra=None):
-    body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    body = json.dumps(obj, ensure_ascii=False, default=_json_default).encode("utf-8")
     h.send_response(code)
     h.send_header("Content-Type", "application/json; charset=utf-8")
     h.send_header("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet")
@@ -1153,7 +1181,7 @@ class Handler(BaseHTTPRequestHandler):
                 import source_registry
                 result = source_registry.discover_from_existing_jobs()
                 store.audit(uid, "superadmin", "source_discovery_run",
-                            detail=json.dumps(result, ensure_ascii=False))
+                            detail=json.dumps(result, ensure_ascii=False, default=_json_default))
                 return _send_json(self, 200, result)
             if u.path == "/api/v2/admin/company-sources/monitor" and self.command == "POST":
                 if not is_superadmin:
@@ -1275,7 +1303,7 @@ class Handler(BaseHTTPRequestHandler):
                         "message":"仅超级管理员可运行目录一致性审计"}})
                 result = store.get_catalog_consistency_audit()
                 store.audit(uid, "superadmin", "catalog_consistency_audit",
-                            detail=json.dumps(result, ensure_ascii=False))
+                            detail=json.dumps(result, ensure_ascii=False, default=_json_default))
                 return _send_json(self, 200, result)
             if (u.path.startswith("/api/v2/admin/sources/")
                     and u.path.endswith("/capture-public") and self.command == "POST"):
@@ -1299,7 +1327,7 @@ class Handler(BaseHTTPRequestHandler):
                     })
                 store.audit(
                     uid, "superadmin", "public_document_monitor",
-                    detail=json.dumps(result, ensure_ascii=False)[:2000])
+                    detail=json.dumps(result, ensure_ascii=False, default=_json_default)[:2000])
                 return _send_json(self, 200, {"result": result})
             if (u.path.startswith("/api/v2/admin/sources/")
                     and u.path.endswith("/authorization") and self.command == "POST"):
