@@ -1,6 +1,6 @@
 {
   "backend": "sqlite",
-  "generatedAt": "2026-07-25T21:01:34Z",
+  "generatedAt": "2026-07-26T00:11:55Z",
   "counts": {
     "jobs": 15397,
     "jobOpenings": 16662,
@@ -42,66 +42,66 @@
   },
   "performance": {
     "jobListFirstPage": {
-      "iterations": 3,
-      "minMs": 1321.588,
-      "medianMs": 1327.226,
-      "maxMs": 1341.477,
+      "iterations": 1,
+      "minMs": 1362.622,
+      "medianMs": 1362.622,
+      "maxMs": 1362.622,
       "returned": 16901
     },
     "jobListFiltered": {
-      "iterations": 3,
-      "minMs": 1331.797,
-      "medianMs": 1345.398,
-      "maxMs": 1355.692,
+      "iterations": 1,
+      "minMs": 1312.9,
+      "medianMs": 1312.9,
+      "maxMs": 1312.9,
       "returned": 8877
     },
     "jobDetail": {
-      "iterations": 3,
-      "minMs": 1.467,
-      "medianMs": 1.541,
-      "maxMs": 1.934,
+      "iterations": 1,
+      "minMs": 1.834,
+      "medianMs": 1.834,
+      "maxMs": 1.834,
       "returned": 60
     },
     "companyList": {
-      "iterations": 3,
-      "minMs": 737.238,
-      "medianMs": 742.035,
-      "maxMs": 749.106,
+      "iterations": 1,
+      "minMs": 725.184,
+      "medianMs": 725.184,
+      "maxMs": 725.184,
       "returned": 3121
     },
     "companyDetail": {
-      "iterations": 3,
-      "minMs": 1707.602,
-      "medianMs": 1713.245,
-      "maxMs": 1723.434,
+      "iterations": 1,
+      "minMs": 1675.583,
+      "medianMs": 1675.583,
+      "maxMs": 1675.583,
       "returned": 6
     },
     "recommendationRead": {
-      "iterations": 3,
-      "minMs": 0.612,
-      "medianMs": 0.712,
-      "maxMs": 0.848,
+      "iterations": 1,
+      "minMs": 1.165,
+      "medianMs": 1.165,
+      "maxMs": 1.165,
       "returned": 0
     },
     "sourceManagement": {
-      "iterations": 3,
-      "minMs": 54.288,
-      "medianMs": 54.589,
-      "maxMs": 61.801,
+      "iterations": 1,
+      "minMs": 57.008,
+      "medianMs": 57.008,
+      "maxMs": 57.008,
       "returned": 20
     },
     "batchSyncDedupLookup": {
-      "iterations": 3,
-      "minMs": 2.204,
-      "medianMs": 2.278,
-      "maxMs": 2.419,
+      "iterations": 1,
+      "minMs": 2.534,
+      "medianMs": 2.534,
+      "maxMs": 2.534,
       "returned": 1000
     },
     "canonicalAssociation": {
-      "iterations": 3,
-      "minMs": 8.288,
-      "medianMs": 8.446,
-      "maxMs": 75.05,
+      "iterations": 1,
+      "minMs": 44.437,
+      "medianMs": 44.437,
+      "maxMs": 44.437,
       "returned": 100
     }
   },

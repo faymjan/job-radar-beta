@@ -6,4 +6,5 @@ MIGRATIONS = (
     "v0003_sqlite_import_ledger",
     "v0004_long_text_unique_keys",
     "v0005_position_classifier_parity",
+    "v0006_source_record_current_identity",
 )

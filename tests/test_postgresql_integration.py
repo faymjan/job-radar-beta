@@ -112,13 +112,30 @@ def upsert_under_source_lock(source_id, job):
         connection.close()
 
 
+def identity_under_source_lock(source_id, job):
+    connection = store.conn()
+    try:
+        connection.begin()
+        connection.advisory_xact_lock("source_sync", source_id)
+        key = store.stable_source_record_key(source_id, job)
+        store.upsert_source_record_identity(
+            source_id, key, job["job_id"], job["job_id"], job,
+            "INSERT", "NO_MATCH", connection=connection)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def main():
     store.init_db()
     connection = store.conn()
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005"]
+        "0001", "0002", "0003", "0004", "0005", "0006"]
     assert connection.execute(
         "SELECT COUNT(*) FROM sqlite_import_runs").fetchone()[0] >= 0
     connection.close()
@@ -273,12 +290,20 @@ def main():
     with ThreadPoolExecutor(max_workers=2) as executor:
         list(executor.map(
             lambda _: upsert_under_source_lock(source_id, concurrent_job), range(2)))
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        list(executor.map(
+            lambda _: identity_under_source_lock(source_id, concurrent_job), range(2)))
     connection = store.conn()
     assert connection.execute(
         "SELECT COUNT(*) FROM jobs WHERE job_id=?", (concurrent_job_id,)
     ).fetchone()[0] == 1
     assert connection.execute(
         """SELECT COUNT(*) FROM job_source_records
+             WHERE source_id=? AND source_record_key=?""",
+        (source_id, store.stable_source_record_key(source_id, concurrent_job)),
+    ).fetchone()[0] == 1
+    assert connection.execute(
+        """SELECT COUNT(*) FROM source_record_current_identities
              WHERE source_id=? AND source_record_key=?""",
         (source_id, store.stable_source_record_key(source_id, concurrent_job)),
     ).fetchone()[0] == 1
@@ -317,7 +342,7 @@ def main():
 
     print("postgresql integration tests: ok")
     print({
-        "schemaMigrations": 5,
+        "schemaMigrations": 6,
         "legacyVisible": visible_total,
         "hybridOverlays": metadata["overlayCount"],
         "sourceRecordDuplicates": 0,

@@ -1,0 +1,78 @@
+{
+  "baseline_output": "import-baseline: new=13681 unchanged=51 skipped_removed=0",
+  "counts": {
+    "changed_jobs": 0,
+    "new_active_occurrences": 0,
+    "new_jobs": 0,
+    "third_changed_jobs": 0,
+    "third_new_active_occurrences": 0,
+    "third_new_jobs": 0,
+    "third_technical_identity_refreshes": 18706
+  },
+  "evidence": [],
+  "first_result": {
+    "changed": 0,
+    "event": "live_baseline_established",
+    "new": 2589,
+    "push_changed": 0,
+    "push_new": 0
+  },
+  "generated_at": "2026-07-26T00:25:06.861424+00:00",
+  "run_metrics": {
+    "first": {
+      "active_occurrence_increase": 3662,
+      "business_changes": 15520,
+      "changed_canonical_jobs": 12931,
+      "changed_source_records": 0,
+      "changed_split_jobs": 16432,
+      "deactivated_occurrences": 0,
+      "new_canonical_jobs": 2589,
+      "new_occurrences": 3662,
+      "new_source_records": 18706,
+      "new_split_jobs": 2197,
+      "technical_identity_refreshes": 0
+    },
+    "second": {
+      "active_occurrence_increase": 0,
+      "business_changes": 0,
+      "changed_canonical_jobs": 0,
+      "changed_source_records": 0,
+      "changed_split_jobs": 0,
+      "deactivated_occurrences": 0,
+      "new_canonical_jobs": 0,
+      "new_occurrences": 0,
+      "new_source_records": 0,
+      "new_split_jobs": 0,
+      "technical_identity_refreshes": 18706
+    },
+    "third": {
+      "active_occurrence_increase": 0,
+      "business_changes": 0,
+      "changed_canonical_jobs": 0,
+      "changed_source_records": 0,
+      "changed_split_jobs": 0,
+      "deactivated_occurrences": 992,
+      "new_canonical_jobs": 0,
+      "new_occurrences": 0,
+      "new_source_records": 0,
+      "new_split_jobs": 0,
+      "technical_identity_refreshes": 18706
+    }
+  },
+  "second_result": {
+    "changed": 0,
+    "event": "processed",
+    "new": 0,
+    "push_changed": 0,
+    "push_new": 0
+  },
+  "snapshot": "reports/nondemo_snapshot_evidence.json",
+  "third_result": {
+    "changed": 0,
+    "event": "processed",
+    "new": 0,
+    "push_changed": 0,
+    "push_new": 0
+  },
+  "work_dir": "removed"
+}

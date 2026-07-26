@@ -3,7 +3,7 @@
 
 所有跨用户查询强制绑定调用方 user_id, 不信任前端传入的 user 字段。
 """
-import sqlite3, json, os, re, hashlib, secrets, datetime, base64, binascii, io, zipfile, urllib.parse
+import sqlite3, json, os, re, hashlib, secrets, datetime, base64, binascii, io, zipfile, urllib.parse, unicodedata
 import xml.etree.ElementTree as ET
 
 import config
@@ -24,7 +24,8 @@ def _norm_ws(s):
     """归一化文本用于「变化比对」: 去除全部空白(与 canonical.norm_* 口径一致)。
     仅用于 upsert_job 的 diff 比较, 不影响存储的原始可读文本, 避免同一岗位跨来源
     仅有空格差异(如 '电力电子 电气工程' vs '电力电子电气工程')被误判 changed(验收 #四)。"""
-    return re.sub(r"\s+", "", str(s if s is not None else ""))
+    return re.sub(r"\s+", "", unicodedata.normalize(
+        "NFKC", str(s if s is not None else "")))
 
 def extract_company_nature(industry="", explicit=""):
     """仅从来源明示字段或现有行业分类文本中提取企业性质；不根据公司名猜测。"""
@@ -2701,37 +2702,96 @@ def stable_source_record_key(source_id, source_job):
         ("job_id", source_job.get("job_id")),
     )
     for label, value in candidates:
-        value = _norm_ws(value)
+        value = _identity_text(value, remove_whitespace=True)
         if value:
             return f"{label}:{value}"[:500]
-    company = re.sub(r"[^\w\u4e00-\u9fff]+", "", str(
-        source_job.get("company") or "").lower())
+    company = re.sub(r"[^\w\u4e00-\u9fff]+", "", _identity_text(
+        source_job.get("company"), remove_whitespace=True).lower())
     title = opening_normalization.normalize_position(
-        source_job.get("position") or "")
-    location = normalize_job_location(source_job.get("location") or "")
+        _identity_text(source_job.get("position")))
+    location = normalize_job_location(_identity_text(source_job.get("location")))
     apply_url = canonical_job_url(source_job.get("apply_url") or "")
-    campaign = _norm_ws(source_job.get("batch") or "")
-    req = _norm_ws(source_job.get("external_requisition_id")
-                   or source_job.get("requisition_id") or "")
+    campaign = _identity_text(source_job.get("batch"), remove_whitespace=True)
+    req = _identity_text(source_job.get("external_requisition_id")
+                         or source_job.get("requisition_id"),
+                         remove_whitespace=True)
     material = "\0".join((
         str(source_id or ""), company, title, location, apply_url, campaign, req))
     return "fingerprint:" + hashlib.sha256(
         material.encode("utf-8")).hexdigest()
 
 
-def source_record_content_hash(source_job):
+_FINGERPRINT_SET_FIELDS = {
+    "jiebie_years", "sources", "discovery_sources", "verification_sources",
+    "tags", "skills", "locations", "graduation_years",
+}
+_FINGERPRINT_BOOLEAN_FIELDS = {
+    "active", "is_active", "is_official", "fresh_graduate_eligible",
+    "previous_graduate_eligible", "manual_verified",
+}
+_FINGERPRINT_URL_FIELDS = {
+    "apply_url", "application_url", "official_url", "canonical_url",
+    "notice_url", "raw_url", "url",
+}
+
+
+def _identity_text(value, remove_whitespace=False):
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = re.sub(r"\s+", "" if remove_whitespace else " ", text).strip()
+    return text
+
+
+def _normalize_fingerprint_value(field, value):
+    """Return a deterministic business representation for source hashing."""
+    if value is None:
+        return None
+    if field in _FINGERPRINT_BOOLEAN_FIELDS:
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in ("1", "true", "yes", "on"):
+                return True
+            if lowered in ("0", "false", "no", "off", ""):
+                return False if lowered else None
+        return bool(value)
+    if isinstance(value, str):
+        text = _identity_text(value)
+        if not text:
+            return None
+        if field in _FINGERPRINT_URL_FIELDS:
+            normalized_url = canonical_job_url(text)
+            return normalized_url or text
+        return text
+    if isinstance(value, dict):
+        return {
+            str(key): _normalize_fingerprint_value(str(key), item)
+            for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+        }
+    if isinstance(value, (list, tuple, set)):
+        items = [_normalize_fingerprint_value(field, item) for item in value]
+        if field in _FINGERPRINT_SET_FIELDS or isinstance(value, set):
+            items.sort(key=lambda item: json.dumps(
+                item, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        return items
+    return value
+
+
+def _source_record_payload(source_job):
     ignored = {
         "_import_batch_id", "_source_filename", "_source_row_number",
         "_imported_at", "_sync_client_id", "_operator_name",
         "job_id", "job_key", "sources", "source_record_key",
-        "source_job_key",
-        "source_updated_at", "updated_at", "updated_date",
+        "source_job_key", "source_updated_at", "updated_at", "updated_date",
         "last_modified_at",
     }
-    payload = {
+    return {
         key: value for key, value in (source_job or {}).items()
         if key not in ignored and not key.startswith("_runtime_")
     }
+
+
+def source_record_content_hash(source_job):
+    payload = _normalize_fingerprint_value(
+        "payload", _source_record_payload(source_job))
     canon = json.dumps(
         payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
@@ -2754,7 +2814,12 @@ def source_record_ingest_policy(source_id, source_job, connection=None):
     c = connection or conn()
     key = stable_source_record_key(source_id, source_job)
     content_hash = source_record_content_hash(source_job)
-    row = c.execute(
+    identity = c.execute(
+        """SELECT * FROM source_record_current_identities
+            WHERE source_id=? AND source_record_key=?""",
+        (source_id, key),
+    ).fetchone()
+    row = identity or c.execute(
         """SELECT * FROM job_source_records
             WHERE source_id=? AND
                   (source_record_key=? OR job_id=?)
@@ -2775,11 +2840,14 @@ def source_record_ingest_policy(source_id, source_job, connection=None):
         existing_job = json.loads(existing.get("raw_json") or "{}")
     except (TypeError, ValueError):
         existing_job = {}
-    existing_job["job_id"] = existing["job_id"]
+    existing_job["job_id"] = (
+        existing.get("canonical_job_id") or existing.get("job_id") or "")
     existing_job["sources"] = [source_id]
     incoming_updated = _source_updated_at(source_job)
     existing_updated = str(existing.get("source_updated_at") or "")
-    if existing.get("content_hash") == content_hash:
+    normalized_existing_hash = source_record_content_hash(existing_job)
+    if (existing.get("content_hash") == content_hash
+            or normalized_existing_hash == content_hash):
         action = "SKIP"
     elif incoming_updated and existing_updated and incoming_updated < existing_updated:
         action = "STALE"
@@ -2789,10 +2857,213 @@ def source_record_ingest_policy(source_id, source_job, connection=None):
     else:
         action = "UPDATE"
     return {
-        "action": action, "job_id": existing["job_id"],
+        "action": action,
+        "job_id": existing.get("canonical_job_id") or existing.get("job_id"),
         "source_record_key": key, "content_hash": content_hash,
         "existing_job": existing_job,
+        "existing_identity": dict(identity) if identity else None,
+        "match_type": existing.get("match_type") or "LEGACY_IDENTITY",
+        "match_confidence": float(existing.get("match_confidence") or 0),
+        "source_updated_at": existing_updated,
     }
+
+
+def canonical_high_confidence_keys(source_job):
+    """Stable exact/high-confidence signals shared by DB and batch matching."""
+    source_job = source_job or {}
+    company = _identity_text(source_job.get("company"))
+    company_id = company_key(company)
+    title = opening_normalization.normalize_position(
+        _identity_text(source_job.get("position")))
+    location = normalize_job_location(_identity_text(source_job.get("location")))
+    campaign = _identity_text(
+        source_job.get("batch"), remove_whitespace=True)
+    req_id = _identity_text(
+        source_job.get("external_requisition_id")
+        or source_job.get("requisition_id"), remove_whitespace=True)
+    official_url = canonical_job_url(
+        source_job.get("official_url")
+        or source_job.get("canonical_url") or "")
+    apply_url = canonical_job_url(source_job.get("apply_url") or "")
+    body = job_body_fingerprint(
+        _identity_text(source_job.get("position")),
+        _identity_text(source_job.get("location")),
+        _identity_text(source_job.get("requirements")
+                       or source_job.get("description")))
+    keys = []
+    if req_id and company:
+        keys.append(("EXACT_REQUISITION", company_id, req_id))
+    if official_url:
+        keys.append(("EXACT_OFFICIAL_URL", official_url))
+    if apply_url:
+        keys.append(("EXACT_APPLICATION_URL", apply_url))
+    if company and title and location and campaign:
+        keys.append((
+            "HIGH_EMPLOYER_TITLE_LOCATION_CAMPAIGN",
+            company_id, title, location, campaign))
+    if company and title and location and body:
+        keys.append((
+            "HIGH_EMPLOYER_TITLE_LOCATION_BODY",
+            company_id, title, location, body))
+    return tuple(keys)
+
+
+def _record_canonical_match(c, source_id, source_record_key, incoming_id,
+                            canonical_job_id, match_type, confidence,
+                            evidence):
+    match_id = "sjm_" + hashlib.sha256(
+        f"{source_id}\0{source_record_key}\0{incoming_id}".encode("utf-8")
+    ).hexdigest()[:28]
+    c.execute(
+        """INSERT INTO sync_job_match_audit(
+             match_id,source_id,source_record_key,incoming_job_id,
+             canonical_job_id,match_type,confidence,evidence,review_required,
+             created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(source_id,source_record_key,incoming_job_id) DO UPDATE SET
+             canonical_job_id=CASE
+               WHEN sync_job_match_audit.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 THEN sync_job_match_audit.canonical_job_id
+               ELSE excluded.canonical_job_id END,
+             match_type=CASE
+               WHEN sync_job_match_audit.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 THEN sync_job_match_audit.match_type
+               ELSE excluded.match_type END,
+             confidence=CASE
+               WHEN sync_job_match_audit.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 THEN sync_job_match_audit.confidence
+               ELSE excluded.confidence END,
+             evidence=CASE
+               WHEN sync_job_match_audit.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 THEN sync_job_match_audit.evidence
+               ELSE excluded.evidence END,
+             review_required=CASE
+               WHEN sync_job_match_audit.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                 THEN 0 ELSE excluded.review_required END""",
+        (match_id, source_id, source_record_key, incoming_id,
+         canonical_job_id, match_type, confidence,
+         json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+         1 if match_type == "POSSIBLE_MATCH" else 0, now_iso()),
+    )
+
+
+def record_batch_canonical_match(source_id, source_record_key, incoming_job_id,
+                                 canonical_job_id, signal,
+                                 connection=None):
+    """Persist a same-snapshot HIGH_CONFIDENCE identity decision."""
+    own = connection is None
+    c = connection or conn()
+    _record_canonical_match(
+        c, source_id, source_record_key, incoming_job_id,
+        canonical_job_id, "HIGH_CONFIDENCE", 0.96,
+        {"same_snapshot_signal": list(signal)},
+    )
+    if own:
+        c.commit()
+        c.close()
+
+
+def upsert_source_record_identity(source_id, source_record_key,
+                                  incoming_job_id, canonical_job_id,
+                                  source_job, action, match_type,
+                                  match_confidence=0, connection=None):
+    """Persist one source-local identity without collapsing sibling records."""
+    own = connection is None
+    c = connection or conn()
+    ts = now_iso()
+    existing = c.execute(
+        """SELECT * FROM source_record_current_identities
+            WHERE source_id=? AND source_record_key=?""",
+        (source_id, source_record_key),
+    ).fetchone()
+    replace_business = action in ("INSERT", "UPDATE") or (
+        action == "SKIP" and existing is None)
+    raw_payload = {
+        key: value for key, value in (source_job or {}).items()
+        if not key.startswith("_runtime_") and not key.startswith("_import_")
+        and key not in ("_source_filename", "_source_row_number",
+                        "_sync_client_id", "_operator_name",
+                        "_provenance_quality")
+    }
+    raw_json = json.dumps(
+        raw_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    content_hash = source_record_content_hash(source_job)
+    source_updated_at = _source_updated_at(source_job)
+    uploaded_by = str((source_job or {}).get("_sync_client_id") or "")
+    c.execute(
+        """INSERT INTO source_record_current_identities(
+             source_id,source_record_key,incoming_job_id,canonical_job_id,
+             content_hash,source_updated_at,raw_json,match_type,
+             match_confidence,first_seen_at,last_seen_at,last_uploaded_by,
+             revision_number)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)
+           ON CONFLICT(source_id,source_record_key) DO UPDATE SET
+             incoming_job_id=CASE WHEN ? THEN excluded.incoming_job_id
+                                  ELSE source_record_current_identities.incoming_job_id END,
+             canonical_job_id=CASE WHEN ? THEN excluded.canonical_job_id
+                                   ELSE source_record_current_identities.canonical_job_id END,
+             content_hash=CASE WHEN ? THEN excluded.content_hash
+                               ELSE source_record_current_identities.content_hash END,
+             source_updated_at=CASE WHEN ? THEN excluded.source_updated_at
+                                    ELSE source_record_current_identities.source_updated_at END,
+             raw_json=CASE WHEN ? THEN excluded.raw_json
+                           ELSE source_record_current_identities.raw_json END,
+             match_type=CASE WHEN ? THEN excluded.match_type
+                             ELSE source_record_current_identities.match_type END,
+             match_confidence=CASE WHEN ? THEN excluded.match_confidence
+                                   ELSE source_record_current_identities.match_confidence END,
+             last_seen_at=excluded.last_seen_at,
+             last_uploaded_by=excluded.last_uploaded_by,
+             revision_number=CASE WHEN ? AND ?='UPDATE'
+               THEN source_record_current_identities.revision_number+1
+               ELSE source_record_current_identities.revision_number END""",
+        (
+            source_id, source_record_key, incoming_job_id, canonical_job_id,
+            content_hash, source_updated_at, raw_json, match_type,
+            float(match_confidence or 0), ts, ts, uploaded_by,
+            *([bool(replace_business)] * 7),
+            bool(replace_business), action,
+        ),
+    )
+    if own:
+        c.commit()
+        c.close()
+
+
+def resolve_upsert_job_id(source_job, connection=None):
+    """Resolve the identity rule historically embedded in ``upsert_job``."""
+    own = connection is None
+    c = connection or conn()
+    incoming_id = str((source_job or {}).get("job_id") or "")
+    company = _identity_text((source_job or {}).get("company"))
+    position = opening_normalization.normalize_position(
+        _identity_text((source_job or {}).get("position")))
+    location = normalize_job_location(
+        _identity_text((source_job or {}).get("location")))
+    requirements = _identity_text((source_job or {}).get("requirements"))
+    apply_url = str((source_job or {}).get("apply_url") or "").strip()
+    canonical_url = canonical_job_url(
+        (source_job or {}).get("canonical_url") or apply_url)
+    domain = _identity_text(
+        (source_job or {}).get("company_domain") or company_domain(apply_url))
+    requisition_id = _identity_text(
+        (source_job or {}).get("requisition_id"), remove_whitespace=True)
+    body = job_body_fingerprint(position, location, requirements)
+    identity = None
+    if canonical_url or (domain and requisition_id):
+        identity = c.execute(
+            """SELECT job_id FROM jobs
+               WHERE job_id<>? AND (
+                 (canonical_url<>'' AND canonical_url=? AND company_domain=?
+                  AND normalized_position=? AND normalized_location=? AND body_fingerprint=?)
+                 OR (company_domain<>'' AND requisition_id<>'' AND company_domain=? AND requisition_id=?)
+               ) ORDER BY job_id LIMIT 1""",
+            (incoming_id, canonical_url, domain, position, location, body,
+             domain, requisition_id),
+        ).fetchone()
+    if own:
+        c.close()
+    return identity["job_id"] if identity else incoming_id
 
 
 def match_canonical_job(source_id, source_job, source_record_key,
@@ -2801,7 +3072,34 @@ def match_canonical_job(source_id, source_job, source_record_key,
     own = connection is None
     c = connection or conn()
     incoming_id = str(source_job.get("job_id") or "")
-    company = str(source_job.get("company") or "").strip()
+    previous = c.execute(
+        """SELECT canonical_job_id,match_type,confidence,evidence
+             FROM sync_job_match_audit
+            WHERE source_id=? AND source_record_key=? AND incoming_job_id=?
+              AND match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+              AND canonical_job_id IS NOT NULL""",
+        (source_id, source_record_key, incoming_id),
+    ).fetchone()
+    if previous:
+        target = c.execute(
+            "SELECT job_id FROM jobs WHERE job_id=?",
+            (previous["canonical_job_id"],),
+        ).fetchone()
+        if target:
+            if own:
+                c.close()
+            try:
+                previous_evidence = json.loads(previous["evidence"] or "{}")
+            except (TypeError, ValueError):
+                previous_evidence = {}
+            return {
+                "match_type": previous["match_type"],
+                "confidence": float(previous["confidence"] or 0),
+                "canonical_job_id": previous["canonical_job_id"],
+                "possible_job_id": None,
+                "evidence": previous_evidence,
+            }
+    company = _identity_text(source_job.get("company"))
     company_id = company_key(company)
     title = opening_normalization.normalize_position(
         source_job.get("position") or "")
@@ -2824,7 +3122,7 @@ def match_canonical_job(source_id, source_job, source_record_key,
         match = c.execute(
             """SELECT job_id FROM jobs
                 WHERE job_id<>? AND requisition_id<>'' AND requisition_id=?
-                  AND company_key(company)=? LIMIT 1""",
+                  AND company_key(company)=? ORDER BY job_id LIMIT 1""",
             (incoming_id, req_id, company_id),
         ).fetchone()
         if match:
@@ -2833,7 +3131,7 @@ def match_canonical_job(source_id, source_job, source_record_key,
     if not match and official_url:
         match = c.execute(
             """SELECT job_id FROM jobs
-                WHERE job_id<>? AND canonical_url=? LIMIT 1""",
+                WHERE job_id<>? AND canonical_url=? ORDER BY job_id LIMIT 1""",
             (incoming_id, official_url),
         ).fetchone()
         if match:
@@ -2843,7 +3141,7 @@ def match_canonical_job(source_id, source_job, source_record_key,
         match = c.execute(
             """SELECT job_id FROM jobs
                 WHERE job_id<>? AND
-                      (canonical_url=? OR apply_url=?) LIMIT 1""",
+                      (canonical_url=? OR apply_url=?) ORDER BY job_id LIMIT 1""",
             (incoming_id, apply_url, source_job.get("apply_url") or ""),
         ).fetchone()
         if match:
@@ -2855,7 +3153,7 @@ def match_canonical_job(source_id, source_job, source_record_key,
                 WHERE job_id<>? AND company_key(company)=?
                   AND normalized_position=? AND normalized_location=?
                   AND REPLACE(REPLACE(COALESCE(batch,''),' ',''),char(9),'')=?
-                LIMIT 1""",
+                ORDER BY job_id LIMIT 1""",
             (incoming_id, company_id, title, location, campaign),
         ).fetchone()
         if match:
@@ -2868,7 +3166,7 @@ def match_canonical_job(source_id, source_job, source_record_key,
             """SELECT job_id FROM jobs
                 WHERE job_id<>? AND company_key(company)=?
                   AND normalized_position=? AND normalized_location=?
-                  AND body_fingerprint=? LIMIT 1""",
+                  AND body_fingerprint=? ORDER BY job_id LIMIT 1""",
             (incoming_id, company_id, title, location, body),
         ).fetchone()
         if match:
@@ -2880,31 +3178,16 @@ def match_canonical_job(source_id, source_job, source_record_key,
             """SELECT job_id FROM jobs
                 WHERE job_id<>? AND company_key(company)=?
                   AND normalized_position=? AND normalized_location=?
-                LIMIT 1""",
+                ORDER BY job_id LIMIT 1""",
             (incoming_id, company_id, title, location),
         ).fetchone()
         if possible:
             match_type, confidence = "POSSIBLE_MATCH", 0.72
             evidence = {"employer_title_location": [company, title, location]}
     canonical_job_id = match["job_id"] if match else None
-    match_id = "sjm_" + hashlib.sha256(
-        f"{source_id}\0{source_record_key}\0{incoming_id}".encode("utf-8")
-    ).hexdigest()[:28]
-    c.execute(
-        """INSERT INTO sync_job_match_audit(
-             match_id,source_id,source_record_key,incoming_job_id,
-             canonical_job_id,match_type,confidence,evidence,review_required,
-             created_at)
-           VALUES(?,?,?,?,?,?,?,?,?,?)
-           ON CONFLICT(source_id,source_record_key,incoming_job_id) DO UPDATE SET
-             canonical_job_id=excluded.canonical_job_id,
-             match_type=excluded.match_type,confidence=excluded.confidence,
-             evidence=excluded.evidence,review_required=excluded.review_required""",
-        (match_id, source_id, source_record_key, incoming_id,
-         canonical_job_id, match_type, confidence,
-         json.dumps(evidence, ensure_ascii=False),
-         1 if match_type == "POSSIBLE_MATCH" else 0, now_iso()),
-    )
+    _record_canonical_match(
+        c, source_id, source_record_key, incoming_id, canonical_job_id,
+        match_type, confidence, evidence)
     if match_type == "POSSIBLE_MATCH":
         task_id = "task_" + hashlib.sha256(
             f"JOB_DEDUPLICATION\0{source_id}\0{source_record_key}".encode(
@@ -3321,7 +3604,7 @@ def backfill_legacy_source_provenance(source_metadata=None):
     }
 
 def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
-               connection=None):
+               connection=None, resolve_identity=True):
     """写入/更新岗位; 返回 ('new'|'changed'|'unchanged')。
     record_diff=False 用于基线导入(首次导入只建立基线, 不计入今日新增)。
     v4.2(验收 #一.3): 全字段监控(company/position/location/industry/batch/jiebie_years/requirements/
@@ -3379,20 +3662,18 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
     # 避免新增数据只能等到服务重启后才获得正确分类。
     f_record_kind = classify_record_kind(f_position, f_company)
     incoming_sources = j.get("sources", []) or []
-    if f_canonical_url or (f_company_domain and f_requisition_id):
-        identity = c.execute(
-            """SELECT job_id FROM jobs
-               WHERE job_id<>? AND (
-                 (canonical_url<>'' AND canonical_url=? AND company_domain=?
-                  AND normalized_position=? AND normalized_location=? AND body_fingerprint=?)
-                 OR (company_domain<>'' AND requisition_id<>'' AND company_domain=? AND requisition_id=?)
-               ) LIMIT 1""",
-            (j["job_id"], f_canonical_url, f_company_domain,
-             f_normalized_position, f_normalized_location, f_body_fingerprint,
-             f_company_domain, f_requisition_id),
-        ).fetchone()
-        if identity:
-            j["job_id"] = identity["job_id"]
+    if resolve_identity:
+        j["job_id"] = resolve_upsert_job_id({
+            **j,
+            "company": f_company,
+            "position": f_position,
+            "location": f_location,
+            "requirements": f_requirements,
+            "apply_url": f_apply,
+            "canonical_url": f_canonical_url,
+            "company_domain": f_company_domain,
+            "requisition_id": f_requisition_id,
+        }, connection=c)
     _record_verified_field_overrides(
         c, j["job_id"], source_records or {}, ts)
     overrides = _active_job_field_overrides(c, j["job_id"])
@@ -5010,28 +5291,37 @@ def set_source_status(source_id, state, detail="", job_count=None, attempt_at=No
     state 诚实四态: baseline_loaded / live_ok / unavailable / error
     capability: direct / client_sync / unavailable
     """
-    c = conn(); ts = now_iso()
-    cur = c.execute("SELECT * FROM source_status WHERE source_id=?", (source_id,)).fetchone()
-    cap = capability or (cur["capability"] if cur else "client_sync")
-    if success:
-        consec = 0
-        last_ok = ts
-        lssa = last_successful_snapshot_at or ts
-    else:
-        consec = (cur["consecutive_failures"] + 1) if cur else 1
-        last_ok = cur["last_success_at"] if cur else None
-        lssa = cur["last_successful_snapshot_at"] if cur else None
-    if cur is None:
-        c.execute("""INSERT INTO source_status(source_id,state,capability,detail,last_success_at,last_attempt_at,
-                     last_successful_snapshot_at,consecutive_failures,job_count,snapshot_tag,updated_at)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                  (source_id, state, cap, detail, last_ok, ts, lssa, consec,
-                   job_count if job_count is not None else 0, snapshot_tag, ts))
-    else:
-        c.execute("""UPDATE source_status SET state=?,capability=?,detail=?,last_success_at=?,last_attempt_at=?,
-                     last_successful_snapshot_at=?,consecutive_failures=?,job_count=?,snapshot_tag=?,updated_at=? WHERE source_id=?""",
-                  (state, cap, detail, last_ok, ts, lssa, consec,
-                   job_count if job_count is not None else cur["job_count"], snapshot_tag, ts, source_id))
+    c = conn(); ts = attempt_at or now_iso()
+    last_ok = ts if success else None
+    lssa = (last_successful_snapshot_at or ts) if success else None
+    c.execute(
+        """INSERT INTO source_status(
+             source_id,state,capability,detail,last_success_at,last_attempt_at,
+             last_successful_snapshot_at,consecutive_failures,job_count,
+             snapshot_tag,updated_at)
+           VALUES(?,?,COALESCE(?,'client_sync'),?,?,?,?,?,?,?,?)
+           ON CONFLICT(source_id) DO UPDATE SET
+             state=excluded.state,
+             capability=COALESCE(?,source_status.capability),
+             detail=excluded.detail,
+             last_success_at=CASE WHEN ? THEN excluded.last_success_at
+                                  ELSE source_status.last_success_at END,
+             last_attempt_at=excluded.last_attempt_at,
+             last_successful_snapshot_at=CASE WHEN ?
+               THEN excluded.last_successful_snapshot_at
+               ELSE source_status.last_successful_snapshot_at END,
+             consecutive_failures=CASE WHEN ? THEN 0
+               ELSE source_status.consecutive_failures+1 END,
+             job_count=COALESCE(?,source_status.job_count),
+             snapshot_tag=excluded.snapshot_tag,
+             updated_at=excluded.updated_at""",
+        (
+            source_id, state, capability, detail, last_ok, ts, lssa,
+            0 if success else 1, job_count if job_count is not None else 0,
+            snapshot_tag, ts,
+            capability, bool(success), bool(success), bool(success), job_count,
+        ),
+    )
     c.commit(); c.close()
 
 
@@ -6251,6 +6541,20 @@ def upsert_source_occurrence(source_id, source_job_key, job_id,
     if own:
         c.commit()
         c.close()
+
+
+def stable_occurrence_key(source_id, canonical_job_id, source_job=None):
+    """Use the legacy key unless the source explicitly identifies a reopening."""
+    base = f"{source_id}:{canonical_job_id}"
+    source_job = source_job or {}
+    reopening = _identity_text(
+        source_job.get("source_occurrence_id")
+        or source_job.get("reopening_id")
+        or source_job.get("reopened_at"), remove_whitespace=True)
+    if not reopening:
+        return base
+    suffix = hashlib.sha256(reopening.encode("utf-8")).hexdigest()[:16]
+    return f"{base}:occ:{suffix}"
 
 def deactivate_source_occurrences(source_id, still_active_keys):
     """将本轮快照中未出现的来源岗位标记为 active=0(消失)。绝不关岗, 仅记录轨迹。"""

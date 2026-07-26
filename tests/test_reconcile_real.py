@@ -6,7 +6,8 @@
   ① 导入 baseline 13,732 → 上传真实快照 → reconcile 建立 live baseline:
      push_new=0 / push_changed=0; 不 deactivate 基线轨迹(修 1226 inactive); 分类审计。
   ② 再传完全相同真实快照 → new=0 / changed=0 / gone=0; occurrence 不翻倍。
-  ③ 加入 1 条人为已知岗位 → new=1 真实新增, push 开启(push_new>=1)。
+  ③ 第三次传相同快照 → 仍全部为 0。
+  ④ 加入 1 条人为已知岗位 → new=1 真实新增, push 开启(push_new>=1)。
 
 运行: python tests/test_reconcile_real.py
 退出码非 0 = 验收未通过。
@@ -38,6 +39,19 @@ def active_occ(data_dir, sid=None):
         n = db.execute("SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=? AND active=1", (sid,)).fetchone()[0]
     else:
         n = db.execute("SELECT COUNT(*) FROM job_source_occurrences WHERE active=1").fetchone()[0]
+    db.close()
+    return n
+
+
+def total_occ(data_dir, sid=None):
+    import sqlite3
+    db = sqlite3.connect(os.path.join(data_dir, "job-radar-beta.sqlite3"))
+    if sid:
+        n = db.execute(
+            "SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=?",
+            (sid,)).fetchone()[0]
+    else:
+        n = db.execute("SELECT COUNT(*) FROM job_source_occurrences").fetchone()[0]
     db.close()
     return n
 
@@ -121,7 +135,20 @@ def main():
         db.close()
         check(gone_aud == 0, f"② 稳定确认期无 source_job_gone 审计(gone=0, 实际审计 {gone_aud} 条)")
 
-        # ③ 加入 1 条人为已知岗位 → 真实新增, push 开启
+        # ③ 第三次完全相同真实快照仍保持业务幂等
+        occ_before3 = {
+            s: total_occ(data_dir, s)
+            for s in ("td1", "td4", "fs24", "xiaolin")}
+        new3_same, chg3_same, _, _, _, _, _ = tasks.process_client_snapshot(snap1)
+        occ_after3 = {
+            s: total_occ(data_dir, s)
+            for s in ("td1", "td4", "fs24", "xiaolin")}
+        check(new3_same == 0, f"③ 第三次相同快照 new=0(实际 {new3_same})")
+        check(chg3_same == 0, f"③ 第三次相同快照 changed=0(实际 {chg3_same})")
+        check(occ_after3 == occ_before3,
+              f"③ 第三次 occurrence 增量=0(前={occ_before3} 后={occ_after3})")
+
+        # ④ 加入 1 条人为已知岗位 → 真实新增, push 开启
         with open(snap1, "r", encoding="utf-8") as f:
             snap_data = json.load(f)
         # 在 td1 加 1 条全新岗位(唯一 company+position → 新 job_id)
@@ -145,13 +172,13 @@ def main():
         with open(snap3_path, "w", encoding="utf-8") as f:
             json.dump(snap3, f, ensure_ascii=False)
         new3, chg3, seen3, ev3, pn3, pc3, _ = tasks.process_client_snapshot(snap3_path)
-        check(new3 >= 1, f"③ 人为加入已知岗位 new>=1(实际 {new3})")
-        check(pn3 >= 1, f"③ push 已开启 push_new>=1(实际 {pn3})")
+        check(new3 >= 1, f"④ 人为加入已知岗位 new>=1(实际 {new3})")
+        check(pn3 >= 1, f"④ push 已开启 push_new>=1(实际 {pn3})")
         # 验证该已知岗位确实入库
         db = sqlite3.connect(os.path.join(data_dir, "job-radar-beta.sqlite3"))
         in_db = db.execute("SELECT COUNT(*) FROM jobs WHERE job_id=?", (new_jid,)).fetchone()[0]
         db.close()
-        check(in_db == 1, f"③ 已知岗位 {new_jid[:20]}.. 已入库")
+        check(in_db == 1, f"④ 已知岗位 {new_jid[:20]}.. 已入库")
 
         print()
         if fails:

@@ -1,0 +1,4515 @@
+{
+  "baseline_output": "import-baseline: new=13675 unchanged=57 skipped_removed=0",
+  "counts": {
+    "changed_jobs": 14,
+    "new_active_occurrences": 12,
+    "new_jobs": 2
+  },
+  "evidence": [
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "",
+        "batch": "春招",
+        "body_fingerprint": "9b68cbf8b84d741feaa49551731f848abc8b4dccb02b9d54680402681cdcd4f6",
+        "canonical_url": "",
+        "company": "中国电科8所",
+        "company_domain": "",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "网页线索｜待核验",
+        "days_left": null,
+        "deadline_at": "招满即停",
+        "deadline_evidence": "招满即停",
+        "deadline_raw": "招满即停",
+        "deadline_status": "ROLLING",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:06:30+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+        "job_key": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+        "job_version": 1,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "合肥市、淮南市",
+        "normalized_location": "合肥市、淮南市",
+        "normalized_position": "电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师",
+        "notice_url": "",
+        "position": "电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvhl7ZFs9znp",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "before": null,
+      "business_fields": [
+        "batch",
+        "body_fingerprint",
+        "company",
+        "company_nature",
+        "company_nature_basis",
+        "deadline_at",
+        "deadline_evidence",
+        "deadline_raw",
+        "deadline_status",
+        "discovery_sources",
+        "industry",
+        "industry_basis",
+        "jiebie_years",
+        "job_collection",
+        "job_id",
+        "location",
+        "normalized_location",
+        "normalized_position",
+        "position",
+        "record_kind",
+        "source_job_id",
+        "sources"
+      ],
+      "canonical_job_id": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_aeb03b529fe288dba044817ac08150e2416c5229",
+      "kind": "NEW_JOB",
+      "legacy_job_id": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:57+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+          "match_id": "sjm_805e902237ade049d3956b2ab6e6",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvhl7ZFs9znp"
+        }
+      ],
+      "normalized_diff": {
+        "batch": {
+          "after": "春招",
+          "before": ""
+        },
+        "body_fingerprint": {
+          "after": "9b68cbf8b84d741feaa49551731f848abc8b4dccb02b9d54680402681cdcd4f6",
+          "before": null
+        },
+        "company": {
+          "after": "中国电科8所",
+          "before": null
+        },
+        "company_nature": {
+          "after": "央国企",
+          "before": ""
+        },
+        "company_nature_basis": {
+          "after": "source_explicit",
+          "before": ""
+        },
+        "data_quality": {
+          "after": "网页线索|待核验",
+          "before": null
+        },
+        "deadline_at": {
+          "after": "招满即停",
+          "before": ""
+        },
+        "deadline_evidence": {
+          "after": "招满即停",
+          "before": ""
+        },
+        "deadline_raw": {
+          "after": "招满即停",
+          "before": ""
+        },
+        "deadline_status": {
+          "after": "ROLLING",
+          "before": null
+        },
+        "discovery_sources": {
+          "after": [
+            "fs24"
+          ],
+          "before": []
+        },
+        "first_seen_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": null
+        },
+        "industry": {
+          "after": "央国企",
+          "before": ""
+        },
+        "industry_basis": {
+          "after": "source_explicit",
+          "before": ""
+        },
+        "jiebie_years": {
+          "after": [
+            2026
+          ],
+          "before": []
+        },
+        "job_collection": {
+          "after": 1,
+          "before": null
+        },
+        "job_id": {
+          "after": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+          "before": null
+        },
+        "job_key": {
+          "after": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+          "before": null
+        },
+        "job_version": {
+          "after": 1,
+          "before": null
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": null
+        },
+        "location": {
+          "after": "合肥市、淮南市",
+          "before": ""
+        },
+        "normalized_location": {
+          "after": "合肥市、淮南市",
+          "before": ""
+        },
+        "normalized_position": {
+          "after": "电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师",
+          "before": null
+        },
+        "position": {
+          "after": "电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师",
+          "before": null
+        },
+        "record_kind": {
+          "after": "collection",
+          "before": null
+        },
+        "source_job_id": {
+          "after": "fs24:recvhl7ZFs9znp",
+          "before": ""
+        },
+        "sources": {
+          "after": [
+            "fs24"
+          ],
+          "before": []
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "data_quality",
+        "job_key",
+        "job_version"
+      ],
+      "primary_key": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvhl7ZFs9znp",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "",
+          "batch": "春招",
+          "company": "中国电科8所",
+          "company_nature": "",
+          "content_hash": "2ac95b97b143d446291a8faee598f59e205f98f1d8f2bdf9a03c32bc379c95a4",
+          "deadline_at": "招满即停",
+          "deadline_raw": "招满即停",
+          "first_seen_at": "2026-07-26T06:06:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:06:21+08:00",
+          "industry": "央国企",
+          "jiebie_years": "[2026]",
+          "job_id": "j_aeb03b529fe288dba044817ac08150e2416c5229",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "合肥市、淮南市",
+          "notice_url": "",
+          "position": "电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中国电科8所\", \"position\": \"电路设计工程师、光纤传感工程师、光器件研发工程师、光模块设计工程师、机械设计工程师、光电线缆研发工程师、电气设计工程师\", \"location\": \"合肥市、淮南市\", \"industry\": \"央国企\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"招满即停\", \"deadline_raw\": \"招满即停\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvhl7ZFs9znp",
+          "source_row_number": 665,
+          "source_updated_at": "2026-07-26T06:06:21+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "first_seen_at",
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job INSERT jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "",
+        "batch": "春招",
+        "body_fingerprint": "63f32dead20bbe4ddbdbed949fb6fbd54bdd6dd7709bf6c22cefc4478237b429",
+        "canonical_url": "",
+        "company": "山西文化旅游职业大学",
+        "company_domain": "",
+        "company_nature": "事业单位",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "网页线索｜待核验",
+        "days_left": null,
+        "deadline_at": "招满即止",
+        "deadline_evidence": "招满即止",
+        "deadline_raw": "招满即止",
+        "deadline_status": "ROLLING",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:06:30+08:00",
+        "industry": "事业单位/教育",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+        "job_key": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+        "job_version": 1,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "太原市",
+        "normalized_location": "太原市",
+        "normalized_position": "专任教师（专技岗位）",
+        "notice_url": "",
+        "position": "专任教师（专技岗位）",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvjmJgoRoHmd",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "before": null,
+      "business_fields": [
+        "batch",
+        "body_fingerprint",
+        "company",
+        "company_nature",
+        "company_nature_basis",
+        "deadline_at",
+        "deadline_evidence",
+        "deadline_raw",
+        "deadline_status",
+        "discovery_sources",
+        "industry",
+        "industry_basis",
+        "jiebie_years",
+        "job_collection",
+        "job_id",
+        "location",
+        "normalized_location",
+        "normalized_position",
+        "position",
+        "record_kind",
+        "source_job_id",
+        "sources"
+      ],
+      "canonical_job_id": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+      "kind": "NEW_JOB",
+      "legacy_job_id": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:01+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+          "match_id": "sjm_bedb05c5bf0b6ae0f3efa3ce3a12",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvjmJgoRoHmd"
+        }
+      ],
+      "normalized_diff": {
+        "batch": {
+          "after": "春招",
+          "before": ""
+        },
+        "body_fingerprint": {
+          "after": "63f32dead20bbe4ddbdbed949fb6fbd54bdd6dd7709bf6c22cefc4478237b429",
+          "before": null
+        },
+        "company": {
+          "after": "山西文化旅游职业大学",
+          "before": null
+        },
+        "company_nature": {
+          "after": "事业单位",
+          "before": ""
+        },
+        "company_nature_basis": {
+          "after": "source_explicit",
+          "before": ""
+        },
+        "data_quality": {
+          "after": "网页线索|待核验",
+          "before": null
+        },
+        "deadline_at": {
+          "after": "招满即止",
+          "before": ""
+        },
+        "deadline_evidence": {
+          "after": "招满即止",
+          "before": ""
+        },
+        "deadline_raw": {
+          "after": "招满即止",
+          "before": ""
+        },
+        "deadline_status": {
+          "after": "ROLLING",
+          "before": null
+        },
+        "discovery_sources": {
+          "after": [
+            "fs24"
+          ],
+          "before": []
+        },
+        "first_seen_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": null
+        },
+        "industry": {
+          "after": "事业单位/教育",
+          "before": ""
+        },
+        "industry_basis": {
+          "after": "source_explicit",
+          "before": ""
+        },
+        "jiebie_years": {
+          "after": [
+            2026
+          ],
+          "before": []
+        },
+        "job_collection": {
+          "after": 1,
+          "before": null
+        },
+        "job_id": {
+          "after": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+          "before": null
+        },
+        "job_key": {
+          "after": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+          "before": null
+        },
+        "job_version": {
+          "after": 1,
+          "before": null
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": null
+        },
+        "location": {
+          "after": "太原市",
+          "before": ""
+        },
+        "normalized_location": {
+          "after": "太原市",
+          "before": ""
+        },
+        "normalized_position": {
+          "after": "专任教师(专技岗位)",
+          "before": null
+        },
+        "position": {
+          "after": "专任教师(专技岗位)",
+          "before": null
+        },
+        "record_kind": {
+          "after": "collection",
+          "before": null
+        },
+        "source_job_id": {
+          "after": "fs24:recvjmJgoRoHmd",
+          "before": ""
+        },
+        "sources": {
+          "after": [
+            "fs24"
+          ],
+          "before": []
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "data_quality",
+        "job_key",
+        "job_version"
+      ],
+      "primary_key": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvjmJgoRoHmd",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "",
+          "batch": "春招",
+          "company": "山西文化旅游职业大学",
+          "company_nature": "",
+          "content_hash": "3b054d0d3701d433748dccacd36d5c563ead99b61edd459315c1ea58abfcb47f",
+          "deadline_at": "招满即止",
+          "deadline_raw": "招满即止",
+          "first_seen_at": "2026-07-26T06:06:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:06:21+08:00",
+          "industry": "事业单位/教育",
+          "jiebie_years": "[2026]",
+          "job_id": "j_ef8bf6d2076adda69891cd822ebeb53fc51a4fa7",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "太原市",
+          "notice_url": "",
+          "position": "专任教师（专技岗位）",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"山西文化旅游职业大学\", \"position\": \"专任教师（专技岗位）\", \"location\": \"太原市\", \"industry\": \"事业单位/教育\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"招满即止\", \"deadline_raw\": \"招满即止\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvjmJgoRoHmd",
+          "source_row_number": 820,
+          "source_updated_at": "2026-07-26T06:06:21+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "first_seen_at",
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job INSERT jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://arcuxy2026.zhaopin.com",
+        "batch": "春招",
+        "body_fingerprint": "e489081caad462b70ecbd15b41cedd2b0ac15977ed8f568bd15dd8b22fccb80a",
+        "canonical_url": "https://arcuxy2026.zhaopin.com/",
+        "company": "界首农商银行",
+        "company_domain": "arcuxy2026.zhaopin.com",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.26",
+        "deadline_evidence": "",
+        "deadline_raw": "4.26",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企/金融",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+        "job_key": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+        "job_version": 4,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "阜阳市",
+        "normalized_location": "阜阳市",
+        "normalized_position": "金融业务岗、金融科技岗",
+        "notice_url": "",
+        "position": "金融业务岗、金融科技岗",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvgJhIxZnDeU",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://arcuxy2026.zhaopin.com",
+        "batch": "春招",
+        "body_fingerprint": "e489081caad462b70ecbd15b41cedd2b0ac15977ed8f568bd15dd8b22fccb80a",
+        "canonical_url": "https://arcuxy2026.zhaopin.com/",
+        "company": "太和农商银行",
+        "company_domain": "arcuxy2026.zhaopin.com",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.26",
+        "deadline_evidence": "",
+        "deadline_raw": "4.26",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企/金融",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+        "job_key": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:05:29+08:00",
+        "location": "阜阳市",
+        "normalized_location": "阜阳市",
+        "normalized_position": "金融业务岗、金融科技岗",
+        "notice_url": "",
+        "position": "金融业务岗、金融科技岗",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvgrxhhLPiAG",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "company",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:08+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+          "match_id": "sjm_cd80c4ebd727c145c5045e748986",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvgJhIxZnDeU"
+        }
+      ],
+      "normalized_diff": {
+        "company": {
+          "after": "界首农商银行",
+          "before": "太和农商银行"
+        },
+        "job_version": {
+          "after": 4,
+          "before": 3
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": "2026-07-26T06:05:29+08:00"
+        },
+        "source_job_id": {
+          "after": "fs24:recvgJhIxZnDeU",
+          "before": "fs24:recvgrxhhLPiAG"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvgJhIxZnDeU",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://arcuxy2026.zhaopin.com",
+          "batch": "春招",
+          "company": "界首农商银行",
+          "company_nature": "",
+          "content_hash": "8093017915062e1cec75ea5a8677fe3b92ad7545349e6f60739b99fefb28dc9c",
+          "deadline_at": "4.26",
+          "deadline_raw": "4.26",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:02:41+08:00",
+          "industry": "央国企/金融",
+          "jiebie_years": "[2026]",
+          "job_id": "j_0cfde5013d26cc9990f958692f38b64dfe4b5554",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "阜阳市",
+          "notice_url": "",
+          "position": "金融业务岗、金融科技岗",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"界首农商银行\", \"position\": \"金融业务岗、金融科技岗\", \"location\": \"阜阳市\", \"industry\": \"央国企/金融\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://arcuxy2026.zhaopin.com\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.26\", \"deadline_raw\": \"4.26\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvgJhIxZnDeU",
+          "source_row_number": 1156,
+          "source_updated_at": "2026-07-26T06:02:41+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://www.qgsydw.com/xxywzlzt/bmzt/2118",
+        "batch": "春招",
+        "body_fingerprint": "18cee925b8d0bd706a14451e988633c059d7d27d46a0b6bdf09aff06d3faea3e",
+        "canonical_url": "https://qgsydw.com/xxywzlzt/bmzt/2118",
+        "company": "湘潭市市场监督管理局局属事业单位",
+        "company_domain": "qgsydw.com",
+        "company_nature": "事业单位",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "5.13",
+        "deadline_evidence": "",
+        "deadline_raw": "5.13",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "事业单位",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2024, 2025, 2026]",
+        "job_collection": 1,
+        "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+        "job_key": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "湘潭",
+        "normalized_location": "湘潭",
+        "normalized_position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+        "notice_url": "",
+        "position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvjbtb5ffvML",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://www.qgsydw.com/xxywzlzt/bmzt/2118",
+        "batch": "春招",
+        "body_fingerprint": "18cee925b8d0bd706a14451e988633c059d7d27d46a0b6bdf09aff06d3faea3e",
+        "canonical_url": "https://qgsydw.com/xxywzlzt/bmzt/2118",
+        "company": "湘潭市市场监督管理局局属事业单位",
+        "company_domain": "qgsydw.com",
+        "company_nature": "事业单位",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "5.13",
+        "deadline_evidence": "",
+        "deadline_raw": "5.13",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "事业单位",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2025, 2026]",
+        "job_collection": 1,
+        "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+        "job_key": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:31+08:00",
+        "location": "湘潭",
+        "normalized_location": "湘潭",
+        "normalized_position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+        "notice_url": "",
+        "position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recvkMSeVWVDvL",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:04+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "match_id": "sjm_ef46b0e3733af3f17af84d30b79c",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvjbtb5ffvML"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2024,
+            2025,
+            2026
+          ],
+          "before": [
+            2025,
+            2026
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": "2026-07-26T06:05:31+08:00"
+        },
+        "source_job_id": {
+          "after": "fs24:recvjbtb5ffvML",
+          "before": "xiaolin:recvkMSeVWVDvL"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvjbtb5ffvML",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.qgsydw.com/xxywzlzt/bmzt/2118",
+          "batch": "春招",
+          "company": "湘潭市市场监督管理局局属事业单位",
+          "company_nature": "",
+          "content_hash": "8a8ff464a2aad3db1d5b493aeb7bc03f0c6e109395459635db79459081f660ae",
+          "deadline_at": "5.13",
+          "deadline_raw": "5.13",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:02:41+08:00",
+          "industry": "事业单位",
+          "jiebie_years": "[2024, 2025, 2026]",
+          "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "湘潭",
+          "notice_url": "",
+          "position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"湘潭市市场监督管理局局属事业单位\", \"position\": \"审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）\", \"location\": \"湘潭\", \"industry\": \"事业单位\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2024, 2025, 2026], \"requirements\": \"\", \"apply_url\": \"https://www.qgsydw.com/xxywzlzt/bmzt/2118\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"5.13\", \"deadline_raw\": \"5.13\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvjbtb5ffvML",
+          "source_row_number": 943,
+          "source_updated_at": "2026-07-26T06:02:41+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.qgsydw.com/xxywzlzt/bmzt/2118",
+          "batch": "春招",
+          "company": "湘潭市市场监督管理局局属事业单位",
+          "company_nature": "",
+          "content_hash": "89d63b6d0c67e836664c0b26dc209c3a736924bebbf20287c0d612b8838f9627",
+          "deadline_at": "5.13",
+          "deadline_raw": "5.13",
+          "first_seen_at": "2026-07-26T06:05:31+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2025, 2026]",
+          "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "湘潭",
+          "notice_url": "",
+          "position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"湘潭市市场监督管理局局属事业单位\", \"position\": \"审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）\", \"location\": \"湘潭\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2025, 2026], \"requirements\": \"\", \"apply_url\": \"https://www.qgsydw.com/xxywzlzt/bmzt/2118\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"5.13\", \"deadline_raw\": \"5.13\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWVDvL",
+          "source_row_number": 3056,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "http://rczp.china-railway.com.cn",
+        "batch": "春招",
+        "body_fingerprint": "1c097a0ece60c5733cc1c4eaceac731fd291365b1003ca74aa69b6b6cd253e61",
+        "canonical_url": "https://rczp.china-railway.com.cn/",
+        "company": "中国铁路国际",
+        "company_domain": "rczp.china-railway.com.cn",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.6",
+        "deadline_evidence": "",
+        "deadline_raw": "4.6",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:05:29+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2025, 2026]",
+        "job_collection": 1,
+        "job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+        "job_key": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "北京市",
+        "normalized_location": "北京市",
+        "normalized_position": "会计、工程管理、法律事务、英语翻译",
+        "notice_url": "",
+        "position": "会计、工程管理、法律事务、英语翻译",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recveNqpVi8O9y",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "http://rczp.china-railway.com.cn",
+        "batch": "春招",
+        "body_fingerprint": "1c097a0ece60c5733cc1c4eaceac731fd291365b1003ca74aa69b6b6cd253e61",
+        "canonical_url": "https://rczp.china-railway.com.cn/",
+        "company": "中国铁路国际有限公司",
+        "company_domain": "rczp.china-railway.com.cn",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.6",
+        "deadline_evidence": "",
+        "deadline_raw": "4.6",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\"]",
+        "first_seen_at": "2026-07-26T06:05:29+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2025, 2026]",
+        "job_collection": 1,
+        "job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+        "job_key": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:29+08:00",
+        "location": "北京市",
+        "normalized_location": "北京市",
+        "normalized_position": "会计、工程管理、法律事务、英语翻译",
+        "notice_url": "",
+        "position": "会计、工程管理、法律事务、英语翻译",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recveTfsdL6Hb7",
+        "sources": "[\"fs24\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "company",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:22+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+          "match_id": "sjm_15f22c8f6beaa045d57a7bade92b",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recveNqpVi8O9y"
+        }
+      ],
+      "normalized_diff": {
+        "company": {
+          "after": "中国铁路国际",
+          "before": "中国铁路国际有限公司"
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": "2026-07-26T06:05:29+08:00"
+        },
+        "source_job_id": {
+          "after": "fs24:recveNqpVi8O9y",
+          "before": "fs24:recveTfsdL6Hb7"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recveNqpVi8O9y",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "http://rczp.china-railway.com.cn",
+          "batch": "春招",
+          "company": "中国铁路国际",
+          "company_nature": "",
+          "content_hash": "a4bb91e7695ea856a1f562c4c572c699e65a24b804e426311e47fab9e4b5ecae",
+          "deadline_at": "4.6",
+          "deadline_raw": "4.6",
+          "first_seen_at": "2026-07-26T06:05:29+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:02:41+08:00",
+          "industry": "央国企",
+          "jiebie_years": "[2025, 2026]",
+          "job_id": "j_31a7020cac5a6bc343700b4c1e0569dd60d9fc6a",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "北京市",
+          "notice_url": "",
+          "position": "会计、工程管理、法律事务、英语翻译",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中国铁路国际\", \"position\": \"会计、工程管理、法律事务、英语翻译\", \"location\": \"北京市\", \"industry\": \"央国企\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2025, 2026], \"requirements\": \"\", \"apply_url\": \"http://rczp.china-railway.com.cn\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.6\", \"deadline_raw\": \"4.6\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recveNqpVi8O9y",
+          "source_row_number": 2042,
+          "source_updated_at": "2026-07-26T06:02:41+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+        "batch": "暑期实习",
+        "body_fingerprint": "767a4e87751296cb7bdeaa09522ac22f7c9aab83ce24feea05c703c919b7f062",
+        "canonical_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+        "company": "中船七〇二所-暑期开放日",
+        "company_domain": "zhaopin.taihulab.com.cn",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.06.22",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.06.22",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:25+08:00",
+        "industry": "学术科研/研究所/实验室/技术服务/检测认证",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "job_key": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:25+08:00",
+        "location": "江苏无锡",
+        "normalized_location": "江苏无锡",
+        "normalized_position": "2026年夏令营",
+        "notice_url": "",
+        "position": "2026年夏令营",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:325",
+        "sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+        "batch": "实习",
+        "body_fingerprint": "767a4e87751296cb7bdeaa09522ac22f7c9aab83ce24feea05c703c919b7f062",
+        "canonical_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+        "company": "中船七〇二所",
+        "company_domain": "zhaopin.taihulab.com.cn",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": -34,
+        "deadline_at": "2026/6/22",
+        "deadline_evidence": "",
+        "deadline_raw": "2026/6/22",
+        "deadline_status": "EXPIRED",
+        "discovery_sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:25+08:00",
+        "industry": "学术科研/研究所",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "job_key": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:28+08:00",
+        "location": "江苏无锡",
+        "normalized_location": "江苏无锡",
+        "normalized_position": "2026年夏令营",
+        "notice_url": "",
+        "position": "2026年夏令营",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td4:DRm1QbFBUeFFiakF1:405",
+        "sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "batch",
+        "company",
+        "days_left",
+        "deadline_at",
+        "deadline_raw",
+        "deadline_status",
+        "industry",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:17+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "match_id": "sjm_37fd31263afb713d20a01b9eec12",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:325"
+        }
+      ],
+      "normalized_diff": {
+        "batch": {
+          "after": "暑期实习",
+          "before": "实习"
+        },
+        "company": {
+          "after": "中船七〇二所-暑期开放日",
+          "before": "中船七〇二所"
+        },
+        "days_left": {
+          "after": null,
+          "before": -34
+        },
+        "deadline_at": {
+          "after": "2026.06.22",
+          "before": "2026/6/22"
+        },
+        "deadline_raw": {
+          "after": "2026.06.22",
+          "before": "2026/6/22"
+        },
+        "deadline_status": {
+          "after": "UNKNOWN",
+          "before": "EXPIRED"
+        },
+        "industry": {
+          "after": "学术科研/研究所/实验室/技术服务/检测认证",
+          "before": "学术科研/研究所"
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:25+08:00",
+          "before": "2026-07-26T06:05:28+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:325",
+          "before": "td4:DRm1QbFBUeFFiakF1:405"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:325",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+          "batch": "暑期实习",
+          "company": "中船七〇二所-暑期开放日",
+          "company_nature": "",
+          "content_hash": "77486b9c023a7e41fbd8832e494e497f4b532ab00dfb22f97d1f0669a5e8bb96",
+          "deadline_at": "2026.06.22",
+          "deadline_raw": "2026.06.22",
+          "first_seen_at": "2026-07-26T06:05:25+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "学术科研/研究所/实验室/技术服务/检测认证",
+          "jiebie_years": "[2027]",
+          "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "last_seen_at": "2026-07-26T06:06:25+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "江苏无锡",
+          "notice_url": "",
+          "position": "2026年夏令营",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中船七〇二所-暑期开放日\", \"position\": \"2026年夏令营\", \"location\": \"江苏无锡\", \"industry\": \"学术科研/研究所/实验室/技术服务/检测认证\", \"company_nature\": null, \"batch\": \"暑期实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.06.22\", \"deadline_raw\": \"2026.06.22\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:325",
+          "source_row_number": 322,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+          "batch": "实习",
+          "company": "中船七〇二所",
+          "company_nature": "",
+          "content_hash": "00a040a3be3f96faf35c4663bd31a5b96c3fcaa22806e6e024cf81f530325265",
+          "deadline_at": "",
+          "deadline_raw": "",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td4",
+          "imported_at": "2026-07-26T06:02:36+08:00",
+          "industry": "学术科研/研究所",
+          "jiebie_years": "[2027]",
+          "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "last_seen_at": "2026-07-26T06:06:25+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "江苏无锡",
+          "notice_url": "",
+          "position": "2026年夏令营",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中船七〇二所\", \"position\": \"2026年夏令营\", \"location\": \"江苏无锡\", \"industry\": \"学术科研/研究所\", \"company_nature\": null, \"batch\": \"实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"\", \"deadline_raw\": \"\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td4",
+          "source_record_key": "source_job_key:td4:DRm1QbFBUeFFiakF1:405",
+          "source_row_number": 401,
+          "source_updated_at": "2026-07-26T06:02:36+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+          "batch": "实习",
+          "company": "中船七〇二所",
+          "company_nature": "",
+          "content_hash": "0259e0337f59272d5ad2aad7d4c15a195fd31b53a69b9eb521aa1aaeb7f0d452",
+          "deadline_at": "2026/6/22",
+          "deadline_raw": "2026/6/22",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "学术科研/研究所",
+          "jiebie_years": "[2027]",
+          "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "last_seen_at": "2026-07-26T06:06:25+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "江苏无锡",
+          "notice_url": "",
+          "position": "2026年夏令营",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中船七〇二所\", \"position\": \"2026年夏令营\", \"location\": \"江苏无锡\", \"industry\": \"学术科研/研究所\", \"company_nature\": null, \"batch\": \"实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026/6/22\", \"deadline_raw\": \"2026/6/22\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvn0NWra8kkA",
+          "source_row_number": 1934,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "cf4e32dc1e26436073f2ddfd48778ed12efc80625cd52785ab6594e0162204d7",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+        "company": "招商银行沈阳分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.09",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.09",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+        "job_key": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "沈阳 丹东 鞍山 抚顺 盘锦",
+        "normalized_location": "沈阳 丹东 鞍山 抚顺 盘锦",
+        "normalized_position": "业务助理类",
+        "notice_url": "",
+        "position": "业务助理类",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1721",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "cf4e32dc1e26436073f2ddfd48778ed12efc80625cd52785ab6594e0162204d7",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+        "company": "招商银行沈阳分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.09",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.09",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+        "job_key": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "沈阳 丹东 鞍山 抚顺 盘锦",
+        "normalized_location": "沈阳 丹东 鞍山 抚顺 盘锦",
+        "normalized_position": "业务助理类",
+        "notice_url": "",
+        "position": "业务助理类",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OULM8P",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "match_id": "sjm_466910db214e06088419c478cfa0",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1721"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1721",
+          "before": "xiaolin:recv5mU3OULM8P"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1721",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行沈阳分行",
+          "company_nature": "",
+          "content_hash": "864297cadae2c95aedc846019b45e0f9645e8b59a7547ddccc90b0452fefd4de",
+          "deadline_at": "2026.01.09",
+          "deadline_raw": "2026.01.09",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "沈阳 丹东 鞍山 抚顺 盘锦",
+          "notice_url": "",
+          "position": "业务助理类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行沈阳分行\", \"position\": \"业务助理类\", \"location\": \"沈阳 丹东 鞍山 抚顺 盘锦\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.09\", \"deadline_raw\": \"2026.01.09\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1721",
+          "source_row_number": 1713,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行沈阳分行",
+          "company_nature": "",
+          "content_hash": "84e7af29da15bb126a2a921e69203d2d6e32dae928ce3ebd9f64000c8a974e6f",
+          "deadline_at": "2026.01.09",
+          "deadline_raw": "2026.01.09",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "沈阳 丹东 鞍山 抚顺 盘锦",
+          "notice_url": "",
+          "position": "业务助理类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行沈阳分行\", \"position\": \"业务助理类\", \"location\": \"沈阳 丹东 鞍山 抚顺 盘锦\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.09\", \"deadline_raw\": \"2026.01.09\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OULM8P",
+          "source_row_number": 15,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "bf702e69a72eae21ba9baae616e004951cc050d1f076b248308a716c2a8f55c2",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+        "company": "招商银行东莞分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+        "job_key": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "东莞",
+        "normalized_location": "东莞",
+        "normalized_position": "银行业务助理",
+        "notice_url": "",
+        "position": "银行业务助理；",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1718",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "bf702e69a72eae21ba9baae616e004951cc050d1f076b248308a716c2a8f55c2",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+        "company": "招商银行东莞分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+        "job_key": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "东莞",
+        "normalized_location": "东莞",
+        "normalized_position": "银行业务助理",
+        "notice_url": "",
+        "position": "银行业务助理；",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OUPWF0",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "match_id": "sjm_b2cd47e311b809e74502bc2e6e56",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1718"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1718",
+          "before": "xiaolin:recv5mU3OUPWF0"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1718",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行东莞分行",
+          "company_nature": "",
+          "content_hash": "6fb213a0f4d79c0de1cd55fe4da21855ddf0ea2e873412b2a5ef7e1f97da47aa",
+          "deadline_at": "2026.01.31",
+          "deadline_raw": "2026.01.31",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "东莞",
+          "notice_url": "",
+          "position": "银行业务助理；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行东莞分行\", \"position\": \"银行业务助理；\", \"location\": \"东莞\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.31\", \"deadline_raw\": \"2026.01.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1718",
+          "source_row_number": 1710,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行东莞分行",
+          "company_nature": "",
+          "content_hash": "4f64a75947fbb2c7f81d61c621b5e06cac5973b9c9984f757b9d4f02928729d0",
+          "deadline_at": "2026.01.31",
+          "deadline_raw": "2026.01.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "东莞",
+          "notice_url": "",
+          "position": "银行业务助理；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行东莞分行\", \"position\": \"银行业务助理；\", \"location\": \"东莞\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.31\", \"deadline_raw\": \"2026.01.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUPWF0",
+          "source_row_number": 606,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "b495745a4c1b236bc39f42251fb114a917f2ebcb95428ea3a0a72408a4befc18",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+        "company": "招商银行南昌分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 1,
+        "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+        "job_key": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "南昌 赣州 九江 上饶 景德镇",
+        "normalized_location": "南昌 赣州 九江 上饶 景德镇",
+        "normalized_position": "实习生 实习生(数字金融)",
+        "notice_url": "",
+        "position": "实习生 实习生(数字金融)；",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1720",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "b495745a4c1b236bc39f42251fb114a917f2ebcb95428ea3a0a72408a4befc18",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+        "company": "招商银行南昌分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 1,
+        "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+        "job_key": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "南昌 赣州 九江 上饶 景德镇",
+        "normalized_location": "南昌 赣州 九江 上饶 景德镇",
+        "normalized_position": "实习生 实习生(数字金融)",
+        "notice_url": "",
+        "position": "实习生 实习生(数字金融)；",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OUufJg",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "match_id": "sjm_419627af29a6f505a34df8ffc2a1",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1720"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1720",
+          "before": "xiaolin:recv5mU3OUufJg"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1720",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行南昌分行",
+          "company_nature": "",
+          "content_hash": "6a75823c26014198d2c4d6116345a25ad07b6a945a9093f015725d44ffe3ba03",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "南昌 赣州 九江 上饶 景德镇",
+          "notice_url": "",
+          "position": "实习生 实习生(数字金融)；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行南昌分行\", \"position\": \"实习生 实习生(数字金融)；\", \"location\": \"南昌 赣州 九江 上饶 景德镇\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1720",
+          "source_row_number": 1712,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行南昌分行",
+          "company_nature": "",
+          "content_hash": "d3258b164fb8c628fd8eeaf2406ead7de5ec9c50bea9bb213f677fbd81d3e8b2",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "南昌 赣州 九江 上饶 景德镇",
+          "notice_url": "",
+          "position": "实习生 实习生(数字金融)；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行南昌分行\", \"position\": \"实习生 实习生(数字金融)；\", \"location\": \"南昌 赣州 九江 上饶 景德镇\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUufJg",
+          "source_row_number": 939,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://www.wjx.top/vm/OIHINtw.aspx",
+        "batch": "寒假实习",
+        "body_fingerprint": "cac1eeba561f89c726a130968fcca99ef40245d3f7b31f5934f86aa954fc48e1",
+        "canonical_url": "https://wjx.top/vm/OIHINtw.aspx",
+        "company": "中国邮政储蓄银行连云港市分行",
+        "company_domain": "wjx.top",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.07",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.07",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+        "job_key": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "连云港",
+        "normalized_location": "连云港",
+        "normalized_position": "寒假实习生若干名",
+        "notice_url": "",
+        "position": "寒假实习生若干名",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1616",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://www.wjx.top/vm/OIHINtw.aspx",
+        "batch": "寒假实习",
+        "body_fingerprint": "cac1eeba561f89c726a130968fcca99ef40245d3f7b31f5934f86aa954fc48e1",
+        "canonical_url": "https://wjx.top/vm/OIHINtw.aspx",
+        "company": "中国邮政储蓄银行连云港市分行",
+        "company_domain": "wjx.top",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2026.01.07",
+        "deadline_evidence": "",
+        "deadline_raw": "2026.01.07",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+        "job_key": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "连云港",
+        "normalized_location": "连云港",
+        "normalized_position": "寒假实习生若干名",
+        "notice_url": "",
+        "position": "寒假实习生若干名",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv7rkswRA81o",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:32+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "match_id": "sjm_da042537f1db7bea564a26aab289",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1616"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1616",
+          "before": "xiaolin:recv7rkswRA81o"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1616",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.wjx.top/vm/OIHINtw.aspx",
+          "batch": "寒假实习",
+          "company": "中国邮政储蓄银行连云港市分行",
+          "company_nature": "",
+          "content_hash": "a57df70daf8f752a99642158b2969ec8e66a8bdf07185f333c3901fb1e095a18",
+          "deadline_at": "2026.01.07",
+          "deadline_raw": "2026.01.07",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "连云港",
+          "notice_url": "",
+          "position": "寒假实习生若干名",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中国邮政储蓄银行连云港市分行\", \"position\": \"寒假实习生若干名\", \"location\": \"连云港\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://www.wjx.top/vm/OIHINtw.aspx\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.07\", \"deadline_raw\": \"2026.01.07\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1616",
+          "source_row_number": 1608,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.wjx.top/vm/OIHINtw.aspx",
+          "batch": "寒假实习",
+          "company": "中国邮政储蓄银行连云港市分行",
+          "company_nature": "",
+          "content_hash": "855cca32680f3f02135e1d989a269fd2e2e310a4d39a06f24fc391a08cf7ebb3",
+          "deadline_at": "2026.01.07",
+          "deadline_raw": "2026.01.07",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "连云港",
+          "notice_url": "",
+          "position": "寒假实习生若干名",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中国邮政储蓄银行连云港市分行\", \"position\": \"寒假实习生若干名\", \"location\": \"连云港\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://www.wjx.top/vm/OIHINtw.aspx\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.07\", \"deadline_raw\": \"2026.01.07\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv7rkswRA81o",
+          "source_row_number": 1269,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "84a9b2d89f3a6e41163af20841ea89904bd76347f2765b0e71d56e30acfd43d4",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+        "company": "招商银行武汉分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.28",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.28",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+        "job_key": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+        "normalized_location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+        "normalized_position": "市场营销助理",
+        "notice_url": "",
+        "position": "市场营销助理",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1719",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "84a9b2d89f3a6e41163af20841ea89904bd76347f2765b0e71d56e30acfd43d4",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+        "company": "招商银行武汉分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.28",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.28",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+        "job_key": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+        "normalized_location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+        "normalized_position": "市场营销助理",
+        "notice_url": "",
+        "position": "市场营销助理",
+        "record_kind": "atomic",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OUKKLP",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "match_id": "sjm_6eb3c8f177c842d189cc71e56d67",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1719"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1719",
+          "before": "xiaolin:recv5mU3OUKKLP"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1719",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行武汉分行",
+          "company_nature": "",
+          "content_hash": "44ab18b61deae772eda2d3c12ae559ee7d6a867bc8cd930e0826e12239b9b184",
+          "deadline_at": "2025.12.28",
+          "deadline_raw": "2025.12.28",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+          "notice_url": "",
+          "position": "市场营销助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行武汉分行\", \"position\": \"市场营销助理\", \"location\": \"武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.28\", \"deadline_raw\": \"2025.12.28\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1719",
+          "source_row_number": 1711,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行武汉分行",
+          "company_nature": "",
+          "content_hash": "ae51718bb2e4088b5892d7c3dbc73d99d2f11b1065232dbd602cffc3c82f7a07",
+          "deadline_at": "2025.12.28",
+          "deadline_raw": "2025.12.28",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+          "notice_url": "",
+          "position": "市场营销助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行武汉分行\", \"position\": \"市场营销助理\", \"location\": \"武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.28\", \"deadline_raw\": \"2025.12.28\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUKKLP",
+          "source_row_number": 792,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "a96d092d5fd64df23cc9add02abe1d0bd011cf4ccce0723afa9299170c220e47",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+        "company": "招商银行昆明分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+        "job_key": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "昆明 曲靖 丽江 红河",
+        "normalized_location": "昆明 曲靖 丽江 红河",
+        "normalized_position": "市场营销类 二级分行市场营销类",
+        "notice_url": "",
+        "position": "市场营销类 二级分行市场营销类",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1723",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "a96d092d5fd64df23cc9add02abe1d0bd011cf4ccce0723afa9299170c220e47",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+        "company": "招商银行昆明分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+        "job_key": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "昆明 曲靖 丽江 红河",
+        "normalized_location": "昆明 曲靖 丽江 红河",
+        "normalized_position": "市场营销类 二级分行市场营销类",
+        "notice_url": "",
+        "position": "市场营销类 二级分行市场营销类",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OUoQM3",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "match_id": "sjm_257c118dd75719d068991fb9620f",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1723"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1723",
+          "before": "xiaolin:recv5mU3OUoQM3"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1723",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行昆明分行",
+          "company_nature": "",
+          "content_hash": "9bed3e2f7995f4d95361938703b421d950eb93e0fd87e2ab859ef7660d5186ba",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "昆明 曲靖 丽江 红河",
+          "notice_url": "",
+          "position": "市场营销类 二级分行市场营销类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行昆明分行\", \"position\": \"市场营销类 二级分行市场营销类\", \"location\": \"昆明 曲靖 丽江 红河\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1723",
+          "source_row_number": 1715,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行昆明分行",
+          "company_nature": "",
+          "content_hash": "f07cf5e972a8d62573689b5924ac8d76e9b82f1c24d51fb1e08055eb6b206b22",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "昆明 曲靖 丽江 红河",
+          "notice_url": "",
+          "position": "市场营销类 二级分行市场营销类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行昆明分行\", \"position\": \"市场营销类 二级分行市场营销类\", \"location\": \"昆明 曲靖 丽江 红河\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUoQM3",
+          "source_row_number": 1205,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "http://123.206.121.230:8080/qpzp2026/",
+        "batch": "春招",
+        "body_fingerprint": "cf62aee715f7f069122fa6524eee1d69896af4012c0cbd3716f0ea2d4e17a492",
+        "canonical_url": "https://123.206.121.230/qpzp2026",
+        "company": "上海青浦区",
+        "company_domain": "123.206.121.230",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "26.2.26",
+        "deadline_evidence": "",
+        "deadline_raw": "26.2.26",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:35+08:00",
+        "industry": "",
+        "industry_basis": "",
+        "jiebie_years": "[2025, 2026]",
+        "job_collection": 0,
+        "job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+        "job_key": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:40+08:00",
+        "location": "上海",
+        "normalized_location": "上海",
+        "normalized_position": "财经、信息技术、城市建设、综合管理",
+        "notice_url": "",
+        "position": "财经、信息技术、城市建设、综合管理",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recvkNcTwM6ngr",
+        "sources": "[\"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "http://123.206.121.230:8080/qpzp2026/",
+        "batch": "春招",
+        "body_fingerprint": "cf62aee715f7f069122fa6524eee1d69896af4012c0cbd3716f0ea2d4e17a492",
+        "canonical_url": "https://123.206.121.230/qpzp2026",
+        "company": "青浦区计划招聘2026年度储备人才28名",
+        "company_domain": "123.206.121.230",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "26.2.26",
+        "deadline_evidence": "",
+        "deadline_raw": "26.2.26",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:35+08:00",
+        "industry": "",
+        "industry_basis": "",
+        "jiebie_years": "[2025, 2026]",
+        "job_collection": 0,
+        "job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+        "job_key": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:36+08:00",
+        "location": "上海",
+        "normalized_location": "上海",
+        "normalized_position": "财经、信息技术、城市建设、综合管理",
+        "notice_url": "",
+        "position": "财经、信息技术、城市建设、综合管理",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recvkNcTwM4q9V",
+        "sources": "[\"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "company",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:05:06+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+          "match_id": "sjm_b331fe0fad89e11f60187cec6ca8",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkNcTwM6ngr"
+        },
+        {
+          "canonical_job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+          "confidence": 0.99,
+          "created_at": "2026-07-26T06:05:15+08:00",
+          "evidence": "{\"application_url\": \"https://123.206.121.230/qpzp2026\"}",
+          "incoming_job_id": "j_3389f9afb3daac0f2f6a3307f1aef8575945e185",
+          "match_id": "sjm_a66cb2ba8d42de19c05eeddc06da",
+          "match_type": "EXACT_MATCH",
+          "review_required": 0,
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkNcTwM4q9V"
+        }
+      ],
+      "normalized_diff": {
+        "company": {
+          "after": "上海青浦区",
+          "before": "青浦区计划招聘2026年度储备人才28名"
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:40+08:00",
+          "before": "2026-07-26T06:05:36+08:00"
+        },
+        "source_job_id": {
+          "after": "xiaolin:recvkNcTwM6ngr",
+          "before": "xiaolin:recvkNcTwM4q9V"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recvkNcTwM6ngr",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "http://123.206.121.230:8080/qpzp2026/",
+          "batch": "春招",
+          "company": "上海青浦区",
+          "company_nature": "",
+          "content_hash": "f6ee3b22e85319631c1de61bf130830c10532136e1a70e037546656b183d676d",
+          "deadline_at": "26.2.26",
+          "deadline_raw": "26.2.26",
+          "first_seen_at": "2026-07-26T06:05:35+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2025, 2026]",
+          "job_id": "j_a935534fcb74f6c1465cc0772415d76879c76fc8",
+          "last_seen_at": "2026-07-26T06:06:40+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "上海",
+          "notice_url": "",
+          "position": "财经、信息技术、城市建设、综合管理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"上海青浦区\", \"position\": \"财经、信息技术、城市建设、综合管理\", \"location\": \"上海\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2025, 2026], \"requirements\": \"\", \"apply_url\": \"http://123.206.121.230:8080/qpzp2026/\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"26.2.26\", \"deadline_raw\": \"26.2.26\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkNcTwM6ngr",
+          "source_row_number": 6939,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://lj.pzhl.net/index.php",
+        "batch": "春招",
+        "body_fingerprint": "c8b6eb93d38ffb991fd26e155d3e5bde024483c324b75c3ec9e59ed53091757a",
+        "canonical_url": "https://lj.pzhl.net/index.php",
+        "company": "合肥庐江公共资源交易有限公司",
+        "company_domain": "lj.pzhl.net",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.21",
+        "deadline_evidence": "",
+        "deadline_raw": "4.21",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+        "job_key": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "合肥",
+        "normalized_location": "合肥",
+        "normalized_position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+        "notice_url": "",
+        "position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvgUVUryGGWs",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://lj.pzhl.net/index.php",
+        "batch": "春招",
+        "body_fingerprint": "c8b6eb93d38ffb991fd26e155d3e5bde024483c324b75c3ec9e59ed53091757a",
+        "canonical_url": "https://lj.pzhl.net/index.php",
+        "company": "合庐交易公司",
+        "company_domain": "lj.pzhl.net",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.21",
+        "deadline_evidence": "",
+        "deadline_raw": "4.21",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+        "job_key": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:32+08:00",
+        "location": "合肥",
+        "normalized_location": "合肥",
+        "normalized_position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+        "notice_url": "",
+        "position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recvkMSeVWTyXJ",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "company",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:11+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "match_id": "sjm_cc3bc51731806284508dada78cd7",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvgUVUryGGWs"
+        }
+      ],
+      "normalized_diff": {
+        "company": {
+          "after": "合肥庐江公共资源交易有限公司",
+          "before": "合庐交易公司"
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": "2026-07-26T06:05:32+08:00"
+        },
+        "source_job_id": {
+          "after": "fs24:recvgUVUryGGWs",
+          "before": "xiaolin:recvkMSeVWTyXJ"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvgUVUryGGWs",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://lj.pzhl.net/index.php",
+          "batch": "春招",
+          "company": "合肥庐江公共资源交易有限公司",
+          "company_nature": "",
+          "content_hash": "b66b7ddb2d5038b16285ed204ab15fd1f590874f70d3e259a4c2ec5f7b1c7ea0",
+          "deadline_at": "4.21",
+          "deadline_raw": "4.21",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:02:41+08:00",
+          "industry": "央国企",
+          "jiebie_years": "[2026]",
+          "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "合肥",
+          "notice_url": "",
+          "position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"合肥庐江公共资源交易有限公司\", \"position\": \"汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学\", \"location\": \"合肥\", \"industry\": \"央国企\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://lj.pzhl.net/index.php\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.21\", \"deadline_raw\": \"4.21\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvgUVUryGGWs",
+          "source_row_number": 1364,
+          "source_updated_at": "2026-07-26T06:02:41+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://lj.pzhl.net/index.php",
+          "batch": "春招",
+          "company": "合庐交易公司",
+          "company_nature": "",
+          "content_hash": "efd3bb40abd83af1072f00d0ded126de175196a557d44350d5788079b3511ee3",
+          "deadline_at": "4.21",
+          "deadline_raw": "4.21",
+          "first_seen_at": "2026-07-26T06:05:32+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2026]",
+          "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "合肥",
+          "notice_url": "",
+          "position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"合庐交易公司\", \"position\": \"汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学\", \"location\": \"合肥\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://lj.pzhl.net/index.php\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.21\", \"deadline_raw\": \"4.21\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWTyXJ",
+          "source_row_number": 4096,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://shgmkg.zhiye.com/campus/jobs",
+        "batch": "春招",
+        "body_fingerprint": "522bfbbd944f0a329cfc88a0f07b4bd7ec617e267a85e906d2a60fa680d897e6",
+        "canonical_url": "https://shgmkg.zhiye.com/campus/jobs",
+        "company": "上海国茂控股",
+        "company_domain": "shgmkg.zhiye.com",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "4.3",
+        "deadline_evidence": "",
+        "deadline_raw": "4.3",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+        "job_key": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:30+08:00",
+        "location": "上海",
+        "normalized_location": "上海",
+        "normalized_position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+        "notice_url": "",
+        "position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "fs24:recvf7Qf1mR7Go",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://shgmkg.zhiye.com/campus/jobs",
+        "batch": "春招",
+        "body_fingerprint": "522bfbbd944f0a329cfc88a0f07b4bd7ec617e267a85e906d2a60fa680d897e6",
+        "canonical_url": "https://shgmkg.zhiye.com/campus/jobs",
+        "company": "上海国茂控股有限公司",
+        "company_domain": "shgmkg.zhiye.com",
+        "company_nature": "央国企",
+        "company_nature_basis": "source_explicit",
+        "data_quality": "多岗位招聘信息｜待拆分；信息充分度低",
+        "days_left": null,
+        "deadline_at": "26.4.3",
+        "deadline_evidence": "",
+        "deadline_raw": "26.4.3",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"fs24\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:28+08:00",
+        "industry": "央国企",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026]",
+        "job_collection": 1,
+        "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+        "job_key": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:32+08:00",
+        "location": "上海",
+        "normalized_location": "上海",
+        "normalized_position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+        "notice_url": "",
+        "position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+        "record_kind": "collection",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recvkMSeVWNt1e",
+        "sources": "[\"fs24\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "company",
+        "deadline_at",
+        "deadline_raw",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:03:09+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "match_id": "sjm_bdc1aabaeefb06dc3e584b21fc21",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvf7Qf1mR7Go"
+        }
+      ],
+      "normalized_diff": {
+        "company": {
+          "after": "上海国茂控股",
+          "before": "上海国茂控股有限公司"
+        },
+        "deadline_at": {
+          "after": "4.3",
+          "before": "26.4.3"
+        },
+        "deadline_raw": {
+          "after": "4.3",
+          "before": "26.4.3"
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:30+08:00",
+          "before": "2026-07-26T06:05:32+08:00"
+        },
+        "source_job_id": {
+          "after": "fs24:recvf7Qf1mR7Go",
+          "before": "xiaolin:recvkMSeVWNt1e"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "source_id": "fs24",
+      "source_record_key": "source_job_key:fs24:recvf7Qf1mR7Go",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://shgmkg.zhiye.com/campus/jobs",
+          "batch": "春招",
+          "company": "上海国茂控股",
+          "company_nature": "",
+          "content_hash": "4775c2392e89187cfec880efe0a1f9de290315c2aa166ffc29b008dd677f1fac",
+          "deadline_at": "4.3",
+          "deadline_raw": "4.3",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:fs24",
+          "imported_at": "2026-07-26T06:02:41+08:00",
+          "industry": "央国企",
+          "jiebie_years": "[2026]",
+          "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "上海",
+          "notice_url": "",
+          "position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"上海国茂控股\", \"position\": \"矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理\", \"location\": \"上海\", \"industry\": \"央国企\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://shgmkg.zhiye.com/campus/jobs\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.3\", \"deadline_raw\": \"4.3\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "fs24",
+          "source_record_key": "source_job_key:fs24:recvf7Qf1mR7Go",
+          "source_row_number": 1209,
+          "source_updated_at": "2026-07-26T06:02:41+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://shgmkg.zhiye.com/campus/jobs",
+          "batch": "春招",
+          "company": "上海国茂控股有限公司",
+          "company_nature": "",
+          "content_hash": "39a095cba32466dd9c921a7b666813bf69928061affdbb845be447d21a95e9ae",
+          "deadline_at": "26.4.3",
+          "deadline_raw": "26.4.3",
+          "first_seen_at": "2026-07-26T06:05:32+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2026]",
+          "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "上海",
+          "notice_url": "",
+          "position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"上海国茂控股有限公司\", \"position\": \"矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理\", \"location\": \"上海\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://shgmkg.zhiye.com/campus/jobs\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"26.4.3\", \"deadline_raw\": \"26.4.3\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWNt1e",
+          "source_row_number": 4270,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "34cecd73ce1787692b08de18d5556c8aea2bf9f4cb174ec6a16e9b7816cdad3b",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+        "company": "招商银行郑州分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2026, 2027]",
+        "job_collection": 0,
+        "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+        "job_key": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+        "job_version": 3,
+        "last_change_at": "2026-07-26T06:06:27+08:00",
+        "location": "郑州 洛阳 许昌 南阳 安阳",
+        "normalized_location": "郑州 洛阳 许昌 南阳 安阳",
+        "normalized_position": "零售金融 公司金融",
+        "notice_url": "",
+        "position": "零售金融 公司金融",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "td1:DQUNxdHRXcndkeHFK:1722",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "before": {
+        "apply_instruction": "",
+        "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+        "batch": "寒假实习",
+        "body_fingerprint": "34cecd73ce1787692b08de18d5556c8aea2bf9f4cb174ec6a16e9b7816cdad3b",
+        "canonical_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+        "company": "招商银行郑州分行",
+        "company_domain": "cmb-recruitment-mobile.paas.cmbchina.com",
+        "company_nature": "",
+        "company_nature_basis": "",
+        "data_quality": "待结构化招聘信息；信息充分度低",
+        "days_left": null,
+        "deadline_at": "2025.12.31",
+        "deadline_evidence": "",
+        "deadline_raw": "2025.12.31",
+        "deadline_status": "UNKNOWN",
+        "discovery_sources": "[\"td1\", \"xiaolin\"]",
+        "first_seen_at": "2026-07-26T06:05:27+08:00",
+        "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+        "industry_basis": "source_explicit",
+        "jiebie_years": "[2027]",
+        "job_collection": 0,
+        "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+        "job_key": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+        "job_version": 2,
+        "last_change_at": "2026-07-26T06:05:30+08:00",
+        "location": "郑州 洛阳 许昌 南阳 安阳",
+        "normalized_location": "郑州 洛阳 许昌 南阳 安阳",
+        "normalized_position": "零售金融 公司金融",
+        "notice_url": "",
+        "position": "零售金融 公司金融",
+        "record_kind": "unresolved",
+        "recruit_status": "",
+        "requirements": "",
+        "requisition_id": "",
+        "source_job_id": "xiaolin:recv5mU3OU590Y",
+        "sources": "[\"td1\", \"xiaolin\"]",
+        "verification_sources": "[]"
+      },
+      "business_fields": [
+        "jiebie_years",
+        "source_job_id"
+      ],
+      "canonical_job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "change_class": "BUSINESS",
+      "dedup_key": "jobs.job_id=j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "kind": "CHANGED_JOB",
+      "legacy_job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "match_audits": [
+        {
+          "canonical_job_id": null,
+          "confidence": 0.0,
+          "created_at": "2026-07-26T06:02:33+08:00",
+          "evidence": "{}",
+          "incoming_job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "match_id": "sjm_63d401c3f451145c48d873077233",
+          "match_type": "NO_MATCH",
+          "review_required": 0,
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1722"
+        }
+      ],
+      "normalized_diff": {
+        "jiebie_years": {
+          "after": [
+            2026,
+            2027
+          ],
+          "before": [
+            2027
+          ]
+        },
+        "job_version": {
+          "after": 3,
+          "before": 2
+        },
+        "last_change_at": {
+          "after": "2026-07-26T06:06:27+08:00",
+          "before": "2026-07-26T06:05:30+08:00"
+        },
+        "source_job_id": {
+          "after": "td1:DQUNxdHRXcndkeHFK:1722",
+          "before": "xiaolin:recv5mU3OU590Y"
+        }
+      },
+      "occurrence_id": "",
+      "other_fields": [
+        "job_version"
+      ],
+      "primary_key": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "source_id": "td1",
+      "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1722",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行郑州分行",
+          "company_nature": "",
+          "content_hash": "4f3cbb41ce607888e263e0841d6dbcbdd989f6f2ef3bf2a21739048bd4dd2037",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:27+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td1",
+          "imported_at": "2026-07-26T06:02:14+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2026, 2027]",
+          "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "郑州 洛阳 许昌 南阳 安阳",
+          "notice_url": "",
+          "position": "零售金融 公司金融",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行郑州分行\", \"position\": \"零售金融 公司金融\", \"location\": \"郑州 洛阳 许昌 南阳 安阳\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2026, 2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td1",
+          "source_record_key": "source_job_key:td1:DQUNxdHRXcndkeHFK:1722",
+          "source_row_number": 1714,
+          "source_updated_at": "2026-07-26T06:02:14+08:00"
+        },
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行郑州分行",
+          "company_nature": "",
+          "content_hash": "7e4af6cccfa564e9b4d3881e8bd65965aae2ec3d84da54f6052c5fece8168d02",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "郑州 洛阳 许昌 南阳 安阳",
+          "notice_url": "",
+          "position": "零售金融 公司金融",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行郑州分行\", \"position\": \"零售金融 公司金融\", \"location\": \"郑州 洛阳 许昌 南阳 安阳\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OU590Y",
+          "source_row_number": 1654,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "jobs",
+      "technical_fields": [
+        "last_change_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_job UPDATE jobs"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "td4",
+        "source_job_key": "td4:j_65a3ce124aca5a099bd7a6945b2acf739939f564"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(td4,td4:j_65a3ce124aca5a099bd7a6945b2acf739939f564)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "td4",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "td4:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "before": null
+        }
+      },
+      "occurrence_id": "td4:td4:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "td4|td4:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "source_id": "td4",
+      "source_record_key": "source_job_key:td4:DRm1QbFBUeFFiakF1:405",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+          "batch": "实习",
+          "company": "中船七〇二所",
+          "company_nature": "",
+          "content_hash": "00a040a3be3f96faf35c4663bd31a5b96c3fcaa22806e6e024cf81f530325265",
+          "deadline_at": "",
+          "deadline_raw": "",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:td4",
+          "imported_at": "2026-07-26T06:02:36+08:00",
+          "industry": "学术科研/研究所",
+          "jiebie_years": "[2027]",
+          "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "last_seen_at": "2026-07-26T06:06:25+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "江苏无锡",
+          "notice_url": "",
+          "position": "2026年夏令营",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中船七〇二所\", \"position\": \"2026年夏令营\", \"location\": \"江苏无锡\", \"industry\": \"学术科研/研究所\", \"company_nature\": null, \"batch\": \"实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"\", \"deadline_raw\": \"\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "td4",
+          "source_record_key": "source_job_key:td4:DRm1QbFBUeFFiakF1:405",
+          "source_row_number": 401,
+          "source_updated_at": "2026-07-26T06:02:36+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_0daf8012b1176e787b085b7c72e51f235f2916ad"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_0daf8012b1176e787b085b7c72e51f235f2916ad)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recvkMSeVWVDvL",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.qgsydw.com/xxywzlzt/bmzt/2118",
+          "batch": "春招",
+          "company": "湘潭市市场监督管理局局属事业单位",
+          "company_nature": "",
+          "content_hash": "89d63b6d0c67e836664c0b26dc209c3a736924bebbf20287c0d612b8838f9627",
+          "deadline_at": "5.13",
+          "deadline_raw": "5.13",
+          "first_seen_at": "2026-07-26T06:05:31+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2025, 2026]",
+          "job_id": "j_0daf8012b1176e787b085b7c72e51f235f2916ad",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "湘潭",
+          "notice_url": "",
+          "position": "审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"湘潭市市场监督管理局局属事业单位\", \"position\": \"审评员（生物科学类、电气类、电子信息和计算机类、临床医学类、中医学类、药学类、生物医学工程、生物工程）\", \"location\": \"湘潭\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2025, 2026], \"requirements\": \"\", \"apply_url\": \"https://www.qgsydw.com/xxywzlzt/bmzt/2118\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"5.13\", \"deadline_raw\": \"5.13\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWVDvL",
+          "source_row_number": 3056,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_65a3ce124aca5a099bd7a6945b2acf739939f564"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_65a3ce124aca5a099bd7a6945b2acf739939f564)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recvn0NWra8kkA",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas",
+          "batch": "实习",
+          "company": "中船七〇二所",
+          "company_nature": "",
+          "content_hash": "0259e0337f59272d5ad2aad7d4c15a195fd31b53a69b9eb521aa1aaeb7f0d452",
+          "deadline_at": "2026/6/22",
+          "deadline_raw": "2026/6/22",
+          "first_seen_at": "2026-07-26T06:05:28+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "学术科研/研究所",
+          "jiebie_years": "[2027]",
+          "job_id": "j_65a3ce124aca5a099bd7a6945b2acf739939f564",
+          "last_seen_at": "2026-07-26T06:06:25+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "江苏无锡",
+          "notice_url": "",
+          "position": "2026年夏令营",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中船七〇二所\", \"position\": \"2026年夏令营\", \"location\": \"江苏无锡\", \"industry\": \"学术科研/研究所\", \"company_nature\": null, \"batch\": \"实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://zhaopin.taihulab.com.cn/SU63fec7e80dcad41dee908951/pb/posDetail.html?postId=6a2a06f71d4c30777ae47e4c&postType=overseas\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026/6/22\", \"deadline_raw\": \"2026/6/22\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvn0NWra8kkA",
+          "source_row_number": 1934,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_6c97d04a3b4b80f14db53a78a8441685f662bc7b"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_6c97d04a3b4b80f14db53a78a8441685f662bc7b)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OULM8P",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行沈阳分行",
+          "company_nature": "",
+          "content_hash": "84e7af29da15bb126a2a921e69203d2d6e32dae928ce3ebd9f64000c8a974e6f",
+          "deadline_at": "2026.01.09",
+          "deadline_raw": "2026.01.09",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_6c97d04a3b4b80f14db53a78a8441685f662bc7b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "沈阳 丹东 鞍山 抚顺 盘锦",
+          "notice_url": "",
+          "position": "业务助理类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行沈阳分行\", \"position\": \"业务助理类\", \"location\": \"沈阳 丹东 鞍山 抚顺 盘锦\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=101753&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.09\", \"deadline_raw\": \"2026.01.09\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OULM8P",
+          "source_row_number": 15,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_762cb1e53c3eff09839e4d0183f66e2487a385c7"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_762cb1e53c3eff09839e4d0183f66e2487a385c7)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OUPWF0",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行东莞分行",
+          "company_nature": "",
+          "content_hash": "4f64a75947fbb2c7f81d61c621b5e06cac5973b9c9984f757b9d4f02928729d0",
+          "deadline_at": "2026.01.31",
+          "deadline_raw": "2026.01.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_762cb1e53c3eff09839e4d0183f66e2487a385c7",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "东莞",
+          "notice_url": "",
+          "position": "银行业务助理；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行东莞分行\", \"position\": \"银行业务助理；\", \"location\": \"东莞\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106117&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.31\", \"deadline_raw\": \"2026.01.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUPWF0",
+          "source_row_number": 606,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_8caf7220a601309b36a24fee78af2b578bebd2eb"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_8caf7220a601309b36a24fee78af2b578bebd2eb)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OUufJg",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行南昌分行",
+          "company_nature": "",
+          "content_hash": "d3258b164fb8c628fd8eeaf2406ead7de5ec9c50bea9bb213f677fbd81d3e8b2",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_8caf7220a601309b36a24fee78af2b578bebd2eb",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "南昌 赣州 九江 上饶 景德镇",
+          "notice_url": "",
+          "position": "实习生 实习生(数字金融)；",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行南昌分行\", \"position\": \"实习生 实习生(数字金融)；\", \"location\": \"南昌 赣州 九江 上饶 景德镇\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106244&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUufJg",
+          "source_row_number": 939,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_9702f7b776459098beabf57dfe415b01063b8cdc"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_9702f7b776459098beabf57dfe415b01063b8cdc)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_9702f7b776459098beabf57dfe415b01063b8cdc",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv7rkswRA81o",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://www.wjx.top/vm/OIHINtw.aspx",
+          "batch": "寒假实习",
+          "company": "中国邮政储蓄银行连云港市分行",
+          "company_nature": "",
+          "content_hash": "855cca32680f3f02135e1d989a269fd2e2e310a4d39a06f24fc391a08cf7ebb3",
+          "deadline_at": "2026.01.07",
+          "deadline_raw": "2026.01.07",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_9702f7b776459098beabf57dfe415b01063b8cdc",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "连云港",
+          "notice_url": "",
+          "position": "寒假实习生若干名",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"中国邮政储蓄银行连云港市分行\", \"position\": \"寒假实习生若干名\", \"location\": \"连云港\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://www.wjx.top/vm/OIHINtw.aspx\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2026.01.07\", \"deadline_raw\": \"2026.01.07\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv7rkswRA81o",
+          "source_row_number": 1269,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OUKKLP",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行武汉分行",
+          "company_nature": "",
+          "content_hash": "ae51718bb2e4088b5892d7c3dbc73d99d2f11b1065232dbd602cffc3c82f7a07",
+          "deadline_at": "2025.12.28",
+          "deadline_raw": "2025.12.28",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_a10e73be2e05a6ce99e8ff4c63a21dce198b1c2b",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州",
+          "notice_url": "",
+          "position": "市场营销助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行武汉分行\", \"position\": \"市场营销助理\", \"location\": \"武汉 黄石 宜昌 孝感 襄阳 黄冈 十堰 荆州\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=102258&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.28\", \"deadline_raw\": \"2025.12.28\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUKKLP",
+          "source_row_number": 792,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_a290267ed2f0794e907332d6c4e86c138dd2a3ec"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_a290267ed2f0794e907332d6c4e86c138dd2a3ec)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OUoQM3",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行昆明分行",
+          "company_nature": "",
+          "content_hash": "f07cf5e972a8d62573689b5924ac8d76e9b82f1c24d51fb1e08055eb6b206b22",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_a290267ed2f0794e907332d6c4e86c138dd2a3ec",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "昆明 曲靖 丽江 红河",
+          "notice_url": "",
+          "position": "市场营销类 二级分行市场营销类",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行昆明分行\", \"position\": \"市场营销类 二级分行市场营销类\", \"location\": \"昆明 曲靖 丽江 红河\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=106509&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OUoQM3",
+          "source_row_number": 1205,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_bc20dcf14282b0b2d2721ad181c035c964f6f65c"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_bc20dcf14282b0b2d2721ad181c035c964f6f65c)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recvkMSeVWTyXJ",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://lj.pzhl.net/index.php",
+          "batch": "春招",
+          "company": "合庐交易公司",
+          "company_nature": "",
+          "content_hash": "efd3bb40abd83af1072f00d0ded126de175196a557d44350d5788079b3511ee3",
+          "deadline_at": "4.21",
+          "deadline_raw": "4.21",
+          "first_seen_at": "2026-07-26T06:05:32+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2026]",
+          "job_id": "j_bc20dcf14282b0b2d2721ad181c035c964f6f65c",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "合肥",
+          "notice_url": "",
+          "position": "汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"合庐交易公司\", \"position\": \"汉语言文学，中国语言文学，土木类，建筑类，工程管理，工程造价，土木工程，建筑学\", \"location\": \"合肥\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://lj.pzhl.net/index.php\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"4.21\", \"deadline_raw\": \"4.21\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWTyXJ",
+          "source_row_number": 4096,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recvkMSeVWNt1e",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://shgmkg.zhiye.com/campus/jobs",
+          "batch": "春招",
+          "company": "上海国茂控股有限公司",
+          "company_nature": "",
+          "content_hash": "39a095cba32466dd9c921a7b666813bf69928061affdbb845be447d21a95e9ae",
+          "deadline_at": "26.4.3",
+          "deadline_raw": "26.4.3",
+          "first_seen_at": "2026-07-26T06:05:32+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "",
+          "jiebie_years": "[2026]",
+          "job_id": "j_c9b58d097050e1da5f7fb64621f5a59a3cdc5245",
+          "last_seen_at": "2026-07-26T06:06:30+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "上海",
+          "notice_url": "",
+          "position": "矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"上海国茂控股有限公司\", \"position\": \"矿产事业部业务助理、金融事业部业务助理、研究院研究助理、战略发展部投资助理、法律合规部法务助理、人力资源部人事助理、人力资源部外事助理、董事会办公室事务助理\", \"location\": \"上海\", \"industry\": \"\", \"company_nature\": null, \"batch\": \"春招\", \"jiebie_years\": [2026], \"requirements\": \"\", \"apply_url\": \"https://shgmkg.zhiye.com/campus/jobs\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"26.4.3\", \"deadline_raw\": \"26.4.3\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recvkMSeVWNt1e",
+          "source_row_number": 4270,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    },
+    {
+      "after": {
+        "active": 1,
+        "first_seen_at": "20260721T024538",
+        "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+        "last_seen_at": "20260721T024538",
+        "last_successful_snapshot_at": "20260721T024538",
+        "source_id": "xiaolin",
+        "source_job_key": "xiaolin:j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d"
+      },
+      "before": null,
+      "business_fields": [
+        "active",
+        "job_id",
+        "source_job_key"
+      ],
+      "canonical_job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "change_class": "BUSINESS",
+      "dedup_key": "(source_id,source_job_key)=(xiaolin,xiaolin:j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d)",
+      "kind": "NEW_ACTIVE_OCCURRENCE",
+      "legacy_job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "match_audits": [],
+      "normalized_diff": {
+        "active": {
+          "after": 1,
+          "before": null
+        },
+        "first_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "job_id": {
+          "after": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "before": null
+        },
+        "last_seen_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "last_successful_snapshot_at": {
+          "after": "20260721T024538",
+          "before": null
+        },
+        "source_id": {
+          "after": "xiaolin",
+          "before": null
+        },
+        "source_job_key": {
+          "after": "xiaolin:j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "before": null
+        }
+      },
+      "occurrence_id": "xiaolin:xiaolin:j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "other_fields": [
+        "source_id"
+      ],
+      "primary_key": "xiaolin|xiaolin:j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+      "source_id": "xiaolin",
+      "source_record_key": "source_job_key:xiaolin:recv5mU3OU590Y",
+      "source_records": [
+        {
+          "apply_instruction": "",
+          "apply_url": "https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=",
+          "batch": "寒假实习",
+          "company": "招商银行郑州分行",
+          "company_nature": "",
+          "content_hash": "7e4af6cccfa564e9b4d3881e8bd65965aae2ec3d84da54f6052c5fece8168d02",
+          "deadline_at": "2025.12.31",
+          "deadline_raw": "2025.12.31",
+          "first_seen_at": "2026-07-26T06:05:30+08:00",
+          "import_batch_id": "legacy:evidence-collector-v4.2:20260721T024538:xiaolin",
+          "imported_at": "2026-07-26T06:03:42+08:00",
+          "industry": "银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社",
+          "jiebie_years": "[2027]",
+          "job_id": "j_fb3804a0c848d49fb2f30732d5aa40d009a4c95d",
+          "last_seen_at": "2026-07-26T06:06:27+08:00",
+          "last_uploaded_by": "evidence-collector-v4.2",
+          "location": "郑州 洛阳 许昌 南阳 安阳",
+          "notice_url": "",
+          "position": "零售金融 公司金融",
+          "provenance_quality": "captured",
+          "raw_json": "{\"company\": \"招商银行郑州分行\", \"position\": \"零售金融 公司金融\", \"location\": \"郑州 洛阳 许昌 南阳 安阳\", \"industry\": \"银行/国有行/商业银行/政策行/股份行/城商行/农商行/信用社\", \"company_nature\": null, \"batch\": \"寒假实习\", \"jiebie_years\": [2027], \"requirements\": \"\", \"apply_url\": \"https://cmb-recruitment-mobile.paas.cmbchina.com/positionList/school?recruitmentTypeId=DF94FD6D-26D3-4A19-9E69-577C4BA1DE82&orgId=103006&sessionid=\", \"apply_instruction\": \"\", \"notice_url\": \"\", \"deadline_at\": \"2025.12.31\", \"deadline_raw\": \"2025.12.31\", \"recruit_status\": null}",
+          "recruit_status": "",
+          "requirements": "",
+          "revision_number": 1,
+          "source_filename": "snapshot.json",
+          "source_id": "xiaolin",
+          "source_record_key": "source_job_key:xiaolin:recv5mU3OU590Y",
+          "source_row_number": 1654,
+          "source_updated_at": "2026-07-26T06:03:42+08:00"
+        }
+      ],
+      "table": "job_source_occurrences",
+      "technical_fields": [
+        "first_seen_at",
+        "last_seen_at",
+        "last_successful_snapshot_at"
+      ],
+      "trigger": "tasks.process_client_snapshot -> store.upsert_source_occurrence INSERT"
+    }
+  ],
+  "first_result": {
+    "changed": 0,
+    "event": "live_baseline_established",
+    "new": 2880,
+    "push_changed": 0,
+    "push_new": 0
+  },
+  "generated_at": "2026-07-25T22:07:31.695358+00:00",
+  "second_result": {
+    "changed": 14,
+    "event": "processed",
+    "new": 2,
+    "push_changed": 0,
+    "push_new": 0
+  },
+  "snapshot": "reports/nondemo_snapshot_evidence.json",
+  "work_dir": "/var/folders/9n/lzn29fpj7bj6r0yg42yvm_rc0000gn/T/jobradar_reconcile_audit_elzzbuax"
+}

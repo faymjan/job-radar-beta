@@ -1,6 +1,6 @@
 {
   "backend": "postgresql",
-  "generatedAt": "2026-07-25T21:02:10Z",
+  "generatedAt": "2026-07-26T00:11:35Z",
   "counts": {
     "jobs": 15397,
     "jobOpenings": 16662,
@@ -42,66 +42,66 @@
   },
   "performance": {
     "jobListFirstPage": {
-      "iterations": 3,
-      "minMs": 1925.135,
-      "medianMs": 1925.552,
-      "maxMs": 1928.604,
+      "iterations": 1,
+      "minMs": 1401.179,
+      "medianMs": 1401.179,
+      "maxMs": 1401.179,
       "returned": 16901
     },
     "jobListFiltered": {
-      "iterations": 3,
-      "minMs": 1929.225,
-      "medianMs": 1932.373,
-      "maxMs": 1933.606,
+      "iterations": 1,
+      "minMs": 1397.191,
+      "medianMs": 1397.191,
+      "maxMs": 1397.191,
       "returned": 8877
     },
     "jobDetail": {
-      "iterations": 3,
-      "minMs": 1.068,
-      "medianMs": 1.182,
-      "maxMs": 3.242,
+      "iterations": 1,
+      "minMs": 2.456,
+      "medianMs": 2.456,
+      "maxMs": 2.456,
       "returned": 60
     },
     "companyList": {
-      "iterations": 3,
-      "minMs": 1023.411,
-      "medianMs": 1027.087,
-      "maxMs": 1029.355,
+      "iterations": 1,
+      "minMs": 1040.588,
+      "medianMs": 1040.588,
+      "maxMs": 1040.588,
       "returned": 3121
     },
     "companyDetail": {
-      "iterations": 3,
-      "minMs": 588.497,
-      "medianMs": 592.539,
-      "maxMs": 593.313,
+      "iterations": 1,
+      "minMs": 613.679,
+      "medianMs": 613.679,
+      "maxMs": 613.679,
       "returned": 6
     },
     "recommendationRead": {
-      "iterations": 3,
-      "minMs": 0.515,
-      "medianMs": 0.77,
-      "maxMs": 3.541,
+      "iterations": 1,
+      "minMs": 4.554,
+      "medianMs": 4.554,
+      "maxMs": 4.554,
       "returned": 0
     },
     "sourceManagement": {
-      "iterations": 3,
-      "minMs": 52.388,
-      "medianMs": 53.591,
-      "maxMs": 57.843,
+      "iterations": 1,
+      "minMs": 60.98,
+      "medianMs": 60.98,
+      "maxMs": 60.98,
       "returned": 20
     },
     "batchSyncDedupLookup": {
-      "iterations": 3,
-      "minMs": 4.632,
-      "medianMs": 4.746,
-      "maxMs": 5.178,
+      "iterations": 1,
+      "minMs": 5.223,
+      "medianMs": 5.223,
+      "maxMs": 5.223,
       "returned": 1000
     },
     "canonicalAssociation": {
-      "iterations": 3,
-      "minMs": 1.449,
-      "medianMs": 1.54,
-      "maxMs": 3.476,
+      "iterations": 1,
+      "minMs": 4.808,
+      "medianMs": 4.808,
+      "maxMs": 4.808,
       "returned": 100
     }
   },

@@ -209,6 +209,27 @@ CREATE TABLE IF NOT EXISTS job_source_records (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_job_source_record_stable_key
   ON job_source_records(source_id,source_record_key);
+
+-- 每一条来源记录的稳定当前身份。job_source_records 继续作为旧读取兼容证据，
+-- 本表允许同一来源的多条记录安全地指向同一个 canonical_job。
+CREATE TABLE IF NOT EXISTS source_record_current_identities (
+  source_id TEXT NOT NULL,
+  source_record_key TEXT NOT NULL,
+  incoming_job_id TEXT NOT NULL,
+  canonical_job_id TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  source_updated_at TEXT,
+  raw_json TEXT NOT NULL DEFAULT '{}',
+  match_type TEXT NOT NULL DEFAULT 'NO_MATCH',
+  match_confidence REAL NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  last_uploaded_by TEXT,
+  revision_number INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY(source_id,source_record_key)
+);
+CREATE INDEX IF NOT EXISTS idx_source_record_identity_canonical
+  ON source_record_current_identities(canonical_job_id,source_id);
 -- 表格每次导入的 append-only 批次账本；历史数据补录不会改动岗位实体。
 CREATE TABLE IF NOT EXISTS source_import_batches (
   import_batch_id TEXT PRIMARY KEY,

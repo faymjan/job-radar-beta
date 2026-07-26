@@ -1,0 +1,1 @@
+﻿kind,table,primary_key,source_id,source_record_key,legacy_job_id,canonical_job_id,occurrence_id,change_class,business_fields,technical_fields,other_fields,dedup_key,trigger,normalized_diff

@@ -21,6 +21,15 @@ def _convert_schema(sqlite_sql):
     This deliberately recognizes exact schema constructs. It is not used for
     runtime business SQL and will fail if unsupported SQLite DDL remains.
     """
+    # schema.sql remains the additive SQLite initializer. PostgreSQL changes
+    # added after v0001 must be excluded here and delivered by their numbered
+    # migration, otherwise an already-applied v0001 checksum would drift.
+    identity_marker = "\n-- 每一条来源记录的稳定当前身份。"
+    next_marker = "-- 表格每次导入的 append-only 批次账本；"
+    if identity_marker in sqlite_sql:
+        start = sqlite_sql.index(identity_marker)
+        end = sqlite_sql.index(next_marker, start)
+        sqlite_sql = sqlite_sql[:start] + "\n" + sqlite_sql[end:]
     lines = [
         line for line in sqlite_sql.splitlines()
         if not line.strip().upper().startswith("PRAGMA ")

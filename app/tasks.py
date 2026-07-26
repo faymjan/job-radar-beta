@@ -12,13 +12,14 @@
   python job_radar.py import-baseline [--path POOL.json]   # 首次导入真实池
   python job_radar.py collect                              # 每日监控
 """
-import csv, io, json, os, hashlib, datetime
+import csv, io, json, os, hashlib, datetime, threading
 
 import config, store, scoring
 from collectors import get_adapter, SourceParseError, SourceUnavailable
 from canonical import canonical_job_key, canonical_key_repr, source_job_key
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
+_SNAPSHOT_FINALIZE_LOCK = threading.Lock()
 
 
 def normalize_openings_after_ingest(actor_user_id=None):
@@ -594,6 +595,88 @@ def _merge_jobs_by_priority(source_jobs):
     return merged
 
 
+def _resolve_snapshot_canonical_groups(nodes, connection):
+    """Resolve high-confidence duplicate groups before any occurrence is written.
+
+    Database matches and previously persisted source identities are anchors.
+    Unanchored records sharing an existing automatic-match signal use a
+    deterministic representative. Conflicting anchors are never force-merged.
+    """
+    parent = list(range(len(nodes)))
+    root_sources = [{node["source_id"]} for node in nodes]
+    signals = {}
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(left, right):
+        left_root, right_root = find(left), find(right)
+        if left_root == right_root:
+            return True
+        # A source can legitimately contain two similar positions. Never let a
+        # cross-source bridge force those records into one canonical identity.
+        if root_sources[left_root] & root_sources[right_root]:
+            return False
+        parent[right_root] = left_root
+        root_sources[left_root].update(root_sources[right_root])
+        return True
+
+    for index, node in enumerate(nodes):
+        node["match_keys"] = store.canonical_high_confidence_keys(
+            node["display_job"])
+        for signal in node["match_keys"]:
+            candidates_by_source = signals.setdefault(signal, {})
+            for candidate_source, candidate in candidates_by_source.items():
+                if candidate_source != node["source_id"]:
+                    union(index, candidate)
+            # One deterministic representative per source bounds matching by
+            # the number of sources, not by the number of snapshot rows.
+            candidates_by_source.setdefault(node["source_id"], index)
+
+    groups = {}
+    for index in range(len(nodes)):
+        groups.setdefault(find(index), []).append(index)
+    for members in groups.values():
+        anchors = {
+            nodes[index]["actual_job_id"] for index in members
+            if nodes[index]["identity_anchor"]
+        }
+        if len(anchors) > 1:
+            # Existing distinct canonical identities win over heuristic batch
+            # grouping. This keeps POSSIBLE_MATCH records independently visible.
+            continue
+        if anchors:
+            target = next(iter(anchors))
+        else:
+            representative = min(
+                members,
+                key=lambda index: (
+                    SOURCE_PRIORITY.get(nodes[index]["source_id"], 99),
+                    nodes[index]["row_number"],
+                    nodes[index]["source_record_key"],
+                ),
+            )
+            target = nodes[representative]["actual_job_id"]
+        group_signals = sorted({
+            signal for index in members for signal in nodes[index]["match_keys"]
+        })
+        signal = group_signals[0] if group_signals else ("BATCH_IDENTITY",)
+        for index in members:
+            node = nodes[index]
+            if node["identity_anchor"] or node["actual_job_id"] == target:
+                continue
+            node["actual_job_id"] = target
+            node["match_type"] = "HIGH_CONFIDENCE"
+            node["match_confidence"] = 0.96
+            store.record_batch_canonical_match(
+                node["source_id"], node["source_record_key"],
+                node["incoming_job_id"], target, signal,
+                connection=connection)
+
+
 def _finalize_ok_source(sid, valid_count, seen_keys, snapshot_tag, suppress_deactivate, state_on_ok):
     """ok 来源状态机: empty_suspicious / quarantine / (suppress→不 deactivate) / live_ok。返回 action。"""
     baseline_cnt = store.count_source_occurrences(sid, active=True)
@@ -690,6 +773,7 @@ def process_client_snapshot(path):
     ok_source_jobs = {}
     ok_source_records = {}
     ok_seen_keys = {}
+    pending_nodes = []
     metrics = {
         "inserted_source_record_count": 0,
         "updated_source_record_count": 0,
@@ -754,22 +838,25 @@ def process_client_snapshot(path):
                 in_batch_keys[stable_key] = content_hash
                 policy = store.source_record_ingest_policy(
                     sid, source_record, connection=transaction)
-                actual_job_id = policy["job_id"] or incoming["job_id"]
+                incoming_job_id = str(incoming["job_id"])
+                actual_job_id = policy["job_id"] or incoming_job_id
                 display_job = dict(source_record)
                 display_job["job_id"] = actual_job_id
                 display_job["job_key"] = actual_job_id
                 display_job["sources"] = [sid]
+                match_type = str(policy.get("match_type") or "NO_MATCH")
+                match_confidence = float(
+                    policy.get("match_confidence") or 0)
+                identity_anchor = policy["action"] != "INSERT"
                 if policy["action"] == "INSERT":
                     match = store.match_canonical_job(
                         sid, display_job, stable_key, connection=transaction)
+                    match_type = match["match_type"]
+                    match_confidence = float(match["confidence"] or 0)
                     if match["match_type"] in (
                             "EXACT_MATCH", "HIGH_CONFIDENCE"):
                         actual_job_id = match["canonical_job_id"]
-                        display_job["job_id"] = actual_job_id
-                        display_job["job_key"] = actual_job_id
-                        metrics["canonical_job_linked_count"] += 1
-                    elif match["match_type"] == "POSSIBLE_MATCH":
-                        metrics["possible_match_count"] += 1
+                        identity_anchor = True
                     metrics["inserted_source_record_count"] += 1
                 elif policy["action"] == "UPDATE":
                     metrics["updated_source_record_count"] += 1
@@ -787,18 +874,76 @@ def process_client_snapshot(path):
                             "sources": [sid],
                         }
                 source_record["_runtime_source_record_key"] = stable_key
-                ok_source_records[sid].setdefault(
-                    actual_job_id, source_record)
-                ok_source_jobs[sid].append(display_job)
-                # Occurrence history predates source_record_key and has a
-                # stable source_id:canonical_job_id contract. Keep that key
-                # space unchanged so the first upgraded snapshot does not
-                # duplicate every baseline occurrence.
-                occurrence_key = source_job_key(sid, actual_job_id)
-                store.upsert_source_occurrence(
-                    sid, occurrence_key, actual_job_id,
-                    snapshot_at=snapshot_tag, connection=transaction)
-                ok_seen_keys[sid].add(occurrence_key)
+                if not identity_anchor:
+                    existing_job = transaction.execute(
+                        "SELECT job_id FROM jobs WHERE job_id=?",
+                        (actual_job_id,),
+                    ).fetchone()
+                    identity_anchor = existing_job is not None
+                if not identity_anchor:
+                    display_job["job_id"] = actual_job_id
+                    display_job["job_key"] = actual_job_id
+                    resolved_job_id = store.resolve_upsert_job_id(
+                        display_job, connection=transaction)
+                    if resolved_job_id != actual_job_id:
+                        actual_job_id = resolved_job_id
+                        identity_anchor = True
+                        match_type = "HIGH_CONFIDENCE"
+                        match_confidence = 0.96
+                        store.record_batch_canonical_match(
+                            sid, stable_key, incoming_job_id, actual_job_id,
+                            ("UPSERT_IDENTITY",), connection=transaction)
+                pending_nodes.append({
+                    "source_id": sid,
+                    "row_number": row_number,
+                    "source_record_key": stable_key,
+                    "incoming_job_id": incoming_job_id,
+                    "actual_job_id": actual_job_id,
+                    "display_job": display_job,
+                    "source_record": source_record,
+                    "policy": policy,
+                    "identity_anchor": identity_anchor,
+                    "match_type": match_type,
+                    "match_confidence": match_confidence,
+                })
+
+        # Resolve all automatic same-snapshot matches before writing either
+        # occurrences or canonical jobs. This prevents a later upsert from
+        # silently changing an identity already used earlier in the batch.
+        _resolve_snapshot_canonical_groups(pending_nodes, transaction)
+        for node in pending_nodes:
+            sid = node["source_id"]
+            actual_job_id = node["actual_job_id"]
+            display_job = node["display_job"]
+            display_job["job_id"] = actual_job_id
+            display_job["job_key"] = actual_job_id
+            display_job["sources"] = [sid]
+            if (node["match_type"] in ("EXACT_MATCH", "HIGH_CONFIDENCE")
+                    and actual_job_id != node["incoming_job_id"]):
+                metrics["canonical_job_linked_count"] += 1
+            elif node["match_type"] == "POSSIBLE_MATCH":
+                metrics["possible_match_count"] += 1
+            identity_payload = (
+                node["source_record"]
+                if node["policy"]["action"] in ("INSERT", "UPDATE", "SKIP")
+                else display_job)
+            store.upsert_source_record_identity(
+                sid, node["source_record_key"], node["incoming_job_id"],
+                actual_job_id, identity_payload, node["policy"]["action"],
+                node["match_type"], node["match_confidence"],
+                connection=transaction)
+            # The compatibility source table can represent one row per
+            # source/canonical pair. The identity table above preserves every
+            # source record even when siblings share the same canonical job.
+            ok_source_records[sid].setdefault(
+                actual_job_id, node["source_record"])
+            ok_source_jobs[sid].append(display_job)
+            occurrence_key = store.stable_occurrence_key(
+                sid, actual_job_id, node["source_record"])
+            store.upsert_source_occurrence(
+                sid, occurrence_key, actual_job_id,
+                snapshot_at=snapshot_tag, connection=transaction)
+            ok_seen_keys[sid].add(occurrence_key)
 
         # Phase 2: merge source-shaped fields, then commit canonical + source
         # records in the same transaction.
@@ -812,7 +957,8 @@ def process_client_snapshot(path):
                 sid: row for sid, row in source_records.items() if row}
             result = store.upsert_job(
                 job, record_diff=not is_reconcile,
-                source_records=source_records, connection=transaction)
+                source_records=source_records, connection=transaction,
+                resolve_identity=False)
             if result == "new":
                 new_n += 1
                 metrics["canonical_job_created_count"] += 1
@@ -836,25 +982,43 @@ def process_client_snapshot(path):
         {"ok": True, "status": "COMMITTED", "batchId": batch_id,
          "new": new_n, "changed": changed_n, **metrics})
 
-    # Phase 3: ok 来源状态机(空/骤降/suppress/live_ok + deactivate)
-    state_on_ok = "live_baseline" if is_reconcile else "live_ok"
-    for sid, jobs in ok_source_jobs.items():
-        if sync_mode == "FULL_SNAPSHOT":
-            _finalize_ok_source(
-                sid, len(jobs), ok_seen_keys[sid], snapshot_tag,
-                suppress_deactivate, state_on_ok)
-        else:
-            store.set_source_status(
-                sid, "live_ok",
-                f"增量同步 {len(jobs)} 条；未执行缺失或关闭判断",
-                job_count=len(jobs), success=True, capability="client_sync",
-                snapshot_tag=snapshot_tag)
+    # Phase 3 mutates shared derived indexes after the source-scoped ingest
+    # transaction. Serialize only this global finalization stage. PostgreSQL's
+    # advisory lock covers multiple server processes; the process lock also
+    # protects SQLite and same-process threads.
+    with _SNAPSHOT_FINALIZE_LOCK:
+        finalize_lock = store.conn()
+        try:
+            if finalize_lock.backend == "postgresql":
+                finalize_lock.begin()
+                finalize_lock.advisory_xact_lock(
+                    "snapshot_finalize", "global")
+            state_on_ok = "live_baseline" if is_reconcile else "live_ok"
+            for sid, jobs in ok_source_jobs.items():
+                if sync_mode == "FULL_SNAPSHOT":
+                    _finalize_ok_source(
+                        sid, len(jobs), ok_seen_keys[sid], snapshot_tag,
+                        suppress_deactivate, state_on_ok)
+                else:
+                    store.set_source_status(
+                        sid, "live_ok",
+                        f"增量同步 {len(jobs)} 条；未执行缺失或关闭判断",
+                        job_count=len(jobs), success=True,
+                        capability="client_sync", snapshot_tag=snapshot_tag)
 
-    store.flag_web_clue_jobs()
-    store.recompute_deadlines()
-    normalize_openings_after_ingest()
-    import source_registry
-    source_registry.discover_from_existing_jobs()
+            store.flag_web_clue_jobs()
+            store.recompute_deadlines()
+            normalize_openings_after_ingest()
+            import source_registry
+            source_registry.discover_from_existing_jobs()
+            if finalize_lock.backend == "postgresql":
+                finalize_lock.commit()
+        except Exception:
+            if finalize_lock.backend == "postgresql":
+                finalize_lock.rollback()
+            raise
+        finally:
+            finalize_lock.close()
 
     # 首次真实快照 reconcile: 只对齐+审计, 不通知
     if is_reconcile:

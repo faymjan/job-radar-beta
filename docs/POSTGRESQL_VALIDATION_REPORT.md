@@ -69,18 +69,27 @@ Primary-key detail, source-record lookup and canonical association all used inde
 - Frontend TypeScript: PASS; Vitest: 56/56; production build: PASS.
 - Docker Compose was statically reviewed but not executed because Docker is not installed on this Mac. Native PostgreSQL 18.4 supplied the executable database validation; migrations use only PostgreSQL 16-compatible features.
 
-## Blocking regression
+## Reconcile regression resolved
 
-`python3 tests/test_reconcile_real.py` does not pass against the current
-multi-client ingestion implementation. Its first live-baseline pass succeeds,
-but direct reprocessing of the same local snapshot reports 2 new jobs, 14
-changed jobs, and 11 additional active occurrences; the following synthetic
-new job is therefore still behind the stable-snapshot push gate. The formal
-upload idempotency path, `test_accept.py`, SQLite/PostgreSQL two-client tests,
-and full-snapshot API tests all pass. This narrower mismatch is at the boundary
-between the legacy reconcile fixture and current three-layer canonical/source
-deduplication semantics. It must be resolved before declaring that every
-backend regression passes; the migration work does not guess or change those
-business rules.
+`python3 tests/test_reconcile_real.py` now passes against the multi-client
+ingestion implementation. The initial real snapshot reports 2,589 alignment
+inserts and no changes. Reprocessing the identical snapshot a second and third
+time reports zero inserts, zero business changes and zero new occurrences.
+After the stable runs, one explicit new job reports `new=1` and `push_new=1`.
+
+The fix preserves every source-local identity in
+`source_record_current_identities`, resolves the final canonical identity
+before writing occurrences, protects confirmed exact/high match evidence, and
+prevents one source's similar sibling rows from being force-merged through a
+same-batch signal. PostgreSQL migration `0006` is additive and applied; the
+published `0001` checksum remains
+`77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015`.
+
+Normalized row-level evidence is recorded in
+`reports/reconcile_idempotency_evidence.*` (before) and
+`reports/reconcile_idempotency_after_fix.*` (after). SQLite and PostgreSQL
+focused reconcile suites each pass 29 assertions, including concurrent clients,
+explicit reopening, transaction rollback, `POSSIBLE_MATCH` separation and
+`VERIFIED_MANUAL` protection.
 
 Full commands and machine-readable results are in `POSTGRESQL_LOCAL_DEVELOPMENT.md`, `POSTGRESQL_DATA_MIGRATION.md`, `reports/sqlite_snapshot_validation.json`, `reports/postgresql_snapshot_validation.json` and `reports/postgresql_migration_full.json`.
