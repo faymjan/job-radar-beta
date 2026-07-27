@@ -133,6 +133,7 @@ def main():
     })
     os.environ.update(environment)
     import db
+    import beta_readiness_backfill
     import company_public_quality
     import store
 
@@ -150,6 +151,16 @@ def main():
         "LOCATION_PENDING": BASELINE["identity_ready"],
     }
     assert quality_rerun["changedTotal"] == 0
+    beta_result = beta_readiness_backfill.backfill(
+        quality_connection, execute=True, now=store.now_iso())
+    beta_rerun = beta_readiness_backfill.backfill(
+        quality_connection, execute=False, now=store.now_iso())
+    assert beta_result["canonicalTotal"] == 9771
+    assert beta_rerun["locationChanged"] == 0
+    legacy_targets = store.public_opportunity_target_ids(hybrid=False)
+    hybrid_targets = store.public_opportunity_target_ids(hybrid=True)
+    assert len(legacy_targets) - len(hybrid_targets) == 245
+    hidden_duplicate_job = sorted(legacy_targets - hybrid_targets)[0]
     invalid_company_key = quality_connection.execute(
         """SELECT employer_id FROM employer_entities
             WHERE public_quality_status='INVALID_PLACEHOLDER'
@@ -190,6 +201,7 @@ def main():
         status, aggregates, _ = request(
             "GET", "/api/v2/job-catalog-stats", cookie=cookie)
         assert status == 200
+        assert aggregates["catalogStats"]["visibleRows"] == BASELINE["hybrid_jobs"]
         assert aggregates["catalogStats"]["legacyVisibleRows"] == BASELINE["legacy_visible_rows"]
         assert aggregates["catalogStats"]["confirmedDuplicateReduction"] == BASELINE["duplicate_reduction"]
         assert aggregates["visibilityLedger"]["gap"] == 0
@@ -208,6 +220,14 @@ def main():
         status, detail, _ = request(
             "GET", "/api/v2/jobs/" + urllib.parse.quote(first_job), cookie=cookie)
         assert status == 200 and detail["job"]["job_id"] == first_job
+        status, hidden_duplicate_detail, _ = request(
+            "GET", "/api/v2/jobs/" + urllib.parse.quote(hidden_duplicate_job), cookie=cookie)
+        assert status == 404 and hidden_duplicate_detail["error"]["code"] == "job_not_found"
+        status, hidden_duplicate_application, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": hidden_duplicate_job, "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        assert status == 404 and hidden_duplicate_application["error"]["code"] == "job_not_found"
 
         status, filtered, _ = request(
             "GET", "/api/v2/jobs?page=1&pageSize=20&keyword="
@@ -340,6 +360,14 @@ def main():
             "GET", "/api/v2/companies/" + urllib.parse.quote(invalid_company_key),
             cookie=cookie)
         assert status == 404 and hidden_for_superadmin["error"]["code"] == "company_not_found"
+        status, hidden_duplicate_superadmin, _ = request(
+            "GET", "/api/v2/jobs/" + urllib.parse.quote(hidden_duplicate_job), cookie=cookie)
+        assert status == 404 and hidden_duplicate_superadmin["error"]["code"] == "job_not_found"
+        status, hidden_duplicate_superadmin_application, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": hidden_duplicate_job, "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        assert status == 404 and hidden_duplicate_superadmin_application["error"]["code"] == "job_not_found"
         status, superadmin_active_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
             cookie=cookie)
@@ -351,6 +379,10 @@ def main():
         assert status == 200 and quality_ledger["total"] == BASELINE["invalid_placeholder"]
         assert quality_ledger["summary"]["canonical_total"] == BASELINE["canonical_companies"]
         assert quality_ledger["summary"]["public_total"] == BASELINE["beta_public_companies"]
+        assert quality_ledger["summary"]["beta_public_total"] == BASELINE["beta_public_companies"]
+        assert quality_ledger["summary"]["location_pending_total"] == (
+            BASELINE["canonical_companies"] - BASELINE["invalid_placeholder"]
+            - BASELINE["identity_conflict"])
         assert quality_ledger["summary"]["public_ready_total"] == 0
         assert any(item["public_quality_reasons"] for item in quality_ledger["items"])
         assert all("source_names" in item and "original_name" in item

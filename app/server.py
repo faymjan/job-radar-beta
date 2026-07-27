@@ -128,6 +128,13 @@ def _job_public(job, include_internal=False):
 def _jobs_public(items, include_internal=False):
     return [_job_public(item, include_internal=include_internal) for item in (items or [])]
 
+def _public_job_target_visible(actor, is_superadmin, job_id):
+    """Apply the same Hybrid public target scope to direct job-id actions."""
+    import hybrid_jobs
+    if not hybrid_jobs.enabled_for(actor, is_admin=is_superadmin):
+        return True
+    return store.is_public_opportunity_target(job_id, hybrid=True)
+
 def _company_public(company):
     """Public company representation shared by every authenticated role."""
     if not company:
@@ -963,14 +970,17 @@ class Handler(BaseHTTPRequestHandler):
                     job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):])
                     ok, retry = self._rate("api_job_detail", uid)
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
+                    import hybrid_jobs
+                    hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    if not _public_job_target_visible(actor, is_superadmin, job_id):
+                        return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                     job = store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)
                     is_opening = False
                     if not job:
                         job = store.get_opening_target(job_id)
                         is_opening = bool(job)
                     if not job: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
-                    import hybrid_jobs
-                    if hybrid_jobs.enabled_for(actor, is_admin=is_superadmin):
+                    if hybrid_enabled:
                         job = hybrid_jobs.overlay_rows([job])[0][0]
                     profile = store.profile_to_scoring(uid) if is_vip else None
                     target_match = scoring.score_vip_target(job, profile, store.get_primary_resume_text(uid)) if profile else None
@@ -1727,6 +1737,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐学习反馈为 VIP 功能"}})
                 job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):-len("/feedback")]).strip("/")
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 result = store.set_job_feedback(uid, job_id, str(p.get("outcome") or ""),
                                                 str(p.get("reason") or ""), str(p.get("note") or ""))
                 if result == "not_found":
@@ -1781,8 +1793,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"公司·岗位定制简历为 VIP 功能"}})
                 resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/variants")]).strip("/")
+                job_id = str(p.get("jobId") or "")
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"目标岗位不存在"}})
                 status, resume = store.create_resume_variant(
-                    uid, resume_id, str(p.get("jobId") or ""), str(p.get("name") or ""),
+                    uid, resume_id, job_id, str(p.get("name") or ""),
                     str(p.get("selectedTemplateId") or ""))
                 errors = {
                     "resume_not_found": (404, "resume_not_found", "源简历不存在"),
@@ -1801,7 +1816,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"按岗位定制简历为 VIP 功能"}})
                 resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/analyze")]).strip("/")
-                status, result = store.analyze_resume_for_job(uid, resume_id, str(p.get("jobId") or ""))
+                job_id = str(p.get("jobId") or "")
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"目标岗位不存在"}})
+                status, result = store.analyze_resume_for_job(uid, resume_id, job_id)
                 errors = {
                     "resume_not_found": (404, "resume_not_found", "简历不存在"),
                     "job_not_found": (404, "job_not_found", "目标岗位不存在"),
@@ -1866,6 +1884,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_json(self, 200, {"opening":opening,"stats":store.get_opening_stats()})
             if u.path == "/api/v2/applications" and self.command == "POST":
                 job_id = str(p.get("jobId", "")); status = str(p.get("status", "intended"))
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
                 if not target: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 store.add_application(uid, job_id, status=status, note=str(p.get("note", "")))
@@ -1873,6 +1893,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_json(self, 201, {"application":store.get_application(uid, job_id)})
             if u.path.startswith("/api/v2/applications/") and self.command == "PUT":
                 job_id = urllib.parse.unquote(u.path[len("/api/v2/applications/"):])
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
                 if not target: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 status = p.get("status"); note = p.get("note")

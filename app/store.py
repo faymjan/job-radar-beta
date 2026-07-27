@@ -4798,6 +4798,43 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     return items, total, page, page_size
 
 
+def public_opportunity_root_ids(hybrid=False):
+    """Return root production job IDs in the current public opportunity scope."""
+    c = conn()
+    rows = c.execute(
+        _opportunity_cte(hybrid=hybrid)
+        + " SELECT DISTINCT root_job_id FROM opportunities"
+    ).fetchall()
+    c.close()
+    return {str(row["root_job_id"] or "") for row in rows if row["root_job_id"]}
+
+
+def public_opportunity_target_ids(hybrid=False):
+    """Return public job/opening target IDs in the current opportunity scope."""
+    c = conn()
+    rows = c.execute(
+        _opportunity_cte(hybrid=hybrid)
+        + " SELECT DISTINCT job_id FROM opportunities"
+    ).fetchall()
+    c.close()
+    return {str(row["job_id"] or "") for row in rows if row["job_id"]}
+
+
+def is_public_opportunity_target(target_id, hybrid=False):
+    """True when a job/opening target is present in the public opportunity scope."""
+    target_id = str(target_id or "").strip()
+    if not target_id:
+        return False
+    c = conn()
+    row = c.execute(
+        _opportunity_cte(hybrid=hybrid)
+        + " SELECT 1 FROM opportunities WHERE job_id=? LIMIT 1",
+        (target_id,),
+    ).fetchone()
+    c.close()
+    return bool(row)
+
+
 def get_job_catalog_stats(hybrid=False):
     """Return one auditable set of counts for the public opportunity catalog.
 

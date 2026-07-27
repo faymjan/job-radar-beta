@@ -654,6 +654,8 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
     preference_state = store.get_recommendation_preferences(uid).get("structured") or {}
     suppressed_job_ids = store.feedback_job_ids(uid) if learning_enabled else set()
     reputations = store.verified_company_reputations()
+    visible_roots = (store.public_opportunity_root_ids(hybrid=True)
+                     if config.ENABLE_HYBRID_JOB_READ else None)
     c = store.conn()
     open_states = "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')"
     enrichment = """e.description AS enriched_requirements,e.salary_text,e.education_text,
@@ -690,6 +692,8 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
     targets = []
     for row in atomic_rows:
         job = dict(row)
+        if visible_roots is not None and str(job.get("job_id") or "") not in visible_roots:
+            continue
         if not str(job.get("requirements") or "").strip() and job.get("enriched_requirements"):
             job["requirements"] = job["enriched_requirements"]
         job["recommendation_target"] = "atomic"
@@ -698,6 +702,9 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
     for row in opening_rows:
         job = dict(row)
         opening = {key: job.pop(key) for key in list(job) if key.startswith("target_")}
+        if (visible_roots is not None
+                and str(opening.get("target_parent_job_id") or "") not in visible_roots):
+            continue
         if opening["target_review_status"] == "candidate":
             try:
                 evidence = json.loads(opening.get("target_evidence") or "{}")
