@@ -113,6 +113,7 @@ def main():
     })
     os.environ.update(environment)
     import db
+    import beta_readiness_backfill
     import company_public_quality
     import store
 
@@ -130,6 +131,16 @@ def main():
         "LOCATION_PENDING": 9621,
     }
     assert quality_rerun["changedTotal"] == 0
+    beta_result = beta_readiness_backfill.backfill(
+        quality_connection, execute=True, now=store.now_iso())
+    beta_rerun = beta_readiness_backfill.backfill(
+        quality_connection, execute=False, now=store.now_iso())
+    assert beta_result["canonicalTotal"] == 9771
+    assert beta_rerun["locationChanged"] == 0
+    legacy_targets = store.public_opportunity_target_ids(hybrid=False)
+    hybrid_targets = store.public_opportunity_target_ids(hybrid=True)
+    assert len(legacy_targets) - len(hybrid_targets) == 245
+    hidden_duplicate_job = sorted(legacy_targets - hybrid_targets)[0]
     invalid_company_key = quality_connection.execute(
         """SELECT employer_id FROM employer_entities
             WHERE public_quality_status='INVALID_PLACEHOLDER'
@@ -169,6 +180,7 @@ def main():
         status, aggregates, _ = request(
             "GET", "/api/v2/job-catalog-stats", cookie=cookie)
         assert status == 200
+        assert aggregates["catalogStats"]["visibleRows"] == 16656
         assert aggregates["catalogStats"]["legacyVisibleRows"] == 16901
         assert aggregates["catalogStats"]["confirmedDuplicateReduction"] == 245
         assert aggregates["visibilityLedger"]["gap"] == 0
@@ -187,6 +199,14 @@ def main():
         status, detail, _ = request(
             "GET", "/api/v2/jobs/" + urllib.parse.quote(first_job), cookie=cookie)
         assert status == 200 and detail["job"]["job_id"] == first_job
+        status, hidden_duplicate_detail, _ = request(
+            "GET", "/api/v2/jobs/" + urllib.parse.quote(hidden_duplicate_job), cookie=cookie)
+        assert status == 404 and hidden_duplicate_detail["error"]["code"] == "job_not_found"
+        status, hidden_duplicate_application, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": hidden_duplicate_job, "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        assert status == 404 and hidden_duplicate_application["error"]["code"] == "job_not_found"
 
         status, filtered, _ = request(
             "GET", "/api/v2/jobs?page=1&pageSize=20&keyword="
@@ -194,7 +214,7 @@ def main():
         assert status == 200 and filtered["total"] > 0
         status, companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0", cookie=cookie)
-        assert status == 200 and companies["total"] == 9621 and companies["items"]
+        assert status == 200 and companies["total"] == 3084 and companies["items"]
         assert "summary" not in companies
         assert companies["companyPublicQuality"]["ruleVersion"] == "company-public-v2"
         assert companies["companyPublicQuality"]["scope"] == "public"
@@ -220,18 +240,24 @@ def main():
             "GET", "/api/v2/company-catalog-stats", cookie=cookie)
         assert status == 200
         assert company_summary_response["summary"] == {
-            "total_employers": 9621,
-            "with_visible_jobs": 3103,
-            "with_active_jobs": 3100,
-            "without_active_jobs": 6521,
-            "without_any_jobs": 6518,
+            "total_employers": 3084,
+            "with_visible_jobs": 3084,
+            "with_active_jobs": 3084,
+            "without_active_jobs": 0,
+            "without_any_jobs": 0,
             "canonical_total": 9771,
+            "identity_ready_total": 9621,
+            "company_location_ready_total": 0,
+            "recruitment_region_ready_total": 3084,
+            "zero_job_location_ready_total": 0,
+            "location_pending_total": 9621,
+            "beta_public_total": 3084,
             "public_ready_total": 0,
             "public_quality_enforced": False,
         }
         status, warm_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
-        assert status == 200 and warm_companies["summary"]["total_employers"] == 9621
+        assert status == 200 and warm_companies["summary"]["total_employers"] == 3084
         assert warm_companies["aggregateFreshness"]["summary"]["cached"] is True
         assert warm_companies["aggregateFreshness"]["summary"]["stale"] is False
         status, companies_page_2, _ = request(
@@ -248,21 +274,17 @@ def main():
         assert len(companies_legacy_size["items"]) == 7
         status, companies_after_3000, _ = request(
             "GET", "/api/v2/companies?page=76&pageSize=40", cookie=cookie)
-        assert status == 200 and companies_after_3000["total"] == 9621
+        assert status == 200 and companies_after_3000["total"] == 3084
         assert len(companies_after_3000["items"]) == 40
         status, inactive_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=inactive",
             cookie=cookie)
-        assert status == 200 and inactive_companies["total"] == 6521
-        inactive_key = inactive_companies["items"][0]["company_key"]
-        status, inactive_company, _ = request(
-            "GET", "/api/v2/companies/" + urllib.parse.quote(inactive_key),
-            cookie=cookie)
-        assert status == 200 and inactive_company["total"] == 0
+        assert status == 200 and inactive_companies["total"] == 0
+        assert inactive_companies["items"] == []
         status, active_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=active",
             cookie=cookie)
-        assert status == 200 and active_companies["total"] == 3100
+        assert status == 200 and active_companies["total"] == 3084
         active_key = active_companies["items"][0]["company_key"]
         status, active_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
@@ -291,7 +313,7 @@ def main():
         status, superadmin_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0",
             cookie=cookie)
-        assert status == 200 and superadmin_companies["total"] == 9621
+        assert status == 200 and superadmin_companies["total"] == 3084
         assert superadmin_companies["companyPublicQuality"]["scope"] == "public"
         assert all("public_quality_status" not in item
                    and "public_quality_reasons" not in item
@@ -300,6 +322,14 @@ def main():
             "GET", "/api/v2/companies/" + urllib.parse.quote(invalid_company_key),
             cookie=cookie)
         assert status == 404 and hidden_for_superadmin["error"]["code"] == "company_not_found"
+        status, hidden_duplicate_superadmin, _ = request(
+            "GET", "/api/v2/jobs/" + urllib.parse.quote(hidden_duplicate_job), cookie=cookie)
+        assert status == 404 and hidden_duplicate_superadmin["error"]["code"] == "job_not_found"
+        status, hidden_duplicate_superadmin_application, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": hidden_duplicate_job, "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        assert status == 404 and hidden_duplicate_superadmin_application["error"]["code"] == "job_not_found"
         status, superadmin_active_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
             cookie=cookie)
@@ -310,7 +340,9 @@ def main():
             cookie=cookie)
         assert status == 200 and quality_ledger["total"] == 138
         assert quality_ledger["summary"]["canonical_total"] == 9771
-        assert quality_ledger["summary"]["public_total"] == 9621
+        assert quality_ledger["summary"]["public_total"] == 3084
+        assert quality_ledger["summary"]["beta_public_total"] == 3084
+        assert quality_ledger["summary"]["location_pending_total"] == 9621
         assert quality_ledger["summary"]["public_ready_total"] == 0
         assert any(item["public_quality_reasons"] for item in quality_ledger["items"])
         assert all("source_names" in item and "original_name" in item

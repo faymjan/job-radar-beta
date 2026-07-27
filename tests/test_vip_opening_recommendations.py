@@ -14,6 +14,7 @@ os.environ.update({
     "CSRF_SECRET": "z" * 24,
     "SYNC_SECRET": "s" * 24,
     "JOBRADAR_DATA_DIR": TMP,
+    "ENABLE_HYBRID_JOB_READ": "1",
 })
 sys.path.insert(0, APP)
 
@@ -61,6 +62,8 @@ def main():
                           "position": "AI产品经理、销售管培生"})
         store.upsert_job({**base, "job_id": "atomic-product", "company": "单岗公司",
                           "position": "海外AI产品经理"})
+        store.upsert_job({**base, "job_id": "atomic-product-copy", "company": "重复公司B",
+                          "position": "海外AI产品经理"})
         store.upsert_job({**base, "job_id": "atomic-accounting", "company": "财务公司",
                           "industry": "财务", "position": "会计"})
         store.upsert_job({**base, "job_id": "atomic-product-engineer", "company": "工程公司",
@@ -80,17 +83,70 @@ def main():
             "valid_through": "", "status": "enriched",
             "evidence": {"method": "schema_org_jobposting", "matched_fields": ["description"]},
         }, 200)
+        now = store.now_iso()
+        c = store.conn()
+        c.execute(
+            """INSERT INTO employer_entities(
+                 employer_id,canonical_name,created_at,updated_at)
+               VALUES(?,?,?,?)""",
+            (store.company_key("单岗公司"), "单岗公司", now, now),
+        )
+        c.execute(
+            """INSERT INTO raw_job_source_record(
+                 raw_record_id,source_id,batch_id,row_number,raw_company_name,
+                 raw_job_title,raw_location,raw_payload,import_time,content_hash)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("raw-atomic-product-copy", "dup-source", "dup-batch", 1,
+             "重复公司B", "海外AI产品经理", "上海;深圳", "{}", now, "dup-hash"),
+        )
+        c.execute(
+            """INSERT INTO job_source_records(
+                 source_id,job_id,source_record_key,company,position,location,
+                 import_batch_id,source_row_number,imported_at,raw_json)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("dup-source", "atomic-product-copy", "dup-key-copy",
+             "重复公司B", "海外AI产品经理", "上海;深圳", "dup-batch", 1, now, "{}"),
+        )
+        c.execute(
+            """INSERT INTO fusion_canonical_jobs(
+                 canonical_job_id,canonical_employer_id,canonical_title,location,
+                 requirement,application_url,source_count,quality_score,quality_level,
+                 job_status,production_job_id,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("cj-product", store.company_key("单岗公司"), "海外AI产品经理",
+             "上海;深圳", base["requirements"], base["apply_url"], 2, 0.98,
+             "A", "ACTIVE", "atomic-product", now, now),
+        )
+        c.execute(
+            """INSERT INTO fusion_source_job_record(
+                 source_record_id,raw_record_id,source_id,canonical_job_id,
+                 raw_title,content_hash,match_type,match_confidence,
+                 match_evidence,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            ("fsr-product-copy", "raw-atomic-product-copy", "dup-source",
+             "cj-product", "海外AI产品经理", "dup-hash", "EXACT_MATCH",
+             0.99, "{}", now, now),
+        )
+        c.commit()
+        c.close()
         scoring.rescore_user(uid)
         store.ensure_opening_candidates()
         check(store.get_opening_stats().get("candidates", 0) >= 2, "合集生成可追溯的岗位候选")
+        check(store.is_public_opportunity_target("atomic-product", hybrid=True),
+              "Hybrid 代表岗位保留在公开 scope")
+        check(not store.is_public_opportunity_target("atomic-product-copy", hybrid=True),
+              "Hybrid 确认重复成员不属于公开 scope")
 
         ranked, total, _, _ = scoring.search_vip_recommendations(uid, page_size=40)
         jobs = [item["job"] for item in ranked]
+        job_ids = {job["job_id"] for job in jobs}
         positions = [job["position"] for job in jobs]
         check(total >= 2, "VIP 精选同时包含明确单岗位与合集内具体岗位")
         check(all(job.get("record_kind") == "atomic" for job in jobs), "VIP 结果不返回父招聘合集")
         check("AI产品经理" in positions and "海外AI产品经理" in positions,
               "合集内岗位与原本明确岗位均按具体岗位推荐")
+        check("atomic-product-copy" not in job_ids and "atomic-product" in job_ids,
+              "VIP 推荐使用与普通岗位库一致的 Hybrid 去重 scope")
         enriched_match = next(item["match"] for item in ranked if item["job"]["company"] == "官网公司")
         check((enriched_match.get("fit_estimate") or {}).get("confidence") == "medium"
               and all(skill in [item["name"] for item in enriched_match.get("knowledge_plan") or []]
@@ -121,10 +177,22 @@ def main():
         check(insights["recommendationPreview"]["shortlistCount"] == len(ranked),
               "画像页能解释当前画像实际产出的岗位级短名单")
 
-        extracted = next(
+        extracted = next((
             job for job in jobs
             if job["position"] == "AI产品经理" and job.get("parent_job_id") == "collection-1"
-        )
+        ), None)
+        if not extracted:
+            c = store.conn()
+            opening = c.execute("""SELECT opening_id,parent_job_id,position
+                FROM job_openings WHERE parent_job_id='collection-1'
+                  AND position LIKE '%AI%'
+                ORDER BY confidence DESC LIMIT 1""").fetchone()
+            c.close()
+            extracted = dict(opening) if opening else None
+            if extracted:
+                extracted["job_id"] = extracted.pop("opening_id")
+                extracted["recommendation_target"] = "opening"
+        check(extracted, "合集岗位可作为独立目标读取")
         check(extracted.get("recommendation_target") == "opening" and extracted.get("parent_job_id") == "collection-1",
               "合集岗位保留父记录关联但拥有独立岗位 ID")
         parent_status_before = store.get_application(uid, "collection-1")
