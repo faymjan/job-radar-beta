@@ -42,7 +42,7 @@ def jiebie_evidence(raw, gy):
     m = re.search(r'(\d{2,4})届及以后', raw)
     if m:
         y = norm_year(m.group(1))
-        if y and gy >= y:
+        if y and gy is not None and gy >= y:
             return f"原文含「{m.group(0)}」(你{gy}届 ≥ {y}届)"
     return None
 
@@ -152,18 +152,22 @@ def judge_eligibility(job, P):
         return "ineligible", f"岗位已截止/关闭({st})"
     text = " ".join([str(job.get(k) or "") for k in ("position","industry","batch","company","location","requirements")]).lower()
     years = extract_years(job.get("jiebie_years") or "")
-    gy = P.get("grad_year")
+    gy = P.get("graduation_cohort_year") or P.get("grad_year")
     if years:
         if gy in years:
             return "eligible", f"届别命中: 你{gy}届在岗位面向{years}中"
         ev = jiebie_evidence(job.get("jiebie_years"), gy)
         if ev:
             return "eligible", "证据放行: " + ev
+        if gy is None:
+            return "needs_verification", "画像未填写毕业日期，暂无法判断届别"
         return "ineligible", f"届别不符: 面向{years}届, 你{gy}届(无放行证据)"
     ev = jiebie_evidence(job.get("jiebie_years"), gy)
     if ev:
         return "eligible", "证据放行: " + ev
-    return "needs_verification", f"届别未标注: 无明确证据表明覆盖你{gy}届(待核验)"
+    if gy is None:
+        return "needs_verification", "画像未填写毕业日期，暂无法判断届别"
+    return "needs_verification", f"届别未标注: 无明确证据表明覆盖你{gy}届"
 
 def judge_capability(job, P):
     req = (job.get("requirements") or "").lower()

@@ -12,4 +12,5 @@ MIGRATIONS = (
     "v0010_company_public_quality",
     "v0011_beta_readiness_contract",
     "v0012_graduate_eligibility_v2",
+    "v0013_profile_productization",
 )

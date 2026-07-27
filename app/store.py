@@ -292,6 +292,12 @@ def init_db():
             pass
     for col, ctype in (
         ("graduation_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("actual_graduation_date", "TEXT"),
+        ("expected_graduation_date", "TEXT"),
+        ("graduation_date_source", "TEXT"),
+        ("graduation_date_confidence", "REAL NOT NULL DEFAULT 0"),
+        ("graduation_cohort_year", "INTEGER"),
+        ("months_since_graduation", "INTEGER"),
         ("work_experience_months", "INTEGER"),
         ("current_employment_status", "TEXT"),
         ("accepts_internship", "INTEGER"),
@@ -303,6 +309,20 @@ def init_db():
             c.execute(f"ALTER TABLE user_profiles ADD COLUMN {col} {ctype}")
         except Exception:
             pass
+    c.execute("""CREATE TABLE IF NOT EXISTS profile_analysis_jobs (
+      user_id TEXT PRIMARY KEY,
+      profile_version INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      steps_json TEXT NOT NULL DEFAULT '[]',
+      error_code TEXT,
+      queued_at TEXT NOT NULL,
+      started_at TEXT,
+      completed_at TEXT,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY(user_id) REFERENCES users(user_id)
+    )""")
+    c.execute("""CREATE INDEX IF NOT EXISTS idx_profile_analysis_status
+                 ON profile_analysis_jobs(status,updated_at,user_id)""")
     for col, ctype in (("deadline_raw", "TEXT"), ("deadline_evidence", "TEXT"),
                        ("recruit_status", "TEXT"), ("job_collection", "INTEGER DEFAULT 0"),
                        ("record_kind", "TEXT DEFAULT 'unresolved'"),
@@ -1811,10 +1831,136 @@ REQUIRED_PROFILE_FIELDS = [
     "experiences","languages","intent_positions","intent_industries","intent_cities",
     "salary_floor","tech_tolerance","accept_sales","accept_travel","accept_onsite",
     "accept_shift","excluded_positions","career_direction","self_intro",
-    "graduation_status","work_experience_months","current_employment_status",
+    "graduation_status","actual_graduation_date","expected_graduation_date",
+    "graduation_date_source","graduation_date_confidence",
+    "graduation_cohort_year","months_since_graduation",
+    "work_experience_months","current_employment_status",
     "accepts_internship","accepts_public_sector","accepts_enterprise_roles",
     "accepts_fixed_term_programs",
 ]
+
+PROFILE_GRADUATION_STATUSES = {
+    "studying": "CURRENT_STUDENT",
+    "current_student": "CURRENT_STUDENT",
+    "expected": "CURRENT_STUDENT",
+    "graduated": "GRADUATED",
+    "fresh_graduate": "GRADUATED",
+    "previous_graduate": "GRADUATED",
+    "unknown": "UNKNOWN",
+}
+
+
+class ProfileValidationError(ValueError):
+    def __init__(self, code, message, field=""):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.field = field
+
+
+def _profile_date(value, field):
+    if value is None:
+        return None
+    if isinstance(value, datetime.datetime):
+        raise ProfileValidationError(
+            "date_only_required", "毕业日期必须使用 YYYY-MM-DD，不能包含时间", field)
+    if isinstance(value, datetime.date):
+        return value
+    text = str(value).strip()
+    if not text:
+        raise ProfileValidationError(
+            "empty_date", "毕业日期不能为空；如暂不填写，请清除该日期", field)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        raise ProfileValidationError(
+            "invalid_date_format", "毕业日期必须使用 YYYY-MM-DD", field)
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        raise ProfileValidationError("invalid_date", "毕业日期不是有效日期", field)
+
+
+def _complete_months(start, end):
+    months = (end.year - start.year) * 12 + end.month - start.month
+    if end.day < start.day:
+        months -= 1
+    return max(0, months)
+
+
+def normalize_profile_graduation(fields, current=None, strict=False,
+                                 reference_date=None):
+    """Normalize confirmed date-only facts without guessing a graduation date."""
+    result = dict(fields or {})
+    current = current or {}
+    supplied_status = "graduation_status" in result
+    raw_status = result.get("graduation_status", current.get("graduation_status", "UNKNOWN"))
+    status_key = str(raw_status or "unknown").strip().lower()
+    status = PROFILE_GRADUATION_STATUSES.get(status_key)
+    if status is None:
+        raise ProfileValidationError(
+            "invalid_graduation_status",
+            "毕业状态仅支持目前在读、已经毕业或暂未填写",
+            "graduation_status")
+
+    actual_supplied = "actual_graduation_date" in result
+    expected_supplied = "expected_graduation_date" in result
+    actual_value = result.get("actual_graduation_date") if actual_supplied else current.get("actual_graduation_date")
+    expected_value = result.get("expected_graduation_date") if expected_supplied else current.get("expected_graduation_date")
+    actual = _profile_date(actual_value, "actual_graduation_date") if actual_value is not None else None
+    expected = _profile_date(expected_value, "expected_graduation_date") if expected_value is not None else None
+    today = reference_date or datetime.date.today()
+
+    if (not supplied_status and status == "UNKNOWN"
+            and (actual_supplied or expected_supplied)):
+        status = "GRADUATED" if actual else "CURRENT_STUDENT" if expected else "UNKNOWN"
+
+    if strict and (supplied_status or actual_supplied or expected_supplied):
+        if status == "GRADUATED" and not actual:
+            raise ProfileValidationError(
+                "actual_graduation_date_required",
+                "选择已经毕业后，请填写实际毕业日期",
+                "actual_graduation_date")
+        if status == "CURRENT_STUDENT" and not expected:
+            raise ProfileValidationError(
+                "expected_graduation_date_required",
+                "选择目前在读后，请填写预计毕业日期",
+                "expected_graduation_date")
+        if status == "CURRENT_STUDENT" and actual:
+            raise ProfileValidationError(
+                "graduation_status_conflict",
+                "目前在读不能同时填写实际毕业日期；如已毕业，请修改毕业状态",
+                "graduation_status")
+        if status == "UNKNOWN" and (actual or expected):
+            raise ProfileValidationError(
+                "graduation_status_conflict",
+                "暂未填写状态不能同时保存具体毕业日期",
+                "graduation_status")
+    if status == "GRADUATED" and actual and actual > today:
+        raise ProfileValidationError(
+            "future_actual_graduation_date",
+            "实际毕业日期不能晚于今天",
+            "actual_graduation_date")
+    if status == "CURRENT_STUDENT" and expected and expected < today:
+        raise ProfileValidationError(
+            "past_expected_graduation_date",
+            "预计毕业日期不能早于今天；如已毕业，请修改毕业状态",
+            "expected_graduation_date")
+
+    effective = actual or expected
+    if supplied_status or actual_supplied or expected_supplied:
+        result["graduation_status"] = status
+        result["actual_graduation_date"] = actual.isoformat() if actual else None
+        result["expected_graduation_date"] = expected.isoformat() if expected else None
+        result["graduation_date_source"] = "user_confirmed" if effective else None
+        result["graduation_date_confidence"] = 1.0 if effective else 0.0
+        result["graduation_cohort_year"] = effective.year if effective else None
+        result["months_since_graduation"] = (
+            _complete_months(actual, today) if actual and actual <= today else None)
+        # Keep the legacy score input synchronized with the confirmed effective date.
+        if effective:
+            result["grad_year"] = effective.year
+        elif supplied_status and status == "UNKNOWN":
+            result["grad_year"] = None
+    return result
 
 def extract_languages_from_text(text):
     """从自我介绍等自由文本中结构化抽取语言能力(雅思/托福/CET/日语等)。
@@ -1857,6 +2003,8 @@ def upsert_profile(uid, fields):
         fields = dict(fields)
         fields["languages"] = extract_languages_from_text(fields["self_intro"])
     cur = c.execute("SELECT * FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
+    fields = normalize_profile_graduation(
+        fields, current=dict(cur) if cur else None, strict=False)
     if cur is None:
         pv = 1
         cols = {"user_id": uid, "profile_version": pv, "preference_version": 1, "updated_at": ts}
@@ -1866,6 +2014,9 @@ def upsert_profile(uid, fields):
         # profile clients do not send it, so inserting an explicit None would
         # bypass the database default and fail the whole profile save.
         cols["graduation_status"] = cols.get("graduation_status") or "UNKNOWN"
+        cols["graduation_date_confidence"] = (
+            0.0 if cols.get("graduation_date_confidence") is None
+            else cols["graduation_date_confidence"])
         # JSON 字段默认空
         for jk in ("experiences","languages","intent_positions","intent_industries","intent_cities","excluded_positions"):
             if cols.get(jk) is None: cols[jk] = "[]"
@@ -1892,10 +2043,88 @@ def get_profile(uid):
     c = conn(); r = c.execute("SELECT * FROM user_profiles WHERE user_id=?", (uid,)).fetchone(); c.close()
     if not r: return None
     d = dict(r)
+    for key in ("actual_graduation_date", "expected_graduation_date"):
+        value = d.get(key)
+        if isinstance(value, (datetime.date, datetime.datetime)):
+            d[key] = value.date().isoformat() if isinstance(value, datetime.datetime) else value.isoformat()
     for jk in ("experiences","languages","intent_positions","intent_industries","intent_cities","excluded_positions"):
         d[jk] = json.loads(d[jk] or "[]")
     d["pref_weights"] = json.loads(d["pref_weights"] or "{}")
     return d
+
+
+def queue_profile_analysis(uid, profile_version):
+    ts = now_iso()
+    steps = [{"key": "saved", "label": "资料已保存", "status": "completed"},
+             {"key": "matching", "label": "更新岗位匹配", "status": "pending"}]
+    c = conn()
+    c.execute("""INSERT INTO profile_analysis_jobs(
+        user_id,profile_version,status,steps_json,error_code,queued_at,
+        started_at,completed_at,updated_at)
+        VALUES(?,?,'queued',?,NULL,?,NULL,NULL,?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          profile_version=excluded.profile_version,status='queued',
+          steps_json=excluded.steps_json,error_code=NULL,queued_at=excluded.queued_at,
+          started_at=NULL,completed_at=NULL,updated_at=excluded.updated_at""",
+        (uid, int(profile_version), json.dumps(steps, ensure_ascii=False), ts, ts))
+    c.commit(); c.close()
+
+
+def update_profile_analysis(uid, profile_version, status, error_code=None):
+    ts = now_iso()
+    labels = {
+        "queued": ("pending", None, None),
+        "running": ("running", ts, None),
+        "completed": ("completed", None, ts),
+        "failed": ("failed", None, ts),
+    }
+    step_status, started_at, completed_at = labels[status]
+    steps = [{"key": "saved", "label": "资料已保存", "status": "completed"},
+             {"key": "matching", "label": "更新岗位匹配", "status": step_status}]
+    c = conn()
+    c.execute("""UPDATE profile_analysis_jobs SET status=?,steps_json=?,error_code=?,
+        started_at=COALESCE(?,started_at),completed_at=?,updated_at=?
+        WHERE user_id=? AND profile_version=?""",
+        (status, json.dumps(steps, ensure_ascii=False), error_code,
+         started_at, completed_at, ts, uid, int(profile_version)))
+    changed = c._last_rowcount
+    c.commit(); c.close()
+    return changed > 0
+
+
+def get_profile_analysis(uid):
+    c = conn()
+    row = c.execute("""SELECT profile_version,status,steps_json,error_code,
+        queued_at,started_at,completed_at,updated_at
+        FROM profile_analysis_jobs WHERE user_id=?""", (uid,)).fetchone()
+    c.close()
+    if not row:
+        return {"status": "idle", "profileVersion": None, "steps": [],
+                "errorCode": None, "updatedAt": None}
+    item = dict(row)
+    return {
+        "status": item["status"], "profileVersion": item["profile_version"],
+        "steps": json.loads(item.get("steps_json") or "[]"),
+        "errorCode": item.get("error_code"), "queuedAt": item.get("queued_at"),
+        "startedAt": item.get("started_at"),
+        "completedAt": item.get("completed_at"), "updatedAt": item.get("updated_at"),
+    }
+
+
+def get_profile_recommendation_preview(uid, limit=40):
+    """Return a cheap cached preview; profile reads never run full scoring."""
+    c = conn()
+    rows = c.execute("""SELECT m.job_id,m.overall_score,m.rec_level,
+        j.company,j.position FROM user_job_matches m
+        JOIN jobs j ON j.job_id=m.job_id
+        WHERE m.user_id=? AND m.eligible=1
+        ORDER BY m.overall_score DESC,m.job_id DESC LIMIT ?""",
+        (uid, max(1, min(int(limit), 40)))).fetchall()
+    c.close()
+    return [{"job": {"job_id": row["job_id"], "company": row["company"],
+                      "position": row["position"]},
+             "match": {"overall_score": row["overall_score"],
+                       "rec_level": row["rec_level"]}} for row in rows]
 
 # ============ VIP 简历管理（按 user_id 隔离） ============
 RESUME_MAX_BYTES = 5 * 1024 * 1024
@@ -2959,7 +3188,12 @@ def profile_to_scoring(uid):
     p = get_profile(uid)
     if not p: return None
     return {
-        "grad_year": p["grad_year"], "degree": p["degree"],
+        "grad_year": p["grad_year"],
+        "graduation_cohort_year": p.get("graduation_cohort_year"),
+        "graduation_status": p.get("graduation_status"),
+        "actual_graduation_date": p.get("actual_graduation_date"),
+        "expected_graduation_date": p.get("expected_graduation_date"),
+        "degree": p["degree"],
         "school_ug": p["school_ug"], "major_ug": p["major_ug"],
         "school_grad": p["school_grad"], "major_grad": p["major_grad"],
         "experiences": p["experiences"], "languages": p["languages"],

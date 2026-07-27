@@ -16,6 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import config, store, auth, scoring, pages, job_translation, public_contracts
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
+_PROFILE_ANALYSIS_LOCK = threading.RLock()
+_PROFILE_ANALYSIS_RUNNING = set()
 
 def _infer_job_direction(job):
     """Fill a missing direction with a transparent, deterministic text classification."""
@@ -294,9 +296,7 @@ def _draft_public(d):
 def _profile_payload(uid, is_vip):
     """Current-user-only profile plus an explainable readiness diagnosis."""
     profile = store.get_profile(uid)
-    recommendations = []
-    if profile and is_vip:
-        recommendations, _, _, _ = scoring.search_vip_recommendations(uid, page=1, page_size=40)
+    recommendations = store.get_profile_recommendation_preview(uid) if profile and is_vip else []
     insights = scoring.build_profile_insights(profile, recommendations, vip_unlocked=is_vip)
     if not is_vip:
         # 证据级优势/缺口诊断属于 VIP 决策能力，在 API 边界脱敏。
@@ -304,7 +304,46 @@ def _profile_payload(uid, is_vip):
         insights["strengths"] = []
         insights["blindSpots"] = []
         insights["premiumLocked"] = True
-    return {"profile":profile, "hasProfile":profile is not None, "insights":insights}
+    return {"profile":profile, "hasProfile":profile is not None, "insights":insights,
+            "analysisStatus":store.get_profile_analysis(uid)}
+
+
+def _run_profile_analysis(uid, profile_version):
+    try:
+        if not store.update_profile_analysis(uid, profile_version, "running"):
+            return
+        scoring.rescore_user(uid)
+        store.update_profile_analysis(uid, profile_version, "completed")
+    except Exception:
+        store.update_profile_analysis(uid, profile_version, "failed", "analysis_failed")
+    finally:
+        with _PROFILE_ANALYSIS_LOCK:
+            _PROFILE_ANALYSIS_RUNNING.discard(uid)
+        pending = store.get_profile_analysis(uid)
+        if pending.get("status") == "queued":
+            _start_profile_analysis(uid, pending.get("profileVersion"))
+
+
+def _start_profile_analysis(uid, profile_version):
+    with _PROFILE_ANALYSIS_LOCK:
+        if uid in _PROFILE_ANALYSIS_RUNNING:
+            return False
+        _PROFILE_ANALYSIS_RUNNING.add(uid)
+    worker = threading.Thread(
+        target=_run_profile_analysis, args=(uid, int(profile_version)),
+        name="profile-analysis", daemon=True)
+    worker.start()
+    return True
+
+
+def _validated_profile_fields(payload, current=None):
+    forbidden = {"role", "tier", "membership_tier", "permissions",
+                 "account_status", "user_id"}
+    if forbidden.intersection(payload or {}):
+        raise store.ProfileValidationError(
+            "protected_profile_field", "画像接口不能修改账号角色、会员或权限")
+    return store.normalize_profile_graduation(
+        dict(payload or {}), current=current, strict=True)
 
 def _send_html(h, html, code=200):
     body = html.encode("utf-8")
@@ -1939,8 +1978,15 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/v2/profile" and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
-                fields = self._norm_profile_fields(dict(p))
-                pv = store.upsert_profile(uid, fields); scoring.rescore_user(uid)
+                try:
+                    fields = self._norm_profile_fields(_validated_profile_fields(
+                        p, current=store.get_profile(uid)))
+                except store.ProfileValidationError as exc:
+                    return _send_json(self, 400, {"error":{"code":exc.code,
+                        "message":exc.message,"field":exc.field}})
+                pv = store.upsert_profile(uid, fields)
+                store.queue_profile_analysis(uid, pv)
+                _start_profile_analysis(uid, pv)
                 store.audit(uid,"user","profile_update",target_user_id=uid,detail=f"profile_version={pv}")
                 return _send_json(self, 200, _profile_payload(uid, is_vip))
             if u.path == "/api/profile/draft":

@@ -25,6 +25,7 @@ PREVIOUS_SIGNALS = (
 )
 BOTH_SIGNALS = (
     "应往届不限", "应往届均可", "应届往届均可", "毕业生均可", "不限毕业年份",
+    "不限届别", "无届别限制", "各届均可",
 )
 STUDENT_SIGNALS = ("在校生", "日常实习", "暑期实习", "毕业实习", "internship", "intern")
 FRESH_ONLY_SIGNALS = ("仅限应届", "只限应届", "仅面向应届")
@@ -63,8 +64,26 @@ def _years(text, explicit=None):
             start, end = int(first), int(last)
             if start <= end and end - start <= 10:
                 years.update(range(start, end + 1))
+    # Lists may abbreviate all but the final cohort year: 2026/2027届、26/27届、2026、2027届。
+    for match in re.finditer(
+            r"(?<!\d)((?:20)?\d{2}(?:\s*[/、,，]\s*(?:20)?\d{2})+)\s*届", text):
+        for value in re.findall(r"(?:20)?\d{2}", match.group(1)):
+            year = int(value)
+            if year < 100:
+                year += 2000
+            if 2010 <= year <= 2049:
+                years.add(year)
     years.update(int(value) for value in re.findall(
         r"(?<!\d)(20[1-4]\d)\s*届", text))
+    years.update(2000 + int(value) for value in re.findall(
+        r"(?<!\d)([1-4]\d)\s*届", text))
+    years.update(int(value) for value in re.findall(
+        r"(?<!\d)(20[1-4]\d)\s*年\s*及以后\s*毕业", text))
+    for first, last in re.findall(
+            r"(?<!\d)(20[1-4]\d)年\d{1,2}月\s*(?:至|到|-|—)\s*(20[1-4]\d)年\d{1,2}月\s*毕业", text):
+        start, end = int(first), int(last)
+        if start <= end and end - start <= 10:
+            years.update(range(start, end + 1))
     years.update(int(value) for value in re.findall(
         r"(?:class\s+of|graduat(?:e|ing)\s+in)\s*(20[1-4]\d)", text))
     for value in explicit or []:
@@ -75,6 +94,24 @@ def _years(text, explicit=None):
         if 2010 <= year <= 2049:
             years.add(year)
     return sorted(years)
+
+
+def _graduation_window(text):
+    match = re.search(
+        r"(?<!\d)(20[1-4]\d)年(\d{1,2})月(?:\d{1,2}日)?\s*"
+        r"(?:至|到|-|—)\s*(20[1-4]\d)年(\d{1,2})月(?:\d{1,2}日)?\s*毕业", text)
+    if not match:
+        return None, None
+    first_year, first_month, last_year, last_month = map(int, match.groups())
+    try:
+        start = datetime.date(first_year, first_month, 1)
+        if last_month == 12:
+            end = datetime.date(last_year, 12, 31)
+        else:
+            end = datetime.date(last_year, last_month + 1, 1) - datetime.timedelta(days=1)
+    except ValueError:
+        return None, None
+    return (start, end) if start <= end else (None, None)
 
 
 def _experience(text):
@@ -175,8 +212,10 @@ def _graduation_v2(payload, text, years, fresh, previous, student,
         min(years) if years else None)
     months_since = _months_between(actual, reference) if actual and actual <= reference else None
 
-    accepted_from = accepted_to = None
-    if years:
+    accepted_from, accepted_to = _graduation_window(text)
+    if accepted_from and accepted_to:
+        pass
+    elif years:
         accepted_from = datetime.date(min(years), 1, 1)
         accepted_to = datetime.date(max(years), 12, 31)
     elif max_years is not None:
@@ -279,6 +318,10 @@ def classify(payload):
     if both:
         fresh, previous = True, True
 
+    max_year_match = re.search(r"毕业\s*([一二三四五六七八九十\d]+)\s*年内", text)
+    if max_year_match:
+        previous = True
+
     work_min, work_max = _experience(text)
     mature = bool(_evidence(text, MATURE_SIGNALS, "mature"))
     if work_min is not None and work_min >= 60 and not (fresh or previous or student):
@@ -312,7 +355,7 @@ def classify(payload):
         if signal in text:
             statuses.append(signal)
     max_years = None
-    match = re.search(r"毕业\s*([一二三四五六七八九十\d]+)\s*年内", text)
+    match = max_year_match
     if match:
         chinese = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5}
         max_years = chinese.get(match.group(1))
