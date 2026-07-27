@@ -34,6 +34,9 @@ def _configure():
     os.environ.setdefault("SIGN_SECRET", "postgres-test-sign-secret")
     os.environ.setdefault("CSRF_SECRET", "postgres-test-csrf-secret")
     os.environ.setdefault("SYNC_SECRET", "postgres-test-sync-secret")
+    os.environ.setdefault("JOBRADAR_ACCEPTANCE_USER_PASSWORD", "pg-user-" + uuid.uuid4().hex)
+    os.environ.setdefault("JOBRADAR_ACCEPTANCE_VIP_PASSWORD", "pg-vip-" + uuid.uuid4().hex)
+    os.environ.setdefault("JOBRADAR_ACCEPTANCE_SUPERADMIN_PASSWORD", "pg-admin-" + uuid.uuid4().hex)
 
 
 _configure()
@@ -43,6 +46,7 @@ import db
 import config
 import graduate_eligibility
 import hybrid_jobs
+import provision_test_accounts
 import store
 
 
@@ -131,6 +135,11 @@ def identity_under_source_lock(source_id, job):
 
 def main():
     store.init_db()
+    first_provision = provision_test_accounts.provision_accounts()
+    second_provision = provision_test_accounts.provision_accounts()
+    assert second_provision["created"] == 0
+    assert second_provision["updated"] == 0
+    assert second_provision["unchanged"] == 3
     connection = store.conn()
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
@@ -156,6 +165,11 @@ def main():
             "SELECT company_key(?)", (company_name,)).fetchone()[0] == store.company_key(company_name)
     assert connection.execute(
         "SELECT COUNT(*) FROM sqlite_import_runs").fetchone()[0] >= 0
+    assert connection.execute(
+        "SELECT COUNT(*) FROM users WHERE email IN (?,?,?)",
+        ("286512146@qq.com", "chowyeeh@qq.com", "faymeg@qq.com"),
+    ).fetchone()[0] == 3
+    assert first_provision["created"] + first_provision["updated"] + first_provision["unchanged"] == 3
     connection.close()
 
     user_a = store.create_user(

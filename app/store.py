@@ -1392,7 +1392,7 @@ def get_invite(code):
     c = conn(); r = c.execute("SELECT * FROM invites WHERE invite_code=?", (code,)).fetchone(); c.close()
     return dict(r) if r else None
 
-# ============ 限流 / 冻结(存入当前数据库后端, 无 Redis) ============
+# ============ 限流(存入当前数据库后端, 无 Redis) ============
 def rate_count(bucket, key, window_seconds):
     """返回 key 在最近 window_seconds 内的事件数。"""
     cutoff = (datetime.datetime.now(TZ) - datetime.timedelta(seconds=window_seconds)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
@@ -1411,35 +1411,17 @@ def rate_record(bucket, key):
     c.commit(); c.close()
 
 def rate_allowed(bucket, key):
-    """检查 bucket+key 是否未超限额且未冻结。返回 (allowed:bool, retry_after:int)。"""
+    """检查 bucket+key 是否仍在滑动窗口额度内。返回 (allowed:bool, retry_after:int)。"""
     cfg = config.RATE_LIMITS.get(bucket)
     if not cfg:
         return True, 0
-    # 冻结判定: 该 bucket+key 连续失败达到阈值(用 audit_logs 记的失败)
-    if _is_frozen(bucket, key):
-        return False, config.FREEZE_SECONDS
     n = rate_count(bucket, key, cfg["window"])
     if n >= cfg["max"]:
         return False, cfg["window"]
     return True, 0
 
-def _is_frozen(bucket, key):
-    c = conn()
-    reset = c.execute("""SELECT MAX(created_at) FROM audit_logs
-                          WHERE action=? AND detail=?""",
-                      (f"rate_reset_{bucket}", f"key={key}")).fetchone()[0]
-    cutoff = (datetime.datetime.now(TZ) - datetime.timedelta(
-        seconds=config.FREEZE_SECONDS)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
-    if reset and str(reset) > cutoff:
-        cutoff = str(reset)
-    r = c.execute("""SELECT COUNT(*) FROM audit_logs
-                     WHERE action=? AND detail=? AND created_at > ?""",
-                  (f"rate_fail_{bucket}", f"key={key}", cutoff)).fetchone()[0]
-    c.close()
-    return r >= config.FREEZE_THRESHOLD
-
 def rate_note_failure(bucket, key, ip=""):
-    """记录一次超限/失败, 供冻结判定。"""
+    """记录一次超限/失败审计；不驱动账号冻结。"""
     audit(None, None, f"rate_fail_{bucket}", detail=f"key={key}", ip=ip)
 
 

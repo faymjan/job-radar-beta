@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Local-only login testing must stay isolated and fail closed in production."""
+"""Login failure buckets stay account-scoped while request throttling stays IP-scoped."""
 import json
 import os
 import shutil
@@ -39,7 +39,8 @@ def main():
         keys = [config.login_rate_key("127.0.0.1", email) for email in test_emails]
         assert len(set(keys)) == 3
         assert all(key.startswith("local-login:127.0.0.1:") for key in keys)
-        assert config.login_rate_key("127.0.0.1", "other@local.test") == "127.0.0.1"
+        assert config.login_rate_key("127.0.0.1", "other@local.test").startswith(
+            "login:127.0.0.1:")
 
         store.init_db()
         password_hash, password_salt = auth.hash_password("correct-local-password")
@@ -48,16 +49,19 @@ def main():
         assert store.verify_password(user_id, "correct-local-password") is True
         assert store.verify_password(user_id, "wrong-local-password") is False
 
-        for _ in range(config.FREEZE_THRESHOLD):
+        for _ in range(config.RATE_LIMITS["login"]["max"]):
             store.rate_note_failure("login", keys[0], ip="127.0.0.1")
+        assert store.rate_allowed("login", keys[0])[0] is True
+        for _ in range(config.RATE_LIMITS["login"]["max"]):
+            store.rate_record("login", keys[0])
         assert store.rate_allowed("login", keys[0])[0] is False
         assert store.rate_allowed("login", keys[1])[0] is True
         assert store.rate_allowed("login", keys[2])[0] is True
         store.rate_reset("login", keys[0], ip="127.0.0.1")
         assert store.rate_allowed("login", keys[0])[0] is True
 
-        # Even with the opt-in variable present, production mode must retain the
-        # shared IP key and the original 12-attempt limiter.
+        # Even with the opt-in variable present, production mode must keep the
+        # local flag disabled; machine-level request throttling remains per IP.
         production_root = os.path.join(root, "production")
         production_env = dict(os.environ)
         production_env.update({
@@ -72,22 +76,22 @@ import json, config, store
 store.init_db()
 first = config.login_rate_key('127.0.0.1', 'free@local.test')
 second = config.login_rate_key('127.0.0.1', 'vip@local.test')
-for _ in range(config.RATE_LIMITS['login']['max']):
-    store.rate_record('login', first)
-allowed, retry = store.rate_allowed('login', second)
+for _ in range(config.RATE_LIMITS['login_request']['max']):
+    store.rate_record('login_request', '127.0.0.1')
+allowed, retry = store.rate_allowed('login_request', '127.0.0.1')
 print(json.dumps({'enabled': config.ALLOW_LOCAL_LOGIN_TESTING,
                   'sameKey': first == second, 'allowed': allowed,
-                  'retry': retry, 'max': config.RATE_LIMITS['login']['max']}))
+                  'retry': retry, 'max': config.RATE_LIMITS['login_request']['max']}))
 """
         result = json.loads(subprocess.check_output(
             [sys.executable, "-c", production_code], env=production_env,
             cwd=ROOT, text=True).strip())
         assert result == {
             "enabled": False,
-            "sameKey": True,
+            "sameKey": False,
             "allowed": False,
-            "retry": 300,
-            "max": 12,
+            "retry": 60,
+            "max": 40,
         }
         print("local login testing: PASS")
         return 0
