@@ -67,8 +67,7 @@ def backfill(connection, *, execute=False, now=""):
                   COALESCE(g.classifier_version,'') AS classifier_version,
                   COALESCE(g.eligibility_rule_version,'') AS eligibility_rule_version,
                   g.actual_graduation_date,g.expected_graduation_date,
-                  COALESCE(g.recruitment_cohort_labels,'[]') AS recruitment_cohort_labels,
-                  COALESCE(g.eligibility_evidence,'{}') AS eligibility_evidence
+                  COALESCE(g.eligibility_reason,'') AS eligibility_reason
              FROM jobs j LEFT JOIN job_graduate_eligibility g ON g.job_id=j.job_id
             ORDER BY j.job_id""").fetchall()]
     status_changes = []
@@ -84,8 +83,7 @@ def backfill(connection, *, execute=False, now=""):
         v2_missing = (
             str(job.get("classifier_version") or "") != public_contracts.GRADUATE_ELIGIBILITY_VERSION
             or str(job.get("eligibility_rule_version") or "") != public_contracts.GRADUATE_ELIGIBILITY_VERSION
-            or job.get("recruitment_cohort_labels") in (None, "", "[]")
-            or job.get("eligibility_evidence") in (None, "", "{}")
+            or not str(job.get("eligibility_reason") or "").strip()
         )
         if v2_missing:
             result = graduate_eligibility.classify(job)
