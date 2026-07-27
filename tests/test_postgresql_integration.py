@@ -203,9 +203,9 @@ def main():
     company_now = store.now_iso()
     company_connection.execute(
         """INSERT INTO employer_entities(
-             employer_id,canonical_name,created_at,updated_at)
-           VALUES(?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
-        (company_employer_id, base_job["company"], company_now, company_now),
+             employer_id,canonical_name,recruitment_regions,created_at,updated_at)
+           VALUES(?,?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
+        (company_employer_id, base_job["company"], '["上海"]', company_now, company_now),
     )
     company_connection.commit()
     company_connection.close()
