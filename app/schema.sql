@@ -1655,10 +1655,10 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   detail       TEXT
 );
 
--- 限流/冻结计数(基于 SQLite, 无 Redis)
+-- 限流计数(基于当前数据库后端, 无 Redis)
 CREATE TABLE IF NOT EXISTS rate_limits (
   id     INTEGER PRIMARY KEY AUTOINCREMENT,
-  bucket TEXT NOT NULL,        -- 动作(login/register/invite_redeem/api_page/api_write/api_job_detail/api_today/api_sources)
+  bucket TEXT NOT NULL,        -- 动作(login_request/login/register/invite_redeem/api_page/api_write/api_job_detail/api_today/api_sources)
   key    TEXT NOT NULL,        -- IP 或 user_id
   ts     TEXT NOT NULL
 );

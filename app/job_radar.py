@@ -26,6 +26,7 @@
   python job_radar.py data-fusion-report  # 生成来源重叠、公司合并、岗位去重报告
   python job_radar.py beta-audit          # 生成 Beta 数量、可见性和混合读取审计
   python job_radar.py beta-readiness-backfill [--dry-run]  # 回填公开契约派生字段
+  python job_radar.py provision-acceptance-accounts  # 幂等创建/更新三组固定验收账号
   python job_radar.py prepare-notifications     # 为 VIP 生成 HTML 邮件队列
   python job_radar.py send-notifications        # 发送到期的 HTML 邮件
 """
@@ -146,6 +147,8 @@ def main():
     p_contract = sub.add_parser(
         "beta-readiness-backfill", help="回填公司地点、岗位展示状态和资格 V2 派生字段")
     p_contract.add_argument("--dry-run", action="store_true")
+    sub.add_parser("provision-acceptance-accounts",
+                   help="幂等创建/更新三组固定验收账号；密码只从环境变量读取")
     p_curated = sub.add_parser("import-official-details",
                                help="导入公司/岗位/链接均匹配的官方详情证据清单")
     p_curated.add_argument("--registry", default=os.path.join(os.path.dirname(__file__),
@@ -190,6 +193,21 @@ def main():
         config.require_secrets()  # 建库也要求密钥(避免半启动)
         store.init_db()
         print("initdb ok:", config.DB_PATH)
+        return
+
+    if cmd == "provision-acceptance-accounts":
+        config.require_secrets()
+        import provision_test_accounts
+        summary = provision_test_accounts.provision_accounts()
+        print(
+            "acceptance account provisioning: "
+            f"created={summary['created']} updated={summary['updated']} "
+            f"unchanged={summary['unchanged']}"
+        )
+        for account in summary["accounts"]:
+            print(
+                " - {email} role={role} tier={membership_tier}".format(**account)
+            )
         return
 
     if cmd == "collect":

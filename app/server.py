@@ -7,8 +7,8 @@
   登录响应体不含 session_id(仅经 HttpOnly Cookie 下发); 写操作校验 CSRF。
 - 授权(验收 #10/#13): /jobs /today /profile /applications /job/<id> /sources 及所有 job 详情
   均要求登录; 未登录页面跳转 /login, API 返回 401; 未授权用户拿不到岗位数据/apply_url/来源。
-- 限流与冻结(验收 #11): 登录/注册/邀请赎回/分页读取均走 SQLite 计数限流, 连续失败触发冻结。
-- 审计(验收 #14): 异常分页、批量访问尝试、连续失败均写审计。
+- 限流(验收 #11): 登录/注册/邀请赎回/分页读取均走数据库滑动窗口计数。
+- 审计(验收 #14): 异常分页、批量访问尝试、连续失败均写审计；不冻结账号。
 """
 import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -403,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
         return s, False
 
     def _rate(self, bucket, key):
-        """检查限流并消费一次计数; 超限返回 (False, retry_after) 并审计失败(喂冻结)。
+        """检查限流并消费一次计数; 超限返回 (False, retry_after) 并审计失败。
         v4.2.1: 允许后立即 rate_record 消费一次计数, 修复读取端点计数长期为0。"""
         allowed, retry = store.rate_allowed(bucket, key)
         if not allowed:
@@ -1222,25 +1222,25 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/login":
                 email = str(p.get("email", "")).strip().lower()
                 pwd = str(p.get("password", ""))
-                login_rate_key = config.login_rate_key(ip, email)
-                ok, retry = self._rate("login", login_rate_key)
+                ok, retry = self._rate("login_request", ip)
                 if not ok:
                     return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
+                login_rate_key = config.login_rate_key(ip, email)
                 if not email or not pwd:
                     return _send_json(self, 400, {"error": "email_password_required"})
                 user = store.get_user_by_email(email)
                 if not user or not store.verify_password(user["user_id"], pwd):
-                    store.rate_record("login", login_rate_key)  # 失败额外计数(防爆破; _rate 已消费一次)
+                    allowed, retry = store.rate_allowed("login", login_rate_key)
+                    if not allowed:
+                        store.rate_note_failure("login", login_rate_key, ip=ip)
+                        return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
+                    store.rate_record("login", login_rate_key)
                     store.rate_note_failure("login", login_rate_key, ip=ip)
                     store.audit(None, None, "login_fail", detail=f"email={email}")
                     return _send_json(self, 401, {"error": "invalid_credentials"})  # 真实验证失败, 不区分账号/密码
                 if user.get("account_status") != "active":
                     return _send_json(self, 403, {"error":{"code":"account_disabled","message":"该账号已停用，请联系管理员"}})
-                if login_rate_key != ip:
-                    # Local acceptance accounts are isolated from one another;
-                    # a successful password check starts that account fresh.
-                    store.rate_reset("login", login_rate_key, ip=ip)
-                # v4.2.1: 登录成功不再手动 rate_record(_rate 已消费)
+                store.rate_reset("login", login_rate_key, ip=ip)
                 signed, csrf = store.create_session(user["user_id"],
                     str(p.get("device_id","web"))[:40], ip, self.headers.get("User-Agent",""))
                 return _send_json(self, 200, {"ok": True, "user_id": user["user_id"], "csrf_token": csrf},

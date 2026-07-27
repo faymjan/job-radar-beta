@@ -59,8 +59,7 @@ APP_BIND_HOST = os.environ.get("JOBRADAR_BIND", "0.0.0.0")
 ENABLE_JOBS_NEXT = os.environ.get("JOBRADAR_ENABLE_JOBS_NEXT", "1").strip() == "1"
 
 # Local browser acceptance may involve several accounts sharing 127.0.0.1.
-# The opt-in stays fail-closed unless all three gates are present. Production
-# continues to use the shared per-IP login bucket below.
+# The opt-in stays fail-closed unless all three gates are present.
 JOBRADAR_ENVIRONMENT = os.environ.get("JOBRADAR_ENVIRONMENT", "production").strip().lower()
 LOCAL_LOGIN_TEST_EMAILS = frozenset(
     value.strip().lower() for value in
@@ -74,14 +73,18 @@ ALLOW_LOCAL_LOGIN_TESTING = bool(
 
 
 def login_rate_key(ip, email):
-    """Return an isolated key only for explicitly allowlisted local accounts."""
+    """Return an account-scoped failure key without exposing the email."""
     normalized_ip = str(ip or "").strip().lower()
     normalized_email = str(email or "").strip().lower()
-    if (ALLOW_LOCAL_LOGIN_TESTING and normalized_ip in _LOCAL_BIND_HOSTS
-            and normalized_email in LOCAL_LOGIN_TEST_EMAILS):
-        digest = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()[:20]
-        return "local-login:" + normalized_ip + ":" + digest
-    return normalized_ip
+    if not normalized_email:
+        return normalized_ip
+    digest = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()[:20]
+    prefix = "local-login" if (
+        ALLOW_LOCAL_LOGIN_TESTING
+        and normalized_ip in _LOCAL_BIND_HOSTS
+        and normalized_email in LOCAL_LOGIN_TEST_EMAILS
+    ) else "login"
+    return prefix + ":" + normalized_ip + ":" + digest
 
 # ---------- 毕业生就业数据自主化 Feature Flags ----------
 # 分类与来源发现先写旁路证据；任何用户可见筛选、来源切换均默认关闭。
@@ -326,11 +329,12 @@ PUBLIC_SOURCE_CATALOG = [
      "url": "https://www.jobonline.cn/", "status": "research", "scope": "综合招聘"},
 ]
 
-# ---------- 限流 / 冻结(存入当前数据库后端, 无 Redis) ----------
+# ---------- 限流(存入当前数据库后端, 无 Redis) ----------
 # bucket: 动作; max: 窗口内最大次数; window: 滑动窗口秒数
 # 验收 #六: 列表/详情/今日/来源分页与读取分别限流; 降低每分钟可读条数; 限制连续翻页与详情遍历。
 RATE_LIMITS = {
-    "login":         {"max": 12,  "window": 300},    # 每 IP 每 5 分钟
+    "login_request": {"max": 40,  "window": 60},     # 每 IP 每分钟; 防异常机器高频请求
+    "login":         {"max": 12,  "window": 300},    # 每账号/IP 错误密码短窗口
     "register":      {"max": 5,   "window": 3600},   # 每 IP 每小时
     "invite_redeem": {"max": 5,   "window": 3600},   # 每 IP 每小时
     "api_write":     {"max": 40,  "window": 60},     # 每用户每分钟(写操作)
@@ -340,9 +344,6 @@ RATE_LIMITS = {
     "api_sources":   {"max": 30,  "window": 60},     # 每用户每分钟(来源状态)
     "sync_upload":   {"max": 20,  "window": 3600},   # 每 IP 每小时(客户端同步上传; 防滥用)
 }
-# 连续失败达到该次数 → 冻结该 bucket 一段时间(防止爆破/异常批量)
-FREEZE_THRESHOLD = 5
-FREEZE_SECONDS = 1800
 # 异常分页/批量读取判定: 单次请求 page_size 触顶且短时间内高频翻页
 ABUSE_PAGE_SIZE = 50        # 单次最大页
 DEFAULT_PAGE_SIZE = 20      # 默认每页
