@@ -162,7 +162,8 @@ def main():
             all(field in item for field in (
                 "needs_information", "qualification_status",
                 "qualification_unknown", "status_unknown",
-                "user_display_status"))
+                "user_display_status", "graduation_status",
+                "eligibility_result", "recruitment_cohort_labels"))
             for item in jobs["items"])
         assert jobs["publicContractVersion"] == "beta-public-v1"
         status, aggregates, _ = request(

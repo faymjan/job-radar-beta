@@ -122,6 +122,38 @@ The side table `job_graduate_eligibility` keeps the existing evidence and
 `UNKNOWN` is evidence uncertainty, not a reason to hide a job. The old boolean
 fields and audience enum remain unchanged for API and migration compatibility.
 
+The additive V2 evidence fields are exposed on job responses when available:
+
+```json
+{
+  "actual_graduation_date": "2021-06-30",
+  "expected_graduation_date": null,
+  "graduation_status": "GRADUATED",
+  "graduation_date_source": "candidate_profile",
+  "graduation_date_confidence": 0.99,
+  "graduation_cohort_year": 2021,
+  "months_since_graduation": 60,
+  "accepted_graduation_date_from": "2021-07-27",
+  "accepted_graduation_date_to": "2026-07-27",
+  "recruitment_cohort_labels": ["PAST_GRADUATE", "GRADUATED_0_5_YEARS"],
+  "min_experience_months": 12,
+  "max_experience_months": 36,
+  "accepts_current_students": false,
+  "accepts_fresh_graduates": true,
+  "accepts_past_graduates": true,
+  "eligibility_evidence": {},
+  "eligibility_result": "ELIGIBLE",
+  "eligibility_reason": "RULE_SIGNAL_MATCH"
+}
+```
+
+Graduation dates and work experience are calculated independently. A known
+actual date is used for elapsed months and the 0--5 year cohort label; an
+expected date is never treated as an already completed graduation. Missing
+dates remain `null`, missing booleans remain `null`, and evidence is retained
+as structured JSON for review. Migration `0012` is additive and can be safely
+rerun after `0011`.
+
 ## Endpoints and pagination
 
 All list totals are calculated before `LIMIT/OFFSET`. `page` is one-based and

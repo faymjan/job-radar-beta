@@ -6,11 +6,13 @@ Results are written to a side table and never change job visibility or status.
 import hashlib
 import json
 import re
+import datetime
 
 import store
+import public_contracts
 
 
-CLASSIFIER_VERSION = "graduate-eligibility-rules-v1"
+CLASSIFIER_VERSION = public_contracts.GRADUATE_ELIGIBILITY_VERSION
 
 FRESH_SIGNALS = (
     "应届毕业生", "当届毕业生", "应届", "校招", "校园招聘", "秋招", "春招", "补录",
@@ -70,6 +72,164 @@ def _experience(text):
         return years * 12, None
     match = re.search(r"(\d+)\s*年(?:以内|以下)", text)
     return (0, int(match.group(1)) * 12) if match else (None, None)
+
+
+def _parse_date(value):
+    """Parse explicit ISO/Chinese dates without guessing from job locations."""
+    if isinstance(value, (datetime.date, datetime.datetime)):
+        return value.date() if isinstance(value, datetime.datetime) else value
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = text.replace("年", "-").replace("月", "-").replace("日", "")
+    text = re.sub(r"[/.]", "-", text)
+    match = re.match(r"^(20\d{2})-(\d{1,2})(?:-(\d{1,2}))?", text)
+    if not match:
+        return None
+    try:
+        return datetime.date(int(match.group(1)), int(match.group(2)), int(match.group(3) or 1))
+    except ValueError:
+        return None
+
+
+def _date_from_text(text, patterns):
+    for pattern in patterns:
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            value = _parse_date(match.group(1))
+            if value:
+                return value
+    return None
+
+
+def _months_between(start, end):
+    months = (end.year - start.year) * 12 + end.month - start.month
+    if end.day < start.day:
+        months -= 1
+    return max(0, months)
+
+
+def _date_text(value):
+    return value.isoformat() if value else None
+
+
+def _graduation_v2(payload, text, years, fresh, previous, student,
+                   work_min, work_max, positive, negative, max_years):
+    """Derive date/cohort facts independently from work-experience facts."""
+    reference = (_parse_date(payload.get("as_of_date")) or
+                 _parse_date(payload.get("reference_date")) or datetime.date.today())
+    actual = _parse_date(payload.get("actual_graduation_date"))
+    expected = _parse_date(payload.get("expected_graduation_date"))
+    source = str(payload.get("graduation_date_source") or "").strip()
+    date_confidence = payload.get("graduation_date_confidence")
+    try:
+        date_confidence = max(0.0, min(1.0, float(date_confidence)))
+    except (TypeError, ValueError):
+        date_confidence = 0.0
+    if not actual:
+        actual = _date_from_text(text, (
+            r"(?:毕业于|已毕业于|实际毕业日期?[:：]?)\s*(20\d{2}[-/年]\d{1,2}(?:[-/月]\d{1,2})?)",
+        ))
+        if actual and not source:
+            source, date_confidence = "requirement_text", 0.70
+    if not expected:
+        expected = _date_from_text(text, (
+            r"(?:预计|将于|拟于|预期毕业日期?[:：]?)\s*(20\d{2}[-/年]\d{1,2}(?:[-/月]\d{1,2})?)",
+        ))
+        if expected and not source:
+            source, date_confidence = "requirement_text", 0.70
+    if (actual or expected) and not source:
+        source, date_confidence = "payload", 0.95
+    explicit_status = str(payload.get("graduation_status") or "").strip().upper()
+    if explicit_status not in {"CURRENT_STUDENT", "EXPECTED", "GRADUATED", "UNKNOWN"}:
+        if actual and actual <= reference:
+            graduation_status = "GRADUATED"
+        elif expected or actual:
+            graduation_status = "EXPECTED"
+        elif student:
+            graduation_status = "CURRENT_STUDENT"
+        else:
+            graduation_status = "UNKNOWN"
+    else:
+        graduation_status = explicit_status
+    cohort_year = (actual or expected).year if (actual or expected) else (
+        min(years) if years else None)
+    months_since = _months_between(actual, reference) if actual and actual <= reference else None
+
+    accepted_from = accepted_to = None
+    if years:
+        accepted_from = datetime.date(min(years), 1, 1)
+        accepted_to = datetime.date(max(years), 12, 31)
+    elif max_years is not None:
+        accepted_from = reference.replace(year=max(1900, reference.year - max_years))
+        accepted_to = reference
+    elif previous:
+        accepted_from = reference.replace(year=max(1900, reference.year - 5))
+        accepted_to = reference
+
+    labels = []
+    if student:
+        labels.append("CURRENT_STUDENT")
+    if fresh:
+        labels.append("FRESH_GRADUATE")
+    if previous:
+        labels.append("PAST_GRADUATE")
+    labels.extend(f"{year}_COHORT" for year in years)
+    if months_since is not None:
+        labels.append("GRADUATED_0_5_YEARS" if months_since <= 60 else "GRADUATED_OVER_5_YEARS")
+    labels = list(dict.fromkeys(labels))
+
+    date_bound = max_years * 12 if max_years is not None else 60
+    previous_date_ok = previous and (months_since is None or months_since <= date_bound)
+    status_map = public_contracts.classify_eligibility_statuses(
+        "FRESH_AND_PREVIOUS" if fresh and previous else
+        "FRESH_GRADUATE_ONLY" if fresh else
+        "PREVIOUS_GRADUATE_ONLY" if previous else
+        "CURRENT_STUDENT_ONLY" if student else "UNCERTAIN")
+    if previous and not previous_date_ok and months_since is not None:
+        status_map["previous_graduate_status"] = "NOT_ELIGIBLE"
+    overall = ("ELIGIBLE" if any(value == "ELIGIBLE" for value in status_map.values())
+               else "UNKNOWN" if all(value == "UNKNOWN" for value in status_map.values())
+               else "NOT_ELIGIBLE")
+    evidence = {
+        "positive": positive,
+        "negative": negative,
+        "graduation": {
+            "actual": _date_text(actual), "expected": _date_text(expected),
+            "status": graduation_status, "source": source,
+        },
+        "cohort_years": years,
+        "experience_months": {"min": work_min, "max": work_max},
+    }
+    if overall == "UNKNOWN":
+        reason = "NO_DECISIVE_GRADUATION_EVIDENCE"
+    elif months_since is not None and months_since > date_bound and previous:
+        reason = "GRADUATION_OUTSIDE_ACCEPTED_WINDOW"
+    elif years:
+        reason = "GRADUATION_COHORT_MATCH"
+    else:
+        reason = "RULE_SIGNAL_MATCH"
+    return {
+        "actual_graduation_date": _date_text(actual),
+        "expected_graduation_date": _date_text(expected),
+        "graduation_status": graduation_status,
+        "graduation_date_source": source,
+        "graduation_date_confidence": round(date_confidence, 4),
+        "graduation_cohort_year": cohort_year,
+        "months_since_graduation": months_since,
+        "accepted_graduation_date_from": _date_text(accepted_from),
+        "accepted_graduation_date_to": _date_text(accepted_to),
+        "recruitment_cohort_labels": labels,
+        "min_experience_months": work_min,
+        "max_experience_months": work_max,
+        "accepts_current_students": status_map["current_student_status"] == "ELIGIBLE" if status_map["current_student_status"] != "UNKNOWN" else None,
+        "accepts_fresh_graduates": status_map["fresh_graduate_status"] == "ELIGIBLE" if status_map["fresh_graduate_status"] != "UNKNOWN" else None,
+        "accepts_past_graduates": status_map["previous_graduate_status"] == "ELIGIBLE" if status_map["previous_graduate_status"] != "UNKNOWN" else None,
+        "eligibility_evidence": evidence,
+        "eligibility_result": overall,
+        "eligibility_reason": reason,
+        **status_map,
+    }
 
 
 def classify(payload):
@@ -139,6 +299,9 @@ def classify(payload):
         max_years = chinese.get(match.group(1))
         if max_years is None and match.group(1).isdigit():
             max_years = int(match.group(1))
+    v2 = _graduation_v2(
+        payload, text, years, fresh, previous, student, work_min, work_max,
+        positive, negative, max_years)
     return {
         "current_student_eligible": student,
         "fresh_graduate_eligible": fresh,
@@ -156,6 +319,9 @@ def classify(payload):
         "negative_evidence": negative,
         "review_required": not decisive or confidence < 0.70,
         "classifier_version": CLASSIFIER_VERSION,
+        "eligibility_status": v2["eligibility_result"],
+        **v2,
+        "eligibility_rule_version": public_contracts.GRADUATE_ELIGIBILITY_VERSION,
     }
 
 
@@ -163,7 +329,9 @@ def classify_job(job, connection=None):
     result = classify(job)
     source = {key: job.get(key) for key in (
         "job_id", "position", "requirements", "batch", "jiebie_years",
-        "raw_requirement_text", "raw_eligibility_text", "raw_announcement_text")}
+        "raw_requirement_text", "raw_eligibility_text", "raw_announcement_text",
+        "actual_graduation_date", "expected_graduation_date", "graduation_status",
+        "graduation_date_source", "graduation_date_confidence", "as_of_date")}
     input_hash = hashlib.sha256(
         json.dumps(source, ensure_ascii=False, sort_keys=True, default=str).encode()
     ).hexdigest()
@@ -177,9 +345,17 @@ def classify_job(job, connection=None):
              work_experience_min,work_experience_max,employment_status_requirements,
              eligibility_confidence,eligibility_positive_evidence,
              eligibility_negative_evidence,eligibility_review_required,
+             eligibility_status,fresh_graduate_status,previous_graduate_status,
+             current_student_status,eligibility_rule_version,
+             actual_graduation_date,expected_graduation_date,graduation_status,
+             graduation_date_source,graduation_date_confidence,graduation_cohort_year,
+             months_since_graduation,accepted_graduation_date_from,accepted_graduation_date_to,
+             recruitment_cohort_labels,min_experience_months,max_experience_months,
+             accepts_current_students,accepts_fresh_graduates,accepts_past_graduates,
+             eligibility_evidence,eligibility_result,eligibility_reason,
              raw_requirement_text,raw_eligibility_text,raw_announcement_text,
              classifier_version,input_hash,classified_at,updated_at)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(job_id) DO UPDATE SET
              current_student_eligible=excluded.current_student_eligible,
              fresh_graduate_eligible=excluded.fresh_graduate_eligible,
@@ -196,6 +372,29 @@ def classify_job(job, connection=None):
              eligibility_positive_evidence=excluded.eligibility_positive_evidence,
              eligibility_negative_evidence=excluded.eligibility_negative_evidence,
              eligibility_review_required=excluded.eligibility_review_required,
+             eligibility_status=excluded.eligibility_status,
+             fresh_graduate_status=excluded.fresh_graduate_status,
+             previous_graduate_status=excluded.previous_graduate_status,
+             current_student_status=excluded.current_student_status,
+             eligibility_rule_version=excluded.eligibility_rule_version,
+             actual_graduation_date=excluded.actual_graduation_date,
+             expected_graduation_date=excluded.expected_graduation_date,
+             graduation_status=excluded.graduation_status,
+             graduation_date_source=excluded.graduation_date_source,
+             graduation_date_confidence=excluded.graduation_date_confidence,
+             graduation_cohort_year=excluded.graduation_cohort_year,
+             months_since_graduation=excluded.months_since_graduation,
+             accepted_graduation_date_from=excluded.accepted_graduation_date_from,
+             accepted_graduation_date_to=excluded.accepted_graduation_date_to,
+             recruitment_cohort_labels=excluded.recruitment_cohort_labels,
+             min_experience_months=excluded.min_experience_months,
+             max_experience_months=excluded.max_experience_months,
+             accepts_current_students=excluded.accepts_current_students,
+             accepts_fresh_graduates=excluded.accepts_fresh_graduates,
+             accepts_past_graduates=excluded.accepts_past_graduates,
+             eligibility_evidence=excluded.eligibility_evidence,
+             eligibility_result=excluded.eligibility_result,
+             eligibility_reason=excluded.eligibility_reason,
              raw_requirement_text=excluded.raw_requirement_text,
              raw_eligibility_text=excluded.raw_eligibility_text,
              raw_announcement_text=excluded.raw_announcement_text,
@@ -212,11 +411,26 @@ def classify_job(job, connection=None):
          json.dumps(result["positive_evidence"], ensure_ascii=False),
          json.dumps(result["negative_evidence"], ensure_ascii=False),
          int(result["review_required"]),
+         result["eligibility_status"], result["fresh_graduate_status"],
+         result["previous_graduate_status"], result["current_student_status"],
+         result["eligibility_rule_version"],
+         result["actual_graduation_date"], result["expected_graduation_date"],
+         result["graduation_status"], result["graduation_date_source"],
+         result["graduation_date_confidence"], result["graduation_cohort_year"],
+         result["months_since_graduation"], result["accepted_graduation_date_from"],
+         result["accepted_graduation_date_to"],
+         json.dumps(result["recruitment_cohort_labels"], ensure_ascii=False),
+         result["min_experience_months"], result["max_experience_months"],
+         result["accepts_current_students"], result["accepts_fresh_graduates"],
+         result["accepts_past_graduates"],
+         json.dumps(result["eligibility_evidence"], ensure_ascii=False),
+         result["eligibility_result"], result["eligibility_reason"],
          str(job.get("raw_requirement_text") or job.get("requirements") or ""),
          str(job.get("raw_eligibility_text") or ""),
          str(job.get("raw_announcement_text") or job.get("announcement_text") or ""),
          CLASSIFIER_VERSION, input_hash, ts, ts),
     )
+    store.refresh_job_user_display_status(c, job["job_id"], ts)
     if connection is None:
         c.commit()
         c.close()
@@ -225,7 +439,12 @@ def classify_job(job, connection=None):
 
 def classify_all(limit=0):
     c = store.conn()
-    sql = "SELECT job_id,position,requirements,batch,jiebie_years FROM jobs ORDER BY job_id"
+    sql = ("SELECT jobs.job_id, jobs.position,jobs.requirements,jobs.batch,jobs.jiebie_years,"
+           "raw_requirement_text,raw_eligibility_text,raw_announcement_text,"
+           "g.actual_graduation_date,g.expected_graduation_date,g.graduation_status,"
+           "g.graduation_date_source,g.graduation_date_confidence "
+           "FROM jobs LEFT JOIN job_graduate_eligibility g ON g.job_id=jobs.job_id "
+           "ORDER BY jobs.job_id")
     params = ()
     if limit:
         sql += " LIMIT ?"

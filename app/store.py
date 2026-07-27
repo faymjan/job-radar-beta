@@ -486,10 +486,36 @@ def init_db():
             c.execute(f"ALTER TABLE job_graduate_eligibility ADD COLUMN {col} {ctype}")
         except Exception:
             pass
+    for col, ctype in (
+        ("actual_graduation_date", "TEXT"),
+        ("expected_graduation_date", "TEXT"),
+        ("graduation_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("graduation_date_source", "TEXT"),
+        ("graduation_date_confidence", "REAL NOT NULL DEFAULT 0"),
+        ("graduation_cohort_year", "INTEGER"),
+        ("months_since_graduation", "INTEGER"),
+        ("accepted_graduation_date_from", "TEXT"),
+        ("accepted_graduation_date_to", "TEXT"),
+        ("recruitment_cohort_labels", "TEXT NOT NULL DEFAULT '[]'"),
+        ("min_experience_months", "INTEGER"),
+        ("max_experience_months", "INTEGER"),
+        ("accepts_current_students", "INTEGER"),
+        ("accepts_fresh_graduates", "INTEGER"),
+        ("accepts_past_graduates", "INTEGER"),
+        ("eligibility_evidence", "TEXT NOT NULL DEFAULT '{}'"),
+        ("eligibility_result", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("eligibility_reason", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE job_graduate_eligibility ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
     for statement in (
         "CREATE INDEX IF NOT EXISTS idx_employer_public_location ON employer_entities(public_quality_status,company_location_type,employer_id)",
         "CREATE INDEX IF NOT EXISTS idx_jobs_user_display_status ON jobs(user_display_status,user_display_status_version,job_id)",
         "CREATE INDEX IF NOT EXISTS idx_job_graduate_v2_status ON job_graduate_eligibility(eligibility_status,eligibility_rule_version,job_id)",
+        "CREATE INDEX IF NOT EXISTS idx_job_graduate_v2_dates ON job_graduate_eligibility(graduation_status,graduation_cohort_year,job_id)",
+        "CREATE INDEX IF NOT EXISTS idx_job_graduate_v2_acceptance ON job_graduate_eligibility(accepts_fresh_graduates,accepts_past_graduates,accepts_current_students,job_id)",
     ):
         try:
             c.execute(statement)
@@ -1190,7 +1216,13 @@ def _with_opportunity_visibility_fields(target):
     c = conn()
     eligibility = c.execute(
         "SELECT audience_type,eligibility_status,fresh_graduate_status,"
-        "previous_graduate_status,current_student_status FROM job_graduate_eligibility WHERE job_id=?",
+        "previous_graduate_status,current_student_status,actual_graduation_date,"
+        "expected_graduation_date,graduation_status,graduation_date_source,"
+        "graduation_date_confidence,graduation_cohort_year,months_since_graduation,"
+        "accepted_graduation_date_from,accepted_graduation_date_to,recruitment_cohort_labels,"
+        "min_experience_months,max_experience_months,accepts_current_students,"
+        "accepts_fresh_graduates,accepts_past_graduates,eligibility_evidence,"
+        "eligibility_result,eligibility_reason FROM job_graduate_eligibility WHERE job_id=?",
         (root_job_id,),
     ).fetchone()
     c.close()
@@ -1213,6 +1245,17 @@ def _with_opportunity_visibility_fields(target):
         if str(eligibility.get("eligibility_status") or "") in public_contracts.ELIGIBILITY_STATUSES:
             target["eligibility_status"] = str(eligibility["eligibility_status"])
     target.update(v2)
+    if eligibility:
+        for key in (
+            "actual_graduation_date", "expected_graduation_date", "graduation_status",
+            "graduation_date_source", "graduation_date_confidence", "graduation_cohort_year",
+            "months_since_graduation", "accepted_graduation_date_from",
+            "accepted_graduation_date_to", "recruitment_cohort_labels",
+            "min_experience_months", "max_experience_months", "accepts_current_students",
+            "accepts_fresh_graduates", "accepts_past_graduates", "eligibility_evidence",
+            "eligibility_result", "eligibility_reason",
+        ):
+            target[key] = eligibility[key]
     return target
 
 
@@ -4689,7 +4732,18 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
         COALESCE(g.eligibility_status,'UNKNOWN') AS eligibility_status,
         COALESCE(g.fresh_graduate_status,'UNKNOWN') AS fresh_graduate_status,
         COALESCE(g.previous_graduate_status,'UNKNOWN') AS previous_graduate_status,
-        COALESCE(g.current_student_status,'UNKNOWN') AS current_student_status"""
+        COALESCE(g.current_student_status,'UNKNOWN') AS current_student_status,
+        g.actual_graduation_date,g.expected_graduation_date,
+        COALESCE(g.graduation_status,'UNKNOWN') AS graduation_status,
+        g.graduation_date_source,g.graduation_date_confidence,
+        g.graduation_cohort_year,g.months_since_graduation,
+        g.accepted_graduation_date_from,g.accepted_graduation_date_to,
+        COALESCE(g.recruitment_cohort_labels,'[]') AS recruitment_cohort_labels,
+        g.min_experience_months,g.max_experience_months,
+        g.accepts_current_students,g.accepts_fresh_graduates,g.accepts_past_graduates,
+        COALESCE(g.eligibility_evidence,'{}') AS eligibility_evidence,
+        COALESCE(g.eligibility_result,'UNKNOWN') AS eligibility_result,
+        COALESCE(g.eligibility_reason,'') AS eligibility_reason"""
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
         LEFT JOIN job_translations t ON t.job_id=opp.job_id

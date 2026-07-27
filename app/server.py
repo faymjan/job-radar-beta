@@ -58,6 +58,18 @@ def _job_public(job, include_internal=False):
     if isinstance(out.get("skills"), str):
         try: out["skills"] = json.loads(out.get("skills") or "[]")
         except Exception: out["skills"] = []
+    if isinstance(out.get("recruitment_cohort_labels"), str):
+        try: out["recruitment_cohort_labels"] = json.loads(
+            out.get("recruitment_cohort_labels") or "[]")
+        except Exception: out["recruitment_cohort_labels"] = []
+    if isinstance(out.get("eligibility_evidence"), str):
+        try: out["eligibility_evidence"] = json.loads(
+            out.get("eligibility_evidence") or "{}")
+        except Exception: out["eligibility_evidence"] = {}
+    for key in ("accepts_current_students", "accepts_fresh_graduates",
+                "accepts_past_graduates"):
+        if key in out and out[key] is not None:
+            out[key] = bool(out[key])
     out["company_nature"] = store.extract_company_nature(out.get("industry") or "", out.get("company_nature") or "")
     out["industry"] = store.clean_industry_label(out.get("industry") or "")
     out["facts_verified"] = bool(
