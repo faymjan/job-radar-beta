@@ -12,7 +12,7 @@ defineEmits<{ intend: []; external: [] }>()
     <button v-if="canIntend" class="button secondary" :disabled="disabled" @click="$emit('intend')">
       <Heart :size="18" />加入想投
     </button>
-    <span v-else class="unavailable">具体岗位未公开，暂不能记录投递状态</span>
+    <span v-else class="unavailable">该记录暂不支持投递跟踪，请通过公开链接投递</span>
     <a v-if="url" class="button" :href="url" target="_blank" rel="noopener noreferrer" @click="$emit('external')">
       查看公开招聘页面<ExternalLink :size="17" />
     </a>

@@ -7,6 +7,14 @@ describe('job presentation', () => {
     expect(positionFragments('产品经理，算法工程师；运营实习生')).toEqual(['产品经理', '算法工程师', '运营实习生'])
   })
 
+  it('never renders "未公开/待补充" placeholders for missing public fields', () => {
+    expect(displayPositionTitle({ job_id: '1', company: 'A', position: '具体岗位未公开', position_scope: '2027 届校园招聘' })).toBe('2027 届校园招聘')
+    expect(displayPositionTitle({ job_id: '2', company: 'A', position: '详见官网', direction: '技术类' })).toBe('技术类')
+    expect(displayPositionTitle({ job_id: '3', company: 'A', position: '' })).toBe('在招岗位')
+    expect(displayPositionSummary({ job_id: '4', company: 'A', position: '详见官网' })).toBe('')
+    expect(displayCompanyName({ company: '', position: '产品经理' })).toBe('')
+  })
+
   it('turns matching evidence into short scan-friendly facts', () => {
     expect(evidenceItems('方向契合关键词: 人工智能、AI、海外产品')).toEqual(['人工智能', 'AI', '海外产品'])
   })

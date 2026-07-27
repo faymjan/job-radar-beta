@@ -115,9 +115,10 @@ describe('public company detail experience', () => {
     expect(wrapper.find('select').exists()).toBe(false)
   })
 
-  it('provides a clear return link to the company catalog', async () => {
+  it('provides a clear return control to the company catalog', async () => {
     const { wrapper } = await mountPage()
     expect(wrapper.get('.back-link').text()).toContain('返回公司库')
-    expect(wrapper.get('.back-link').attributes('href')).toBe('/jobs-next/companies')
+    // 返回控件保留浏览器历史语义（有历史则 back），不再是固定 href 链接。
+    expect(wrapper.get('.back-link').element.tagName).toBe('BUTTON')
   })
 })

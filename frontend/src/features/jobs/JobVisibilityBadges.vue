@@ -1,14 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Job } from '../../types'
 
-defineProps<{ job: Job }>()
+const props = defineProps<{ job: Job }>()
+
+// 每条岗位最多展示一个用户可理解的汇总状态，按影响程度取优先级最高的一项。
+const summary = computed(() => {
+  if (props.job.needs_information) return { text: '部分信息待官方公开', tone: 'needs-information' }
+  if (props.job.qualification_unknown) return { text: '报名资格以官网为准', tone: 'qualification-unknown' }
+  if (props.job.status_unknown) return { text: '招聘状态以官网为准', tone: 'status-unknown' }
+  return null
+})
 </script>
 
 <template>
-  <div v-if="job.needs_information || job.qualification_unknown || job.status_unknown" class="visibility-badges" aria-label="岗位信息状态">
-    <span v-if="job.needs_information" class="needs-information">信息待补充</span>
-    <span v-if="job.qualification_unknown" class="qualification-unknown">资格待确认</span>
-    <span v-if="job.status_unknown" class="status-unknown">状态待确认</span>
+  <div v-if="summary" class="visibility-badges" aria-label="岗位信息状态">
+    <span :class="summary.tone">{{ summary.text }}</span>
   </div>
 </template>
 

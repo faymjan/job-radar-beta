@@ -10,7 +10,10 @@ describe('job components', () => {
     const wrapper = mount(JobCard, { props: { job: { job_id: 'j1', company: '3M', position: 'Engineer' }, selected: false } })
     expect(wrapper.text()).not.toContain('undefined')
     expect(wrapper.text()).not.toContain('null')
-    expect(wrapper.text()).toContain('工作地点未公开')
+    // 缺失字段必须直接隐藏，不允许出现“未公开/未注明/待补充”占位。
+    expect(wrapper.text()).not.toContain('未公开')
+    expect(wrapper.text()).not.toContain('未注明')
+    expect(wrapper.find('.location-cell').text()).toBe('')
     expect(wrapper.text()).toContain('岗位详情')
     expect(wrapper.find('.match').exists()).toBe(false)
   })
@@ -143,10 +146,50 @@ describe('job components', () => {
   })
 
   it('hides source metadata from normal detail views', () => {
-    const wrapper = mount(JobDetailPanel, { props: { loading: false, isAdmin: false, detail: { job: { job_id: 'j1', company: '3M', position: 'Engineer', sources: ['internal-source'], requirements: '负责产品规划' } } } })
+    const wrapper = mount(JobDetailPanel, { props: { loading: false, detail: { job: { job_id: 'j1', company: '3M', position: 'Engineer', sources: ['internal-source'], requirements: '负责产品规划' } } } })
     expect(wrapper.text()).toContain('职位描述与任职要求')
     expect(wrapper.text()).not.toContain('internal-source')
     expect(wrapper.text()).not.toContain('来源归并')
+  })
+
+  it('never renders governance metadata or internal ids in the job detail for any role', () => {
+    const wrapper = mount(JobDetailPanel, {
+      props: {
+        loading: false,
+        detail: {
+          job: {
+            job_id: 'internal-job-id-99',
+            company: '示例公司',
+            position: '产品经理',
+            sources: ['internal-source'],
+            information_reason: 'mapping pending',
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).not.toContain('管理员数据治理信息')
+    expect(wrapper.text()).not.toContain('岗位 ID')
+    expect(wrapper.text()).not.toContain('internal-job-id-99')
+    expect(wrapper.text()).not.toContain('mapping pending')
+    expect(wrapper.text()).not.toContain('信息置信度')
+  })
+
+  it('shows at most one user-readable pending summary per job', () => {
+    const wrapper = mount(JobCard, {
+      props: {
+        job: {
+          job_id: 'j-pending',
+          company: '示例公司',
+          position: '产品经理',
+          needs_information: true,
+          qualification_unknown: true,
+          status_unknown: true,
+        },
+        selected: false,
+      },
+    })
+    expect(wrapper.findAll('.visibility-badges span')).toHaveLength(1)
+    expect(wrapper.find('.visibility-badges').text()).toBe('部分信息待官方公开')
   })
 
   it('keeps internal collection governance copy out of the public job detail', () => {
@@ -255,7 +298,8 @@ describe('job components', () => {
       },
     })
     expect(wrapper.text()).toContain('2027 届校园招聘')
-    expect(wrapper.text()).toContain('暂不能记录投递状态')
+    expect(wrapper.text()).not.toContain('未公开')
+    expect(wrapper.text()).toContain('暂不支持投递跟踪')
     expect(wrapper.text()).toContain('这条招聘信息没有被删除')
     expect(wrapper.find('.resume-optimize').exists()).toBe(false)
     expect(wrapper.find('textarea').exists()).toBe(false)

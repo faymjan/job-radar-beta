@@ -5,7 +5,7 @@ export const isPlaceholderPosition = (position?: string) => !position
 
 export const displayPositionTitle = (job: Job) => {
   if (job.record_kind === 'collection') return '招聘岗位范围（待细分）'
-  if (isPlaceholderPosition(job.position)) return '具体岗位未公开'
+  if (isPlaceholderPosition(job.position)) return (job.position_scope || job.direction || '').trim() || '在招岗位'
   return job.position
 }
 
@@ -15,7 +15,9 @@ export const displayPositionSummary = (job: Job) => {
     if (roles.length > 1) return `包含 ${roles.length} 个岗位方向 · ${roles.slice(0, 2).join('、')}`
     return job.direction || '包含多个岗位，请进入详情查看'
   }
-  if (isPlaceholderPosition(job.position)) return job.position_scope || job.direction || '招聘范围未公开'
+  // Placeholder positions surface position_scope/direction as the title itself,
+  // so the summary stays empty to avoid duplicated text (and never renders "未公开").
+  if (isPlaceholderPosition(job.position)) return ''
   const direction = (job.direction || '').trim()
   if (!direction || /^(招聘中|开放中|在招|公开招聘)$/.test(direction)) return ''
   const normalized = (value?: string) => (value || '').replace(/[\s/·｜|、，,（）()\-]/g, '').toLowerCase()
@@ -33,7 +35,7 @@ export const canTrackApplication = (job: Job) => job.opening_quality !== 'unpubl
 
 export const displayCompanyName = (job: Pick<Job, 'company' | 'position'>) => {
   const company = (job.company || '').trim()
-  if (!company) return '企业未公开'
+  if (!company) return ''
   const position = (job.position || '').trim()
   if (position.length >= 3) {
     const overlap = company.indexOf(position)

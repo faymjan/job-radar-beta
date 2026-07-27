@@ -4,7 +4,7 @@ import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
-const props = defineProps<{ job: Job; selected: boolean; isAdmin?: boolean; isVip?: boolean }>()
+const props = defineProps<{ job: Job; selected: boolean; isVip?: boolean }>()
 defineEmits<{
   select: [Job]
   prefetch: [Job]
@@ -24,7 +24,7 @@ const deadline = (status?: string) => ({
 const targetYears = () => [
   props.job.education_text,
   props.job.jiebie_years?.length ? `${props.job.jiebie_years.join(' / ')} 届` : '',
-].filter(Boolean).join(' · ') || '招聘对象未公开'
+].filter(Boolean).join(' · ')
 
 const score = () => typeof props.job.match?.overall_score === 'number'
   ? Math.round(props.job.match.overall_score)
@@ -52,7 +52,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
     <button
       class="main"
       type="button"
-      :aria-label="`查看${displayCompany()} ${job.position || '职位名称待补充'}详情`"
+      :aria-label="`查看${displayCompany()} ${displayPositionTitle(job)}详情`"
       @click="$emit('select', job)"
     >
       <div class="job-row" :class="{ 'no-match': !hasMatch() }">
@@ -63,7 +63,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
           </div>
           <div class="role-heading">
             <div><h3>{{ displayPositionTitle(job) }}</h3><small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small></div>
-            <span class="salary">{{ job.salary_text || '薪资未公开' }}</span>
+            <span v-if="job.salary_text" class="salary">{{ job.salary_text }}</span>
           </div>
           <JobVisibilityBadges :job="job" />
           <p v-if="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</p>
@@ -77,22 +77,26 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
         </div>
 
         <div class="cell location-cell">
-          <span class="cell-label">工作地点</span>
-          <strong>{{ job.location || '未公开' }}</strong>
-          <p v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</p>
+          <template v-if="job.location">
+            <span class="cell-label">工作地点</span>
+            <strong>{{ job.location }}</strong>
+            <p v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</p>
+          </template>
         </div>
 
         <div class="cell target-cell">
-          <span class="cell-label">批次 · 学历/对象</span>
-          <strong>{{ job.batch || '批次未公开' }}</strong>
-          <p>{{ targetYears() }}</p>
+          <template v-if="job.batch || targetYears()">
+            <span class="cell-label">批次 · 学历/对象</span>
+            <strong v-if="job.batch">{{ job.batch }}</strong>
+            <p v-if="targetYears()">{{ targetYears() }}</p>
+          </template>
         </div>
 
         <div class="cell deadline-cell">
           <span class="cell-label">截止</span>
           <strong>{{ deadline(job.deadline_status) }}</strong>
           <p v-if="job.days_left != null">剩 {{ job.days_left }} 天</p>
-          <p v-else>{{ job.deadline_at || '日期未公开' }}</p>
+          <p v-else-if="job.deadline_at">{{ job.deadline_at }}</p>
         </div>
       </div>
 
@@ -110,7 +114,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
     <div class="actions">
       <ApplicationStatusMenu v-if="canTrackApplication(job)"
         :model-value="job.applicationStatus"
-        :label="`更新${displayCompany()} ${job.position || '职位名称待补充'}投递状态`"
+        :label="`更新${displayCompany()} ${displayPositionTitle(job)}投递状态`"
         @change="$emit('status', job, $event)"
       />
       <span v-else class="collection-action">{{ job.opening_quality === 'pending_split' ? '岗位范围已公开 · 拆分中' : '具体岗位公开后可跟进' }}</span>

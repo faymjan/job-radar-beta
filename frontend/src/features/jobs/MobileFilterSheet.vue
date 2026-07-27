@@ -4,7 +4,7 @@ import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, Di
 import type { JobFilterOptions, JobFilters } from '../../types'
 import FilterSidebar from './FilterSidebar.vue'
 
-defineProps<{ open: boolean; modelValue: JobFilters; options?: JobFilterOptions; total: number; isAdmin?: boolean; isVip?: boolean }>()
+defineProps<{ open: boolean; modelValue: JobFilters; options?: JobFilterOptions; total: number; isVip?: boolean }>()
 defineEmits<{ 'update:open': [boolean]; 'update:modelValue': [JobFilters] }>()
 </script>
 
@@ -18,7 +18,6 @@ defineEmits<{ 'update:open': [boolean]; 'update:modelValue': [JobFilters] }>()
         <FilterSidebar
           :model-value="modelValue"
           :options="options"
-          :is-admin="isAdmin"
           :is-vip="isVip"
           @update:model-value="$emit('update:modelValue', $event)"
         />

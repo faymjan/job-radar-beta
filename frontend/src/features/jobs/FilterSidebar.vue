@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { JobFilterOptions, JobFilters } from '../../types'
 
-const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isAdmin?: boolean; isVip?: boolean }>()
+const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isVip?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JobFilters] }>()
 const set = (key: keyof JobFilters, value: string) => emit('update:modelValue', { ...props.modelValue, [key]: value, page: 1 })
 const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'complete', scope: 'opportunities' })
@@ -44,10 +44,6 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
       </div>
     </section>
 
-    <section v-if="isAdmin" class="admin-only">
-      <h3>管理员</h3>
-      <label>数据源<select class="field" :value="modelValue.source" @change="set('source', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="ncss">国家大学生就业服务平台</option><option value="wps_summary">WPS·求职信息汇总</option><option value="td1">腾讯文档·2027校招</option><option value="td_spring26">腾讯文档·2026春招</option><option value="wps_foreign_june">WPS·外企六月</option><option value="fs24">飞书·24–26届</option><option value="xiaolin">飞书·小林岗位表</option><option value="td4">腾讯文档·2027秋招</option><option value="wps_foreign_july">WPS·外企七月</option></select></label>
-    </section>
   </aside>
 </template>
 

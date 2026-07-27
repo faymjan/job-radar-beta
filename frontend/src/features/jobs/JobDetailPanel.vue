@@ -6,7 +6,7 @@ import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
-const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isAdmin?: boolean; isVip?: boolean }>()
+const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
 defineEmits<{
   intend: []
   status: [ApplicationStatus]
@@ -32,13 +32,13 @@ const dateText = (value?: string) => value ? value.split('T')[0] : ''
 
 const target = computed(() => {
   const job = props.detail?.job
-  if (!job) return '未注明'
+  if (!job) return ''
   const years = job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
-  return [job.batch, years].filter(Boolean).join(' · ') || '未注明'
+  return [job.batch, years].filter(Boolean).join(' · ')
 })
 const targetYears = computed(() => props.detail?.job.jiebie_years?.length
   ? `${props.detail.job.jiebie_years.join(' / ')} 届`
-  : '未公开')
+  : '')
 
 const score = computed(() => typeof props.detail?.match?.overall_score === 'number'
   ? Math.round(props.detail.match.overall_score)
@@ -48,17 +48,17 @@ const providedFacts = computed(() => props.detail?.match?.capability_evidence?.p
 const inferredFacts = computed(() => props.detail?.match?.capability_evidence?.ai_inferred || [])
 const riskEvidence = computed(() => inferredFacts.value.filter(item => /不足|偏低|低置信|缺少|待核验|冲突|不符/.test(item)))
 const positiveEvidence = computed(() => inferredFacts.value.filter(item => !riskEvidence.value.includes(item)))
-const recordLabel = computed(() => ({ atomic: '结构清晰', collection: '多岗位合集', unresolved: '待整理' }[props.detail?.job.record_kind || 'unresolved']))
 const isPlaceholderPosition = computed(() => placeholderPosition(props.detail?.job.position))
 const positionTitle = computed(() => {
   const job = props.detail?.job
-  if (!job || isPlaceholderPosition.value) return '具体岗位未公开'
+  if (!job) return ''
   if (job.record_kind === 'collection') return '多岗位招聘合集'
+  if (isPlaceholderPosition.value) return (job.position_scope || job.direction || '').trim() || '在招岗位'
   return job.position
 })
 const positionSummary = computed(() => {
   const job = props.detail?.job
-  if (!job) return '招聘范围未收录'
+  if (!job) return ''
   return displayPositionSummary(job)
 })
 const collectionPositions = computed(() => positionFragments(props.detail?.job.position).slice(0, 8))
@@ -82,7 +82,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
 
     <article v-else>
       <header class="detail-head">
-        <p class="eyebrow">{{ displayCompanyName(detail.job) }}</p>
+        <p v-if="displayCompanyName(detail.job)" class="eyebrow">{{ displayCompanyName(detail.job) }}</p>
         <p v-if="detail.job.company_zh && detail.job.company_zh !== detail.job.company" class="company-zh">{{ detail.job.company_zh }}</p>
         <div class="detail-title-row">
           <h2>{{ positionTitle }}</h2>
@@ -90,12 +90,12 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
         </div>
         <p v-if="detail.job.position_zh && detail.job.position_zh !== detail.job.position" class="position-zh">{{ detail.job.position_zh }}</p>
         <div class="headline-meta">
-          <span class="location-meta">
-            {{ detail.job.location || '地点未注明' }}
+          <span v-if="detail.job.location" class="location-meta">
+            {{ detail.job.location }}
             <small v-if="detail.job.location_zh && detail.job.location_zh !== detail.job.location">{{ detail.job.location_zh }}</small>
           </span>
           <span v-if="detail.job.record_kind !== 'collection' && positionSummary">{{ positionSummary }}</span>
-          <span>{{ target }}</span>
+          <span v-if="target">{{ target }}</span>
           <span v-if="detail.job.employment_type" class="violet">{{ detail.job.employment_type }}</span>
           <span v-if="detail.job.education_text" class="orange">{{ detail.job.education_text }}</span>
         </div>
@@ -156,22 +156,20 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
       <section class="structured">
         <div class="section-title">
           <div><span>02</span><h3>职位概览</h3></div>
-          <small v-if="isAdmin">{{ detail.job.sources?.length || 0 }} 个来源归并</small>
         </div>
         <dl class="overview-list">
-          <div><dt>工作地点</dt><dd>{{ detail.job.location || '未公开' }}</dd></div>
+          <div v-if="detail.job.location"><dt>工作地点</dt><dd>{{ detail.job.location }}</dd></div>
           <div v-if="detail.job.direction || detail.job.position_scope"><dt>岗位方向</dt><dd>{{ detail.job.direction || detail.job.position_scope }}</dd></div>
-          <div><dt>所属行业</dt><dd>{{ detail.job.industry || '未公开' }}</dd></div>
-          <div><dt>企业性质</dt><dd>{{ detail.job.company_nature || '未公开' }}</dd></div>
-          <div><dt>招聘批次</dt><dd>{{ detail.job.batch || '未公开' }}</dd></div>
-          <div><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
+          <div v-if="detail.job.industry"><dt>所属行业</dt><dd>{{ detail.job.industry }}</dd></div>
+          <div v-if="detail.job.company_nature"><dt>企业性质</dt><dd>{{ detail.job.company_nature }}</dd></div>
+          <div v-if="detail.job.batch"><dt>招聘批次</dt><dd>{{ detail.job.batch }}</dd></div>
+          <div v-if="targetYears"><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
           <div><dt>截止时间</dt><dd>{{ dateText(detail.job.deadline_at) || deadline(detail.job.deadline_status) }}</dd></div>
           <div v-if="detail.job.employment_type"><dt>用工类型</dt><dd>{{ detail.job.employment_type }}</dd></div>
           <div v-if="detail.job.education_text"><dt>学历要求</dt><dd>{{ detail.job.education_text }}</dd></div>
           <div v-if="detail.job.experience_text"><dt>经验要求</dt><dd>{{ detail.job.experience_text }}</dd></div>
           <div v-if="detail.job.salary_text"><dt>薪酬信息</dt><dd class="salary-value">{{ detail.job.salary_text }}</dd></div>
           <div v-if="detail.job.date_posted"><dt>发布日期</dt><dd>{{ detail.job.date_posted.slice(0, 10) }}</dd></div>
-          <div v-if="detail.match?.info_confidence"><dt>信息置信度</dt><dd>{{ detail.match.info_confidence }}</dd></div>
         </dl>
       </section>
 
@@ -266,7 +264,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
         <label>当前状态</label>
         <ApplicationStatusMenu
           :model-value="detail.application?.status"
-          :label="`更新${displayCompanyName(detail.job)} ${detail.job.position || '职位名称待补充'}投递状态`"
+          :label="`更新${displayCompanyName(detail.job)} ${positionTitle}投递状态`"
           @change="$emit('status', $event)"
         />
         <label for="job-note">我的备注</label>
@@ -279,20 +277,6 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
         <p>这条招聘信息没有被删除；系统会继续核查并在获得可验证的岗位名称后拆分成独立岗位。</p>
       </section>
 
-      <details v-if="isAdmin" class="sources">
-        <summary>管理员数据治理信息</summary>
-        <dl class="governance-list">
-          <div><dt>记录结构</dt><dd>{{ recordLabel }}</dd></div>
-          <div><dt>字段状态</dt><dd>{{ detail.job.facts_verified ? '公司字段已有核验依据' : '部分企业字段未公开' }}</dd></div>
-          <div v-if="detail.job.information_reason"><dt>缺失原因</dt><dd>{{ detail.job.information_reason }}</dd></div>
-          <div v-if="detail.job.recommendation_target === 'opening'"><dt>岗位边界</dt><dd>{{ detail.job.opening_quality === 'verified' ? '岗位名称已经人工核验' : '来自原招聘主题，仍以官网为准' }}</dd></div>
-        </dl>
-        <div class="source-tags">
-          <span v-for="source in detail.job.sources" :key="source">{{ source }}</span>
-          <span v-if="!detail.job.sources?.length">未收录内部来源记录</span>
-        </div>
-        <p class="muted">岗位 ID：{{ detail.job.job_id }}</p>
-      </details>
     </article>
   </aside>
 </template>
@@ -412,13 +396,6 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .tracking label { color: var(--text-muted); font-size: 12px; }
 .tracking :deep(.status) { width: 100%; max-width: none; }
 .save { justify-self: start; }
-.sources summary { color: var(--primary); cursor: pointer; font-weight: 700; }
-.governance-list { display: grid; gap: 6px; margin: 12px 0; }
-.governance-list div { display: grid; grid-template-columns: 78px 1fr; gap: 10px; padding: 8px 10px; border-radius: 7px; background: var(--surface-subtle); }
-.governance-list dt { color: var(--text-muted); font-size: 10px; }
-.governance-list dd { margin: 0; color: var(--text-secondary); font-size: 11px; }
-.source-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.source-tags span { padding: 3px 7px; border-radius: 4px; background: var(--primary-soft); color: var(--primary); font-size: 11px; }
 
 @media (max-width: 768px) {
   .panel { position: static; height: auto; border-radius: 0; box-shadow: none; }

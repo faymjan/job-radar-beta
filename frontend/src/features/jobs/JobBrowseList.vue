@@ -14,7 +14,7 @@ defineEmits<{
 
 const target = (job: Job) => {
   const years = job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
-  return [job.batch, years].filter(Boolean).join(' · ') || '对象未注明'
+  return [job.batch, years].filter(Boolean).join(' · ')
 }
 const deadline = (job: Job) => ({
   ROLLING: '长期有效', UNKNOWN: '截止待确认', OPEN: '开放中', CLOSING_SOON: '即将截止',
@@ -46,17 +46,17 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
             <small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small>
           </div>
           <div class="headline-side">
-            <strong class="salary">{{ job.salary_text || '薪资未公开' }}</strong>
+            <strong v-if="job.salary_text" class="salary">{{ job.salary_text }}</strong>
             <span :class="['decision', statusTone(job)]">{{ statusLabel(job) }}</span>
           </div>
         </div>
         <div class="facts" aria-label="岗位关键条件">
-          <span>
+          <span v-if="job.location">
             <MapPin :size="15" aria-hidden="true" />
-            <span class="location-copy">{{ job.location || '地点未注明' }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
+            <span class="location-copy">{{ job.location }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
           </span>
-          <span><UsersRound :size="15" aria-hidden="true" />{{ target(job) }}</span>
-          <span><GraduationCap :size="15" aria-hidden="true" />{{ job.education_text || '学历未注明' }}</span>
+          <span v-if="target(job)"><UsersRound :size="15" aria-hidden="true" />{{ target(job) }}</span>
+          <span v-if="job.education_text"><GraduationCap :size="15" aria-hidden="true" />{{ job.education_text }}</span>
           <span :class="{ urgent: ['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '') }">
             <Clock3 :size="15" aria-hidden="true" />{{ deadline(job) }}<template v-if="job.days_left != null"> · {{ job.days_left }}天</template>
           </span>
@@ -79,7 +79,7 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
       <footer>
         <ApplicationStatusMenu v-if="canTrackApplication(job)"
           :model-value="job.applicationStatus"
-          :label="`更新${displayCompanyName(job)} ${job.position || '职位名称待补充'}投递状态`"
+          :label="`更新${displayCompanyName(job)} ${displayPositionTitle(job)}投递状态`"
           @change="$emit('status', job, $event)"
         />
         <span v-else class="choose-opening">{{ job.opening_quality === 'pending_split' ? '已公开岗位范围 · 拆分中' : '等待上游公开具体岗位' }}</span>

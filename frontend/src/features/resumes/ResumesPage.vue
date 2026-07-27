@@ -253,7 +253,7 @@ const printCurrent = () => { if (currentExport.value) printResumeDocument(curren
                     @click="chooseTargetJob(job.job_id, job.company, job.position)"
                   >
                     <strong>{{ job.position_zh || job.position }}</strong>
-                    <span>{{ job.company_zh || job.company }} · {{ job.location || '地点未公开' }}</span>
+                    <span>{{ [job.company_zh || job.company, job.location].filter(Boolean).join(' · ') }}</span>
                     <small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position }}</small>
                   </button>
                   <p v-if="!targetSearchQuery.isFetching.value && !targetSearchQuery.data.value?.items.length">没有匹配结果，换一个公司或岗位关键词试试。</p>
