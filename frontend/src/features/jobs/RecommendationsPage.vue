@@ -133,7 +133,7 @@ const targetLabel = (job: Job) => ({
   source_extracted: '合集内定位',
   verified_record: '明确岗位',
   pending_split: '岗位范围待细分',
-  unpublished: '具体岗位未公开',
+  unpublished: '详见公开招聘页',
 }[job.opening_quality || 'verified_record'])
 const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'待确认' }[job.deadline_status || ''] || job.deadline_status || '待确认')
 const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')

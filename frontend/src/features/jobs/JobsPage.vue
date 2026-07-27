@@ -18,13 +18,12 @@ import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import { clearFilters, jobTarget, patchJobStatus } from './model'
-import { getSessionRole, isVipSession } from '../../api/client'
+import { isVipSession } from '../../api/client'
 
 const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
 const ui = useUiStore()
-const isAdmin = ['admin', 'superadmin'].includes(getSessionRole())
 const isVip = isVipSession()
 const standaloneDetail = () => matchMedia('(max-width: 980px)').matches
 const viewMode = ref<'browse' | 'table'>(route.query.view === 'browse' ? 'browse' : 'table')
@@ -48,7 +47,7 @@ const filtersFromRoute = (): JobFilters => ({
   deadline_status: String(route.query.deadline_status || ''),
   app_status: String(route.query.app_status || ''),
   scope: 'opportunities',
-  source: isAdmin ? String(route.query.source || '') : '',
+  source: '',
   sort: String(route.query.sort || 'complete'),
   page: positiveInt(route.query.page, 1),
   pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
@@ -64,7 +63,7 @@ const keyword = computed({
   get: () => filters.value.keyword || '',
   set: value => { navigate({ ...filters.value, keyword: value, page: 1 }, false) },
 })
-const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','deadline_status','app_status','source']
+const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','deadline_status','app_status']
   .filter(key => filters.value[key as keyof JobFilters]).length)
 const selectedId = computed(() => filters.value.selected || '')
 const clean = (value: JobFilters) => Object.fromEntries(
@@ -252,15 +251,6 @@ onBeforeUnmount(() => {
             <small v-if="catalogStats && companyCountQuery.data.value?.total">{{ catalogStats.splitJobs.toLocaleString() }} 个由合集逐岗拆分 · 覆盖 {{ companyCountQuery.data.value.total.toLocaleString() }} 家公司</small>
           </div>
           <p v-if="catalogStats?.pendingSplitRows" class="pending-note">另有 {{ catalogStats.pendingSplitRows.toLocaleString() }} 条明确招聘范围正在细分，仍可浏览</p>
-          <details v-if="isAdmin && catalogStats" class="catalog-audit">
-            <summary>数据口径</summary>
-            <div :title="catalogStats.countDefinition">
-              <span>可见 {{ catalogStats.visibleRows.toLocaleString() }}</span>
-              <span>直接岗位 {{ catalogStats.directJobs.toLocaleString() }}</span>
-              <span>已拆分 {{ catalogStats.splitJobs.toLocaleString() }}</span>
-              <span>待细分 {{ catalogStats.pendingSplitRows.toLocaleString() }}</span>
-            </div>
-          </details>
           <SortSelect
             :model-value="filters.sort || 'recommended'"
             :is-vip="isVip"
@@ -301,7 +291,6 @@ onBeforeUnmount(() => {
               class="browse-detail"
               :detail="detailQuery.data.value"
               :loading="detailQuery.isFetching.value"
-              :is-admin="isAdmin"
               :is-vip="isVip"
               @intend="intend"
               @status="statusMutation.mutate({ id: selectedId, status: $event })"
@@ -313,7 +302,6 @@ onBeforeUnmount(() => {
             v-else
             :jobs="displayData.items"
             :selected="selectedId"
-            :is-admin="isAdmin"
             :is-vip="isVip"
             @select="selectJob"
             @prefetch="prefetch"
@@ -340,7 +328,6 @@ onBeforeUnmount(() => {
       :model-value="filters"
       :options="filterOptionsQuery.data.value"
       :total="displayData?.total || 0"
-      :is-admin="isAdmin"
       :is-vip="isVip"
       @update:open="ui.filterOpen = $event"
       @update:model-value="setFilters"
@@ -356,7 +343,6 @@ onBeforeUnmount(() => {
             class="drawer-panel"
             :detail="detailQuery.data.value"
             :loading="detailQuery.isFetching.value"
-            :is-admin="isAdmin"
             :is-vip="isVip"
             @intend="intend"
             @status="statusMutation.mutate({ id: selectedId, status: $event })"
@@ -382,12 +368,6 @@ onBeforeUnmount(() => {
 .result-count span { color: var(--text-secondary); font-size: 12px; font-weight: 720; }
 .result-count small { margin-left: 5px; color: var(--text-muted); font-size: 10.5px; }
 .pending-note { flex: 1 1 auto; margin: 0; color: var(--text-muted); font-size: 11px; }
-.catalog-audit { position: relative; flex: 0 0 auto; }
-.catalog-audit summary { min-height: 36px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: 7px; color: var(--text-muted); cursor: pointer; font-size: 11px; font-weight: 720; list-style: none; }
-.catalog-audit summary::-webkit-details-marker { display: none; }
-.catalog-audit[open] summary { background: var(--primary-soft); color: var(--primary); }
-.catalog-audit > div { position: absolute; z-index: 10; top: 42px; right: 0; width: 250px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); box-shadow: var(--shadow); }
-.catalog-audit span { padding: 7px 8px; border-radius: 7px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 10.5px; font-weight: 720; white-space: nowrap; }
 .control-strip :deep(.sort) { flex: 0 0 auto; }
 .view-toggle { display: flex; flex: 0 0 auto; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .view-toggle button { min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 750; }
@@ -417,7 +397,7 @@ onBeforeUnmount(() => {
   .control-strip { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; margin-bottom: 7px; padding: 0; overflow: visible; border: 0; background: transparent; }
   .result-count { min-width: 0; padding: 0; border: 0; }
   .result-count strong { font-size: 17px; }
-  .result-count small, .pending-note, .catalog-audit { display: none; }
+  .result-count small, .pending-note { display: none; }
   .control-strip :deep(.sort) { grid-column: 2; grid-row: 1; }
   .view-toggle { display: none; }
   .drawer-layer { display: none; }

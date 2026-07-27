@@ -5,7 +5,7 @@ import JobCard from './JobCard.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
-defineProps<{ jobs: Job[]; selected?: string; isAdmin?: boolean; isVip?: boolean }>()
+defineProps<{ jobs: Job[]; selected?: string; isVip?: boolean }>()
 const emit = defineEmits<{
   select: [Job]
   prefetch: [Job]
@@ -22,8 +22,8 @@ const deadline = (status?: string) => ({
   OFFICIAL_CLOSED: '已关闭',
 }[status || ''] || status || '待确认')
 
-const targetYears = (job: Job) => job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : job.experience_text || '招聘对象未公开'
-const updateLabel = (job: Job) => (job.date_posted || job.last_change_at || '').slice(0, 10) || '更新日未注明'
+const targetYears = (job: Job) => job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : job.experience_text || ''
+const updateLabel = (job: Job) => (job.date_posted || job.last_change_at || '').slice(0, 10)
 
 const score = (job: Job) => typeof job.match?.overall_score === 'number'
   ? Math.round(job.match.overall_score)
@@ -100,17 +100,17 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
               </button>
             </td>
             <td class="location-cell">
-              <strong :title="job.location || '工作地点未公开'">{{ job.location || '—' }}</strong>
+              <strong v-if="job.location" :title="job.location">{{ job.location }}</strong>
               <small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small>
             </td>
-            <td class="pay-cell"><strong :title="job.salary_text || '薪资未公开'">{{ job.salary_text || '—' }}</strong><small v-if="job.education_text">{{ job.education_text }}</small></td>
-            <td class="industry-cell"><strong :title="job.industry || '所属行业未公开'">{{ job.industry || '—' }}</strong></td>
-            <td class="nature-cell"><span v-if="job.company_nature">{{ job.company_nature }}</span><span v-else title="企业性质未公开">—</span></td>
-            <td><strong>{{ job.batch || job.employment_type || '—' }}</strong><small>{{ targetYears(job) }}</small></td>
+            <td class="pay-cell"><strong v-if="job.salary_text" :title="job.salary_text">{{ job.salary_text }}</strong><small v-if="job.education_text">{{ job.education_text }}</small></td>
+            <td class="industry-cell"><strong v-if="job.industry" :title="job.industry">{{ job.industry }}</strong></td>
+            <td class="nature-cell"><span v-if="job.company_nature">{{ job.company_nature }}</span></td>
+            <td><strong v-if="job.batch || job.employment_type">{{ job.batch || job.employment_type }}</strong><small v-if="targetYears(job)">{{ targetYears(job) }}</small></td>
             <td>
               <strong>{{ deadline(job.deadline_status) }}</strong>
               <small v-if="job.days_left != null">剩 {{ job.days_left }} 天</small>
-              <small v-else>{{ updateLabel(job) }}</small>
+              <small v-else-if="updateLabel(job)">{{ updateLabel(job) }}</small>
             </td>
             <td v-if="isVip" class="match-cell">
               <strong v-if="score(job) !== null">{{ score(job) }}<small>分</small></strong>
@@ -120,7 +120,7 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
             <td class="status-cell" @click.stop>
               <ApplicationStatusMenu v-if="canTrackApplication(job)"
                 :model-value="job.applicationStatus"
-                :label="`更新${displayCompanyName(job)} ${job.position || '职位名称待补充'}投递状态`"
+                :label="`更新${displayCompanyName(job)} ${displayPositionTitle(job)}投递状态`"
                 @change="$emit('status', job, $event)"
               />
               <span v-else class="collection-status">{{ job.opening_quality === 'pending_split' ? '已公开岗位范围 · 拆分中' : '具体岗位公开后可跟进' }}</span>
@@ -137,7 +137,6 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
       :key="job.job_id"
       :job="job"
       :selected="selected === job.job_id"
-      :is-admin="isAdmin"
       :is-vip="isVip"
       @select="$emit('select', $event)"
       @prefetch="$emit('prefetch', $event)"
