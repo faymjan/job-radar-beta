@@ -13,7 +13,7 @@
 import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import config, store, auth, scoring, pages, job_translation
+import config, store, auth, scoring, pages, job_translation, public_contracts
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
 
@@ -58,6 +58,18 @@ def _job_public(job, include_internal=False):
     if isinstance(out.get("skills"), str):
         try: out["skills"] = json.loads(out.get("skills") or "[]")
         except Exception: out["skills"] = []
+    if isinstance(out.get("recruitment_cohort_labels"), str):
+        try: out["recruitment_cohort_labels"] = json.loads(
+            out.get("recruitment_cohort_labels") or "[]")
+        except Exception: out["recruitment_cohort_labels"] = []
+    if isinstance(out.get("eligibility_evidence"), str):
+        try: out["eligibility_evidence"] = json.loads(
+            out.get("eligibility_evidence") or "{}")
+        except Exception: out["eligibility_evidence"] = {}
+    for key in ("accepts_current_students", "accepts_fresh_graduates",
+                "accepts_past_graduates"):
+        if key in out and out[key] is not None:
+            out[key] = bool(out[key])
     out["company_nature"] = store.extract_company_nature(out.get("industry") or "", out.get("company_nature") or "")
     out["industry"] = store.clean_industry_label(out.get("industry") or "")
     out["facts_verified"] = bool(
@@ -84,6 +96,17 @@ def _job_public(job, include_internal=False):
     for key in ("needs_information", "qualification_unknown", "status_unknown"):
         if key in out:
             out[key] = bool(out[key])
+    # One stable user-facing status supplements the legacy boolean flags.  It
+    # is computed at the backend boundary so SQLite and PostgreSQL expose the
+    # same value even when a migrated row has not yet been backfilled.
+    if not str(out.get("user_display_status") or "").strip():
+        import public_contracts
+        out["user_display_status"] = public_contracts.compute_user_display_status(
+            out, out.get("qualification_status") or "UNCERTAIN")
+    for key in ("eligibility_status", "fresh_graduate_status",
+                "previous_graduate_status", "current_student_status"):
+        if key in out and not str(out.get(key) or "").strip():
+            out[key] = "UNKNOWN"
     # VIP 推荐已经在岗位级质量门槛处确认了目标边界；不要在序列化时把
     # “研究岗/业务方向”等非典型岗位名重新降回待整理。
     if out.get("recommendation_target") in ("atomic", "opening"):
@@ -117,6 +140,40 @@ def _company_public(company):
                 "public_quality_rule_version", "public_quality_evidence",
                 "public_quality_updated_at", "mapping_status", "employer_status"):
         out.pop(key, None)
+    # Keep the historical fields for existing clients, while exposing one
+    # backend-owned vocabulary for the public Vue/API contract.  Empty facts
+    # are represented as null (or an empty collection), never as governance
+    # copy such as "未公开" or "待补充".
+    def _text_or_none(value):
+        value = str(value or "").strip()
+        return value or None
+
+    out["company_name"] = _text_or_none(out.get("company_name") or out.get("company"))
+    out["industry"] = _text_or_none(out.get("industry"))
+    out["ownership_type"] = _text_or_none(
+        out.get("ownership_type") or out.get("company_nature"))
+    # Preserve the existing empty-string representation for location fields;
+    # it is explicitly allowed by the contract and avoids breaking legacy
+    # clients while the new aliases remain stable.
+    out["company_location"] = _text_or_none(out.get("company_location")) or ""
+    out["company_location_type"] = _text_or_none(
+        out.get("company_location_type") or out.get("location_type")) or ""
+    out["company_location_verified"] = bool(
+        out["company_location"] and out["company_location_type"])
+    regions = out.get("recruitment_regions")
+    if isinstance(regions, str):
+        try:
+            regions = json.loads(regions or "[]")
+        except (TypeError, ValueError):
+            regions = []
+    out["recruitment_regions"] = [str(value).strip() for value in (regions or [])
+                                    if str(value).strip()]
+    out["job_count"] = int(out.get("job_count") or 0)
+    out["is_watched"] = bool(out.get("is_watched"))
+    # Evidence provenance and verification timestamps are governance fields;
+    # ordinary company APIs expose only the derived boolean above.
+    out.pop("company_location_source", None)
+    out.pop("company_location_verified_at", None)
     return out
 
 def _admin_user_public(item):
@@ -645,7 +702,11 @@ class Handler(BaseHTTPRequestHandler):
                                "dataGeneration":store.get_catalog_data_generation(),
                                "companyPublicQuality":{"strict":bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
                                    "ruleVersion":store.company_public_quality.RULE_VERSION,
-                                   "scope":"public"},
+                                   "scope":"public",
+                                   "contractVersion":public_contracts.CONTRACT_VERSION},
+                               "publicContractVersion":public_contracts.CONTRACT_VERSION,
+                               "locationContract":{"companyLocationTypes":sorted(public_contracts.LOCATION_TYPES),
+                                   "recruitmentRegionsField":"recruitment_regions"},
                                "hybridRead":{"enabled":hybrid_enabled}}
                     # The aggregate traverses the full Hybrid read set.  Existing API
                     # clients keep the historical field when a cached result exists;
@@ -664,6 +725,7 @@ class Handler(BaseHTTPRequestHandler):
                         "summary": summary,
                         "dataGeneration": store.get_catalog_data_generation(),
                         "aggregateFreshness": {"summary": freshness},
+                        "publicContractVersion": public_contracts.CONTRACT_VERSION,
                         "hybridRead": {"enabled": hybrid_enabled},
                     })
                 if u.path.startswith("/api/v2/companies/"):
@@ -692,6 +754,11 @@ class Handler(BaseHTTPRequestHandler):
                     payload["company"] = _company_public(payload["company"])
                     payload["items"] = public_jobs
                     payload["hybridRead"] = {"enabled": hybrid_enabled}
+                    payload["publicContractVersion"] = public_contracts.CONTRACT_VERSION
+                    payload["locationContract"] = {
+                        "companyLocationTypes": sorted(public_contracts.LOCATION_TYPES),
+                        "recruitmentRegionsField": "recruitment_regions",
+                    }
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/recommendation-chat":
                     if not is_vip:
@@ -797,7 +864,10 @@ class Handler(BaseHTTPRequestHandler):
                     payload = {"items":items,"page":page,"pageSize":page_size,"total":total,
                                "totalPages":max(1,(total+page_size-1)//page_size),
                                "countUnit":"job" if opportunity_scope else "source_record",
-                               "scope":"opportunities" if opportunity_scope else "records"}
+                               "scope":"opportunities" if opportunity_scope else "records",
+                               "publicContractVersion":public_contracts.CONTRACT_VERSION,
+                               "userDisplayStatusVersion":public_contracts.USER_DISPLAY_STATUS_VERSION,
+                               "graduateEligibilityVersion":public_contracts.GRADUATE_ELIGIBILITY_VERSION}
                     if opportunity_scope:
                         # Catalog-wide aggregates are deliberately optional. They
                         # are expensive on a full Hybrid catalog and must not delay a

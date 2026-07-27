@@ -1,0 +1,143 @@
+"""Stable public data contracts shared by SQLite and PostgreSQL paths.
+
+The module deliberately contains no database access.  It normalises facts at
+the application boundary so the two backends produce the same JSON and status
+values without leaking internal governance fields.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+
+
+LOCATION_TYPES = frozenset(("HEADQUARTERS", "REGISTERED_OFFICE"))
+USER_DISPLAY_STATUSES = frozenset((
+    "OPEN", "CLOSING_SOON", "STATUS_UNKNOWN", "NEEDS_INFORMATION",
+    "QUALIFICATION_UNKNOWN", "EXPIRED", "CLOSED",
+))
+ELIGIBILITY_STATUSES = frozenset(("ELIGIBLE", "NOT_ELIGIBLE", "UNKNOWN"))
+CONTRACT_VERSION = "beta-public-v1"
+USER_DISPLAY_STATUS_VERSION = "job-display-v1"
+GRADUATE_ELIGIBILITY_VERSION = "graduate-eligibility-v2"
+
+_REGION_SPLIT = re.compile(r"[/、,，;；|｜\n]+")
+_MISSING = frozenset((
+    "", "未知", "未公开", "待确认", "待补充", "暂无", "无", "n/a", "na",
+    "null", "none", "unknown", "全国", "远程", "remote", "全国/远程",
+))
+
+
+def normalize_text(value: object) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize(
+        "NFKC", str(value if value is not None else ""))).strip()
+
+
+def _values(value: object) -> list[object]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            parsed = None
+        if isinstance(parsed, (list, tuple, set)):
+            return list(parsed)
+        if isinstance(parsed, dict):
+            return list(parsed.values())
+        return _REGION_SPLIT.split(raw)
+    if isinstance(value, (list, tuple, set)):
+        return list(value)
+    return [value]
+
+
+def normalize_regions(value: object) -> list[str]:
+    """Return deterministic recruitment/job regions, never a company address."""
+    result = set()
+    for item in _values(value):
+        text = normalize_text(item)
+        for part in _REGION_SPLIT.split(text):
+            part = normalize_text(part)
+            if not part or part.casefold() in _MISSING:
+                continue
+            result.add(part)
+    return sorted(result, key=lambda item: (item.casefold(), item))
+
+
+def verified_company_location(evidence: object) -> tuple[str, str, str]:
+    """Read only reviewed HQ/registered-office evidence.
+
+    Recruitment regions and job work locations are intentionally not accepted
+    as company location evidence.
+    """
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence or "{}")
+        except (TypeError, ValueError):
+            evidence = {}
+    evidence = evidence if isinstance(evidence, dict) else {}
+    location = evidence.get("location")
+    location = location if isinstance(location, dict) else {}
+    kind = normalize_text(location.get("kind")).upper()
+    value = normalize_text(location.get("value"))
+    source = normalize_text(location.get("source"))
+    if (not bool(location.get("verified")) or kind not in LOCATION_TYPES
+            or not value or not source or value.casefold() in _MISSING):
+        return "", "", ""
+    return value, kind, source
+
+
+def eligibility_status(audience_type: object, audience: str) -> str:
+    audience_type = normalize_text(audience_type).upper() or "UNCERTAIN"
+    audience = normalize_text(audience).upper()
+    if audience_type in ("UNCERTAIN", "UNKNOWN", ""):
+        return "UNKNOWN"
+    if audience == "FRESH":
+        return "ELIGIBLE" if audience_type in (
+            "FRESH_GRADUATE_ONLY", "FRESH_AND_PREVIOUS", "GRADUATE_YEAR_RANGE",
+        ) else "NOT_ELIGIBLE"
+    if audience == "PREVIOUS":
+        return "ELIGIBLE" if audience_type in (
+            "PREVIOUS_GRADUATE_ONLY", "FRESH_AND_PREVIOUS", "GRADUATE_YEAR_RANGE",
+            "EARLY_CAREER",
+        ) else "NOT_ELIGIBLE"
+    if audience == "CURRENT_STUDENT":
+        return "ELIGIBLE" if audience_type == "CURRENT_STUDENT_ONLY" else "NOT_ELIGIBLE"
+    return "UNKNOWN"
+
+
+def classify_eligibility_statuses(audience_type: object) -> dict[str, str]:
+    """Map the legacy audience enum to explicit V2 three-state fields."""
+    return {
+        "fresh_graduate_status": eligibility_status(audience_type, "FRESH"),
+        "previous_graduate_status": eligibility_status(audience_type, "PREVIOUS"),
+        "current_student_status": eligibility_status(audience_type, "CURRENT_STUDENT"),
+    }
+
+
+def compute_user_display_status(job: dict, audience_type: object = "UNCERTAIN") -> str:
+    """Choose one user-facing status without hiding the underlying job.
+
+    Explicit closure wins, followed by an unknown deadline, missing public job
+    facts, and unknown qualification.  These statuses affect sorting/labels;
+    they are not visibility filters.
+    """
+    deadline = normalize_text(job.get("deadline_status") or "UNKNOWN").upper()
+    if deadline == "OFFICIAL_CLOSED":
+        return "CLOSED"
+    if deadline == "EXPIRED":
+        return "EXPIRED"
+    if deadline == "UNKNOWN":
+        return "STATUS_UNKNOWN"
+    missing = any(not normalize_text(job.get(field)) for field in (
+        "company", "position", "location", "requirements", "apply_url"))
+    if missing or normalize_text(job.get("company")) == "企业未公开":
+        return "NEEDS_INFORMATION"
+    if eligibility_status(audience_type, "FRESH") == "UNKNOWN":
+        return "QUALIFICATION_UNKNOWN"
+    if deadline in ("CLOSING_SOON", "DUE_TODAY"):
+        return "CLOSING_SOON"
+    return "OPEN"

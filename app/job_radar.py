@@ -25,6 +25,7 @@
   python job_radar.py data-fusion [--companies N] [--jobs N]  # 旁路融合岗位资产试运行
   python job_radar.py data-fusion-report  # 生成来源重叠、公司合并、岗位去重报告
   python job_radar.py beta-audit          # 生成 Beta 数量、可见性和混合读取审计
+  python job_radar.py beta-readiness-backfill [--dry-run]  # 回填公开契约派生字段
   python job_radar.py prepare-notifications     # 为 VIP 生成 HTML 邮件队列
   python job_radar.py send-notifications        # 发送到期的 HTML 邮件
 """
@@ -142,6 +143,9 @@ def main():
     p_beta = sub.add_parser(
         "beta-audit", help="生成岗位数量、来源覆盖、未展示岗位和混合读取审计")
     p_beta.add_argument("--report-dir", default=None)
+    p_contract = sub.add_parser(
+        "beta-readiness-backfill", help="回填公司地点、岗位展示状态和资格 V2 派生字段")
+    p_contract.add_argument("--dry-run", action="store_true")
     p_curated = sub.add_parser("import-official-details",
                                help="导入公司/岗位/链接均匹配的官方详情证据清单")
     p_curated.add_argument("--registry", default=os.path.join(os.path.dirname(__file__),
@@ -428,6 +432,22 @@ def main():
         import beta_readiness, json as _json
         result = beta_readiness.generate(args.report_dir)
         print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "beta-readiness-backfill":
+        config.require_secrets()
+        store.init_db()
+        import beta_readiness_backfill
+        connection = store.conn()
+        try:
+            result = beta_readiness_backfill.backfill(
+                connection, execute=not args.dry_run, now=store.now_iso())
+        finally:
+            connection.close()
+        import json as _json
+        summary = {key: value for key, value in result.items()
+                   if not key.endswith("Changes")}
+        print(_json.dumps(summary, ensure_ascii=False, indent=2))
         return
 
     if cmd == "source-discovery":
