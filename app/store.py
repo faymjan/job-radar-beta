@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import config
 import company_public_quality
+import public_contracts
 import db
 import opening_ai
 import opening_normalization
@@ -320,6 +321,15 @@ def init_db():
             c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ctype}")
         except Exception:
             pass
+    for col, ctype in (
+        ("user_display_status", "TEXT NOT NULL DEFAULT 'STATUS_UNKNOWN'"),
+        ("user_display_status_version", "TEXT NOT NULL DEFAULT 'job-display-v1'"),
+        ("user_display_status_updated_at", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
     try:
         rows = c.execute("""SELECT job_id,position FROM jobs
             WHERE position_is_single IS NULL OR position_is_multi_scope IS NULL
@@ -343,6 +353,17 @@ def init_db():
         ("public_quality_rule_version", "TEXT NOT NULL DEFAULT 'unassessed'"),
         ("public_quality_evidence", "TEXT NOT NULL DEFAULT '{}'"),
         ("public_quality_updated_at", "TEXT"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE employer_entities ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("company_location", "TEXT"),
+        ("company_location_type", "TEXT"),
+        ("company_location_source", "TEXT"),
+        ("company_location_verified_at", "TEXT"),
+        ("recruitment_regions", "TEXT NOT NULL DEFAULT '[]'"),
     ):
         try:
             c.execute(f"ALTER TABLE employer_entities ADD COLUMN {col} {ctype}")
@@ -452,6 +473,26 @@ def init_db():
     ):
         try:
             c.execute(f"ALTER TABLE job_graduate_eligibility ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for col, ctype in (
+        ("eligibility_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("fresh_graduate_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("previous_graduate_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("current_student_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+        ("eligibility_rule_version", "TEXT NOT NULL DEFAULT 'graduate-eligibility-v2'"),
+    ):
+        try:
+            c.execute(f"ALTER TABLE job_graduate_eligibility ADD COLUMN {col} {ctype}")
+        except Exception:
+            pass
+    for statement in (
+        "CREATE INDEX IF NOT EXISTS idx_employer_public_location ON employer_entities(public_quality_status,company_location_type,employer_id)",
+        "CREATE INDEX IF NOT EXISTS idx_jobs_user_display_status ON jobs(user_display_status,user_display_status_version,job_id)",
+        "CREATE INDEX IF NOT EXISTS idx_job_graduate_v2_status ON job_graduate_eligibility(eligibility_status,eligibility_rule_version,job_id)",
+    ):
+        try:
+            c.execute(statement)
         except Exception:
             pass
     # 旧数据只在行业文本明确写出企业性质时才回填，不通过公司名猜测。
@@ -1148,7 +1189,8 @@ def _with_opportunity_visibility_fields(target):
     root_job_id = str(target.get("parent_job_id") or target.get("job_id") or "")
     c = conn()
     eligibility = c.execute(
-        "SELECT audience_type FROM job_graduate_eligibility WHERE job_id=?",
+        "SELECT audience_type,eligibility_status,fresh_graduate_status,"
+        "previous_graduate_status,current_student_status FROM job_graduate_eligibility WHERE job_id=?",
         (root_job_id,),
     ).fetchone()
     c.close()
@@ -1160,7 +1202,47 @@ def _with_opportunity_visibility_fields(target):
         not str(target.get(field) or "").strip()
         for field in ("location", "apply_url", "requirements")
     ) or str(target.get("company") or "").strip() in ("", "企业未公开")
+    target["user_display_status"] = str(
+        target.get("user_display_status") or
+        public_contracts.compute_user_display_status(target, audience_type))
+    v2 = public_contracts.classify_eligibility_statuses(audience_type)
+    if eligibility:
+        for key in ("fresh_graduate_status", "previous_graduate_status", "current_student_status"):
+            if str(eligibility.get(key) or "") in public_contracts.ELIGIBILITY_STATUSES:
+                v2[key] = str(eligibility[key])
+        if str(eligibility.get("eligibility_status") or "") in public_contracts.ELIGIBILITY_STATUSES:
+            target["eligibility_status"] = str(eligibility["eligibility_status"])
+    target.update(v2)
     return target
+
+
+def refresh_job_user_display_status(connection, job_id, updated_at=None):
+    """Persist the deterministic user display status for one job.
+
+    This is an additive cache.  The SQL read path still has a deterministic
+    fallback, so an old snapshot or a failed backfill cannot hide a job.
+    """
+    row = connection.execute(
+        """SELECT j.*,COALESCE(NULLIF(j.requirements,''),e.description,'') AS public_requirements,
+                  COALESCE(g.audience_type,'UNCERTAIN') AS audience_type
+             FROM jobs j LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+             LEFT JOIN job_graduate_eligibility g ON g.job_id=j.job_id
+            WHERE j.job_id=?""", (job_id,)).fetchone()
+    if not row:
+        return ""
+    payload = dict(row)
+    audience = payload.pop("audience_type", "UNCERTAIN")
+    if not str(payload.get("requirements") or "").strip():
+        payload["requirements"] = payload.get("public_requirements") or ""
+    payload.pop("public_requirements", None)
+    status = public_contracts.compute_user_display_status(payload, audience)
+    stamp = updated_at or now_iso()
+    connection.execute(
+        """UPDATE jobs SET user_display_status=?,user_display_status_version=?,
+                  user_display_status_updated_at=? WHERE job_id=?""",
+        (status, public_contracts.USER_DISPLAY_STATUS_VERSION, stamp, job_id),
+    )
+    return status
 
 
 def get_job_opportunity_target(job_id):
@@ -3926,6 +4008,7 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                    json.dumps(sorted(set(incoming_discovery)), ensure_ascii=False),
                    json.dumps(sorted(set(incoming_verification)), ensure_ascii=False)))
         _persist_position_classification(c, j["job_id"], f_position, ts)
+        refresh_job_user_display_status(c, j["job_id"], ts)
         _upsert_source_record(c, j["job_id"], incoming_sources, j, ts, source_records=source_records)
         if record_diff:
             c.execute("INSERT INTO job_diff_log(job_id,change_type,changed_fields,at) VALUES(?,?,?,?)",
@@ -4112,6 +4195,7 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
             c.execute("INSERT INTO job_diff_log(job_id,change_type,changed_fields,at) VALUES(?,?,?,?)",
                       (j["job_id"], "changed", json.dumps(diffs, ensure_ascii=False), ts))
     _persist_position_classification(c, j["job_id"], f_position, ts)
+    refresh_job_user_display_status(c, j["job_id"], ts)
     _upsert_source_record(c, j["job_id"], incoming_sources, j, ts, source_records=source_records)
     c.execute("""UPDATE job_openings SET deadline_status=?,deadline_at=?,updated_at=?
                  WHERE parent_job_id=?""", (st, f_dl_at, ts, j["job_id"]))
@@ -4351,6 +4435,7 @@ def _opportunity_cte(hybrid=False):
                jobs.batch,jobs.jiebie_years,jobs.requirements,jobs.apply_url,jobs.apply_instruction,
                jobs.notice_url,jobs.deadline_status,jobs.days_left,jobs.deadline_at,jobs.deadline_raw,
                jobs.deadline_evidence,jobs.job_version,jobs.first_seen_at,jobs.last_change_at,jobs.sources,
+               jobs.user_display_status,
                CASE WHEN COALESCE(jobs.position_is_multi_scope,
                                   is_explicit_multi_position_scope(jobs.position))=1
                     THEN '真实招聘信息已保留，岗位范围待继续细分'
@@ -4414,7 +4499,7 @@ def _opportunity_cte(hybrid=False):
                p.days_left,
                COALESCE(NULLIF(o.deadline_at,''),p.deadline_at) AS deadline_at,
                p.deadline_raw,p.deadline_evidence,p.job_version,p.first_seen_at,p.last_change_at,
-               p.sources,'已从招聘信息拆分为独立岗位' AS data_quality,p.recruit_status,
+               p.sources,NULL AS user_display_status,'已从招聘信息拆分为独立岗位' AS data_quality,p.recruit_status,
                0 AS job_collection,'atomic' AS record_kind,p.company_nature,p.industry_basis,p.company_nature_basis,
                o.parent_job_id,'opening' AS recommendation_target,
                CASE WHEN o.review_status='verified' THEN 'verified' ELSE 'structured' END AS opening_quality,
@@ -4582,13 +4667,29 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     visibility_fields = """CASE WHEN TRIM(COALESCE(opp.company,'')) IN ('','企业未公开')
             OR TRIM(COALESCE(opp.location,''))=''
             OR TRIM(COALESCE(opp.apply_url,''))=''
-            OR TRIM(COALESCE(e.description,opp.requirements,''))=''
+          OR TRIM(COALESCE(e.description,opp.requirements,''))=''
           THEN 1 ELSE 0 END AS needs_information,
         COALESCE(g.audience_type,'UNCERTAIN') AS qualification_status,
         CASE WHEN COALESCE(g.audience_type,'UNCERTAIN') IN ('UNCERTAIN','UNKNOWN')
           THEN 1 ELSE 0 END AS qualification_unknown,
         CASE WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN'
-          THEN 1 ELSE 0 END AS status_unknown"""
+          THEN 1 ELSE 0 END AS status_unknown,
+        COALESCE(NULLIF(opp.user_display_status,''),CASE
+          WHEN COALESCE(opp.deadline_status,'UNKNOWN')='OFFICIAL_CLOSED' THEN 'CLOSED'
+          WHEN COALESCE(opp.deadline_status,'UNKNOWN')='EXPIRED' THEN 'EXPIRED'
+          WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN' THEN 'STATUS_UNKNOWN'
+          WHEN TRIM(COALESCE(opp.company,'')) IN ('','企业未公开')
+            OR TRIM(COALESCE(opp.position,''))=''
+            OR TRIM(COALESCE(opp.location,''))=''
+            OR TRIM(COALESCE(opp.apply_url,''))=''
+            OR TRIM(COALESCE(e.description,opp.requirements,''))='' THEN 'NEEDS_INFORMATION'
+          WHEN COALESCE(g.audience_type,'UNCERTAIN') IN ('UNCERTAIN','UNKNOWN') THEN 'QUALIFICATION_UNKNOWN'
+          WHEN COALESCE(opp.deadline_status,'UNKNOWN') IN ('CLOSING_SOON','DUE_TODAY') THEN 'CLOSING_SOON'
+          ELSE 'OPEN' END) AS user_display_status,
+        COALESCE(g.eligibility_status,'UNKNOWN') AS eligibility_status,
+        COALESCE(g.fresh_graduate_status,'UNKNOWN') AS fresh_graduate_status,
+        COALESCE(g.previous_graduate_status,'UNKNOWN') AS previous_graduate_status,
+        COALESCE(g.current_student_status,'UNKNOWN') AS current_student_status"""
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
         LEFT JOIN job_translations t ON t.job_id=opp.job_id
@@ -5100,17 +5201,23 @@ def _public_company_location_fields(item):
     Recruitment regions are populated separately from job rows and must never
     be promoted to a headquarters or registered-office location here.
     """
+    stored_value = public_contracts.normalize_text(item.pop("company_location", ""))
+    stored_kind = public_contracts.normalize_text(item.pop("company_location_type", "")).upper()
+    stored_source = public_contracts.normalize_text(item.pop("company_location_source", ""))
+    stored_verified_at = public_contracts.normalize_text(item.pop("company_location_verified_at", ""))
     try:
         evidence = json.loads(item.pop("public_quality_evidence", "{}") or "{}")
     except (TypeError, ValueError):
         evidence = {}
-    location = evidence.get("location") if isinstance(evidence, dict) else None
-    location = location if isinstance(location, dict) else {}
-    kind = str(location.get("kind") or "").strip().upper()
-    value = str(location.get("value") or "").strip()
-    source = str(location.get("source") or "").strip()
-    verified = bool(location.get("verified"))
-    if verified and source and value and kind in ("HEADQUARTERS", "REGISTERED_OFFICE"):
+    value, kind, source = public_contracts.verified_company_location(evidence)
+    if (stored_value and stored_kind in public_contracts.LOCATION_TYPES and stored_source
+            and value and kind and source
+            and (stored_value, stored_kind, stored_source) == (value, kind, source)):
+        item["company_location"] = stored_value
+        item["location_type"] = stored_kind
+        if stored_verified_at:
+            item["company_location_verified_at"] = stored_verified_at
+    elif value and kind and source:
         item["company_location"] = value
         item["location_type"] = kind
     else:
@@ -5229,6 +5336,8 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         COALESCE(jobs.urgent_count,0) AS urgent_count,
         jobs.locations,jobs.last_updated,w.updated_at AS watch_updated_at,
         e.public_quality_status,e.public_quality_reasons,e.public_quality_evidence,
+        e.company_location,e.company_location_type,e.company_location_source,
+        e.company_location_verified_at,e.recruitment_regions,
         COUNT(*) OVER() AS __catalog_total,
         CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_watched
         """ + from_sql + where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
@@ -5244,13 +5353,14 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     for row in rows:
         item = dict(row)
         item.pop("__catalog_total", None)
+        stored_regions = public_contracts.normalize_regions(item.pop("recruitment_regions", ""))
         locations = []
         for chunk in str(item.pop("locations") or "").split(","):
             for value in re.split(r"[/、;；|｜]+", chunk):
                 value = value.strip()
                 if value and value not in locations:
                     locations.append(value)
-        item["recruitment_regions"] = locations[:8]
+        item["recruitment_regions"] = (stored_regions or locations)[:8]
         item["job_locations"] = list(item["recruitment_regions"])
         # Compatibility alias for existing clients. New public UI must use the
         # explicitly named recruitment_regions field.
@@ -5326,7 +5436,8 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         COALESCE(jobs.historical_job_count,0) AS historical_job_count,
         COALESCE(jobs.urgent_count,0) AS urgent_count,
         jobs.locations,jobs.last_updated,e.public_quality_status,e.public_quality_reasons,
-        e.public_quality_evidence
+        e.public_quality_evidence,e.company_location,e.company_location_type,
+        e.company_location_source,e.company_location_verified_at,e.recruitment_regions
         FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         WHERE e.employer_id=? AND """ + public_where,
@@ -5346,8 +5457,10 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
             company.get("public_quality_reasons") or "[]")
     except (TypeError, ValueError):
         company["public_quality_reasons"] = []
+    stored_regions = public_contracts.normalize_regions(company.pop("recruitment_regions", ""))
     recruitment_regions = [value.strip() for value in
-                           str(company.pop("locations") or "").split(",") if value.strip()][:12]
+                           str(company.pop("locations") or "").split(",") if value.strip()]
+    recruitment_regions = (stored_regions or public_contracts.normalize_regions(recruitment_regions))[:12]
     company["recruitment_regions"] = recruitment_regions
     company["job_locations"] = list(recruitment_regions)
     company["locations"] = list(recruitment_regions)
@@ -5382,7 +5495,8 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
     rows = c.execute("""SELECT employer_id,canonical_name,country,province,city,
             employer_status,mapping_status,entity_type,public_quality_status,
             public_quality_reasons,public_quality_rule_version,public_quality_evidence,
-            public_quality_updated_at
+            public_quality_updated_at,company_location,company_location_type,
+            company_location_source,company_location_verified_at,recruitment_regions
           FROM employer_entities""" + where +
         " ORDER BY public_quality_status,canonical_name,employer_id LIMIT ? OFFSET ?",
         params + [page_size, (page - 1) * page_size]).fetchall()
@@ -5433,6 +5547,8 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
                 item[key] = json.loads(item.get(key) or ("[]" if isinstance(fallback, list) else "{}"))
             except (TypeError, ValueError):
                 item[key] = fallback
+        item["recruitment_regions"] = public_contracts.normalize_regions(
+            item.get("recruitment_regions"))
         item["company_key"] = item["employer_id"]
         item["original_name"] = original_names.get(item["employer_id"], item["canonical_name"])
         item["source_names"] = sorted(source_names.get(item["employer_id"], set()))[:20]

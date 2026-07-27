@@ -135,7 +135,16 @@ def main():
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009", "0010"]
+        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009", "0010", "0011"]
+    # v0011 is additive and exposes the same contract columns as SQLite.
+    connection.execute(
+        "SELECT company_location,company_location_type,recruitment_regions "
+        "FROM employer_entities LIMIT 0").fetchall()
+    connection.execute(
+        "SELECT user_display_status FROM jobs LIMIT 0").fetchall()
+    connection.execute(
+        "SELECT eligibility_status,fresh_graduate_status,previous_graduate_status "
+        "FROM job_graduate_eligibility LIMIT 0").fetchall()
     for company_name in (
             "TÜV NORD", "中国宝武设计院，宝钢工程",
             " A-B（中国） · 测试公司 "):

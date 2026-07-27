@@ -10,4 +10,5 @@ MIGRATIONS = (
     "v0007_company_key_parity",
     "v0009_position_classification_cache",
     "v0010_company_public_quality",
+    "v0011_beta_readiness_contract",
 )
