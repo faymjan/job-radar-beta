@@ -598,11 +598,23 @@ class Handler(BaseHTTPRequestHandler):
                     public_items = [_admin_user_public(item) for item in items]
                     return _send_json(self, 200, {"items":public_items,"page":page,"pageSize":page_size,
                         "total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                if u.path == "/api/v2/admin/company-public-quality":
+                    if not is_superadmin:
+                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
+                            "message":"仅超级管理员可查看公司公开质量账本"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["50"])[0] or 50), 200))
+                    except ValueError: page_size = 50
+                    return _send_json(self, 200, store.list_company_public_quality(
+                        status=q.get("status", [""])[0], reason=q.get("reason", [""])[0],
+                        page=page, page_size=page_size))
                 if u.path == "/api/v2/companies":
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
-                    try: page_size = max(1, min(int(q.get("pageSize", ["24"])[0] or 24), 50))
+                    try: page_size = max(1, min(int(q.get("pageSize", q.get("page_size", ["24"]))[0] or 24), 50))
                     except ValueError: page_size = 24
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
@@ -612,11 +624,34 @@ class Handler(BaseHTTPRequestHandler):
                         company_nature=q.get("companyNature", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         page=page, page_size=page_size, sort=q.get("sort", ["name"])[0],
-                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
-                    return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
-                        "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
-                        "summary":store.get_company_catalog_stats(hybrid=hybrid_enabled),
-                        "hybridRead":{"enabled":hybrid_enabled}})
+                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled,
+                        include_non_public=is_superadmin)
+                    payload = {"items":items,"page":page,"pageSize":page_size,
+                               "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
+                               "dataGeneration":store.get_catalog_data_generation(),
+                               "companyPublicQuality":{"strict":bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
+                                   "ruleVersion":store.company_public_quality.RULE_VERSION,
+                                   "scope":"canonical" if is_superadmin else "public"},
+                               "hybridRead":{"enabled":hybrid_enabled}}
+                    # The aggregate traverses the full Hybrid read set.  Existing API
+                    # clients keep the historical field when a cached result exists;
+                    # pagination never waits for an aggregate rebuild.
+                    if q.get("includeSummary", ["1"])[0] not in ("0", "false", "False", "no"):
+                        payload["summary"], freshness = store.peek_cached_company_catalog_stats(
+                            hybrid=hybrid_enabled)
+                        payload.setdefault("aggregateFreshness", {})["summary"] = freshness
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/company-catalog-stats":
+                    import hybrid_jobs
+                    hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    summary, freshness = store.get_cached_company_catalog_stats(
+                        hybrid=hybrid_enabled)
+                    return _send_json(self, 200, {
+                        "summary": summary,
+                        "dataGeneration": store.get_catalog_data_generation(),
+                        "aggregateFreshness": {"summary": freshness},
+                        "hybridRead": {"enabled": hybrid_enabled},
+                    })
                 if u.path.startswith("/api/v2/companies/"):
                     company_key = urllib.parse.unquote(u.path[len("/api/v2/companies/"):]).strip("/")
                     q = urllib.parse.parse_qs(u.query)
@@ -627,7 +662,8 @@ class Handler(BaseHTTPRequestHandler):
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
                     payload = store.get_company_catalog(
-                        uid, company_key, page, page_size, hybrid=hybrid_enabled)
+                        uid, company_key, page, page_size, hybrid=hybrid_enabled,
+                        include_non_public=is_superadmin)
                     if not payload:
                         return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                     if hybrid_enabled:
@@ -749,11 +785,35 @@ class Handler(BaseHTTPRequestHandler):
                                "countUnit":"job" if opportunity_scope else "source_record",
                                "scope":"opportunities" if opportunity_scope else "records"}
                     if opportunity_scope:
-                        payload["catalogStats"] = store.get_job_catalog_stats(
-                            hybrid=bool(hybrid_meta.get("enabled")))
-                        payload["visibilityLedger"] = store.get_job_visibility_ledger(
-                            hybrid=bool(hybrid_meta.get("enabled")))
+                        # Catalog-wide aggregates are deliberately optional. They
+                        # are expensive on a full Hybrid catalog and must not delay a
+                        # normal page transition. A requested aggregate is returned
+                        # only from cache here; /api/v2/job-catalog-stats refreshes it.
+                        if q.get("includeCatalogStats", ["1"])[0] not in ("0", "false", "False", "no"):
+                            payload["catalogStats"], freshness = store.peek_cached_job_catalog_stats(
+                                hybrid=bool(hybrid_meta.get("enabled")))
+                            payload.setdefault("aggregateFreshness", {})["catalogStats"] = freshness
+                        if q.get("includeVisibilityLedger", ["1"])[0] not in ("0", "false", "False", "no"):
+                            payload["visibilityLedger"], freshness = store.peek_cached_job_visibility_ledger(
+                                hybrid=bool(hybrid_meta.get("enabled")))
+                            payload.setdefault("aggregateFreshness", {})["visibilityLedger"] = freshness
                         payload["hybridRead"] = hybrid_meta
+                        payload["dataGeneration"] = store.get_catalog_data_generation()
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/job-catalog-stats":
+                    q = urllib.parse.parse_qs(u.query)
+                    import hybrid_jobs
+                    hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    stats, stats_freshness = store.get_cached_job_catalog_stats(
+                        hybrid=hybrid_enabled)
+                    payload = {"catalogStats": stats,
+                               "dataGeneration": store.get_catalog_data_generation(),
+                               "aggregateFreshness": {"catalogStats": stats_freshness},
+                               "hybridRead": {"enabled": hybrid_enabled}}
+                    if q.get("includeLedger", ["1"])[0] not in ("0", "false", "False", "no"):
+                        payload["visibilityLedger"], freshness = store.get_cached_job_visibility_ledger(
+                            hybrid=hybrid_enabled)
+                        payload["aggregateFreshness"]["visibilityLedger"] = freshness
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/recommendations":
                     if not is_vip:
@@ -1477,7 +1537,8 @@ class Handler(BaseHTTPRequestHandler):
                 import hybrid_jobs
                 company_payload = store.get_company_catalog(
                     uid, company_key, 1, 1,
-                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))
+                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin),
+                    include_non_public=is_superadmin)
                 if not company_payload:
                     return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                 enabled = bool(p.get("enabled", True))

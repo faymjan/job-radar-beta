@@ -36,6 +36,55 @@ def main():
     except migration.MigrationRefused:
         pass
 
+    class Result:
+        def __init__(self, rows=(), rowcount=-1):
+            self.rows = rows
+            self.rowcount = rowcount
+
+        def fetchall(self):
+            return self.rows
+
+        def fetchone(self):
+            return self.rows[0]
+
+    class ClassificationTarget:
+        def __init__(self):
+            self.commits = 0
+
+        def execute(self, sql, params=()):
+            normalized = " ".join(sql.split())
+            if normalized.startswith("SELECT column_name,data_type"):
+                return Result([{
+                    "column_name": name, "data_type": "text", "udt_name": "text",
+                    "is_nullable": "YES", "column_default": None,
+                    "is_identity": "NO",
+                } for name in (
+                    "position_is_single", "position_is_multi_scope",
+                    "position_classification_version", "position_classified_at",
+                )])
+            if normalized == 'SELECT COUNT(*) FROM "jobs"':
+                return Result([[15397]])
+            if normalized.startswith("UPDATE jobs"):
+                return Result(rowcount=42)
+            if normalized.startswith("SELECT COUNT(*) FROM jobs WHERE"):
+                return Result([[0]])
+            raise AssertionError(normalized)
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            raise AssertionError("backfill should not roll back")
+
+    classification_target = ClassificationTarget()
+    classification = migration.backfill_position_classification(
+        classification_target, {"jobs"})
+    assert classification == {
+        "version": "position-class-v1", "examined": 15397, "updated": 42,
+        "remainingMismatches": 0, "status": "COMPLETED",
+    }
+    assert classification_target.commits == 1
+
     with tempfile.TemporaryDirectory(prefix="jobradar-migration-unit-") as root:
         source_path = os.path.join(root, "jobradar-snapshot.sqlite3")
         connection = sqlite3.connect(source_path)

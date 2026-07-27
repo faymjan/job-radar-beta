@@ -986,6 +986,7 @@ def process_client_snapshot(path):
         # Phase 2: merge source-shaped fields, then commit canonical + source
         # records in the same transaction.
         merged = _merge_jobs_by_priority(ok_source_jobs)
+        catalog_changed = False
         for jid, job in merged.items():
             source_records = {
                 sid: records.get(jid)
@@ -997,6 +998,7 @@ def process_client_snapshot(path):
                 job, record_diff=not is_reconcile,
                 source_records=source_records, connection=transaction,
                 resolve_identity=False)
+            catalog_changed = catalog_changed or result != "unchanged"
             if result == "new":
                 new_n += 1
                 metrics["canonical_job_created_count"] += 1
@@ -1004,6 +1006,8 @@ def process_client_snapshot(path):
                     new_jobs_for_classify.append(job)
             elif result == "changed" and not is_reconcile:
                 changed_n += 1
+        if catalog_changed:
+            store.bump_catalog_data_generation(transaction)
         transaction.commit()
     except Exception as exc:
         transaction.rollback()

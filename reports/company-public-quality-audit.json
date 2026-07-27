@@ -1,0 +1,3317 @@
+{
+  "backend": "sqlite",
+  "ruleVersion": "company-public-v2",
+  "canonicalTotal": 9771,
+  "nameReadyTotal": 9633,
+  "locationReadyTotal": 0,
+  "publicReadyTotal": 0,
+  "statusCounts": {
+    "IDENTITY_CONFLICT": 12,
+    "INVALID_PLACEHOLDER": 138,
+    "LOCATION_PENDING": 9621
+  },
+  "reasonCounts": {
+    "IDENTITY_CONFLICT": 12,
+    "LOCATION_EMPTY": 9771,
+    "LOCATION_UNVERIFIED": 9771,
+    "NAME_COHORT_PLACEHOLDER": 6,
+    "NAME_DOLLAR_PREFIX": 26,
+    "NAME_INTERNAL_ID": 29,
+    "NAME_PLACEHOLDER": 1,
+    "NAME_RECRUITMENT_LABEL": 32,
+    "NAME_ROW_INDEX_PREFIX": 9,
+    "NAME_STRAY_PREFIX": 35,
+    "NAME_URL": 29,
+    "NAME_UUID": 26
+  },
+  "inputNameFindings": {
+    "emptyOrWhitespaceTotal": 0,
+    "dollarPrefixTotal": 48,
+    "dollarNaturalNameTotal": 22,
+    "dollarUuidTotal": 26,
+    "bareUuidTotal": 0,
+    "internalIdentifierTotal": 29,
+    "urlTotal": 29,
+    "emailTotal": 0,
+    "placeholderTotal": 1,
+    "strayPrefixTotal": 35,
+    "rowIndexPrefixTotal": 9,
+    "cohortPlaceholderTotal": 6,
+    "recruitmentLabelTotal": 32,
+    "unsupportedBySourceEvidenceTotal": 0,
+    "pureNumericTotal": 2,
+    "normalizedIdentityConflictTotal": 12
+  },
+  "locationFindings": {
+    "emptyTotal": 9771,
+    "placeholderTotal": 0,
+    "unverifiedTotal": 9771,
+    "conflictTotal": 0,
+    "readyTotal": 0
+  },
+  "distributions": {
+    "byEntityType": [
+      {
+        "entity_type": "OTHER",
+        "n": 7879,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "LOCAL_SOE",
+        "n": 823,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "FINANCIAL_INSTITUTION",
+        "n": 379,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "FOREIGN_COMPANY",
+        "n": 256,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "RESEARCH_INSTITUTE",
+        "n": 144,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "UNIVERSITY",
+        "n": 109,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "PUBLIC_INSTITUTION",
+        "n": 92,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "SCHOOL",
+        "n": 60,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "HOSPITAL",
+        "n": 20,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "PRIVATE_COMPANY",
+        "n": 7,
+        "public_ready": 0
+      },
+      {
+        "entity_type": "CENTRAL_SOE",
+        "n": 2,
+        "public_ready": 0
+      }
+    ],
+    "byAssetSourceStatus": [
+      {
+        "official_source_status": "link_candidate",
+        "n": 8472,
+        "public_ready": 0
+      },
+      {
+        "official_source_status": "document_only",
+        "n": 1272,
+        "public_ready": 0
+      },
+      {
+        "official_source_status": "ats_candidate",
+        "n": 18,
+        "public_ready": 0
+      },
+      {
+        "official_source_status": "verified",
+        "n": 9,
+        "public_ready": 0
+      }
+    ],
+    "bySource": [
+      {
+        "source_id": "xiaolin",
+        "n": 7246
+      },
+      {
+        "source_id": "fs24",
+        "n": 2977
+      },
+      {
+        "source_id": "td27_delivery",
+        "n": 2145
+      },
+      {
+        "source_id": "td1",
+        "n": 1380
+      },
+      {
+        "source_id": "td4",
+        "n": 552
+      },
+      {
+        "source_id": "ncss",
+        "n": 12
+      },
+      {
+        "source_id": "ats:ashby:ashby",
+        "n": 1
+      },
+      {
+        "source_id": "ats:ashby:linear",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:appian",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:canonical",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:coinbase",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:coreweave",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:dropbox",
+        "n": 1
+      },
+      {
+        "source_id": "ats:greenhouse:figma",
+        "n": 1
+      },
+      {
+        "source_id": "ats:lever:shieldai",
+        "n": 1
+      },
+      {
+        "source_id": "wps_foreign_july",
+        "n": 1
+      },
+      {
+        "source_id": "wps_foreign_june",
+        "n": 1
+      }
+    ],
+    "byBatch": [
+      {
+        "batch": "秋招",
+        "n": 3982
+      },
+      {
+        "batch": "春招",
+        "n": 3936
+      },
+      {
+        "batch": "暑期实习",
+        "n": 920
+      },
+      {
+        "batch": "实习",
+        "n": 732
+      },
+      {
+        "batch": "日常实习",
+        "n": 493
+      },
+      {
+        "batch": "春招/日常实习",
+        "n": 198
+      },
+      {
+        "batch": "春招补录",
+        "n": 195
+      },
+      {
+        "batch": "提前批",
+        "n": 177
+      },
+      {
+        "batch": "秋招提前批",
+        "n": 167
+      },
+      {
+        "batch": "秋招补录",
+        "n": 149
+      },
+      {
+        "batch": "春招/转正实习",
+        "n": 129
+      },
+      {
+        "batch": "春招;实习",
+        "n": 124
+      },
+      {
+        "batch": "26届提前批",
+        "n": 85
+      },
+      {
+        "batch": "寒假实习",
+        "n": 44
+      },
+      {
+        "batch": "春招;暑期实习",
+        "n": 41
+      },
+      {
+        "batch": "人才计划",
+        "n": 36
+      },
+      {
+        "batch": "春招/管培生",
+        "n": 31
+      },
+      {
+        "batch": "转正实习",
+        "n": 31
+      },
+      {
+        "batch": "春招/暑期实习",
+        "n": 27
+      },
+      {
+        "batch": "社会招聘",
+        "n": 20
+      },
+      {
+        "batch": "春招/27届提前批",
+        "n": 15
+      },
+      {
+        "batch": "春招补录/27届提前批",
+        "n": 12
+      },
+      {
+        "batch": "春招/日常实习/转正实习",
+        "n": 11
+      },
+      {
+        "batch": "27届提前批",
+        "n": 9
+      },
+      {
+        "batch": "管培生",
+        "n": 9
+      },
+      {
+        "batch": "(blank)",
+        "n": 6
+      },
+      {
+        "batch": "春招补录/日常实习",
+        "n": 5
+      },
+      {
+        "batch": "春招，实习",
+        "n": 5
+      },
+      {
+        "batch": "实习生",
+        "n": 4
+      },
+      {
+        "batch": "转正实习/暑期实习",
+        "n": 4
+      },
+      {
+        "batch": "实习;春招",
+        "n": 3
+      },
+      {
+        "batch": "春招提前批",
+        "n": 3
+      },
+      {
+        "batch": "春招补录/转正实习",
+        "n": 3
+      },
+      {
+        "batch": "暑期实习/春招",
+        "n": 3
+      },
+      {
+        "batch": "春招/暑期实习/转正实习",
+        "n": 2
+      },
+      {
+        "batch": "春招/转正实习/日常实习",
+        "n": 2
+      },
+      {
+        "batch": "春招;暑期实习;实习",
+        "n": 2
+      },
+      {
+        "batch": "春招补录/暑期实习",
+        "n": 2
+      },
+      {
+        "batch": "春招补录/管培生",
+        "n": 2
+      },
+      {
+        "batch": "秋招提前批，实习",
+        "n": 2
+      },
+      {
+        "batch": "转正实习/春招",
+        "n": 2
+      },
+      {
+        "batch": "26届提前批;人才计划",
+        "n": 1
+      },
+      {
+        "batch": "实习,春招",
+        "n": 1
+      },
+      {
+        "batch": "实习;春招补录",
+        "n": 1
+      },
+      {
+        "batch": "建议用电脑查看更方便",
+        "n": 1
+      },
+      {
+        "batch": "日常实习/转正实习",
+        "n": 1
+      },
+      {
+        "batch": "日常实习/转正实习/春招",
+        "n": 1
+      },
+      {
+        "batch": "春招/日常实习/管培生",
+        "n": 1
+      },
+      {
+        "batch": "春招/转正实习/暑期实习",
+        "n": 1
+      },
+      {
+        "batch": "春招补录/秋招提前批",
+        "n": 1
+      },
+      {
+        "batch": "春招补录;秋招",
+        "n": 1
+      },
+      {
+        "batch": "春招，秋招提前批",
+        "n": 1
+      },
+      {
+        "batch": "暑期实习/春招补录",
+        "n": 1
+      },
+      {
+        "batch": "暑期实习/转正实习",
+        "n": 1
+      },
+      {
+        "batch": "暑期实习;实习",
+        "n": 1
+      },
+      {
+        "batch": "暑期实习;春招",
+        "n": 1
+      },
+      {
+        "batch": "暑期实习;秋招提前批",
+        "n": 1
+      },
+      {
+        "batch": "校招",
+        "n": 1
+      },
+      {
+        "batch": "秋招/27届提前批",
+        "n": 1
+      },
+      {
+        "batch": "秋招/日常实习",
+        "n": 1
+      },
+      {
+        "batch": "秋招;实习",
+        "n": 1
+      },
+      {
+        "batch": "秋招提前批;暑期实习",
+        "n": 1
+      },
+      {
+        "batch": "秋招补录/27届提前批",
+        "n": 1
+      },
+      {
+        "batch": "秋招补录/转正实习",
+        "n": 1
+      },
+      {
+        "batch": "秋招补录;实习",
+        "n": 1
+      },
+      {
+        "batch": "筛选时选择包括，别选等于",
+        "n": 1
+      },
+      {
+        "batch": "管培生/春招",
+        "n": 1
+      },
+      {
+        "batch": "管培生/暑期实习",
+        "n": 1
+      }
+    ]
+  },
+  "evidenceSamples": [
+    {
+      "employerId": "co_027b6d850b8138a2de",
+      "canonicalName": "华工设计院",
+      "assessedDisplayName": "华工设计院",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "华⼯设计院",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"fs24\", \"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_59d13fabcaf0158581",
+      "canonicalName": "$厦门太古飞机工程有限公司",
+      "assessedDisplayName": "厦门太古飞机工程有限公司",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "厦门太古飞机工程有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_5e1e6c3d8ac0ef65dd",
+      "canonicalName": "$中国科学院光电技术研究所",
+      "assessedDisplayName": "中国科学院光电技术研究所",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "中国科学院光电技术研究所",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_684b9ec1268fd4f6f8",
+      "canonicalName": "$浙江省城乡规划设计研究院",
+      "assessedDisplayName": "浙江省城乡规划设计研究院",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "浙江省城乡规划设计研究院",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_6e0b11fa1bde028681",
+      "canonicalName": "$重庆三峡油漆股份有限公司",
+      "assessedDisplayName": "重庆三峡油漆股份有限公司",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "重庆三峡油漆股份有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_705e391c6140ed2227",
+      "canonicalName": "贵州省烟草专卖局(公司)",
+      "assessedDisplayName": "贵州省烟草专卖局(公司)",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "贵州省烟草专卖局（公司）",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_777632294b42cc7c99",
+      "canonicalName": "重庆三峡油漆股份有限公司",
+      "assessedDisplayName": "重庆三峡油漆股份有限公司",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "重庆三峡油漆股份有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7e469b3024e1d9e05d",
+      "canonicalName": "浙江省城乡规划设计研究院",
+      "assessedDisplayName": "浙江省城乡规划设计研究院",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "浙江省城乡规划设计研究院",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "evidence_url_count": 2,
+        "candidate_count": 2,
+        "recruitment_record_count": 4
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_841fd0eda2c8932aa0",
+      "canonicalName": "中国科学院光电技术研究所",
+      "assessedDisplayName": "中国科学院光电技术研究所",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "中国科学院光电技术研究所",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td1\", \"td4\", \"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 3
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_b10c69385866a08410",
+      "canonicalName": "$贵州省烟草专卖局(公司)",
+      "assessedDisplayName": "贵州省烟草专卖局(公司)",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$贵州省烟草专卖局（公司）",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_d7800bb4eec8146421",
+      "canonicalName": "厦门太古飞机工程有限公司",
+      "assessedDisplayName": "厦门太古飞机工程有限公司",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "厦门太古飞机工程有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 2,
+        "candidate_count": 2,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_e9b69b2f0362891401",
+      "canonicalName": "华工设计院",
+      "assessedDisplayName": "华工设计院",
+      "status": "IDENTITY_CONFLICT",
+      "reasons": [
+        "IDENTITY_CONFLICT",
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED"
+      ],
+      "aliases": [
+        {
+          "alias_name": "华工设计院",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"fs24\", \"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_01d1539258208b25da",
+      "canonicalName": "1https://mp.weixin.qq.com/s/ky68G-Bh11GxRUaTSGnTYQ",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/ky68G-Bh11GxRUaTSGnTYQ",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/ky68G-Bh11GxRUaTSGnTYQ",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_03fa76fec343870903",
+      "canonicalName": "1https://mp.weixin.qq.com/s/tFfMJ0oUdGEMGAR3iR44AA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/tFfMJ0oUdGEMGAR3iR44AA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/tFfMJ0oUdGEMGAR3iR44AA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0629befd061693d478",
+      "canonicalName": "26届,25届",
+      "assessedDisplayName": "26届,25届",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_COHORT_PLACEHOLDER"
+      ],
+      "aliases": [
+        {
+          "alias_name": "26届,25届",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_077415b079df2aa0d0",
+      "canonicalName": "中国一汽急招",
+      "assessedDisplayName": "中国一汽急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "中国一汽急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_090075c2eede25b48e",
+      "canonicalName": "'江西省江投路桥投资有限公司",
+      "assessedDisplayName": "'江西省江投路桥投资有限公司",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'江西省江投路桥投资有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_09287d2b0ebaa00c9c",
+      "canonicalName": "0中国科学院杭州医学研究所科学实验",
+      "assessedDisplayName": "0中国科学院杭州医学研究所科学实验",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_ROW_INDEX_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "0中国科学院杭州医学研究所科学实验",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0a30fc37c324808902",
+      "canonicalName": "1https://mp.weixin.qq.com/s/T2CkQZnsm88HnnC2c0y61w",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/T2CkQZnsm88HnnC2c0y61w",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/T2CkQZnsm88HnnC2c0y61w",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0a3e912fbf8affb84d",
+      "canonicalName": "* FF175CEB",
+      "assessedDisplayName": "* FF175CEB",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "*\n\nFF175CEB",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 4
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0bfd30e66f0a0de83a",
+      "canonicalName": "24届,25届,23届",
+      "assessedDisplayName": "24届,25届,23届",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_COHORT_PLACEHOLDER"
+      ],
+      "aliases": [
+        {
+          "alias_name": "24届,25届,23届",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0e3835860ea1f0cc47",
+      "canonicalName": "小鹏汽车急招",
+      "assessedDisplayName": "小鹏汽车急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "小鹏汽车急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_0e97bfbb61bdf9e1c0",
+      "canonicalName": "宁德时代急招",
+      "assessedDisplayName": "宁德时代急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "宁德时代急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_12d0506f6f348808fc",
+      "canonicalName": "$3e5657d1-5ebe-4ea4-a851-e8ce11e862bc",
+      "assessedDisplayName": "$3e5657d1-5ebe-4ea4-a851-e8ce11e862bc",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$3e5657d1-5ebe-4ea4-a851-e8ce11e862bc",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_145f97f45711559935",
+      "canonicalName": "'江苏省中国科学院植物研究所",
+      "assessedDisplayName": "'江苏省中国科学院植物研究所",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'江苏省中国科学院植物研究所",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_170efe417d7aea1fad",
+      "canonicalName": "搜狐畅游急招",
+      "assessedDisplayName": "搜狐畅游急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "搜狐畅游急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_1d2ae22519221b52c0",
+      "canonicalName": "$a581c8e5-8d79-4cdc-a1ac-3b1070126b1a",
+      "assessedDisplayName": "$a581c8e5-8d79-4cdc-a1ac-3b1070126b1a",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$a581c8e5-8d79-4cdc-a1ac-3b1070126b1a",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_1d6464ef852f517eec",
+      "canonicalName": "1https://mp.weixin.qq.com/s/DB2Ej086xKTHwM_xDQ6C7g",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/DB2Ej086xKTHwM_xDQ6C7g",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/DB2Ej086xKTHwM_xDQ6C7g",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_1f11957e25f8e44c3e",
+      "canonicalName": "!常熟市基层公共服务岗位",
+      "assessedDisplayName": "!常熟市基层公共服务岗位",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!常熟市基层公共服务岗位",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_1f9ce0bb57f577f7ec",
+      "canonicalName": "$2b813d0a-9b79-48ca-8073-f987ef0f21d9",
+      "assessedDisplayName": "$2b813d0a-9b79-48ca-8073-f987ef0f21d9",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$2b813d0a-9b79-48ca-8073-f987ef0f21d9",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_232a3f1c3fa9fbcecf",
+      "canonicalName": "$ea084566-8f52-49e9-9933-aea56eac0adf",
+      "assessedDisplayName": "$ea084566-8f52-49e9-9933-aea56eac0adf",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$ea084566-8f52-49e9-9933-aea56eac0adf",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_23ab2668167842a2aa",
+      "canonicalName": "传音控股急招",
+      "assessedDisplayName": "传音控股急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "传音控股急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_291119d42f9e9a0f5b",
+      "canonicalName": "'中国邮政储蓄银行浙江省分行",
+      "assessedDisplayName": "'中国邮政储蓄银行浙江省分行",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'中国邮政储蓄银行浙江省分行",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_2a930c75ec78a82163",
+      "canonicalName": "1https://mp.weixin.qq.com/s/0gmEkoBSZq5wJSmBk-hzwQ",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/0gmEkoBSZq5wJSmBk-hzwQ",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/0gmEkoBSZq5wJSmBk-hzwQ",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_2af9a8c5fff49d557c",
+      "canonicalName": "*国家工业信息安全发展研究中心",
+      "assessedDisplayName": "*国家工业信息安全发展研究中心",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "*国家工业信息安全发展研究中心",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_326f943db906910fe0",
+      "canonicalName": "1https://mp.weixin.qq.com/s/qv5qBLl-34crxBTkmTPcTA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/qv5qBLl-34crxBTkmTPcTA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/qv5qBLl-34crxBTkmTPcTA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_357697eeefb73a9fa5",
+      "canonicalName": "!四川省自然资源投资集团",
+      "assessedDisplayName": "!四川省自然资源投资集团",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!四川省自然资源投资集团",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_3bef2935931ce52b63",
+      "canonicalName": "!酒、饮料和精制茶制造业",
+      "assessedDisplayName": "!酒、饮料和精制茶制造业",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!酒、饮料和精制茶制造业",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_3d32720dbe783dd718",
+      "canonicalName": "$9606234e-27d6-4665-a081-5d1e24ac477e",
+      "assessedDisplayName": "$9606234e-27d6-4665-a081-5d1e24ac477e",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$9606234e-27d6-4665-a081-5d1e24ac477e",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_3dec36e33d97c6589b",
+      "canonicalName": "2026湖南卫视、芒果TV春节联欢晚会",
+      "assessedDisplayName": "2026湖南卫视、芒果TV春节联欢晚会",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "2026湖南卫视、芒果TV春节联欢晚会",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td1\", \"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_44467cfe49c6a25c09",
+      "canonicalName": "0北京航天发射技术研究所信息与控制",
+      "assessedDisplayName": "0北京航天发射技术研究所信息与控制",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_ROW_INDEX_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "0北京航天发射技术研究所信息与控制",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_448a68e2589dc9a72f",
+      "canonicalName": "新浪急招",
+      "assessedDisplayName": "新浪急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "新浪急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_4784c73f720c76cb96",
+      "canonicalName": "平安产险急招",
+      "assessedDisplayName": "平安产险急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "平安产险急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_49eab3bd1ef335bfe0",
+      "canonicalName": "1https://mp.weixin.qq.com/s/ll_5qsJKZvD2s45OUnX1sA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/ll_5qsJKZvD2s45OUnX1sA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/ll_5qsJKZvD2s45OUnX1sA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_4c3febfca0eeda1455",
+      "canonicalName": "$5e6cbf78-b73b-429c-9e4c-d3ec9fc75a4b",
+      "assessedDisplayName": "$5e6cbf78-b73b-429c-9e4c-d3ec9fc75a4b",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$5e6cbf78-b73b-429c-9e4c-d3ec9fc75a4b",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_4ecb6a8dc2ee70c9cc",
+      "canonicalName": "1https://mp.weixin.qq.com/s/lkKBkwEiU9IAC5cvlJ_SRQ",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/lkKBkwEiU9IAC5cvlJ_SRQ",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/lkKBkwEiU9IAC5cvlJ_SRQ",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_4ef732883f7a198788",
+      "canonicalName": "(海外24届可投)",
+      "assessedDisplayName": "(海外24届可投)",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "（海外24届可投）",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_4f3f5895c69e375e08",
+      "canonicalName": "#电子技术/半导体/集成电路",
+      "assessedDisplayName": "#电子技术/半导体/集成电路",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "#电子技术/半导体/集成电路",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_55bf4ddb864771c1c9",
+      "canonicalName": "爱玛急招",
+      "assessedDisplayName": "爱玛急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "爱玛急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_55eb56d7254180a4cd",
+      "canonicalName": "永辉超市急招",
+      "assessedDisplayName": "永辉超市急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "永辉超市急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_5642ae9e827b458476",
+      "canonicalName": "'新东方大学生学习与发展中心",
+      "assessedDisplayName": "'新东方大学生学习与发展中心",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'新东方大学生学习与发展中心",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_56ab9827d6c7f8f02a",
+      "canonicalName": "-信息传输、软件和信息技术服务业",
+      "assessedDisplayName": "-信息传输、软件和信息技术服务业",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "-信息传输、软件和信息技术服务业",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_593f07c92565f68a40",
+      "canonicalName": "1https://mp.weixin.qq.com/s/Mg1SFsG-oPvSmBwDZmae7g",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/Mg1SFsG-oPvSmBwDZmae7g",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/Mg1SFsG-oPvSmBwDZmae7g",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_5bc35d17b5af5545c6",
+      "canonicalName": "1https://mp.weixin.qq.com/s/hMXDpUJPx6mbP-1fN0VSnA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/hMXDpUJPx6mbP-1fN0VSnA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/hMXDpUJPx6mbP-1fN0VSnA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_5e2560147f3cdc4713",
+      "canonicalName": "$30426d68-5de4-4279-9d4f-6e393628f7da",
+      "assessedDisplayName": "$30426d68-5de4-4279-9d4f-6e393628f7da",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$30426d68-5de4-4279-9d4f-6e393628f7da",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_5fdb973ee19a70a640",
+      "canonicalName": "1https://mp.weixin.qq.com/s/vtYx979JeUNxlmVdxAONsA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/vtYx979JeUNxlmVdxAONsA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/vtYx979JeUNxlmVdxAONsA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_62224c08c3ff0a3fba",
+      "canonicalName": "$6ec3dcf2-b91b-4e73-8142-21360e911f68",
+      "assessedDisplayName": "$6ec3dcf2-b91b-4e73-8142-21360e911f68",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$6ec3dcf2-b91b-4e73-8142-21360e911f68",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_62d382c210b2a1bb32",
+      "canonicalName": "$1fef0489-2833-4063-a869-d31690a876df",
+      "assessedDisplayName": "$1fef0489-2833-4063-a869-d31690a876df",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$1fef0489-2833-4063-a869-d31690a876df",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_638854a97325a1dc61",
+      "canonicalName": "https://my.feishu.cn/wiki/YPwXwUngyiNwN6kX3WqcJcpknlh?from=from_copylink",
+      "assessedDisplayName": "https://my.feishu.cn/wiki/YPwXwUngyiNwN6kX3WqcJcpknlh?from=from_copylink",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "https://my.feishu.cn/wiki/YPwXwUngyiNwN6kX3WqcJcpknlh?from=from_copylink",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_67a58626be502b7d1b",
+      "canonicalName": "$ce0671ca-6a96-4b6a-9e59-2fa4b8cc2627",
+      "assessedDisplayName": "$ce0671ca-6a96-4b6a-9e59-2fa4b8cc2627",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$ce0671ca-6a96-4b6a-9e59-2fa4b8cc2627",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_67df63c513c0dca0e5",
+      "canonicalName": "1https://mp.weixin.qq.com/s/MqVDkPG0i-HQVzA2MBUn6Q",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/MqVDkPG0i-HQVzA2MBUn6Q",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/MqVDkPG0i-HQVzA2MBUn6Q",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_702bd117172a76afd7",
+      "canonicalName": "网易游戏雷火伏羲急招",
+      "assessedDisplayName": "网易游戏雷火伏羲急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "网易游戏雷火伏羲急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7230338135912310c6",
+      "canonicalName": "$955737ff-d3d5-4f17-bd3c-dedc241c3cd7",
+      "assessedDisplayName": "$955737ff-d3d5-4f17-bd3c-dedc241c3cd7",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$955737ff-d3d5-4f17-bd3c-dedc241c3cd7",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_72929aef7649be9a8c",
+      "canonicalName": "'中国邮政储蓄银行海南省分行",
+      "assessedDisplayName": "'中国邮政储蓄银行海南省分行",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'中国邮政储蓄银行海南省分行",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_72d963949c05f094d3",
+      "canonicalName": "1https://mp.weixin.qq.com/s/XBvmzHo65QNJ4Ta1oDtzBg",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/XBvmzHo65QNJ4Ta1oDtzBg",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/XBvmzHo65QNJ4Ta1oDtzBg",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7ade35a5df5a294620",
+      "canonicalName": "'云南省贵金属新材料控股集团",
+      "assessedDisplayName": "'云南省贵金属新材料控股集团",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "'云南省贵金属新材料控股集团",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7b3e93048699b3a511",
+      "canonicalName": "立白急招",
+      "assessedDisplayName": "立白急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "立白急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7f33b7d120d7f85496",
+      "canonicalName": "爱立信急招",
+      "assessedDisplayName": "爱立信急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "爱立信急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_7f9ce8cc5108ad68b3",
+      "canonicalName": "*中国航空集团建设开发有限公司",
+      "assessedDisplayName": "*中国航空集团建设开发有限公司",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "*中国航空集团建设开发有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8063048495fd83c308",
+      "canonicalName": "!中国西电集团、中国西电",
+      "assessedDisplayName": "!中国西电集团、中国西电",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!中国西电集团、中国西电",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8172e88c5696dbfa46",
+      "canonicalName": "*中国地质科学院矿产资源研究所",
+      "assessedDisplayName": "*中国地质科学院矿产资源研究所",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "*中国地质科学院矿产资源研究所",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8223b4ed4f9a459cdf",
+      "canonicalName": "字节跳动急招",
+      "assessedDisplayName": "字节跳动急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "字节跳动急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_824ad1aafd3051852f",
+      "canonicalName": "$06ffd000-0a37-4c30-ba51-647266bc83ba",
+      "assessedDisplayName": "$06ffd000-0a37-4c30-ba51-647266bc83ba",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$06ffd000-0a37-4c30-ba51-647266bc83ba",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_85af0c4e4015e8a176",
+      "canonicalName": "$3e4735bb-db55-4d53-8f24-867f9db3e5ac",
+      "assessedDisplayName": "$3e4735bb-db55-4d53-8f24-867f9db3e5ac",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$3e4735bb-db55-4d53-8f24-867f9db3e5ac",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_85e8cf10e3571d8795",
+      "canonicalName": "$1af049c7-7f33-4366-89b5-9ef244298080",
+      "assessedDisplayName": "$1af049c7-7f33-4366-89b5-9ef244298080",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$1af049c7-7f33-4366-89b5-9ef244298080",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8848824050f56b3154",
+      "canonicalName": "$dce7b347-1959-4c97-891e-62782f5a8b1d",
+      "assessedDisplayName": "$dce7b347-1959-4c97-891e-62782f5a8b1d",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$dce7b347-1959-4c97-891e-62782f5a8b1d",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8aedb1cefeac2295a7",
+      "canonicalName": "25届,24届",
+      "assessedDisplayName": "25届,24届",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_COHORT_PLACEHOLDER"
+      ],
+      "aliases": [
+        {
+          "alias_name": "25届,24届",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8c4abc23fc88f52e2e",
+      "canonicalName": "1https://mp.weixin.qq.com/s/CPQAOni0PXJynNgsv2pLhg",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/CPQAOni0PXJynNgsv2pLhg",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/CPQAOni0PXJynNgsv2pLhg",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_8e6fb208d322ca264b",
+      "canonicalName": "!中国城市规划设计研究院",
+      "assessedDisplayName": "!中国城市规划设计研究院",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!中国城市规划设计研究院",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_903f6d9067b9321bb0",
+      "canonicalName": "液化空气中国急招",
+      "assessedDisplayName": "液化空气中国急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "液化空气中国急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_91fb2cbd4e1d3ca463",
+      "canonicalName": "4399游戏-海外校招专项",
+      "assessedDisplayName": "4399游戏-海外校招专项",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "4399游戏-海外校招专项",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_94e59ac7d77c1b0681",
+      "canonicalName": "!江西省铁路航空投资集团",
+      "assessedDisplayName": "!江西省铁路航空投资集团",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!江西省铁路航空投资集团",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9c3178e69e50a7445a",
+      "canonicalName": "1https://mp.weixin.qq.com/s/7L8KTb_EUm-G10ge4SN8OQ",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/7L8KTb_EUm-G10ge4SN8OQ",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/7L8KTb_EUm-G10ge4SN8OQ",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9d590c7634399d5f45",
+      "canonicalName": "6北京祥龙博瑞汽车服务(集团)有限公司",
+      "assessedDisplayName": "6北京祥龙博瑞汽车服务(集团)有限公司",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_ROW_INDEX_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "6北京祥龙博瑞汽车服务（集团）有限公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9d678e5c509394cbec",
+      "canonicalName": "1https://mp.weixin.qq.com/s/Fm5aY6Toqr4EIopG-2Uyow",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/Fm5aY6Toqr4EIopG-2Uyow",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/Fm5aY6Toqr4EIopG-2Uyow",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9e1dd98e47875c4c5c",
+      "canonicalName": "1https://mp.weixin.qq.com/s/H3Us_T5RWilYkqNewjFpBw",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/H3Us_T5RWilYkqNewjFpBw",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/H3Us_T5RWilYkqNewjFpBw",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9f9cee3ff60b844e84",
+      "canonicalName": "\"吉利控股-路特斯科技专场",
+      "assessedDisplayName": "\"吉利控股-路特斯科技专场",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "\"吉利控股-路特斯科技专场",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_9fb2660e84083c0a72",
+      "canonicalName": "25届,23届,24届",
+      "assessedDisplayName": "25届,23届,24届",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_COHORT_PLACEHOLDER"
+      ],
+      "aliases": [
+        {
+          "alias_name": "25届,23届,24届",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a072943bbe04d86af2",
+      "canonicalName": "1https://mp.weixin.qq.com/s/l5sEt1HGewxA9a0RkBle3Q",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/l5sEt1HGewxA9a0RkBle3Q",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/l5sEt1HGewxA9a0RkBle3Q",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a2d0960fd5a4e525a1",
+      "canonicalName": "3辽宁省农业信贷融资担保有限责任公司",
+      "assessedDisplayName": "3辽宁省农业信贷融资担保有限责任公司",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_ROW_INDEX_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "3辽宁省农业信贷融资担保有限责任公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a3903a1466a5943ec9",
+      "canonicalName": "*中国邮政储蓄银行连云港市分行",
+      "assessedDisplayName": "*中国邮政储蓄银行连云港市分行",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "*中国邮政储蓄银行连云港市分行",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a55b7469eeec4c2c6e",
+      "canonicalName": "1https://mp.weixin.qq.com/s/dk0t8yl_a5U2dR2XjmwrHg",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/dk0t8yl_a5U2dR2XjmwrHg",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/dk0t8yl_a5U2dR2XjmwrHg",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a68556ca184a3cc4fb",
+      "canonicalName": "!中国能建江苏电建一公司",
+      "assessedDisplayName": "!中国能建江苏电建一公司",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!中国能建江苏电建一公司",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a74aa8dad389642bf8",
+      "canonicalName": "小米急招",
+      "assessedDisplayName": "小米急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "小米急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_a9018df17d2b4f9911",
+      "canonicalName": "$d4bc20ee-2d7e-48a8-b7de-fe144f5a621c",
+      "assessedDisplayName": "$d4bc20ee-2d7e-48a8-b7de-fe144f5a621c",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_DOLLAR_PREFIX",
+        "NAME_UUID"
+      ],
+      "aliases": [
+        {
+          "alias_name": "$d4bc20ee-2d7e-48a8-b7de-fe144f5a621c",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_ac849cf26840324f27",
+      "canonicalName": "科大讯飞急招",
+      "assessedDisplayName": "科大讯飞急招",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_RECRUITMENT_LABEL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "科大讯飞急招",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_ada0ba9c923ecdef8c",
+      "canonicalName": "!中国证券投资基金业协会",
+      "assessedDisplayName": "!中国证券投资基金业协会",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": "!中国证券投资基金业协会",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_ae294d48e34350f117",
+      "canonicalName": ";建湖农商银行",
+      "assessedDisplayName": ";建湖农商银行",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": ";建湖农商银行",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "link_candidate",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"xiaolin\"]",
+        "evidence_url_count": 1,
+        "candidate_count": 1,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_b0c894b189db3f279e",
+      "canonicalName": "1https://mp.weixin.qq.com/s/mlovFpqFsfazfO-XGrwssA",
+      "assessedDisplayName": "1https://mp.weixin.qq.com/s/mlovFpqFsfazfO-XGrwssA",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_INTERNAL_ID",
+        "NAME_URL"
+      ],
+      "aliases": [
+        {
+          "alias_name": "1https://mp.weixin.qq.com/s/mlovFpqFsfazfO-XGrwssA",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 2
+      },
+      "registeredSources": []
+    },
+    {
+      "employerId": "co_b0ce6ae681705a2ef3",
+      "canonicalName": ". 塔斯汀",
+      "assessedDisplayName": ". 塔斯汀",
+      "status": "INVALID_PLACEHOLDER",
+      "reasons": [
+        "LOCATION_EMPTY",
+        "LOCATION_UNVERIFIED",
+        "NAME_STRAY_PREFIX"
+      ],
+      "aliases": [
+        {
+          "alias_name": ". 塔斯汀",
+          "alias_type": "SOURCE_NAME",
+          "mapping_status": "VERIFIED",
+          "confidence": 1.0
+        }
+      ],
+      "asset": {
+        "official_source_status": "document_only",
+        "identity_status": "source_backed",
+        "evidence_sources": "[\"td27_delivery\"]",
+        "evidence_url_count": 0,
+        "candidate_count": 0,
+        "recruitment_record_count": 1
+      },
+      "registeredSources": []
+    }
+  ],
+  "locationPolicy": "Only verified headquarters or registered-office evidence qualifies; job work locations, remote and nationwide recruitment scope never qualify."
+}

@@ -30,6 +30,8 @@ DB_POOL_MIN_SIZE = int(os.environ.get("DB_POOL_MIN_SIZE", "1"))
 DB_POOL_MAX_SIZE = int(os.environ.get("DB_POOL_MAX_SIZE", "10"))
 DB_CONNECT_TIMEOUT = float(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
 DB_STATEMENT_TIMEOUT = int(os.environ.get("DB_STATEMENT_TIMEOUT", "15000"))
+CATALOG_AGGREGATE_CACHE_TTL_SECONDS = max(
+    5, min(int(os.environ.get("CATALOG_AGGREGATE_CACHE_TTL_SECONDS", "60")), 300))
 # 真实基线岗位池（历史四来源合并去重结果）；新增文档源通过客户端导出增量进入。
 # 正式岗位数据只允许来自此真实池, 绝不使用合成岗位。
 BASELINE_PATH = os.environ.get("JOBRADAR_BASELINE_PATH", os.path.join(APP_DIR, "baseline_jobs.json"))
@@ -78,6 +80,11 @@ ENABLE_AUTO_SOURCE_FALLBACK = os.environ.get(
 # Beta 收口阶段的旁路读取开关。默认关闭，避免未完成融合影响普通用户。
 ENABLE_HYBRID_JOB_READ = os.environ.get(
     "ENABLE_HYBRID_JOB_READ", "0").strip() == "1"
+# Company identity quality is backfilled independently from canonical identity.
+# During the evidence-enrichment transition, technical/placeholder names are
+# always blocked while strict location-backed PUBLIC_READY gating is opt-in.
+ENFORCE_COMPANY_PUBLIC_QUALITY = os.environ.get(
+    "ENFORCE_COMPANY_PUBLIC_QUALITY", "0").strip() == "1"
 HYBRID_READ_TEST_EMAILS = tuple(
     value.strip().lower()
     for value in os.environ.get("HYBRID_READ_TEST_EMAILS", "").split(",")

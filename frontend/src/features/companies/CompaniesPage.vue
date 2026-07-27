@@ -1,20 +1,46 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, Search, Sparkles } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useRoute, useRouter } from 'vue-router'
 import { getCompanies, setCompanyWatch } from '../../api/jobs'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import Pagination from '../jobs/Pagination.vue'
 import { useUiStore } from '../../stores/ui'
+import type { CompaniesResponse } from '../../types'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
-const keyword = ref('')
-const status = ref<'all' | 'active' | 'inactive' | 'watched'>('all')
-const sort = ref('name')
-const page = ref(1)
-const pageSize = ref(40)
+const route = useRoute()
+const router = useRouter()
+type CompanyStatus = 'all' | 'active' | 'inactive' | 'watched'
+type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; page:number; pageSize:number }
+const positiveInt = (value: unknown, fallback: number) => {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+const statusFromRoute = (value: unknown): CompanyStatus => {
+  const parsed = String(value || 'all')
+  return ['all', 'active', 'inactive', 'watched'].includes(parsed) ? parsed as CompanyStatus : 'all'
+}
+const stateFromRoute = (): CompanyRouteState => ({
+  keyword: String(route.query.keyword || ''),
+  status: statusFromRoute(route.query.status),
+  sort: String(route.query.sort || 'name'),
+  page: positiveInt(route.query.page, 1),
+  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
+})
+const initial = stateFromRoute()
+const keyword = ref(initial.keyword)
+const status = ref<CompanyStatus>(initial.status)
+const sort = ref(initial.sort)
+const page = ref(initial.page)
+const pageSize = ref(initial.pageSize)
+const pageError = ref<unknown>()
+const failedState = ref<CompanyRouteState>()
+const pendingScroll = ref(false)
+const displayData = ref<CompaniesResponse>()
 const companyStatuses = [
   { value: 'all', label: '全部公司', icon: Building2 },
   { value: 'active', label: '当前有在招', icon: BriefcaseBusiness },
@@ -22,7 +48,73 @@ const companyStatuses = [
   { value: 'watched', label: '我关注的公司', icon: BellRing },
 ] as const
 const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, page: page.value, pageSize: pageSize.value }))
-const query = useQuery({ queryKey: computed(() => ['companies', params.value]), queryFn: ({ signal }) => getCompanies(params.value, signal) })
+const query = useQuery({
+  queryKey: computed(() => ['companies', params.value]),
+  queryFn: ({ signal }) => getCompanies(params.value, signal),
+  placeholderData: previous => previous,
+})
+watch([() => query.data.value, () => query.isFetching.value, () => query.error.value], ([data, fetching, error]) => {
+  if (!fetching && !error && data && data.page === page.value) displayData.value = data
+}, { immediate: true })
+const queryFor = (value: CompanyRouteState) => ({
+  ...(value.keyword ? { keyword: value.keyword } : {}),
+  ...(value.status !== 'all' ? { status: value.status } : {}),
+  ...(value.sort !== 'name' ? { sort: value.sort } : {}),
+  ...(value.page !== 1 ? { page: String(value.page) } : {}),
+  ...(value.pageSize !== 40 ? { pageSize: String(value.pageSize) } : {}),
+})
+const currentState = (): CompanyRouteState => ({ keyword: keyword.value, status: status.value, sort: sort.value, page: page.value, pageSize: pageSize.value })
+const sameState = (left: CompanyRouteState, right: CompanyRouteState) => JSON.stringify(left) === JSON.stringify(right)
+const navigate = (value: CompanyRouteState, history = true) => {
+  const query = queryFor(value)
+  if (JSON.stringify(route.query) === JSON.stringify(query)) return
+  return history ? router.push({ query }) : router.replace({ query })
+}
+watch(() => route.query, () => {
+  const next = stateFromRoute()
+  if (!sameState(next, currentState())) {
+    keyword.value = next.keyword
+    status.value = next.status
+    sort.value = next.sort
+    page.value = next.page
+    pageSize.value = next.pageSize
+  }
+}, { deep: true })
+watch([keyword, status, sort, page, pageSize], () => {
+  const next = currentState()
+  if (!sameState(next, stateFromRoute())) navigate(next, false)
+})
+const updateKeyword = (value: string) => navigate({ ...currentState(), keyword: value, page: 1 }, false)
+const updateStatus = (value: CompanyStatus) => navigate({ ...currentState(), status: value, page: 1 })
+const updateSort = (value: string) => navigate({ ...currentState(), sort: value, page: 1 })
+const updatePage = (value: number) => {
+  if (query.isFetching.value) return
+  pageError.value = undefined
+  pendingScroll.value = true
+  navigate({ ...currentState(), page: value })
+}
+const updatePageSize = (value: number) => navigate({ ...currentState(), pageSize: value, page: 1 })
+watch(() => query.error.value, error => {
+  if (!error || !displayData.value) return
+  failedState.value = currentState()
+  pageError.value = error
+  const displayedPage = displayData.value.page
+  if (page.value !== displayedPage) navigate({ ...currentState(), page: displayedPage }, false)
+})
+watch([() => displayData.value?.page, () => query.isFetching.value], ([resolvedPage, fetching]) => {
+  if (fetching || resolvedPage !== page.value) return
+  if (pageError.value) return
+  pageError.value = undefined
+  failedState.value = undefined
+  if (pendingScroll.value) document.querySelector('.company-grid')?.scrollIntoView({ block: 'start' })
+  pendingScroll.value = false
+})
+const retryPage = () => {
+  const target = failedState.value
+  if (!target || query.isFetching.value) return
+  pageError.value = undefined
+  navigate(target)
+}
 const watchMutation = useMutation({
   mutationFn: ({ key, enabled }: { key: string; enabled: boolean }) => setCompanyWatch(key, enabled),
   onSuccess: (_data, variables) => {
@@ -44,27 +136,29 @@ const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => su
       </div>
       <div class="hero-actions">
         <RouterLink class="watch-link" to="/jobs-next/account/companies"><BellRing :size="16" />打开我的监控</RouterLink>
-        <div class="hero-stat"><Building2 /><strong>{{ query.data.value?.total.toLocaleString() || 0 }}</strong><small>{{ status === 'all' ? '家有效用人单位' : '家符合筛选的单位' }}</small></div>
+        <div class="hero-stat"><Building2 /><strong>{{ displayData?.total.toLocaleString() || 0 }}</strong><small>{{ status === 'all' ? '家有效用人单位' : '家符合筛选的单位' }}</small></div>
       </div>
     </section>
 
     <section class="company-toolbar">
-      <label><Search :size="18" /><span class="sr-only">搜索公司</span><input v-model="keyword" placeholder="搜索公司或行业" @input="page=1" /></label>
+      <label><Search :size="18" /><span class="sr-only">搜索公司</span><input :value="keyword" placeholder="搜索公司或行业" @input="updateKeyword(($event.target as HTMLInputElement).value)" /></label>
       <div class="status-tabs" role="tablist" aria-label="公司范围">
         <button v-for="item in companyStatuses" :key="item.value" :class="{ active: status === item.value }" type="button" role="tab"
-          :aria-selected="status === item.value" @click="status=item.value;page=1">
+          :aria-selected="status === item.value" @click="updateStatus(item.value)">
           <component :is="item.icon" :size="16" />{{ item.label }}
         </button>
       </div>
-      <select v-model="sort" aria-label="公司排序" @change="page=1">
+      <select :value="sort" aria-label="公司排序" @change="updateSort(($event.target as HTMLSelectElement).value)">
         <option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
       </select>
     </section>
 
-    <SkeletonList v-if="query.isPending.value" />
-    <ErrorState v-else-if="query.isError.value" :error="query.error.value" @retry="query.refetch()" />
-    <section v-else-if="query.data.value?.items.length" class="company-grid" aria-label="有效用人单位">
-      <article v-for="company in query.data.value.items" :key="company.company_key">
+    <div v-if="query.isFetching.value && displayData" class="browse-loading" role="status">正在加载第 {{ page }} 页，公司卡片会在请求完成后更新</div>
+    <div v-if="pageError && displayData" class="page-load-error" role="alert">目标页加载失败，已保留第 {{ displayData.page }} 页。<button type="button" @click="retryPage">重试</button></div>
+    <SkeletonList v-if="query.isPending.value && !displayData" />
+    <ErrorState v-else-if="query.isError.value && !displayData" :error="query.error.value" @retry="query.refetch()" />
+    <section v-else-if="displayData?.items.length" class="company-grid" aria-label="有效用人单位" :aria-busy="query.isFetching.value">
+      <article v-for="company in displayData.items" :key="company.company_key">
         <header>
           <span :class="['company-mark', companyTone(company.company)]">{{ company.company.slice(0,2) }}</span>
           <div>
@@ -95,13 +189,14 @@ const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => su
       </article>
     </section>
     <div v-else class="empty"><Sparkles /><strong>还没有符合条件的用人单位</strong><p>调整关键词或公司范围后重试。</p></div>
-    <Pagination v-if="query.data.value" :page="query.data.value.page" :page-size="query.data.value.pageSize"
-      :total="query.data.value.total" :total-pages="query.data.value.totalPages" unit="家公司" @page="page=$event" @page-size="pageSize=$event;page=1" />
+    <Pagination v-if="displayData" :page="displayData.page" :page-size="displayData.pageSize"
+      :total="displayData.total" :total-pages="displayData.totalPages" :loading="query.isFetching.value" :loading-page="page" unit="家公司" @page="updatePage" @page-size="updatePageSize" />
   </main>
 </template>
 
 <style scoped>
 .companies-page{width:min(1400px,100%);margin:auto;padding:18px 24px 90px}.company-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:18px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 82%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--violet-soft) 74%,var(--surface)) 76%,var(--orange-soft));box-shadow:var(--shadow)}.company-hero>div>span{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:.15em}.company-hero h1{margin:5px 0 6px;font-size:28px;letter-spacing:-.03em}.company-hero p{margin:0;color:var(--text-secondary)}.hero-actions{display:flex;align-items:center;gap:10px}.watch-link{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 11px;border:1px solid color-mix(in srgb,var(--violet) 26%,var(--border));border-radius:9px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.hero-stat{min-width:158px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:15px 17px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg-strong);box-shadow:var(--glass-shadow);color:var(--primary)}.hero-stat svg{grid-row:1/3}.hero-stat strong{font-size:27px;line-height:1}.hero-stat small{color:var(--text-muted)}.company-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto 170px;gap:9px;margin:14px 0}.company-toolbar label{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text-muted)}.company-toolbar input{width:100%;border:0;background:transparent;color:var(--text-primary)}.company-toolbar button,.company-toolbar select{min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-secondary);font-weight:750}.company-toolbar button{display:flex;align-items:center;gap:6px}.company-toolbar button.active{border-color:color-mix(in srgb,var(--violet) 30%,var(--border));background:var(--violet-soft);color:var(--violet)}.company-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-grid article{min-width:0;padding:18px 18px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);transition:transform var(--motion-fast),box-shadow var(--motion),border-color var(--motion-fast)}.company-grid article:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 30%,var(--border));box-shadow:var(--shadow)}article header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px}.company-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:900}.company-mark.tone-1{background:var(--teal-soft);color:var(--teal)}.company-mark.tone-2{background:var(--violet-soft);color:var(--violet)}.company-mark.tone-3{background:var(--orange-soft);color:var(--orange)}.company-mark.tone-4{background:var(--success-soft);color:var(--success)}article h2{overflow:hidden;margin:0;font-size:17px;text-overflow:ellipsis;white-space:nowrap}article header p{overflow:hidden;margin:2px 0 0;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}article header button{width:44px;height:44px;border:0;border-radius:10px;background:var(--surface-subtle);color:var(--violet)}.company-count{display:flex;align-items:baseline;gap:6px;margin:18px 0 10px}.company-count strong{color:var(--primary);font-size:28px}.company-count span{color:var(--text-secondary);font-size:12px}.company-count em{margin-left:auto;padding:3px 6px;border-radius:5px;background:var(--danger-soft);color:var(--danger);font-size:9px;font-style:normal;font-weight:800}.locations{min-height:38px;display:flex;align-items:flex-start;gap:5px;overflow:hidden;color:var(--text-muted)}.locations svg{flex:0 0 auto;margin-top:4px}.locations span{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:var(--surface-subtle);font-size:10px}.reputation{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;padding:5px 7px;border-radius:6px;background:var(--violet-soft);color:var(--violet);font-size:10px}.company-grid footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px -4px 0;padding-top:12px;border-top:1px solid var(--border)}footer small{color:var(--text-muted);font-size:9px}footer a{min-height:44px;display:flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.empty{min-height:320px;display:grid;place-content:center;justify-items:center;color:var(--text-muted)}.empty svg{color:var(--violet)}.empty strong{margin-top:10px;color:var(--text-primary);font-size:17px}.empty p{margin:4px}
 .status-tabs{display:flex;min-width:0;gap:5px;overflow:auto;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface-subtle)}.status-tabs button{display:flex;min-height:40px;align-items:center;justify-content:center;flex:1;gap:5px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:750;white-space:nowrap}.status-tabs button.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}.company-toolbar{grid-template-columns:minmax(260px,1fr) minmax(0,2fr) 170px}
+.browse-loading,.page-load-error{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 @media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{grid-row:2}.company-grid{grid-template-columns:1fr}}
 </style>

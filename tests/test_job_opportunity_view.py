@@ -99,15 +99,41 @@ def main():
         cookie = headers.get("Set-Cookie", "").split(";", 1)[0]
         csrf = login["csrf_token"]
 
-        status, payload, _ = request("GET", "/api/v2/jobs?scope=opportunities&pageSize=20", cookie=cookie)
+        status, payload, _ = request(
+            "GET", "/api/v2/jobs?scope=opportunities&pageSize=20"
+            "&includeCatalogStats=0&includeVisibilityLedger=0", cookie=cookie)
         check(status == 200 and payload.get("countUnit") == "job",
               "岗位库 API 使用独立岗位口径")
-        stats = payload.get("catalogStats") or {}
+        check("catalogStats" not in payload and "visibilityLedger" not in payload,
+              "翻页接口不等待全量统计和可见性账本")
+        status, cold_page, _ = request(
+            "GET", "/api/v2/jobs?scope=opportunities&pageSize=20", cookie=cookie)
+        cold_freshness = cold_page.get("aggregateFreshness") or {}
+        check(status == 200 and cold_page.get("catalogStats") is None
+              and cold_page.get("visibilityLedger") is None
+              and cold_freshness.get("catalogStats", {}).get("available") is False
+              and cold_freshness.get("visibilityLedger", {}).get("available") is False,
+              "冷缓存岗位列表只报告统计不可用，不在分页请求内重算")
+        status, aggregate, _ = request(
+            "GET", "/api/v2/job-catalog-stats", cookie=cookie)
+        check(status == 200 and aggregate.get("visibilityLedger"),
+              "岗位统计和可见性账本通过独立接口刷新")
+        stats = aggregate.get("catalogStats") or {}
         check(stats.get("visibleRows") == payload.get("total") == 5
               and stats.get("recruitmentRecords") == 4
               and stats.get("directJobs") == 1 and stats.get("splitJobs") == 4
               and stats.get("unpublishedRows") == 1,
               "页面总数等于直接单岗位加已拆分岗位，上游未公开只保留在治理层")
+        status, warm_page, _ = request(
+            "GET", "/api/v2/jobs?scope=opportunities&pageSize=20", cookie=cookie)
+        warm_freshness = warm_page.get("aggregateFreshness") or {}
+        check(status == 200 and warm_page.get("catalogStats", {}).get("visibleRows") == 5
+              and warm_page.get("visibilityLedger", {}).get("totalDisplayable") == 5
+              and warm_freshness.get("catalogStats", {}).get("cached") is True
+              and warm_freshness.get("catalogStats", {}).get("stale") is False
+              and warm_freshness.get("visibilityLedger", {}).get("cached") is True
+              and warm_freshness.get("visibilityLedger", {}).get("stale") is False,
+              "统计刷新后岗位列表只读取同 generation 的热缓存")
         items = payload.get("items") or []
         check(payload.get("total", 0) >= 4,
               "岗位库展示条目不少于源记录，拆分后数量只增不减")
@@ -140,6 +166,22 @@ def main():
         }, cookie=cookie, csrf=csrf)
         check(status == 201 and application["application"]["job_id"] == extracted["job_id"],
               "普通用户可对具体拆分岗位记录想投状态")
+
+        store.upsert_job({**common, "job_id": "atomic-cache-invalidation",
+                          "position": "缓存失效验证工程师"})
+        status, stale_page, _ = request(
+            "GET", "/api/v2/jobs?scope=opportunities&pageSize=20", cookie=cookie)
+        stale_freshness = stale_page.get("aggregateFreshness") or {}
+        check(status == 200 and stale_page.get("total") == 6
+              and stale_page.get("catalogStats", {}).get("visibleRows") == 5
+              and stale_freshness.get("catalogStats", {}).get("stale") is True
+              and stale_freshness.get("visibilityLedger", {}).get("stale") is True,
+              "岗位写入后 total 立即更新，旧统计明确标记 stale 且不阻塞列表")
+        status, refreshed, _ = request(
+            "GET", "/api/v2/job-catalog-stats", cookie=cookie)
+        check(status == 200 and refreshed.get("catalogStats", {}).get("visibleRows") == 6
+              and refreshed.get("aggregateFreshness", {}).get("catalogStats", {}).get("stale") is False,
+              "独立统计接口按新 data generation 刷新缓存")
 
         status, profile, _ = request("GET", "/api/v2/profile", cookie=cookie)
         check(status == 403 and profile.get("error", {}).get("code") == "vip_required",

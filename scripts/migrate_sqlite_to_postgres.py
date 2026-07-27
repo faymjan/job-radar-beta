@@ -426,6 +426,60 @@ def reset_sequences(target):
     return reset
 
 
+def backfill_position_classification(target, available):
+    """Recompute derived classifiers after source tables are imported.
+
+    Schema migrations run before an empty target is populated, so their
+    migration-time backfill cannot classify rows copied afterward.  These
+    values are derived from ``jobs.position`` rather than source facts and are
+    refreshed after the copy.  The predicate keeps safe reruns write-free.
+    """
+    if "jobs" not in available:
+        return {
+            "version": "position-class-v1",
+            "examined": 0,
+            "updated": 0,
+            "remainingMismatches": 0,
+            "status": "SKIPPED_TABLE_NOT_SELECTED",
+        }
+    columns = target_columns(target, "jobs")
+    required = {
+        "position_is_single", "position_is_multi_scope",
+        "position_classification_version", "position_classified_at",
+    }
+    if not required.issubset(columns):
+        raise MigrationRefused(
+            "PostgreSQL jobs table is missing position classification columns")
+    examined = table_count(target, "jobs")
+    cursor = target.execute("""UPDATE jobs
+          SET position_is_single=is_single_position(position),
+              position_is_multi_scope=is_explicit_multi_position_scope(position),
+              position_classification_version='position-class-v1',
+              position_classified_at=CURRENT_TIMESTAMP::TEXT
+        WHERE position_is_single<>is_single_position(position)
+           OR position_is_multi_scope<>is_explicit_multi_position_scope(position)
+           OR COALESCE(position_classification_version,'')<>'position-class-v1'
+           OR position_classified_at IS NULL""")
+    updated = max(0, int(cursor.rowcount or 0))
+    remaining = int(target.execute("""SELECT COUNT(*) FROM jobs
+        WHERE position_is_single<>is_single_position(position)
+           OR position_is_multi_scope<>is_explicit_multi_position_scope(position)
+           OR COALESCE(position_classification_version,'')<>'position-class-v1'
+           OR position_classified_at IS NULL""").fetchone()[0])
+    if remaining:
+        target.rollback()
+        raise MigrationRefused(
+            f"position classification backfill left {remaining} mismatch(es)")
+    target.commit()
+    return {
+        "version": "position-class-v1",
+        "examined": examined,
+        "updated": updated,
+        "remainingMismatches": remaining,
+        "status": "COMPLETED",
+    }
+
+
 def foreign_key_audit(target):
     constraints = target.execute(
         """SELECT c.conname,
@@ -539,6 +593,7 @@ def application_stats():
 
 
 def write_reports(prefix, report):
+    source = report.get("source") or {}
     prefix = os.path.abspath(prefix)
     os.makedirs(os.path.dirname(prefix), exist_ok=True)
     json_path = prefix + ".json"
@@ -552,7 +607,7 @@ def write_reports(prefix, report):
         f"- Mode: `{report['mode']}`",
         f"- Started: `{report['startedAt']}`",
         f"- Completed: `{report.get('completedAt') or ''}`",
-        f"- Source fingerprint: `{report['source']['fingerprint']}`",
+        f"- Source fingerprint: `{source.get('fingerprint', 'unavailable')}`",
         f"- Source size: `{report['source']['size']}` bytes",
         f"- PostgreSQL target: `{report['target']}`", "",
         "## Tables", "",
@@ -700,12 +755,17 @@ def main():
             report["tables"][table] = migrate_table(
                 source, target, import_id, table, args.batch_size, progress)
 
+        derived_fields = backfill_position_classification(
+            target, set(order) & available_target)
         sequences = reset_sequences(target)
         fk_results = foreign_key_audit(target)
         unique_results = unique_key_audit(target, available_target)
         orphan_count = sum(item["orphanCount"] for item in fk_results)
         duplicate_groups = sum(item["duplicateGroups"] for item in unique_results)
         report["validation"] = {
+            "derivedFields": {
+                "positionClassification": derived_fields,
+            },
             "sequenceResets": sequences,
             "foreignKeys": fk_results,
             "foreignKeyOrphans": orphan_count,

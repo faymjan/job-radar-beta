@@ -135,7 +135,7 @@ def main():
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005", "0006", "0007"]
+        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009", "0010"]
     for company_name in (
             "TÜV NORD", "中国宝武设计院，宝钢工程",
             " A-B（中国） · 测试公司 "):
