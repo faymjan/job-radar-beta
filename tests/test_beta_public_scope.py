@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Focused regression checks for the temporary Beta company public scope."""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app")
+
+
+def _insert_employer(connection, employer_id, name, now, evidence="{}",
+                     country="", province="", city=""):
+    connection.execute(
+        """INSERT INTO employer_entities(
+             employer_id,canonical_name,country,province,city,
+             public_quality_evidence,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,?,?)""",
+        (employer_id, name, country, province, city, evidence, now, now),
+    )
+    connection.execute(
+        """INSERT INTO employer_aliases(
+             alias_id,employer_id,alias_name,normalized_alias,created_at)
+           VALUES(?,?,?,?,?)""",
+        ("alias_" + employer_id, employer_id, name, "norm_" + employer_id, now),
+    )
+    connection.execute(
+        """INSERT INTO company_source_assets(
+             company_id,company_name,refreshed_at)
+           VALUES(?,?,?)""",
+        (employer_id, name, now),
+    )
+
+
+def main():
+    data_dir = tempfile.mkdtemp(prefix="jobradar-beta-public-scope-")
+    os.environ.update({
+        "DATABASE_BACKEND": "sqlite",
+        "DATABASE_URL": "",
+        "JOBRADAR_DATA_DIR": data_dir,
+        "SESSION_SECRET": "beta-public-scope-session-secret",
+        "SIGN_SECRET": "beta-public-scope-sign-secret",
+        "CSRF_SECRET": "beta-public-scope-csrf-secret",
+        "SYNC_SECRET": "beta-public-scope-sync-secret",
+        "SECURE_COOKIE": "0",
+    })
+    sys.path.insert(0, APP)
+    import beta_readiness_backfill
+    import company_public_quality
+    import store
+
+    try:
+        store.init_db()
+        now = store.now_iso()
+        verified = json.dumps({
+            "location": {
+                "verified": True,
+                "kind": "HEADQUARTERS",
+                "source": "manual:beta-test",
+                "value": "上海市",
+            },
+        }, ensure_ascii=False)
+        connection = store.conn()
+        region_id = store.company_key("招聘地区公司")
+        zero_pending_id = store.company_key("零岗位待补全")
+        zero_ready_id = store.company_key("零岗位有地点")
+        job_ready_id = store.company_key("有岗位有地点")
+        _insert_employer(connection, region_id, "招聘地区公司", now)
+        _insert_employer(connection, zero_pending_id, "零岗位待补全", now)
+        _insert_employer(connection, zero_ready_id, "零岗位有地点", now, verified,
+                         "中国", "上海市", "上海市")
+        _insert_employer(connection, job_ready_id, "有岗位有地点", now, verified,
+                         "中国", "上海市", "上海市")
+        _insert_employer(connection, "co_invalid", "co_invalid", now)
+        _insert_employer(connection, "co_conflict_a", "冲突公司", now)
+        _insert_employer(connection, "co_conflict_b", "冲突公司", now)
+        connection.commit()
+        connection.close()
+
+        assert store.upsert_job({
+            "job_id": "beta-scope-job",
+            "company": "招聘地区公司",
+            "position": "软件工程师",
+            "location": "北京",
+            "requirements": "负责软件研发",
+            "apply_url": "https://example.test/apply",
+            "deadline_status": "OPEN",
+            "deadline_at": "2027-12-31T23:59:59+08:00",
+            "sources": ["beta-scope-source"],
+        }) == "new"
+
+        connection = store.conn()
+        quality = company_public_quality.backfill(
+            connection, execute=True, now=now,
+            bump_generation=store.bump_catalog_data_generation)
+        assert quality["statusCounts"]["LOCATION_PENDING"] == 2
+        beta_readiness_backfill.backfill(connection, execute=True, now=now)
+        connection.close()
+
+        stats = store.get_company_catalog_stats()
+        assert {
+            key: stats[key]
+            for key in (
+                "canonical_total",
+                "identity_ready_total",
+                "company_location_ready_total",
+                "recruitment_region_ready_total",
+                "zero_job_location_ready_total",
+                "beta_public_total",
+                "location_pending_total",
+            )
+        } == {
+            "canonical_total": 7,
+            "identity_ready_total": 4,
+            "company_location_ready_total": 2,
+            "recruitment_region_ready_total": 1,
+            "zero_job_location_ready_total": 2,
+            "beta_public_total": 3,
+            "location_pending_total": 2,
+        }
+
+        items, total, _, _ = store.list_companies("beta-user", page=1, page_size=20)
+        assert total == 3
+        assert {item["company_key"] for item in items} == {
+            region_id, zero_ready_id, job_ready_id}
+        region = store.get_company_catalog("beta-user", region_id)
+        assert region and region["company"]["company_location"] == ""
+        assert region["company"]["location_type"] == ""
+        assert region["company"]["recruitment_regions"] == ["北京"]
+        assert region["total"] == 1
+        assert store.get_company_catalog("beta-user", zero_pending_id) is None
+        assert store.get_company_catalog("beta-user", "co_invalid") is None
+        assert store.get_company_catalog("beta-user", "co_conflict_a") is None
+
+        print("beta public scope: PASS")
+        return 0
+    finally:
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

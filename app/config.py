@@ -107,8 +107,8 @@ ENABLE_AUTO_SOURCE_FALLBACK = os.environ.get(
 ENABLE_HYBRID_JOB_READ = os.environ.get(
     "ENABLE_HYBRID_JOB_READ", "0").strip() == "1"
 # Company identity quality is backfilled independently from canonical identity.
-# During the evidence-enrichment transition, technical/placeholder names are
-# always blocked while strict location-backed PUBLIC_READY gating is opt-in.
+# The Beta public scope always applies the location-or-recruitment-region rule;
+# this flag remains only as a compatibility/reporting signal for old callers.
 ENFORCE_COMPANY_PUBLIC_QUALITY = os.environ.get(
     "ENFORCE_COMPANY_PUBLIC_QUALITY", "0").strip() == "1"
 HYBRID_READ_TEST_EMAILS = tuple(

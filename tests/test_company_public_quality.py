@@ -164,8 +164,8 @@ def main():
         assert strict_cached["total_employers"] == 2
         config.ENFORCE_COMPANY_PUBLIC_QUALITY = False
         transition_cached, freshness = store.get_cached_company_catalog_stats()
-        assert transition_cached["total_employers"] == 4
-        assert freshness["cached"] is False
+        assert transition_cached["total_employers"] == 2
+        assert freshness["cached"] is True
         admin = store.list_company_public_quality(status="INVALID_PLACEHOLDER")
         assert admin["total"] == 9
         assert admin["summary"]["canonical_total"] == 13
