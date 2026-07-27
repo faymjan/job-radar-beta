@@ -1,52 +1,130 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Bell, BellRing, Building2, ChevronLeft, CircleOff, MapPin, ShieldCheck } from 'lucide-vue-next'
-import { useRoute } from 'vue-router'
+import { Bell, BellRing, Building2, ChevronLeft, CircleOff, ExternalLink, MapPin } from 'lucide-vue-next'
+import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { getCompany, setCompanyWatch } from '../../api/jobs'
 import { useUiStore } from '../../stores/ui'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
-import JobList from '../jobs/JobList.vue'
+import Pagination from '../jobs/Pagination.vue'
+import CompanyJobCard from './CompanyJobCard.vue'
 
-const route=useRoute();const key=computed(()=>String(route.params.key||''));const queryClient=useQueryClient();const ui=useUiStore()
-const query=useQuery({queryKey:computed(()=>['company',key.value]),queryFn:({signal})=>getCompany(key.value,{},signal)})
-const watchMutation=useMutation({mutationFn:(enabled:boolean)=>setCompanyWatch(key.value,enabled),onSuccess:(_data,enabled)=>{queryClient.invalidateQueries({queryKey:['company',key.value]});queryClient.invalidateQueries({queryKey:['companies']});ui.toast(enabled?'已关注该公司':'已取消关注')}})
+const route = useRoute()
+const router = useRouter()
+const key = computed(() => String(route.params.key || ''))
+const page = computed(() => {
+  const value = Number(route.query.page || 1)
+  return Number.isInteger(value) && value > 0 ? value : 1
+})
+const pageSize = 20
+const queryClient = useQueryClient()
+const ui = useUiStore()
+const query = useQuery({
+  queryKey: computed(() => ['company', key.value, page.value]),
+  queryFn: ({ signal }) => getCompany(key.value, { page: page.value, pageSize }, signal),
+  placeholderData: previous => previous,
+})
+const company = computed(() => query.data.value?.company)
+const recruitmentRegions = computed(() => company.value?.recruitment_regions || company.value?.locations || [])
+const companyLocationLabel = computed(() => company.value?.location_type === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地')
+const profileNeedsReview = computed(() => !!company.value && (
+  !company.value.industry || !company.value.company_nature || !company.value.company_location
+))
+const watchMutation = useMutation({
+  mutationFn: (enabled: boolean) => setCompanyWatch(key.value, enabled),
+  onSuccess: (_data, enabled) => {
+    queryClient.invalidateQueries({ queryKey: ['company', key.value] })
+    queryClient.invalidateQueries({ queryKey: ['companies'] })
+    queryClient.invalidateQueries({ queryKey: ['company-watch-list'] })
+    ui.toast(enabled ? '已关注该公司' : '已取消关注')
+  },
+  onError: () => ui.toast('公司关注更新失败，请稍后重试'),
+})
+const updatePage = (value: number) => {
+  if (query.isFetching.value) return
+  router.push({ query: { ...route.query, page: value > 1 ? String(value) : undefined } })
+}
 </script>
+
 <template>
   <main class="company-page">
-    <RouterLink class="back" to="/jobs-next/companies"><ChevronLeft :size="17"/>返回公司库</RouterLink>
-    <SkeletonList v-if="query.isPending.value"/>
-    <ErrorState v-else-if="query.isError.value" :error="query.error.value" @retry="query.refetch()"/>
-    <template v-else-if="query.data.value">
-      <header class="company-head">
-        <span class="mark"><Building2/></span>
-        <div>
-          <small>COMPANY PROFILE</small>
-          <h1>{{query.data.value.company.company}}</h1>
-          <p>{{query.data.value.company.industry || '行业未公开'}} · {{query.data.value.company.company_nature || '企业性质未公开'}}</p>
+    <RouterLink class="back-link" to="/jobs-next/companies"><ChevronLeft :size="17" />返回公司库</RouterLink>
+
+    <SkeletonList v-if="query.isPending.value && !query.data.value" />
+    <ErrorState v-else-if="query.isError.value && !query.data.value" :error="query.error.value" @retry="query.refetch()" />
+    <template v-else-if="query.data.value && company">
+      <section class="company-hero">
+        <span class="company-mark" aria-hidden="true">{{ company.company.slice(0, 2) }}</span>
+        <div class="company-heading">
+          <span class="section-label">用人单位</span>
+          <h1>{{ company.company }}</h1>
+          <div v-if="company.industry || company.company_nature || company.company_location" class="company-tags">
+            <span v-if="company.industry">{{ company.industry }}</span>
+            <span v-if="company.company_nature">{{ company.company_nature }}</span>
+            <span v-if="company.company_location"><MapPin :size="13" />{{ companyLocationLabel }}：{{ company.company_location }}</span>
+          </div>
         </div>
-        <button type="button" :class="{active:query.data.value.company.is_watched}" @click="watchMutation.mutate(!query.data.value.company.is_watched)">
-          <BellRing v-if="query.data.value.company.is_watched"/><Bell v-else/>{{query.data.value.company.is_watched?'已关注':'关注公司'}}
-        </button>
-      </header>
-      <section class="company-facts">
-        <div><strong>{{query.data.value.total}}</strong><span>{{ query.data.value.total ? '个真实可见在招岗位' : '暂无在招岗位' }}</span></div>
-        <div><MapPin/><span>{{query.data.value.company.locations.slice(0,8).join(' / ') || '工作地点未公开'}}</span></div>
-        <div><ShieldCheck/><span>展示全部真实岗位；未公开字段明确标注，不隐藏记录</span></div>
+        <div class="company-actions">
+          <div class="job-count"><strong>{{ query.data.value.total }}</strong><span>个在招岗位</span></div>
+          <button type="button" :class="['watch-button',{active:company.is_watched}]" :disabled="watchMutation.isPending.value"
+            @click="watchMutation.mutate(!company.is_watched)">
+            <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />{{ company.is_watched ? '已关注' : '关注公司' }}
+          </button>
+        </div>
       </section>
-      <section v-if="query.data.value.company.reputation" class="reputation">
-        <div><span>工作节奏</span><strong>{{query.data.value.company.reputation.worklife_score ?? '—'}}</strong></div>
-        <div><span>福利待遇</span><strong>{{query.data.value.company.reputation.benefits_score ?? '—'}}</strong></div>
-        <p>{{query.data.value.company.reputation.summary}}</p><small>经审核的公开证据 · {{query.data.value.company.reputation.evidence_date}}</small>
+
+      <section class="company-information" aria-labelledby="company-information-title">
+        <header>
+          <span class="section-label">公司资料</span>
+          <h2 id="company-information-title">公司信息</h2>
+        </header>
+        <dl v-if="company.industry || company.company_nature || company.company_location || company.official_sources?.length || company.last_verified_at">
+          <div v-if="company.industry"><dt>行业</dt><dd>{{ company.industry }}</dd></div>
+          <div v-if="company.company_nature"><dt>企业性质</dt><dd>{{ company.company_nature }}</dd></div>
+          <div v-if="company.company_location"><dt>{{ companyLocationLabel }}</dt><dd>{{ company.company_location }}</dd></div>
+          <div v-if="company.official_sources?.length" class="source-row">
+            <dt>官方招聘来源</dt>
+            <dd><a v-for="source in company.official_sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }}<ExternalLink :size="13" /></a></dd>
+          </div>
+          <div v-if="company.last_verified_at"><dt>最近验证</dt><dd>{{ company.last_verified_at.slice(0, 10) }}</dd></div>
+        </dl>
+        <p v-if="profileNeedsReview" class="profile-note">部分公司资料仍在核实中</p>
       </section>
-      <section class="jobs-head"><div><small>OPEN POSITIONS</small><h2>正在招聘的全部岗位</h2></div><span>{{query.data.value.total}} 个</span></section>
-      <div v-if="!query.data.value.items.length" class="empty-jobs"><CircleOff :size="22"/><strong>暂无在招岗位</strong><p>该用人单位仍保留在公司库，历史岗位和来源记录不会被删除。</p></div>
-      <JobList v-else :jobs="query.data.value.items" :is-admin="false" :is-vip="false" @select="$router.push(`/jobs-next/job/${encodeURIComponent($event.job_id)}`)" @prefetch="()=>{}" @status="()=>{}"/>
+
+      <section class="opportunities" aria-labelledby="company-opportunities-title">
+        <header class="opportunities-head">
+          <div>
+            <span class="section-label">招聘机会</span>
+            <h2 id="company-opportunities-title">当前在招岗位</h2>
+          </div>
+          <span class="opportunity-total">{{ query.data.value.total }} 个岗位</span>
+        </header>
+        <div v-if="recruitmentRegions.length" class="recruitment-regions">
+          <MapPin :size="16" /><strong>招聘地区</strong>
+          <span v-for="location in recruitmentRegions.slice(0, 8)" :key="location">{{ location }}</span>
+        </div>
+        <div v-if="query.isFetching.value" class="page-loading" role="status">正在加载第 {{ page }} 页岗位</div>
+        <div v-if="!query.data.value.items.length" class="empty-jobs">
+          <CircleOff :size="23" /><strong>当前暂无在招岗位</strong>
+          <p>关注后，新岗位发布时将及时提醒你。</p>
+        </div>
+        <div v-else class="company-jobs" :aria-busy="query.isFetching.value">
+          <CompanyJobCard v-for="job in query.data.value.items" :key="job.job_id" :job="job" />
+        </div>
+        <Pagination v-if="query.data.value.totalPages > 1" :page="query.data.value.page" :page-size="query.data.value.pageSize"
+          :total="query.data.value.total" :total-pages="query.data.value.totalPages" :loading="query.isFetching.value" :loading-page="page"
+          unit="个岗位" @page="updatePage" />
+      </section>
     </template>
   </main>
 </template>
+
 <style scoped>
-.empty-jobs{display:grid;place-content:center;justify-items:center;min-height:220px;padding:20px;border:1px dashed var(--border);border-radius:12px;color:var(--text-muted);text-align:center}.empty-jobs svg{color:var(--primary)}.empty-jobs strong{margin-top:8px;color:var(--text-primary)}.empty-jobs p{max-width:440px;margin:5px 0 0;font-size:12px}
-@media(max-width:760px){.company-page{padding:10px 12px 84px}.company-head{grid-template-columns:50px 1fr;padding:18px}.mark{width:50px;height:50px}.company-head button{grid-column:1/-1;justify-content:center}.company-facts{grid-template-columns:1fr}.reputation{grid-template-columns:1fr 1fr}.reputation p,.reputation small{grid-column:1/-1}}
+.company-page{width:min(1180px,100%);margin:auto;padding:18px 24px 96px}.back-link{min-height:44px;display:inline-flex;align-items:center;gap:5px;margin-bottom:9px;padding:0 5px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.back-link:hover{text-decoration:underline}
+.company-hero{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:17px;padding:23px 25px;border:1px solid color-mix(in srgb,var(--primary) 20%,var(--border));border-radius:8px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 64%,var(--surface)),var(--surface) 58%,color-mix(in srgb,var(--violet-soft) 46%,var(--surface)));box-shadow:var(--shadow)}.company-mark{width:64px;height:64px;display:grid;place-items:center;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:16px;font-weight:900}.company-heading{min-width:0}.section-label{color:var(--teal);font-size:9px;font-weight:900;letter-spacing:0}.company-heading h1{overflow-wrap:anywhere;margin:3px 0 7px;font-size:26px;line-height:1.2;letter-spacing:0}.company-tags{display:flex;flex-wrap:wrap;gap:6px}.company-tags span{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid var(--border);border-radius:5px;background:var(--glass-bg-strong);color:var(--text-secondary);font-size:10px}.company-actions{display:flex;align-items:center;gap:10px}.job-count{display:grid;gap:1px;min-width:88px;text-align:right}.job-count strong{color:var(--primary);font-size:25px;line-height:1}.job-count span{color:var(--text-muted);font-size:10px}.watch-button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;border:1px solid color-mix(in srgb,var(--violet) 32%,var(--border));border-radius:7px;background:var(--surface);color:var(--violet);font-weight:800}.watch-button.active{background:var(--violet-soft)}.watch-button:disabled{cursor:not-allowed;opacity:.55}
+.company-information{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;margin:18px 0 27px;padding:18px 4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.company-information header h2,.opportunities-head h2{margin:3px 0 0;font-size:19px;letter-spacing:0}.company-information dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:0}.company-information dl>div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}.company-information dt{color:var(--text-muted);font-size:10px}.company-information dd{min-width:0;margin:0;color:var(--text-secondary);font-size:12px;font-weight:700}.source-row dd{display:flex;flex-wrap:wrap;gap:7px}.source-row a{display:inline-flex;align-items:center;gap:4px;color:var(--primary);text-decoration:none}.source-row a:hover{text-decoration:underline}.profile-note{grid-column:2;margin:9px 0 0;color:var(--text-muted);font-size:10px}
+.opportunities{min-width:0}.opportunities-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:11px}.opportunity-total{color:var(--text-muted);font-size:11px;font-weight:750}.recruitment-regions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:11px;padding:9px 11px;border-left:3px solid var(--teal);background:color-mix(in srgb,var(--teal-soft) 48%,var(--surface));color:var(--text-secondary);font-size:10px}.recruitment-regions svg{color:var(--teal)}.recruitment-regions strong{margin-right:3px}.recruitment-regions span{padding:3px 6px;border-radius:4px;background:var(--surface);color:var(--text-secondary)}.company-jobs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.page-loading{margin-bottom:9px;padding:8px 10px;border-radius:6px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:750}.empty-jobs{display:grid;place-content:center;justify-items:center;min-height:240px;padding:24px;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted);text-align:center}.empty-jobs svg{color:var(--primary)}.empty-jobs strong{margin-top:9px;color:var(--text-primary);font-size:16px}.empty-jobs p{margin:5px 0 0;font-size:12px}
+@media(max-width:900px){.company-hero{grid-template-columns:56px minmax(0,1fr)}.company-mark{width:56px;height:56px}.company-actions{grid-column:1/-1;justify-content:space-between;padding-top:12px;border-top:1px solid var(--glass-border)}.job-count{text-align:left}.company-information{grid-template-columns:1fr}.company-information dl{grid-template-columns:1fr 1fr}.profile-note{grid-column:1}.company-jobs{grid-template-columns:1fr}}
+@media(max-width:599px){.company-page{padding:10px 12px 84px}.back-link{margin-bottom:6px}.company-hero{grid-template-columns:48px minmax(0,1fr);gap:11px;padding:17px 15px}.company-mark{width:48px;height:48px;font-size:13px}.company-heading h1{font-size:21px}.company-tags{grid-column:1/-1}.company-actions{align-items:stretch}.watch-button{min-width:126px}.company-information{gap:11px;margin:13px 0 23px;padding:15px 2px}.company-information dl{grid-template-columns:1fr}.company-information dl>div{grid-template-columns:88px minmax(0,1fr)}.opportunities-head{align-items:flex-start}.recruitment-regions{align-items:flex-start}.recruitment-regions strong{width:calc(100% - 28px)}.company-jobs{gap:9px}.empty-jobs{min-height:210px}}
 </style>

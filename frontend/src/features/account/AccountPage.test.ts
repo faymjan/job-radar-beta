@@ -47,9 +47,10 @@ describe('personal account workspace', () => {
     ])
   })
 
-  it('adds user and source administration only for superadmins', () => {
+  it('adds company governance, user and source administration only for superadmins', () => {
     expect(getPersonalSections('admin').map(item => item.id)).not.toContain('users')
     expect(getPersonalSections('admin').map(item => item.id)).not.toContain('sources')
+    expect(getPersonalSections('admin').map(item => item.id)).not.toContain('governance')
     expect(getPersonalSections('superadmin').map(item => item.id)).toEqual([
       'applications',
       'companies',
@@ -57,6 +58,7 @@ describe('personal account workspace', () => {
       'membership',
       'security',
       'privacy',
+      'governance',
       'users',
       'sources',
     ])

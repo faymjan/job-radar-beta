@@ -28,6 +28,9 @@ const unwatchMutation = useMutation({
   onError: () => ui.toast('取消关注失败，请稍后重试'),
 })
 const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近更新时间未知'
+const companyMeta = (company: CompanySummary) => [company.industry, company.company_nature].filter(Boolean)
+const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
+const companyLocationLabel = (company: CompanySummary) => company.location_type === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
 </script>
 
 <template>
@@ -64,7 +67,7 @@ const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近
           <span class="company-mark">{{ company.company.trim().slice(0, 2) }}</span>
           <div class="company-heading">
             <h2>{{ company.company }}</h2>
-            <p>{{ company.industry || '行业信息待核验' }}<template v-if="company.company_nature"> · {{ company.company_nature }}</template></p>
+            <p v-if="companyMeta(company).length">{{ companyMeta(company).join(' · ') }}</p>
           </div>
           <button
             class="icon-button"
@@ -82,8 +85,9 @@ const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近
           <div v-if="company.urgent_count" class="urgent"><strong>{{ company.urgent_count }}</strong><span>个即将截止</span></div>
           <div><Clock3 :size="15" /><span>更新于 {{ openDate(company.last_updated) }}</span></div>
         </div>
-        <div v-if="company.locations.length" class="locations">
-          <span v-for="location in company.locations.slice(0, 4)" :key="location">{{ location }}</span>
+        <div v-if="company.company_location" class="locations"><strong>{{ companyLocationLabel(company) }}</strong><span>{{ company.company_location }}</span></div>
+        <div v-if="recruitmentRegions(company).length" class="locations">
+          <strong>招聘地区</strong><span v-for="location in recruitmentRegions(company).slice(0, 4)" :key="location">{{ location }}</span>
         </div>
         <div v-if="company.reputation" class="reputation">
           <Sparkles :size="14" />
@@ -120,7 +124,7 @@ const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近
 .icon-button{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--border);border-radius:9px;background:var(--surface-subtle);color:var(--text-muted)}.icon-button:hover{border-color:var(--danger);color:var(--danger)}
 .metrics{display:flex;align-items:center;gap:14px;margin:18px 0 10px;padding-bottom:12px;border-bottom:1px solid var(--border)}
 .metrics div{display:flex;align-items:baseline;gap:5px;color:var(--text-muted);font-size:11px}.metrics div:first-child{display:grid;gap:1px}.metrics strong{color:var(--primary);font-size:24px;line-height:1}.metrics .urgent strong{color:var(--danger)}.metrics div:last-child{margin-left:auto;gap:4px}.metrics svg{color:var(--teal)}
-.locations{display:flex;flex-wrap:wrap;gap:6px}.locations span{padding:3px 7px;border-radius:5px;background:var(--surface-subtle);color:var(--text-secondary);font-size:10px}
+.locations{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.locations strong{color:var(--text-muted);font-size:9px}.locations span{padding:3px 7px;border-radius:5px;background:var(--surface-subtle);color:var(--text-secondary);font-size:10px}
 .reputation{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:12px;padding:8px 9px;border-radius:8px;background:var(--violet-soft);color:var(--violet);font-size:10px}.reputation svg{flex:none}
 .open-company{min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:3px;margin-top:12px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}
 @media(max-width:800px){.watch-page{padding:14px 14px 86px}.watch-hero{display:grid;padding:20px}.watch-stats{display:grid;grid-template-columns:1fr 1fr}.watch-stats span{min-width:0}.watch-grid{grid-template-columns:1fr}}

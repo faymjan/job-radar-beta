@@ -105,6 +105,8 @@ describe('browse page pagination', () => {
     const { wrapper, router } = await mountPage(CompaniesPage, '/companies')
     await flushPromises()
     expect(wrapper.text()).toContain('第1页公司')
+    expect(wrapper.text()).toContain('家公开用人单位')
+    expect(wrapper.text()).not.toContain('家有效用人单位')
 
     const next = wrapper.findAll('button').find(button => button.text() === '下一页')!
     await next.trigger('click')

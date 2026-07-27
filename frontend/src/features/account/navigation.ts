@@ -1,5 +1,5 @@
 export type AccountSectionId = 'notifications' | 'membership' | 'security' | 'privacy'
-export type PersonalSectionId = 'applications' | 'companies' | AccountSectionId | 'users' | 'sources'
+export type PersonalSectionId = 'applications' | 'companies' | AccountSectionId | 'governance' | 'users' | 'sources'
 
 export type AccountSection = {
   id: AccountSectionId
@@ -52,6 +52,12 @@ export const getPersonalSections = (role = 'user'): PersonalSection[] => [
   },
   ...getAccountSections(),
   ...(role === 'superadmin' ? [
+    {
+      id: 'governance' as const,
+      label: '公司治理',
+      description: '公开范围、待补全与身份冲突',
+      path: '/jobs-next/admin/company-governance',
+    },
     {
       id: 'users' as const,
       label: '用户管理',

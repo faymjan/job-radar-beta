@@ -11,6 +11,7 @@
 import os
 import sys
 import json
+import hashlib
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))          # .../app
 PROJECT_DIR = os.path.dirname(APP_DIR)                         # .../job-radar-beta (包根)
@@ -56,6 +57,31 @@ APP_PORT = int(os.environ.get("JOBRADAR_PORT", "38080"))
 # 容器内监听 0.0.0.0:38080; 由 compose 仅映射到宿主机 127.0.0.1:38080(回环)。
 APP_BIND_HOST = os.environ.get("JOBRADAR_BIND", "0.0.0.0")
 ENABLE_JOBS_NEXT = os.environ.get("JOBRADAR_ENABLE_JOBS_NEXT", "1").strip() == "1"
+
+# Local browser acceptance may involve several accounts sharing 127.0.0.1.
+# The opt-in stays fail-closed unless all three gates are present. Production
+# continues to use the shared per-IP login bucket below.
+JOBRADAR_ENVIRONMENT = os.environ.get("JOBRADAR_ENVIRONMENT", "production").strip().lower()
+LOCAL_LOGIN_TEST_EMAILS = frozenset(
+    value.strip().lower() for value in
+    os.environ.get("LOCAL_LOGIN_TEST_EMAILS", "").split(",") if value.strip())
+_LOCAL_BIND_HOSTS = frozenset(("127.0.0.1", "localhost", "::1"))
+ALLOW_LOCAL_LOGIN_TESTING = bool(
+    os.environ.get("ALLOW_LOCAL_LOGIN_TESTING", "0").strip() == "1"
+    and JOBRADAR_ENVIRONMENT == "development"
+    and APP_BIND_HOST.strip().lower() in _LOCAL_BIND_HOSTS
+    and LOCAL_LOGIN_TEST_EMAILS)
+
+
+def login_rate_key(ip, email):
+    """Return an isolated key only for explicitly allowlisted local accounts."""
+    normalized_ip = str(ip or "").strip().lower()
+    normalized_email = str(email or "").strip().lower()
+    if (ALLOW_LOCAL_LOGIN_TESTING and normalized_ip in _LOCAL_BIND_HOSTS
+            and normalized_email in LOCAL_LOGIN_TEST_EMAILS):
+        digest = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()[:20]
+        return "local-login:" + normalized_ip + ":" + digest
+    return normalized_ip
 
 # ---------- 毕业生就业数据自主化 Feature Flags ----------
 # 分类与来源发现先写旁路证据；任何用户可见筛选、来源切换均默认关闭。
@@ -300,7 +326,7 @@ PUBLIC_SOURCE_CATALOG = [
      "url": "https://www.jobonline.cn/", "status": "research", "scope": "综合招聘"},
 ]
 
-# ---------- 限流 / 冻结(基于 SQLite 计数, 无 Redis) ----------
+# ---------- 限流 / 冻结(存入当前数据库后端, 无 Redis) ----------
 # bucket: 动作; max: 窗口内最大次数; window: 滑动窗口秒数
 # 验收 #六: 列表/详情/今日/来源分页与读取分别限流; 降低每分钟可读条数; 限制连续翻页与详情遍历。
 RATE_LIMITS = {

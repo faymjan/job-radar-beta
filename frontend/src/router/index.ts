@@ -14,6 +14,7 @@ import AccountSecurityPage from '../features/account/AccountSecurityPage.vue'
 import AccountPrivacyPage from '../features/account/AccountPrivacyPage.vue'
 import AdminUsersPage from '../features/account/AdminUsersPage.vue'
 import SourceManagementPage from '../features/account/SourceManagementPage.vue'
+import CompanyGovernancePage from '../features/account/CompanyGovernancePage.vue'
 import CompaniesPage from '../features/companies/CompaniesPage.vue'
 import CompanyDetailPage from '../features/companies/CompanyDetailPage.vue'
 import WatchPage from '../features/companies/WatchPage.vue'
@@ -52,6 +53,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'membership', component: AccountMembershipPage },
       { path: 'security', component: AccountSecurityPage },
       { path: 'privacy', component: AccountPrivacyPage },
+      { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireSuperadmin },
       { path: 'users', component: AdminUsersPage, beforeEnter: requireSuperadmin },
       { path: 'sources', component: SourceManagementPage, beforeEnter: requireSuperadmin },
     ],

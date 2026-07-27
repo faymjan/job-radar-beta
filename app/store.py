@@ -1267,7 +1267,7 @@ def get_invite(code):
     c = conn(); r = c.execute("SELECT * FROM invites WHERE invite_code=?", (code,)).fetchone(); c.close()
     return dict(r) if r else None
 
-# ============ 限流 / 冻结(基于 SQLite 计数, 无 Redis) ============
+# ============ 限流 / 冻结(存入当前数据库后端, 无 Redis) ============
 def rate_count(bucket, key, window_seconds):
     """返回 key 在最近 window_seconds 内的事件数。"""
     cutoff = (datetime.datetime.now(TZ) - datetime.timedelta(seconds=window_seconds)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
@@ -1300,16 +1300,31 @@ def rate_allowed(bucket, key):
 
 def _is_frozen(bucket, key):
     c = conn()
+    reset = c.execute("""SELECT MAX(created_at) FROM audit_logs
+                          WHERE action=? AND detail=?""",
+                      (f"rate_reset_{bucket}", f"key={key}")).fetchone()[0]
+    cutoff = (datetime.datetime.now(TZ) - datetime.timedelta(
+        seconds=config.FREEZE_SECONDS)).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    if reset and str(reset) > cutoff:
+        cutoff = str(reset)
     r = c.execute("""SELECT COUNT(*) FROM audit_logs
-                     WHERE action=? AND detail LIKE ? AND created_at >= ?""",
-                  (f"rate_fail_{bucket}", f"%{key}%",
-                   (datetime.datetime.now(TZ) - datetime.timedelta(seconds=config.FREEZE_SECONDS)).strftime("%Y-%m-%dT%H:%M:%S+08:00"))).fetchone()[0]
+                     WHERE action=? AND detail=? AND created_at > ?""",
+                  (f"rate_fail_{bucket}", f"key={key}", cutoff)).fetchone()[0]
     c.close()
     return r >= config.FREEZE_THRESHOLD
 
 def rate_note_failure(bucket, key, ip=""):
     """记录一次超限/失败, 供冻结判定。"""
     audit(None, None, f"rate_fail_{bucket}", detail=f"key={key}", ip=ip)
+
+
+def rate_reset(bucket, key, ip=""):
+    """Reset one limiter key while preserving an auditable reset boundary."""
+    c = conn()
+    c.execute("DELETE FROM rate_limits WHERE bucket=? AND key=?", (bucket, key))
+    c.commit()
+    c.close()
+    audit(None, None, f"rate_reset_{bucket}", detail=f"key={key}", ip=ip)
 
 def job_browse_allowed(uid, scope, page, page_size, filters, is_vip=False, is_admin=False):
     """限制登录账号短时间枚举大量不同列表页。
@@ -5079,8 +5094,52 @@ def _employer_catalog_cte(hybrid=False):
     )"""
 
 
+def _public_company_location_fields(item):
+    """Expose only reviewed company-level location facts.
+
+    Recruitment regions are populated separately from job rows and must never
+    be promoted to a headquarters or registered-office location here.
+    """
+    try:
+        evidence = json.loads(item.pop("public_quality_evidence", "{}") or "{}")
+    except (TypeError, ValueError):
+        evidence = {}
+    location = evidence.get("location") if isinstance(evidence, dict) else None
+    location = location if isinstance(location, dict) else {}
+    kind = str(location.get("kind") or "").strip().upper()
+    value = str(location.get("value") or "").strip()
+    source = str(location.get("source") or "").strip()
+    verified = bool(location.get("verified"))
+    if verified and source and value and kind in ("HEADQUARTERS", "REGISTERED_OFFICE"):
+        item["company_location"] = value
+        item["location_type"] = kind
+    else:
+        item["company_location"] = ""
+        item["location_type"] = ""
+    return item
+
+
+def _public_company_sources(connection, employer_id):
+    rows = connection.execute("""SELECT careers_url,verified_at
+        FROM company_source_registry
+        WHERE company_id=? AND review_status='verified'
+          AND TRIM(COALESCE(careers_url,''))<>''
+        ORDER BY source_priority DESC,careers_url""", (employer_id,)).fetchall()
+    sources, seen = [], set()
+    for row in rows:
+        url = str(row["careers_url"] or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        sources.append({"label": "官方招聘网站", "url": url})
+    verified_values = [str(row["verified_at"] or "").strip() for row in rows
+                       if str(row["verified_at"] or "").strip()]
+    return sources[:5], max(verified_values) if verified_values else ""
+
+
 def _public_company_predicates(alias="e", include_non_public=False):
     prefix = str(alias).strip() + "."
+    display_name = "TRIM(COALESCE(" + prefix + "canonical_name,''))"
     predicates = [
         prefix + "employer_status='ACTIVE'",
         prefix + "mapping_status='MAPPED'",
@@ -5090,11 +5149,28 @@ def _public_company_predicates(alias="e", include_non_public=False):
     # Fail closed for technical display values even before an operator has run
     # the quality backfill. This prevents a missed rollout step leaking IDs.
     predicates.extend([
-        "TRIM(COALESCE(" + prefix + "canonical_name,''))<>''",
+        display_name + "<>''",
         prefix + "canonical_name NOT LIKE '$%'",
         "LOWER(" + prefix + "canonical_name) NOT LIKE 'http%'",
+        "LOWER(" + prefix + "canonical_name) NOT LIKE 'www.%'",
         prefix + "canonical_name NOT LIKE '%@%'",
         prefix + "canonical_name<>" + prefix + "employer_id",
+        # Portable fail-closed guards used by both SQLite and PostgreSQL.  The
+        # quality ledger remains authoritative, but these prevent a missed
+        # backfill from exposing the most common raw technical identifiers.
+        "NOT (LENGTH(" + display_name + ")=36"
+        " AND SUBSTR(" + display_name + ",9,1)='-'"
+        " AND SUBSTR(" + display_name + ",14,1)='-'"
+        " AND SUBSTR(" + display_name + ",19,1)='-'"
+        " AND SUBSTR(" + display_name + ",24,1)='-')",
+        "NOT (LENGTH(" + display_name + ")>=15 AND ("
+        "LOWER(SUBSTR(" + display_name + ",1,3))='co_' OR "
+        "LOWER(SUBSTR(" + display_name + ",1,4))='emp_' OR "
+        "LOWER(SUBSTR(" + display_name + ",1,8))='company_' OR "
+        "LOWER(SUBSTR(" + display_name + ",1,7))='entity_'))",
+        "LOWER(" + display_name + ") NOT LIKE 'sha1:%'",
+        "LOWER(" + display_name + ") NOT LIKE 'sha256:%'",
+        "LOWER(" + display_name + ") NOT LIKE 'md5:%'",
         prefix + "public_quality_status NOT IN "
         "('INVALID_PLACEHOLDER','IDENTITY_CONFLICT','DISABLED')",
     ])
@@ -5113,9 +5189,8 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
     where = _public_company_predicates("e", include_non_public)
     params = [uid]
-    effective_industry = "COALESCE(NULLIF(e.industry,''),jobs.job_industry,'')"
-    effective_nature = ("COALESCE(NULLIF(e.ownership_type,''),"
-                        "jobs.job_company_nature,NULLIF(e.entity_type,'OTHER'),'')")
+    effective_industry = "COALESCE(NULLIF(e.industry,''),'')"
+    effective_nature = "COALESCE(NULLIF(e.ownership_type,''),'')"
     if keyword:
         where.append("(e.canonical_name LIKE ? OR " + effective_industry + " LIKE ?)")
         term = "%" + str(keyword).strip() + "%"
@@ -5153,7 +5228,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         COALESCE(jobs.historical_job_count,0) AS historical_job_count,
         COALESCE(jobs.urgent_count,0) AS urgent_count,
         jobs.locations,jobs.last_updated,w.updated_at AS watch_updated_at,
-        e.public_quality_status,e.public_quality_reasons,
+        e.public_quality_status,e.public_quality_reasons,e.public_quality_evidence,
         COUNT(*) OVER() AS __catalog_total,
         CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_watched
         """ + from_sql + where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
@@ -5175,7 +5250,12 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
                 value = value.strip()
                 if value and value not in locations:
                     locations.append(value)
-        item["locations"] = locations[:8]
+        item["recruitment_regions"] = locations[:8]
+        item["job_locations"] = list(item["recruitment_regions"])
+        # Compatibility alias for existing clients. New public UI must use the
+        # explicitly named recruitment_regions field.
+        item["locations"] = list(item["recruitment_regions"])
+        _public_company_location_fields(item)
         try:
             item["public_quality_reasons"] = json.loads(
                 item.get("public_quality_reasons") or "[]")
@@ -5238,15 +5318,15 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     public_where = " AND ".join(_public_company_predicates("e", include_non_public))
     row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
         e.employer_id AS company_key,e.canonical_name AS company,
-        COALESCE(NULLIF(e.industry,''),jobs.job_industry,'') AS industry,
-        COALESCE(NULLIF(e.ownership_type,''),jobs.job_company_nature,
-                 NULLIF(e.entity_type,'OTHER'),'') AS company_nature,
+        COALESCE(NULLIF(e.industry,''),'') AS industry,
+        COALESCE(NULLIF(e.ownership_type,''),'') AS company_nature,
         COALESCE(jobs.active_job_count,0) AS job_count,
         COALESCE(jobs.active_job_count,0) AS active_job_count,
         COALESCE(jobs.visible_job_count,0) AS visible_job_count,
         COALESCE(jobs.historical_job_count,0) AS historical_job_count,
         COALESCE(jobs.urgent_count,0) AS urgent_count,
-        jobs.locations,jobs.last_updated,e.public_quality_status,e.public_quality_reasons
+        jobs.locations,jobs.last_updated,e.public_quality_status,e.public_quality_reasons,
+        e.public_quality_evidence
         FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         WHERE e.employer_id=? AND """ + public_where,
@@ -5256,6 +5336,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         (key,)).fetchone()
     watched = c.execute("SELECT 1 FROM company_watches WHERE user_id=? AND company_key=?",
                         (uid, key)).fetchone()
+    official_sources, last_verified_at = _public_company_sources(c, key)
     c.close()
     if not row:
         return None
@@ -5265,8 +5346,14 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
             company.get("public_quality_reasons") or "[]")
     except (TypeError, ValueError):
         company["public_quality_reasons"] = []
-    company["locations"] = [value.strip() for value in str(company.pop("locations") or "").split(",")
-                            if value.strip()][:12]
+    recruitment_regions = [value.strip() for value in
+                           str(company.pop("locations") or "").split(",") if value.strip()][:12]
+    company["recruitment_regions"] = recruitment_regions
+    company["job_locations"] = list(recruitment_regions)
+    company["locations"] = list(recruitment_regions)
+    _public_company_location_fields(company)
+    company["official_sources"] = official_sources
+    company["last_verified_at"] = last_verified_at
     company["is_watched"] = bool(watched)
     company["reputation"] = dict(reputation) if reputation else None
     jobs, total, page, page_size = search_job_opportunities(
@@ -5299,9 +5386,44 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
           FROM employer_entities""" + where +
         " ORDER BY public_quality_status,canonical_name,employer_id LIMIT ? OFFSET ?",
         params + [page_size, (page - 1) * page_size]).fetchall()
+    row_ids = [row["employer_id"] for row in rows]
+    source_names = {}
+    original_names = {}
+    if row_ids:
+        placeholders = ",".join("?" for _ in row_ids)
+        for table, id_column, name_column in (
+                ("employer_aliases", "employer_id", "alias_name"),
+                ("company_source_assets", "company_id", "company_name"),
+                ("company_source_registry", "company_id", "company_name"),
+                ("company_source_evidence", "company_id", "company_name")):
+            evidence_rows = c.execute(
+                f"SELECT {id_column} employer_id,{name_column} source_name "
+                f"FROM {table} WHERE {id_column} IN ({placeholders})",
+                row_ids).fetchall()
+            for evidence_row in evidence_rows:
+                source_name = str(evidence_row["source_name"] or "").strip()
+                if source_name:
+                    source_names.setdefault(evidence_row["employer_id"], set()).add(source_name)
+        audit_rows = c.execute(
+            "SELECT employer_id,before_json FROM employer_public_quality_audit "
+            f"WHERE employer_id IN ({placeholders}) ORDER BY created_at,audit_id",
+            row_ids).fetchall()
+        for audit_row in audit_rows:
+            if audit_row["employer_id"] in original_names:
+                continue
+            try:
+                before = json.loads(audit_row["before_json"] or "{}")
+            except (TypeError, ValueError):
+                before = {}
+            original_name = str(before.get("canonical_name") or "").strip()
+            if original_name:
+                original_names[audit_row["employer_id"]] = original_name
     status_rows = c.execute("""SELECT public_quality_status,COUNT(*) n
         FROM employer_entities GROUP BY public_quality_status""").fetchall()
     canonical_total = int(c.execute("SELECT COUNT(*) FROM employer_entities").fetchone()[0] or 0)
+    public_total = int(c.execute(
+        "SELECT COUNT(*) FROM employer_entities e WHERE "
+        + " AND ".join(_public_company_predicates("e"))).fetchone()[0] or 0)
     c.close()
     items = []
     for row in rows:
@@ -5311,6 +5433,9 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
                 item[key] = json.loads(item.get(key) or ("[]" if isinstance(fallback, list) else "{}"))
             except (TypeError, ValueError):
                 item[key] = fallback
+        item["company_key"] = item["employer_id"]
+        item["original_name"] = original_names.get(item["employer_id"], item["canonical_name"])
+        item["source_names"] = sorted(source_names.get(item["employer_id"], set()))[:20]
         items.append(item)
     by_status = {row["public_quality_status"]: int(row["n"] or 0) for row in status_rows}
     return {
@@ -5318,6 +5443,7 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
         "totalPages": max(1, (total + page_size - 1) // page_size),
         "summary": {
             "canonical_total": canonical_total,
+            "public_total": public_total,
             "public_ready_total": by_status.get("PUBLIC_READY", 0),
             "name_pending": by_status.get("NAME_PENDING", 0),
             "location_pending": by_status.get("LOCATION_PENDING", 0),

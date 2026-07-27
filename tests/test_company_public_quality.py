@@ -148,6 +148,10 @@ def main():
         assert {item["company_key"] for item in items} == {"co_ready", "co_numeric_brand"}
         details = store.get_company_catalog(ordinary_user_id, "co_ready")
         assert details and details["total"] == 0
+        assert details["company"]["company_location"] == "上海市"
+        assert details["company"]["location_type"] == "HEADQUARTERS"
+        assert details["company"]["recruitment_regions"] == []
+        assert details["company"]["job_locations"] == []
         assert store.get_company_catalog(ordinary_user_id, "co_uuid") is None
         watched, watched_total, _, _ = store.list_companies(
             ordinary_user_id, watched_only=True, page=1, page_size=50)

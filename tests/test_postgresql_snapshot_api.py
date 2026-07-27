@@ -194,9 +194,17 @@ def main():
         assert status == 200 and companies["total"] == 9621 and companies["items"]
         assert "summary" not in companies
         assert companies["companyPublicQuality"]["ruleVersion"] == "company-public-v2"
-        assert all(item["public_quality_status"] not in (
-            "INVALID_PLACEHOLDER", "IDENTITY_CONFLICT", "DISABLED")
+        assert companies["companyPublicQuality"]["scope"] == "public"
+        assert all(all(field in item for field in (
+            "company_location", "location_type", "recruitment_regions", "job_locations"))
             for item in companies["items"])
+        assert all(item["job_locations"] == item["recruitment_regions"]
+                   for item in companies["items"])
+        assert all(item["company_location"] == "" and item["location_type"] == ""
+                   for item in companies["items"])
+        assert all("public_quality_status" not in item
+                   and "public_quality_reasons" not in item
+                   for item in companies["items"])
         status, cold_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
         assert status == 200 and cold_companies.get("summary") is None
@@ -257,6 +265,10 @@ def main():
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
             cookie=cookie)
         assert status == 200 and active_company["items"]
+        assert active_company["company"]["company_location"] == ""
+        assert active_company["company"]["location_type"] == ""
+        assert active_company["company"]["job_locations"] == active_company["company"]["recruitment_regions"]
+        ordinary_active_company = active_company["company"]
 
         status, _, _ = request("GET", "/api/v2/admin/sources", cookie=cookie)
         assert status == 403
@@ -273,12 +285,33 @@ def main():
         status, sources, _ = request(
             "GET", "/api/v2/admin/sources", cookie=cookie)
         assert status == 200 and "items" in sources
+        status, superadmin_companies, _ = request(
+            "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0",
+            cookie=cookie)
+        assert status == 200 and superadmin_companies["total"] == 9621
+        assert superadmin_companies["companyPublicQuality"]["scope"] == "public"
+        assert all("public_quality_status" not in item
+                   and "public_quality_reasons" not in item
+                   for item in superadmin_companies["items"])
+        status, hidden_for_superadmin, _ = request(
+            "GET", "/api/v2/companies/" + urllib.parse.quote(invalid_company_key),
+            cookie=cookie)
+        assert status == 404 and hidden_for_superadmin["error"]["code"] == "company_not_found"
+        status, superadmin_active_company, _ = request(
+            "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
+            cookie=cookie)
+        assert status == 200
+        assert superadmin_active_company["company"] == ordinary_active_company
         status, quality_ledger, _ = request(
             "GET", "/api/v2/admin/company-public-quality?status=INVALID_PLACEHOLDER",
             cookie=cookie)
         assert status == 200 and quality_ledger["total"] == 138
         assert quality_ledger["summary"]["canonical_total"] == 9771
+        assert quality_ledger["summary"]["public_total"] == 9621
         assert quality_ledger["summary"]["public_ready_total"] == 0
+        assert any(item["public_quality_reasons"] for item in quality_ledger["items"])
+        assert all("source_names" in item and "original_name" in item
+                   for item in quality_ledger["items"])
         status, preferences, _ = request(
             "GET", "/api/v2/notification-preferences", cookie=cookie)
         assert status == 200 and "preferences" in preferences

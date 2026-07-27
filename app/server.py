@@ -105,6 +105,20 @@ def _job_public(job, include_internal=False):
 def _jobs_public(items, include_internal=False):
     return [_job_public(item, include_internal=include_internal) for item in (items or [])]
 
+def _company_public(company):
+    """Public company representation shared by every authenticated role."""
+    if not company:
+        return None
+    out = dict(company)
+    # Quality workflow state belongs to the superadmin governance endpoint.  A
+    # privileged account browsing the ordinary catalog must receive the same
+    # representation as every other job seeker.
+    for key in ("public_quality_status", "public_quality_reasons",
+                "public_quality_rule_version", "public_quality_evidence",
+                "public_quality_updated_at", "mapping_status", "employer_status"):
+        out.pop(key, None)
+    return out
+
 def _admin_user_public(item):
     """管理员用户目录的唯一输出契约；不返回密码、画像或简历正文。"""
     item = item or {}
@@ -624,14 +638,14 @@ class Handler(BaseHTTPRequestHandler):
                         company_nature=q.get("companyNature", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         page=page, page_size=page_size, sort=q.get("sort", ["name"])[0],
-                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled,
-                        include_non_public=is_superadmin)
-                    payload = {"items":items,"page":page,"pageSize":page_size,
+                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
+                    payload = {"items":[_company_public(item) for item in items],
+                               "page":page,"pageSize":page_size,
                                "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
                                "dataGeneration":store.get_catalog_data_generation(),
                                "companyPublicQuality":{"strict":bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
                                    "ruleVersion":store.company_public_quality.RULE_VERSION,
-                                   "scope":"canonical" if is_superadmin else "public"},
+                                   "scope":"public"},
                                "hybridRead":{"enabled":hybrid_enabled}}
                     # The aggregate traverses the full Hybrid read set.  Existing API
                     # clients keep the historical field when a cached result exists;
@@ -662,8 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
                     payload = store.get_company_catalog(
-                        uid, company_key, page, page_size, hybrid=hybrid_enabled,
-                        include_non_public=is_superadmin)
+                        uid, company_key, page, page_size, hybrid=hybrid_enabled)
                     if not payload:
                         return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                     if hybrid_enabled:
@@ -672,10 +685,11 @@ class Handler(BaseHTTPRequestHandler):
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in payload["items"]]) if is_vip else {}
                     public_jobs = []
                     for row in payload["items"]:
-                        item = _job_public(row, include_internal=is_admin)
+                        item = _job_public(row, include_internal=False)
                         item["applicationStatus"] = app_map.get(row["job_id"], "")
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         public_jobs.append(item)
+                    payload["company"] = _company_public(payload["company"])
                     payload["items"] = public_jobs
                     payload["hybridRead"] = {"enabled": hybrid_enabled}
                     return _send_json(self, 200, payload)
@@ -1125,21 +1139,26 @@ class Handler(BaseHTTPRequestHandler):
             raw, p = self._body_raw()
             # ---- 公开: 登录 / 注册 ----
             if u.path == "/api/login":
-                ok, retry = self._rate("login", ip)
-                if not ok:
-                    return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
                 email = str(p.get("email", "")).strip().lower()
                 pwd = str(p.get("password", ""))
+                login_rate_key = config.login_rate_key(ip, email)
+                ok, retry = self._rate("login", login_rate_key)
+                if not ok:
+                    return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
                 if not email or not pwd:
                     return _send_json(self, 400, {"error": "email_password_required"})
                 user = store.get_user_by_email(email)
                 if not user or not store.verify_password(user["user_id"], pwd):
-                    store.rate_record("login", ip)  # 失败额外计数(防爆破; _rate 已消费一次)
-                    store.rate_note_failure("login", ip, ip=ip)
+                    store.rate_record("login", login_rate_key)  # 失败额外计数(防爆破; _rate 已消费一次)
+                    store.rate_note_failure("login", login_rate_key, ip=ip)
                     store.audit(None, None, "login_fail", detail=f"email={email}")
                     return _send_json(self, 401, {"error": "invalid_credentials"})  # 真实验证失败, 不区分账号/密码
                 if user.get("account_status") != "active":
                     return _send_json(self, 403, {"error":{"code":"account_disabled","message":"该账号已停用，请联系管理员"}})
+                if login_rate_key != ip:
+                    # Local acceptance accounts are isolated from one another;
+                    # a successful password check starts that account fresh.
+                    store.rate_reset("login", login_rate_key, ip=ip)
                 # v4.2.1: 登录成功不再手动 rate_record(_rate 已消费)
                 signed, csrf = store.create_session(user["user_id"],
                     str(p.get("device_id","web"))[:40], ip, self.headers.get("User-Agent",""))
@@ -1537,8 +1556,7 @@ class Handler(BaseHTTPRequestHandler):
                 import hybrid_jobs
                 company_payload = store.get_company_catalog(
                     uid, company_key, 1, 1,
-                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin),
-                    include_non_public=is_superadmin)
+                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))
                 if not company_payload:
                     return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                 enabled = bool(p.get("enabled", True))

@@ -69,6 +69,8 @@ describe('router', () => {
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
     await router.push('/jobs-next/account/sources')
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    await router.push('/jobs-next/admin/company-governance')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
   })
 
   it('moves the old application tracker URL into personal account', async () => {
@@ -79,7 +81,7 @@ describe('router', () => {
     expect(router.currentRoute.value.hash).toBe('#current')
   })
 
-  it('lets only a superadmin open user and source administration in account', async () => {
+  it('lets only a superadmin open company governance, user and source administration', async () => {
     session.role = 'superadmin'
     const router = makeRouter()
     await router.push('/jobs-next/admin/users?keyword=test')
@@ -87,6 +89,9 @@ describe('router', () => {
     expect(router.currentRoute.value.query.keyword).toBe('test')
     await router.push('/jobs-next/account/sources')
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/sources')
+    await router.push('/jobs-next/admin/company-governance')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/admin/company-governance')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/account')
     session.role = 'user'
   })
 

@@ -4,6 +4,7 @@ import {
   BellRing,
   BriefcaseBusiness,
   Building2,
+  ClipboardCheck,
   Crown,
   Database,
   ShieldCheck,
@@ -29,6 +30,7 @@ const isVip = computed(() => tier === 'vip' || isAdmin.value)
 const sectionIcons: Record<PersonalSectionId, Component> = {
   applications: BriefcaseBusiness,
   companies: Building2,
+  governance: ClipboardCheck,
   notifications: BellRing,
   membership: Crown,
   security: ShieldCheck,
@@ -39,6 +41,7 @@ const sectionIcons: Record<PersonalSectionId, Component> = {
 const tones: Record<PersonalSectionId, string> = {
   applications: 'orange',
   companies: 'teal',
+  governance: 'warning',
   notifications: 'teal',
   membership: 'violet',
   security: 'warning',
