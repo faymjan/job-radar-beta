@@ -70,11 +70,13 @@ def main():
     tmp = tempfile.mkdtemp(prefix="jrb_reconcile_")
     data_dir = os.path.join(tmp, "data"); os.makedirs(data_dir, exist_ok=True)
     env = dict(os.environ)
-    env.update({"SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+    env.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+                "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
                 "SYNC_SECRET": "s"*24, "JOBRADAR_DATA_DIR": data_dir, "SECURE_COOKIE": "0",
                 "PYTHONPATH": APP, "JOBRADAR_RECONCILE_MODE": "1"})   # 开启 reconcile
     # 本进程也要设置(供 import tasks/store/config 时 DB_PATH 指向 tmp)
-    os.environ.update({"SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+    os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+                       "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
                        "SYNC_SECRET": "s"*24, "JOBRADAR_DATA_DIR": data_dir,
                        "JOBRADAR_RECONCILE_MODE": "1"})
     sys.path.insert(0, APP)

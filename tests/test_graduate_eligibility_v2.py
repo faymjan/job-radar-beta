@@ -58,6 +58,68 @@ def main():
         assert result["eligibility_result"] == "ELIGIBLE"
         assert result["eligibility_evidence"]["graduation"]["source"] == "candidate_profile"
 
+        actual_over_expected = graduate_eligibility.classify({
+            "requirements": "应往届均可",
+            "actual_graduation_date": "2025-07-31",
+            "expected_graduation_date": "2026-11-30",
+            "graduation_status": "UNKNOWN",
+            "as_of_date": "2026-07-31",
+        })
+        assert actual_over_expected["graduation_status"] == "GRADUATED"
+        assert actual_over_expected["graduation_cohort_year"] == 2025
+        assert actual_over_expected["months_since_graduation"] == 12
+
+        current_student = graduate_eligibility.classify({
+            "requirements": "在校生可申请，class of 2027",
+            "expected_graduation_date": "2027-11-30",
+            "graduation_status": "CURRENT_STUDENT",
+            "as_of_date": "2026-07-31",
+        })
+        assert current_student["graduation_status"] == "CURRENT_STUDENT"
+        assert current_student["graduation_cohort_year"] == 2027
+        assert current_student["months_since_graduation"] is None
+
+        boundary = graduate_eligibility.classify({
+            "requirements": "往届可报，毕业五年内，7年以上工作经验",
+            "actual_graduation_date": "2021-07-31",
+            "as_of_date": "2026-07-31",
+        })
+        assert boundary["months_since_graduation"] == 60
+        assert boundary["previous_graduate_status"] == "ELIGIBLE"
+        assert boundary["min_experience_months"] == 84
+        outside_boundary = graduate_eligibility.classify({
+            "requirements": "往届可报，毕业五年内，7年以上工作经验",
+            "actual_graduation_date": "2021-07-30",
+            "as_of_date": "2026-07-31",
+        })
+        assert outside_boundary["months_since_graduation"] == 60
+        # Month precision intentionally keeps the complete 60th month in the
+        # accepted window; the next calendar month is outside it.
+        next_month = graduate_eligibility.classify({
+            "requirements": "往届可报，毕业五年内",
+            "actual_graduation_date": "2021-06-30",
+            "as_of_date": "2026-07-31",
+        })
+        assert next_month["months_since_graduation"] == 61
+        assert next_month["previous_graduate_status"] == "NOT_ELIGIBLE"
+
+        unknown = graduate_eligibility.classify({
+            "requirements": "申请截止日期为2027年6月，工作经验不限",
+            "as_of_date": "2026-07-31",
+        })
+        assert unknown["eligible_graduation_years"] == []
+        assert unknown["eligibility_result"] == "UNKNOWN"
+        assert unknown["fresh_graduate_status"] == "UNKNOWN"
+
+        cohort_range = graduate_eligibility.classify({
+            "requirements": "面向2024—2027届毕业生",
+            "as_of_date": "2026-07-31",
+        })
+        assert cohort_range["eligible_graduation_years"] == [2024, 2025, 2026, 2027]
+        assert cohort_range["audience_type"] == "GRADUATE_YEAR_RANGE"
+        assert cohort_range["accepted_graduation_date_from"] == "2024-01-01"
+        assert cohort_range["accepted_graduation_date_to"] == "2027-12-31"
+
         store.upsert_job(job, source_records={"v2": job})
         graduate_eligibility.classify_job(job)
         row = store.conn().execute(

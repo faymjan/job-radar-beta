@@ -26,4 +26,4 @@
 
 ## 可复核证据
 
-逐条记录、来源状态、缺失次数、其他来源存在性、明确结束标记和分类原因见 [occurrence_deactivation_992.csv](/Users/faymeg/Projects/job-radar-beta/reports/occurrence_deactivation_992.csv)。
+逐条记录、来源状态、缺失次数、其他来源存在性、明确结束标记和分类原因见 [occurrence_deactivation_992.csv](../reports/occurrence_deactivation_992.csv)。

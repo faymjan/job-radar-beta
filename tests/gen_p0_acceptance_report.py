@@ -44,10 +44,12 @@ def main():
     tmp = tempfile.mkdtemp(prefix="jrb_p0_")
     data_dir = os.path.join(tmp, "data"); os.makedirs(data_dir, exist_ok=True)
     env = dict(os.environ)
-    env.update({"SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+    env.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+                "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
                 "SYNC_SECRET": "s"*24, "JOBRADAR_DATA_DIR": data_dir,
                 "JOBRADAR_RECONCILE_MODE": "1", "PYTHONPATH": APP})
-    os.environ.update({"SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+    os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+                       "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
                        "SYNC_SECRET": "s"*24, "JOBRADAR_DATA_DIR": data_dir,
                        "JOBRADAR_RECONCILE_MODE": "1"})
     sys.path.insert(0, APP)

@@ -46,6 +46,7 @@ os.environ.update({
 sys.path.insert(0, APP)
 
 import config
+import auth
 import provision_test_accounts
 import store
 
@@ -114,10 +115,27 @@ def main():
     process = None
     try:
         first = provision_test_accounts.provision_accounts()
+        fixed_user = store.get_user_by_email("286512146@qq.com")
+        store.upsert_profile(fixed_user["user_id"], {
+            "self_intro": "profile-preservation-marker",
+            "intent_cities": ["上海"],
+        })
+        unrelated_password_hash, unrelated_password_salt = auth.hash_password(
+            secrets.token_urlsafe(20))
+        unrelated_id = store.create_user(
+            "unrelated@example.test", "Unrelated User",
+            unrelated_password_hash, unrelated_password_salt)
         second = provision_test_accounts.provision_accounts()
         check(first["created"] == 3, "provisioning 首次创建三组固定账号")
         check(second["created"] == 0 and second["updated"] == 0
               and second["unchanged"] == 3, "provisioning 第二次运行变更为 0")
+        preserved_profile = store.get_profile(fixed_user["user_id"])
+        check(preserved_profile["self_intro"] == "profile-preservation-marker",
+              "provisioning 不覆盖固定账号画像")
+        unrelated = store.get_user_by_email("unrelated@example.test")
+        check(unrelated and unrelated["user_id"] == unrelated_id
+              and unrelated["display_name"] == "Unrelated User",
+              "provisioning 不修改其他用户")
 
         free = store.get_user_by_email("286512146@qq.com")
         vip = store.get_user_by_email("chowyeeh@qq.com")

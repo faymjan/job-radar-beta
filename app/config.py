@@ -5,7 +5,7 @@
 - 删除演示/占位密钥兜底; SESSION_SECRET / SIGN_SECRET / CSRF_SECRET 缺失/为空/
   仍为演示值/过短(<16)时, 应用必须拒绝启动(进程退出码非 0)。
 - 域名与 CORS 统一为 https://jobradar.rice.vin。
-- SQLite 固定 /app/data/job-radar-beta.sqlite3, 宿主机绑定 /opt/job-radar-beta/data。
+- PostgreSQL 是正式运行后端；SQLite 仅用于兼容测试和历史迁移。
 - 不引用任何本地开发机绝对路径。
 """
 import os
@@ -22,10 +22,10 @@ DATA_DIR = os.environ.get("JOBRADAR_DATA_DIR", "/app/data")
 DB_PATH = os.environ.get(
     "SQLITE_DATABASE_PATH", os.path.join(DATA_DIR, "job-radar-beta.sqlite3"))
 
-# Database backend selection is consumed centrally by app/db. SQLite remains
-# the default; PostgreSQL configuration errors fail startup and never fall back
-# to a newly created SQLite database.
-DATABASE_BACKEND = os.environ.get("DATABASE_BACKEND", "sqlite").strip().lower()
+# Database backend selection is consumed centrally by app/db. Missing
+# PostgreSQL configuration fails startup and never creates a fallback SQLite
+# database. Compatibility tests must select SQLite explicitly.
+DATABASE_BACKEND = os.environ.get("DATABASE_BACKEND", "postgresql").strip().lower()
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 DB_POOL_MIN_SIZE = int(os.environ.get("DB_POOL_MIN_SIZE", "1"))
 DB_POOL_MAX_SIZE = int(os.environ.get("DB_POOL_MAX_SIZE", "10"))
@@ -108,7 +108,7 @@ ENABLE_AUTO_SOURCE_FALLBACK = os.environ.get(
     "ENABLE_AUTO_SOURCE_FALLBACK", "1").strip() == "1"
 # Beta 收口阶段的旁路读取开关。默认关闭，避免未完成融合影响普通用户。
 ENABLE_HYBRID_JOB_READ = os.environ.get(
-    "ENABLE_HYBRID_JOB_READ", "0").strip() == "1"
+    "ENABLE_HYBRID_JOB_READ", "1").strip() == "1"
 # Company identity quality is backfilled independently from canonical identity.
 # The Beta public scope always applies the location-or-recruitment-region rule;
 # this flag remains only as a compatibility/reporting signal for old callers.
@@ -268,8 +268,8 @@ SOURCE_MIN_MATCH_RATE = max(
 SOURCE_LAST_GOOD_MAX_AGE_HOURS = max(
     1, min(int(os.environ.get("JOBRADAR_SOURCE_LAST_GOOD_MAX_AGE_HOURS", "72")), 24 * 30))
 
-# 单容器离线运行模式标记(便于健康/状态接口展示)
-DEPLOY_KIND = "sqlite-single-container"
+# 正式运行使用外部 PostgreSQL；该值仅写入内部系统元数据。
+DEPLOY_KIND = "postgresql-external"
 
 # ---------- 登录型文档的云端授权代理 ----------
 # 默认关闭；部署时必须同时配置 SOURCE_AUTH_KEY 并安装 auth runtime。

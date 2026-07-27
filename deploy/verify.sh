@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================
 # job-radar-beta v4 · 真实运行验收(需 Docker 主机执行)。
-# 覆盖要求 #19: 镜像构建 / 仅 127.0.0.1:38080 / health 读写 /
+# 覆盖要求 #19: 镜像构建 / 仅 127.0.0.1:38080 / PostgreSQL health 读写 /
 # 首页可开 / 无密码登录失败 / 双账号隔离 / 画像隔离 / 重启持久 /
-# 备份恢复 / DeepSeek 降级可验证。任一失败立即退出非 0。
+# DeepSeek 降级可验证。任一失败立即退出非 0。
 # ============================================================
 set -euo pipefail
 
@@ -15,6 +15,13 @@ PORT=38080
 BASE="http://127.0.0.1:$PORT"
 
 [ -x "$(command -v docker)" ] || { echo "[FAIL] 未检测到 docker, 请在装有 Docker 的主机运行"; exit 1; }
+[ -n "${DATABASE_URL:-}" ] || { echo "[FAIL] DATABASE_URL 必须指向独立 PostgreSQL 测试库"; exit 1; }
+case "$(DATABASE_URL="$DATABASE_URL" python3 -c 'import os; from urllib.parse import urlsplit; print(urlsplit(os.environ["DATABASE_URL"]).path.rsplit("/", 1)[-1].lower())')" in
+  *test*) ;;
+  *) echo "[FAIL] verify.sh 拒绝非 test 命名的 PostgreSQL 数据库"; exit 1 ;;
+esac
+export DATABASE_BACKEND=postgresql
+export ENABLE_HYBRID_JOB_READ=1
 
 # 生成临时密钥(仅本验收使用, 不落地到发布包)
 export SESSION_SECRET="$(openssl rand -hex 24)"
@@ -34,6 +41,7 @@ echo "  [OK] 镜像构建成功"
 echo "== 启动容器(仅 127.0.0.1:$PORT) =="
 docker run -d --name "$CNAME" -p "127.0.0.1:$PORT:38080" \
   -e SESSION_SECRET -e SIGN_SECRET -e CSRF_SECRET -e JOBRADAR_DOMAIN -e JOBRADAR_DATA_DIR -e SECURE_COOKIE \
+  -e DATABASE_BACKEND -e DATABASE_URL -e ENABLE_HYBRID_JOB_READ \
   -v job-radar-beta-verify-data:/app/data "$IMG" || { echo "[FAIL] docker run"; exit 1; }
 
 echo "== 等待 /api/health =="
@@ -45,8 +53,10 @@ done
 [ "$code" = "200" ] || { echo "[FAIL] /api/health 未返回 200"; exit 1; }
 health="$(curl -s "$BASE/api/health")"
 echo "  health: $health"
-echo "$health" | grep -q '"sqlite_rw":[ ]*true' || { echo "[FAIL] SQLite 不可读写"; exit 1; }
-echo "  [OK] /api/health=200 且 SQLite 可读写"
+echo "$health" | grep -q '"ok":[ ]*true' || { echo "[FAIL] PostgreSQL 读写探针失败"; exit 1; }
+docker exec "$CNAME" python job_radar.py health | grep -q 'health ok: True' \
+  || { echo "[FAIL] 容器内 PostgreSQL 读写探针失败"; exit 1; }
+echo "  [OK] /api/health=200 且 PostgreSQL 可读写"
 
 echo "== 无密码登录失败 =="
 no_pw="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/login" -H 'Content-Type: application/json' -d '{"email":"x@y.com","password":""}')"
@@ -88,13 +98,6 @@ sleep 3
 pa2="$(curl -s -b "$cj1" "$BASE/api/profile")"
 echo "$pa2" | grep -q "A的自我介绍" || { echo "[FAIL] 重启后画像丢失"; exit 1; }
 echo "  [OK] 重启后数据持久"
-
-echo "== 备份恢复 + 行数校验 =="
-bak="/tmp/jrb-verify-$(date +%s).sqlite3"
-docker exec "$CNAME" python job_radar.py backup --out "$bak" >/dev/null
-ok_verify="$(docker exec "$CNAME" python job_radar.py backup --verify "$bak" | grep -o 'verify ok: [A-Za-z]*' | cut -d' ' -f3)"
-[ "$ok_verify" = "True" ] || { echo "[FAIL] 备份恢复行数校验未通过"; exit 1; }
-echo "  [OK] 备份恢复行数一致"
 
 echo "== DeepSeek 降级可验证 =="
 mode="$(curl -s "$BASE/api/meta" | python3 -c 'import sys,json;print(json.load(sys.stdin)["mode"])')"

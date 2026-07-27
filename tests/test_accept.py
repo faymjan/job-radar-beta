@@ -22,6 +22,7 @@ import os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, te
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 APP = os.path.join(ROOT, "app")
+os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": ""})
 sys.path.insert(0, APP)
 import store as _store
 PORT = int(os.environ.get("TEST_PORT", "38099"))
@@ -36,6 +37,7 @@ _opener = urllib.request.build_opener(_NoRedirect)
 def start_server(data_dir, db_path):
     env = dict(os.environ)
     env.update({
+        "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
@@ -48,7 +50,7 @@ def start_server(data_dir, db_path):
                          cwd=APP, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     # 真实基线已超过 1.3 万条，重启时需要完成存量结构标记；
     # 验收窗口覆盖慢机器，不把正常启动误判为端口失败。
-    for _ in range(120):
+    for _ in range(600):
         try:
             r = urllib.request.urlopen(f"{BASE}/api/health", timeout=2)
             if r.status == 200:
@@ -100,7 +102,8 @@ def main():
     db_path = os.path.join(data_dir, "job-radar-beta.sqlite3")
 
     env = dict(os.environ)
-    env.update({"SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
+    env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
+                "SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
                 "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
@@ -141,8 +144,8 @@ def main():
     check(base_all, f"import-baseline 后四来源均为 baseline_loaded(实际 { {k:v.get('state') for k,v in base_states.items()} })")
     base_no_success = all(not base_states.get(sid, {}).get("last_success_at") for sid in ("td1","td4","fs24","xiaolin"))
     check(base_no_success, "基线载入不填充 last_success_at(不谎报「今日采集成功」)")
-    real_job_id = _first_job_id(APP, data_dir)
-    check(bool(real_job_id), f"从真实岗位池取到 job_id 用于操作/详情测试({real_job_id})")
+    source_job_id = _first_job_id(APP, data_dir)
+    check(bool(source_job_id), f"从真实岗位池取到原始 job_id 用于数据验收({source_job_id})")
 
     # 真实数据验收(#25)
     inv1 = run("create-invite","a@example.com").stdout.split("invite_code=")[1].split()[0]
@@ -476,17 +479,22 @@ def main():
                                 "position":opening_item.get("position", "")}}, cookie=cookieA, csrf=csrfA)
             check(st==200 and (reviewed.get("stats") or {}).get("verified",0)==verified_before+1,
                   f"管理员核验后已核验岗位数才增加(status={st}, response={reviewed})")
-            st, parent_detail = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
-            verified_children = parent_detail.get("verifiedOpenings") or []
-            check(st==200 and any(x.get("opening_id")==opening_id for x in verified_children),
-                  f"父招聘信息详情仅展示已核验独立岗位(status={st}, children={len(verified_children)})")
+            st, _ = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
+            check(st==404, "已拆分父招聘信息只保留在治理口径，不进入公开详情")
+            st, opening_detail = req("GET", f"/api/v2/jobs/{opening_id}", cookie=cookieA)
+            check(st==200 and (opening_detail.get("job") or {}).get("parent_job_id")==parent_id,
+                  "已核验独立岗位进入公开详情并保留父记录关系")
             st, opening_application = req("POST", "/api/v2/applications",
                                           {"jobId":opening_id,"status":"intended","note":"岗位级验收"},
                                           cookie=cookieA, csrf=csrfA)
             check(st==201 and (opening_application.get("application") or {}).get("job_id")==opening_id,
                   "VIP 可对合集内具体岗位独立记录想投与备注")
-            st, parent_after_opening = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
-            check(st==200 and not parent_after_opening.get("application"),
+            c = _db(data_dir)
+            parent_application_count = c.execute(
+                "SELECT COUNT(*) FROM applications WHERE user_id=? AND job_id=?",
+                (a1.get("user_id"), parent_id)).fetchone()[0]
+            c.close()
+            check(parent_application_count==0,
                   "具体岗位投递状态不会写到父招聘合集")
 
         # ===== #25 真实数据验收汇总 =====
@@ -593,6 +601,10 @@ def main():
         check(st_cx==200, f"取消草稿成功 (status={st_cx})")
 
         # ---- #二.1/#七.3 岗位操作 + 投递状态隔离: A 投递, B 看不见 ----
+        st, public_targets = req("GET", "/api/jobs?tab=all&page_size=20", cookie=cookieA)
+        real_job_id = ((public_targets.get("jobs") or [{}])[0].get("job_id")
+                       if st==200 else None)
+        check(bool(real_job_id), "岗位动作使用当前 Hybrid public scope 中的公开 target")
         st, _ = req("POST","/api/applications", {"job_id":real_job_id,"status":"intended","note":"A的私密备注"},
                     cookie=cookieA, csrf=csrfA)
         check(st==200, f"A 岗位操作(想投)成功 (status={st})")

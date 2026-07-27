@@ -250,6 +250,8 @@ def main():
     })
     env = dict(os.environ)
     env.update({
+        "DATABASE_BACKEND": "sqlite",
+        "DATABASE_URL": "",
         "SESSION_SECRET": "session-secret-multi-client-2026",
         "SIGN_SECRET": "sign-secret-multi-client-2026",
         "CSRF_SECRET": "csrf-secret-multi-client-2026",

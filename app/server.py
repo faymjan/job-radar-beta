@@ -499,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
                                      "freshGraduateView": config.ENABLE_FRESH_GRADUATE_VIEW,
                                      "previousGraduateView": config.ENABLE_PREVIOUS_GRADUATE_VIEW,
                                      "audienceFiltering": config.ENABLE_AUDIENCE_FILTERING,
-                                     "hybridRead": config.ENABLE_HYBRID_JOB_READ and is_superadmin},
+                                     "hybridRead": config.ENABLE_HYBRID_JOB_READ},
                         "csrfToken": s.get("csrf_token", ""),
                     })
                 if u.path == "/api/v2/admin/sources":
@@ -989,7 +989,8 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 200, {"job":_job_public(job, include_internal=is_admin),"match":match,
                         "application":app,"verifiedOpenings":[] if is_opening else store.get_verified_openings(job_id)})
                 if u.path == "/api/v2/applications":
-                    return _send_json(self, 200, {"items":store.get_applications(uid)})
+                    return _send_json(self, 200, {"items":store.get_applications(
+                        uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
                 if u.path == "/api/v2/profile":
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
@@ -1012,14 +1013,18 @@ class Handler(BaseHTTPRequestHandler):
                         "position": q.get("position", [""])[0], "rec_level": q.get("rec_level", [""])[0],
                         "deadline_status": q.get("deadline_status", [""])[0], "app_status": q.get("app_status", [""])[0],
                     }
-                    matches, total, page, page_size = store.search_matches(uid, filters=filters, page=page, page_size=page_size)
+                    matches, total, page, page_size = store.search_matches(
+                        uid, filters=filters, page=page, page_size=page_size,
+                        hybrid=config.ENABLE_HYBRID_JOB_READ)
                     return _send_json(self, 200, {"jobs": _jobs_public(matches, include_internal=is_admin), "tab": tab,
                                                   "page": page, "page_size": page_size, "total": total})
                 if u.path == "/api/today":
                     ok, retry = self._rate("api_today", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
-                    payload = {"diffs": store.get_today_diffs(), "run": store.get_latest_daily_run()}
+                    payload = {"diffs": store.get_today_diffs(
+                        hybrid=config.ENABLE_HYBRID_JOB_READ),
+                        "run": store.get_latest_daily_run()}
                     if is_admin: payload["sources"] = store.get_source_statuses()
                     return _send_json(self, 200, payload)
                 if u.path == "/api/profile":
@@ -1049,7 +1054,8 @@ class Handler(BaseHTTPRequestHandler):
                     d = store.get_profile_draft(r["draft_id"], uid)
                     return _send_json(self, 200, {"draft_id": r["draft_id"], "draft": _draft_public(d)})
                 if u.path == "/api/applications":
-                    return _send_json(self, 200, {"applications": store.get_applications(uid)})
+                    return _send_json(self, 200, {"applications": store.get_applications(
+                        uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
                 if u.path == "/api/sources":
                     if not is_admin:
                         return _send_json(self, 403, {"error": "admin_required"})
@@ -1070,8 +1076,14 @@ class Handler(BaseHTTPRequestHandler):
                     if store.rate_count("api_job_detail", uid, config.RATE_LIMITS["api_job_detail"]["window"]) >= 40:
                         store.audit(uid, "user", "consecutive_detail_read",
                                     detail=f"窗口内详情读取接近上限(疑似批量遍历)")
-                    j = store.get_job(job_id)
+                    if not _public_job_target_visible(actor, is_superadmin, job_id):
+                        return _send_json(self, 404, {"error": "job_not_found"})
+                    j = (store.get_job(job_id) if is_admin
+                         else store.get_job_opportunity_target(job_id))
                     if not j: return _send_json(self, 404, {"error": "job_not_found"})
+                    if config.ENABLE_HYBRID_JOB_READ:
+                        import hybrid_jobs
+                        j = hybrid_jobs.overlay_rows([j])[0][0]
                     return _send_json(self, 200, {"job": _job_public(j, include_internal=is_admin)})
                 if u.path == "/api/recommend":
                     if not is_vip:
@@ -1079,7 +1091,9 @@ class Handler(BaseHTTPRequestHandler):
                     ok, retry = self._rate("api_jobs", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
-                    matches = store.get_user_matches(uid, tab="for_me", page_size=10)
+                    matches = store.get_user_matches(
+                        uid, tab="for_me", page_size=10,
+                        hybrid=config.ENABLE_HYBRID_JOB_READ)
                     return _send_json(self, 200, {"matches": _jobs_public(matches, include_internal=is_admin)})
                 return _send_json(self, 404, {"error": "not_found"})
             # ---- 页面(受保护页未登录跳转 /login) ----
@@ -1116,7 +1130,12 @@ class Handler(BaseHTTPRequestHandler):
                                 detail=f"页面请求 page_size={req_ps} 超过上限")
                 page_size = max(1, min(req_ps, config.ABUSE_PAGE_SIZE))
                 filters = {k: q.get(k, [""])[0] for k in ("company","location","position","jiebie","rec_level","deadline_status","app_status","sort")}
-                jobs, total, page, page_size = store.search_jobs(filters=filters, page=page, page_size=page_size)
+                jobs, total, page, page_size = store.search_job_opportunities(
+                    filters=filters, page=page, page_size=page_size,
+                    hybrid=config.ENABLE_HYBRID_JOB_READ)
+                if config.ENABLE_HYBRID_JOB_READ:
+                    import hybrid_jobs
+                    jobs = hybrid_jobs.overlay_rows(jobs)[0]
                 return _send_html(self, pages.render_jobs(user, jobs, page, total, page_size, filters=filters))
             if u.path in ("/for_me", "/closing_soon"):
                 tab = "for_me" if u.path == "/for_me" else "closing_soon"
@@ -1136,20 +1155,26 @@ class Handler(BaseHTTPRequestHandler):
                 page_size = max(1, min(req_ps, config.ABUSE_PAGE_SIZE))
                 filters = {k: q.get(k, [""])[0] for k in ("company","location","position","rec_level","deadline_status","app_status")}
                 filters["tab"] = tab
-                matches, total, page, page_size = store.search_matches(s["user_id"], filters=filters, page=page, page_size=page_size)
+                matches, total, page, page_size = store.search_matches(
+                    s["user_id"], filters=filters, page=page, page_size=page_size,
+                    hybrid=config.ENABLE_HYBRID_JOB_READ)
                 return _send_html(self, pages.render_matches(user, matches, page, total, page_size, tab, filters=filters))
             if u.path == "/today":
                 ok, retry = self._rate("api_today", s["user_id"])
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
                 sources = store.get_source_statuses() if user.get("role") in ("admin", "superadmin") else None
-                return _send_html(self, pages.render_today(user, store.get_today_diffs(), store.get_latest_daily_run(), sources))
+                return _send_html(self, pages.render_today(
+                    user, store.get_today_diffs(hybrid=config.ENABLE_HYBRID_JOB_READ),
+                    store.get_latest_daily_run(), sources))
             if u.path == "/profile":
                 return self._redirect("/jobs-next/profile")
             if u.path == "/profile-legacy":
                 return _send_html(self, pages.render_profile(user, store.get_profile(user["user_id"])))
             if u.path == "/applications":
-                return _send_html(self, pages.render_applications(user, store.get_applications(user["user_id"])))
+                return _send_html(self, pages.render_applications(
+                    user, store.get_applications(
+                        user["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)))
             if u.path == "/sources":
                 if user.get("role") not in ("admin", "superadmin"):
                     return _send_html(self, pages._layout("无权访问", "<section class='empty-state'><h1>无权访问</h1><p>该页面仅对管理员开放。</p><a class='btn' href='/jobs-next'>返回招聘信息库</a></section>", user=user, csrf=csrf), code=403)
@@ -1162,9 +1187,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
                 job_id = urllib.parse.unquote(u.path[len("/job/"):])
-                j = store.get_job(job_id)
+                if not _public_job_target_visible(
+                        user, user.get("role") == "superadmin", job_id):
+                    return _send_html(self, pages._layout(
+                        "未找到", "<p>岗位不存在</p>", user=user), code=404)
+                j = (store.get_job(job_id) if user.get("role") in ("admin", "superadmin")
+                     else store.get_job_opportunity_target(job_id))
                 if not j: return _send_html(self, pages._layout("未找到", "<p>岗位不存在</p>", user=user), code=404)
-                app = store.get_applications(s["user_id"])
+                if config.ENABLE_HYBRID_JOB_READ:
+                    import hybrid_jobs
+                    j = hybrid_jobs.overlay_rows([j])[0][0]
+                app = store.get_applications(
+                    s["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)
                 app_map = {a["job_id"]: a for a in app}
                 return _send_html(self, pages.render_job(user, j, app=app_map.get(job_id)))
             return _send_html(self, pages._layout("404", "<h1>404</h1><p>页面不存在</p>", user=user))
@@ -1979,7 +2013,13 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_json(self, 200, {"ok": True, "profile_version": pv})
             if u.path == "/api/applications":
                 job_id = str(p.get("job_id", ""))
-                if not store.get_job(job_id):
+                if not _public_job_target_visible(actor, is_superadmin, job_id):
+                    return _send_json(self, 404, {"error": "job_not_found"})
+                target = (store.get_job_opportunity_target(job_id)
+                          or store.get_opening_target(job_id))
+                if not target and not config.ENABLE_HYBRID_JOB_READ:
+                    target = store.get_job(job_id)
+                if not target:
                     return _send_json(self, 404, {"error": "job_not_found"})
                 if self.command == "PUT":
                     status = str(p.get("status", "")) or None

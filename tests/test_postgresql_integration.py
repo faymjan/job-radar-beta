@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 import sys
+import tempfile
 import uuid
 from urllib.parse import urlsplit
 
@@ -43,10 +44,13 @@ _configure()
 
 import data_fusion
 import db
+import beta_readiness_backfill
+import company_public_quality
 import config
 import graduate_eligibility
 import hybrid_jobs
 import provision_test_accounts
+import scoring
 import store
 
 
@@ -216,6 +220,33 @@ def main():
     assert store.upsert_job(
         complete, source_records={ident("source_a"): complete}) == "unchanged"
 
+    company_connection = store.conn()
+    company_public_quality.backfill(
+        company_connection, execute=True, now=store.now_iso(),
+        bump_generation=store.bump_catalog_data_generation)
+    beta_readiness_backfill.backfill(
+        company_connection, execute=True, now=store.now_iso())
+    company_connection.close()
+
+    store.upsert_profile(user_a, {
+        "grad_year": 2027,
+        "degree": "硕士",
+        "intent_positions": ["产品经理", "数据分析"],
+        "intent_cities": ["上海"],
+    })
+    scoring.rescore_user(user_a)
+    matched_targets = {
+        row["job_id"] for row in store.search_matches(
+            user_a, filters={"tab": "all"}, page=1, page_size=20,
+            hybrid=True)[0]
+    }
+    legacy_targets = {
+        row["job_id"] for row in store.get_user_matches(
+            user_a, tab="all", page_size=20, hybrid=True)
+    }
+    assert {complete_id, incomplete_id}.issubset(matched_targets)
+    assert {complete_id, incomplete_id}.issubset(legacy_targets)
+
     source_connection = store.conn()
     assert source_connection.execute(
         """SELECT COUNT(*) FROM job_source_records
@@ -380,7 +411,9 @@ def main():
     assert orphan_source_records == 0
     connection.close()
 
-    fusion_result = data_fusion.run_fusion(company_limit=100, job_limit=100)
+    with tempfile.TemporaryDirectory(prefix="jobradar-pg-reports-") as report_dir:
+        fusion_result = data_fusion.run_fusion(
+            company_limit=100, job_limit=100, report_dir=report_dir)
     assert fusion_result["protectedJobsBefore"] == fusion_result["protectedJobsAfter"]
 
     print("postgresql integration tests: ok")

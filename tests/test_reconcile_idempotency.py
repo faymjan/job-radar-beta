@@ -18,6 +18,8 @@ TMP = tempfile.mkdtemp(prefix="jrb_reconcile_identity_")
 DATA = os.path.join(TMP, "data")
 os.makedirs(DATA, exist_ok=True)
 os.environ.update({
+    "DATABASE_BACKEND": "sqlite",
+    "DATABASE_URL": "",
     "SESSION_SECRET": "reconcile-identity-session-secret",
     "SIGN_SECRET": "reconcile-identity-sign-secret",
     "CSRF_SECRET": "reconcile-identity-csrf-secret",

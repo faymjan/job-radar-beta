@@ -16,6 +16,8 @@ TMP = tempfile.mkdtemp(prefix="jrb_opportunities_")
 PORT = 38107
 BASE = f"http://127.0.0.1:{PORT}"
 os.environ.update({
+    "DATABASE_BACKEND": "sqlite",
+    "DATABASE_URL": "",
     "SESSION_SECRET": "x" * 24,
     "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24,
@@ -25,10 +27,12 @@ os.environ.update({
     "JOBRADAR_BIND": "127.0.0.1",
     "SECURE_COOKIE": "0",
     "JOBRADAR_RECONCILE_MODE": "0",
+    "ENABLE_HYBRID_JOB_READ": "1",
 })
 sys.path.insert(0, APP)
 
 import auth
+import scoring
 import store
 
 
@@ -60,8 +64,15 @@ def main():
         store.init_db()
         password = "FreeUser2026!"
         password_hash, salt = auth.hash_password(password)
-        store.create_user("free@example.test", "普通求职者", password_hash, salt,
-                          role="user", membership_tier="free")
+        user_id = store.create_user(
+            "free@example.test", "普通求职者", password_hash, salt,
+            role="user", membership_tier="free")
+        store.upsert_profile(user_id, {
+            "grad_year": 2027,
+            "degree": "本科",
+            "intent_positions": ["产品经理", "商业分析师"],
+            "intent_cities": ["上海"],
+        })
         common = {
             "company": "示例科技", "location": "上海", "industry": "人工智能",
             "company_nature": "民营企业",
@@ -72,11 +83,82 @@ def main():
         store.upsert_job({**common, "job_id": "parent-enriching", "company": "字段补充公司",
                           "industry": "", "company_nature": "", "position": "运营经理、渠道经理"})
         store.upsert_job({**common, "job_id": "atomic-analyst", "position": "商业分析师"})
+        store.upsert_job({**common, "job_id": "atomic-analyst-copy",
+                          "company": "示例科技重复记录", "position": "商业分析师"})
         store.upsert_job({**common, "job_id": "false-atomic", "position": "部分岗位接受应届生"})
+        now = store.now_iso()
+        connection = store.conn()
+        connection.execute(
+            """INSERT INTO employer_entities(
+                 employer_id,canonical_name,created_at,updated_at)
+               VALUES(?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
+            (store.company_key("示例科技"), "示例科技", now, now),
+        )
+        connection.execute(
+            """INSERT INTO raw_job_source_record(
+                 raw_record_id,source_id,batch_id,row_number,raw_company_name,
+                 raw_job_title,raw_location,raw_payload,import_time,content_hash)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("raw-atomic-analyst-copy", "duplicate-source", "duplicate-batch", 1,
+             "示例科技重复记录", "商业分析师", "上海", "{}", now, "duplicate-hash"),
+        )
+        connection.execute(
+            """INSERT INTO job_source_records(
+                 source_id,job_id,source_record_key,company,position,location,
+                 import_batch_id,source_row_number,imported_at,raw_json)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            ("duplicate-source", "atomic-analyst-copy", "duplicate-key",
+             "示例科技重复记录", "商业分析师", "上海", "duplicate-batch", 1, now, "{}"),
+        )
+        connection.execute(
+            """INSERT INTO fusion_canonical_jobs(
+                 canonical_job_id,canonical_employer_id,canonical_title,location,
+                 requirement,application_url,source_count,quality_score,quality_level,
+                 job_status,production_job_id,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("canonical-analyst", store.company_key("示例科技"), "商业分析师",
+             "上海", common["requirements"], common["apply_url"], 2, 0.98,
+             "A", "ACTIVE", "atomic-analyst", now, now),
+        )
+        connection.execute(
+            """INSERT INTO fusion_source_job_record(
+                 source_record_id,raw_record_id,source_id,canonical_job_id,
+                 raw_title,content_hash,match_type,match_confidence,
+                 match_evidence,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            ("fusion-analyst-copy", "raw-atomic-analyst-copy", "duplicate-source",
+             "canonical-analyst", "商业分析师", "duplicate-hash", "EXACT_MATCH",
+             0.99, "{}", now, now),
+        )
+        connection.commit()
+        connection.close()
+        store.add_application(user_id, "atomic-analyst-copy", status="intended")
+        check(not store.is_public_opportunity_target(
+            "atomic-analyst-copy", hybrid=True), "confirmed duplicate 不属于公开 scope")
         store.ensure_opening_candidates()
         verified = store.verify_deterministic_openings()
         check(verified["verified"] == 2 and verified["structured"] == 2,
               "原文精确的单岗位全部入库，企业字段不完整的继续在线补全")
+        scoring.rescore_user(user_id)
+        public_match_ids = {
+            item["job_id"] for item in store.search_matches(
+                user_id, filters={"tab": "all"}, page=1, page_size=20,
+                hybrid=True)[0]
+        }
+        legacy_recommendation_ids = {
+            item["job_id"] for item in store.get_user_matches(
+                user_id, tab="all", page_size=20, hybrid=True)
+        }
+        expected_opening_ids = {
+            item["opening_id"] for item in
+            store.get_verified_openings("parent-collection")
+        }
+        check("parent-collection" not in public_match_ids,
+              "旧匹配搜索不返回已拆分父记录")
+        check(expected_opening_ids.issubset(public_match_ids),
+              f"旧匹配搜索返回公开 opening target ({sorted(public_match_ids)})")
+        check(expected_opening_ids.issubset(legacy_recommendation_ids),
+              f"旧推荐接口返回公开 opening target ({sorted(legacy_recommendation_ids)})")
 
         env = dict(os.environ)
         env["PYTHONPATH"] = APP
@@ -142,6 +224,8 @@ def main():
               "父招聘合集不再混入用户岗位列表")
         check(not any(item.get("job_id") == "false-atomic" for item in items),
               "无法形成具体岗位的上游记录不混入岗位库")
+        check(not any(item.get("job_id") == "atomic-analyst-copy" for item in items),
+              "confirmed duplicate 不混入岗位列表")
         enriching = [item for item in items if item.get("parent_job_id") == "parent-enriching"]
         check(len(enriching) == 2 and all(item.get("facts_verified") is False for item in enriching),
               "字段补全中的单岗位保持可见，不删除也不伪造企业字段")
@@ -154,6 +238,32 @@ def main():
         unpublished_status, _, _ = request("GET", "/api/v2/jobs/false-atomic", cookie=cookie)
         check(unpublished_status == 404,
               "上游未公开记录仅供内部治理，普通用户无法直接读取")
+        duplicate_v2_status, _, _ = request(
+            "GET", "/api/v2/jobs/atomic-analyst-copy", cookie=cookie)
+        duplicate_legacy_status, _, _ = request(
+            "GET", "/api/job/atomic-analyst-copy", cookie=cookie)
+        check(duplicate_v2_status == 404 and duplicate_legacy_status == 404,
+              "v2 与保留的旧详情路由均隐藏 confirmed duplicate")
+        v2_apps_status, v2_apps, _ = request(
+            "GET", "/api/v2/applications", cookie=cookie)
+        legacy_apps_status, legacy_apps, _ = request(
+            "GET", "/api/applications", cookie=cookie)
+        check(v2_apps_status == 200 and legacy_apps_status == 200
+              and not any(item["job_id"] == "atomic-analyst-copy"
+                          for item in v2_apps["items"])
+              and not any(item["job_id"] == "atomic-analyst-copy"
+                          for item in legacy_apps["applications"]),
+              "历史投递记录不会重新暴露 confirmed duplicate")
+        duplicate_v2_apply, _, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": "atomic-analyst-copy", "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        duplicate_legacy_apply, _, _ = request(
+            "POST", "/api/applications",
+            {"job_id": "atomic-analyst-copy", "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        check(duplicate_v2_apply == 404 and duplicate_legacy_apply == 404,
+              "v2 与保留的旧投递动作均拒绝 confirmed duplicate")
         extracted = next(item for item in items if item.get("parent_job_id") == "parent-collection")
         check(extracted.get("position") in ("AI产品经理", "算法工程师"),
               "多岗位招聘信息被拆成可单独阅读的岗位")
@@ -166,6 +276,17 @@ def main():
         }, cookie=cookie, csrf=csrf)
         check(status == 201 and application["application"]["job_id"] == extracted["job_id"],
               "普通用户可对具体拆分岗位记录想投状态")
+        legacy_status, _, _ = request("PUT", "/api/applications", {
+            "job_id": extracted["job_id"], "status": "applied",
+        }, cookie=cookie, csrf=csrf)
+        legacy_list_status, legacy_list, _ = request(
+            "GET", "/api/applications", cookie=cookie)
+        legacy_application = next(
+            (item for item in legacy_list.get("applications", [])
+             if item["job_id"] == extracted["job_id"]), {})
+        check(legacy_status == 200 and legacy_list_status == 200
+              and legacy_application.get("status") == "applied",
+              "保留的旧投递路由接受同一公开拆分岗位")
 
         store.upsert_job({**common, "job_id": "atomic-cache-invalidation",
                           "position": "缓存失效验证工程师"})

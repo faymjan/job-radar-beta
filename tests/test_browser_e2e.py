@@ -33,6 +33,7 @@ BASE = f"http://127.0.0.1:{PORT}"
 def _env(data_dir):
     e = dict(os.environ)
     e.update({
+        "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),

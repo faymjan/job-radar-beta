@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 APP = os.path.join(ROOT, "app")
+os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": ""})
 sys.path.insert(0, APP)
 
 import config

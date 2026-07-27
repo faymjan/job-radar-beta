@@ -5904,7 +5904,7 @@ def get_job_filter_facets():
     return {"industries": industries, "companyNatures": company_natures,
             "batches": batches, "recruitmentTargets": sorted(years, reverse=True)}
 
-def search_matches(uid, filters=None, page=1, page_size=30):
+def search_matches(uid, filters=None, page=1, page_size=30, hybrid=False):
     """用户匹配搜索/过滤(用于「为我推荐」「即将截止」页)。
     filters: company/location/position/jiebie/rec_level/deadline_status/app_status。
     返回 (items, total, page, page_size)。
@@ -5916,21 +5916,33 @@ def search_matches(uid, filters=None, page=1, page_size=30):
     c = conn()
     where = ["m.user_id=?"]
     params = [uid]
+    scope_prefix = ""
+    scope_join = ""
+    target = "j"
+    if hybrid:
+        scope_prefix = _opportunity_cte(hybrid=True) + " "
+        scope_join = " JOIN opportunities opp ON opp.root_job_id=j.job_id"
+        target = "opp"
     OPEN = ("OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN")
     if filters.get("tab") == "closing_soon":
-        where.append("m.eligible=1 AND j.deadline_status IN ('CLOSING_SOON','DUE_TODAY')")
+        where.append(f"m.eligible=1 AND {target}.deadline_status IN ('CLOSING_SOON','DUE_TODAY')")
     elif filters.get("tab") != "all":
-        where.append("m.eligible=1 AND j.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')")
+        where.append(
+            f"m.eligible=1 AND {target}.deadline_status IN "
+            "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')")
     if filters.get("company"):
-        where.append("j.company LIKE ?"); params.append("%" + filters["company"] + "%")
+        where.append(f"{target}.company LIKE ?"); params.append("%" + filters["company"] + "%")
     if filters.get("keyword"):
         keyword = "%" + filters["keyword"] + "%"
-        where.append("(j.company LIKE ? OR j.position LIKE ? OR j.industry LIKE ? OR j.requirements LIKE ?)")
+        where.append(
+            f"({target}.company LIKE ? OR {target}.position LIKE ? OR "
+            f"{target}.industry LIKE ? OR {target}.requirements LIKE ?)")
         params += [keyword, keyword, keyword, keyword]
     if filters.get("location"):
-        where.append("j.location LIKE ?"); params.append("%" + filters["location"] + "%")
+        where.append(f"{target}.location LIKE ?"); params.append("%" + filters["location"] + "%")
     if filters.get("position"):
-        where.append("(j.position LIKE ? OR j.industry LIKE ?)"); params += ["%" + filters["position"] + "%"] * 2
+        where.append(f"({target}.position LIKE ? OR {target}.industry LIKE ?)")
+        params += ["%" + filters["position"] + "%"] * 2
     if filters.get("rec_level"):
         vals = [v.strip() for v in filters["rec_level"].split(",") if v.strip()]
         if vals:
@@ -5938,28 +5950,40 @@ def search_matches(uid, filters=None, page=1, page_size=30):
     if filters.get("deadline_status"):
         vals = [v.strip() for v in filters["deadline_status"].split(",") if v.strip()]
         if vals:
-            ph = ",".join("?" * len(vals)); where.append(f"j.deadline_status IN ({ph})"); params += vals
+            ph = ",".join("?" * len(vals)); where.append(f"{target}.deadline_status IN ({ph})"); params += vals
     if filters.get("app_status"):
         # 投递状态: 有记录则匹配, 'none' 表示未投递
         if filters["app_status"] == "none":
-            where.append("NOT EXISTS(SELECT 1 FROM applications a WHERE a.user_id=m.user_id AND a.job_id=m.job_id)")
+            where.append(
+                "NOT EXISTS(SELECT 1 FROM applications app_filter "
+                f"WHERE app_filter.user_id=m.user_id AND app_filter.job_id={target}.job_id)")
         else:
-            where.append("EXISTS(SELECT 1 FROM applications a WHERE a.user_id=m.user_id AND a.job_id=m.job_id AND a.status=?)")
+            where.append(
+                "EXISTS(SELECT 1 FROM applications app_filter "
+                f"WHERE app_filter.user_id=m.user_id AND app_filter.job_id={target}.job_id "
+                "AND app_filter.status=?)")
             params.append(filters["app_status"])
-    sql = """SELECT j.job_id,j.company,j.position,j.location,j.industry,j.batch,j.jiebie_years,
-                    j.requirements,j.apply_url,j.deadline_status,j.days_left,j.deadline_at,j.recruit_status,j.record_kind,
+    sql = scope_prefix + f"""SELECT {target}.job_id,{target}.company,{target}.position,{target}.location,
+                    {target}.industry,{target}.batch,{target}.jiebie_years,
+                    {target}.requirements,{target}.apply_url,{target}.deadline_status,{target}.days_left,
+                    {target}.deadline_at,{target}.recruit_status,{target}.record_kind,
                     m.eligible,m.eligibility,m.eligibility_basis,m.overall_score,m.career_score,m.bg_score,
                     m.pref_score,m.capability_fit,m.capability_evidence,m.preference_fit,m.preference_evidence,
                     m.action_suggestion,m.info_confidence,m.rec_level,m.reasons,m.gaps,m.daily_tier,
                     COALESCE(a.status,'') AS app_status
-             FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
-             LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=m.job_id
+             FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id""" + scope_join + """
+             LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=""" + target + ".job_id" + """
              WHERE """ + " AND ".join(where)
     if filters.get("tab") == "closing_soon":
-        sql += " ORDER BY j.days_left ASC"
+        sql += f" ORDER BY {target}.days_left ASC"
     else:
-        sql += " ORDER BY m.overall_score DESC, m.job_id"
-    total = c.execute(f"SELECT COUNT(*) FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=m.job_id WHERE " + " AND ".join(where), params).fetchone()[0]
+        sql += f" ORDER BY m.overall_score DESC, {target}.job_id"
+    total = c.execute(
+        scope_prefix
+        + "SELECT COUNT(*) FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id"
+        + scope_join
+        + f" LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id={target}.job_id WHERE "
+        + " AND ".join(where), params).fetchone()[0]
     rows = c.execute(sql + " LIMIT ? OFFSET ?", params + [page_size, (page-1)*page_size]).fetchall()
     c.close()
     out = []
@@ -6056,25 +6080,36 @@ def upsert_match(uid, job_id, m, jv, pv, ppv):
                m["scored_at"], jv, pv, ppv, config.MODEL_VERSION))
     c.commit(); c.close()
 
-def get_user_matches(uid, tab="for_me", cursor=0, page_size=30):
+def get_user_matches(uid, tab="for_me", cursor=0, page_size=30, hybrid=False):
     c = conn()
-    q = """SELECT j.job_id,j.company,j.position,j.location,j.requirements,j.deadline_status,j.days_left,
+    scope_prefix = ""
+    scope_join = ""
+    target = "j"
+    if hybrid:
+        scope_prefix = _opportunity_cte(hybrid=True) + " "
+        scope_join = " JOIN opportunities opp ON opp.root_job_id=j.job_id"
+        target = "opp"
+    q = scope_prefix + f"""SELECT {target}.job_id,{target}.company,{target}.position,
+                  {target}.location,{target}.requirements,{target}.deadline_status,{target}.days_left,
                   m.eligible,m.eligibility,m.eligibility_basis,m.overall_score,m.career_score,m.bg_score,
                   m.pref_score,m.capability_fit,m.capability_evidence,m.preference_fit,m.preference_evidence,
                   m.action_suggestion,m.info_confidence,m.rec_level,m.reasons,m.gaps,m.daily_tier,
                   COALESCE(a.status,'') AS app_status
-           FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
-           LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=m.job_id
+           FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id""" + scope_join + """
+           LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=""" + target + ".job_id" + """
            WHERE m.user_id=? """
     OPEN = ("OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN")
     if tab == "for_me":
-        q += "AND m.eligible=1 AND j.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN') ORDER BY m.overall_score DESC, m.job_id"
+        q += (f"AND m.eligible=1 AND {target}.deadline_status IN "
+              "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN') "
+              f"ORDER BY m.overall_score DESC, {target}.job_id")
     elif tab == "closing_soon":
-        q += "AND m.eligible=1 AND j.deadline_status IN ('CLOSING_SOON','DUE_TODAY') ORDER BY j.days_left ASC"
+        q += (f"AND m.eligible=1 AND {target}.deadline_status IN "
+              f"('CLOSING_SOON','DUE_TODAY') ORDER BY {target}.days_left ASC")
     elif tab == "all":
-        q += "ORDER BY m.overall_score DESC, m.job_id"
+        q += f"ORDER BY m.overall_score DESC, {target}.job_id"
     else:
-        q += "ORDER BY m.overall_score DESC, m.job_id"
+        q += f"ORDER BY m.overall_score DESC, {target}.job_id"
     q += " LIMIT ? OFFSET ?"
     rows = c.execute(q, (uid, page_size, int(cursor))).fetchall(); c.close()
     out = []
@@ -6202,9 +6237,15 @@ def get_application(uid, job_id):
     c.close()
     return dict(row) if row else None
 
-def get_applications(uid):
+def get_applications(uid, hybrid=False):
     c = conn()
-    rows = c.execute("""SELECT a.job_id,a.status,a.note,a.created_at,a.updated_at,
+    scope_prefix = ""
+    scope_join = ""
+    if hybrid:
+        scope_prefix = (_opportunity_cte(hybrid=True)
+                        + ", public_targets AS (SELECT DISTINCT job_id FROM opportunities) ")
+        scope_join = " JOIN public_targets visible ON visible.job_id=a.job_id"
+    rows = c.execute(scope_prefix + """SELECT a.job_id,a.status,a.note,a.created_at,a.updated_at,
                         COALESCE(o.company,j.company,p.company) AS company,
                         COALESCE(o.position,j.position) AS position,
                         COALESCE(o.location,j.location,p.location) AS location,
@@ -6214,7 +6255,7 @@ def get_applications(uid):
                         CASE WHEN o.opening_id IS NOT NULL THEN 'atomic' ELSE j.record_kind END AS record_kind,
                         CASE WHEN o.opening_id IS NOT NULL THEN 'opening' ELSE 'atomic' END AS recommendation_target,
                         o.parent_job_id
-                        FROM applications a
+                        FROM applications a""" + scope_join + """
                         LEFT JOIN jobs j ON j.job_id=a.job_id
                         LEFT JOIN job_openings o ON o.opening_id=a.job_id
                         LEFT JOIN jobs p ON p.job_id=o.parent_job_id
@@ -6231,11 +6272,17 @@ def get_application_status_map(uid):
     return {r["job_id"]: r["status"] for r in rows}
 
 # ============ 今日更新 / 每日运行 ============
-def get_today_diffs():
+def get_today_diffs(hybrid=False):
     today = today_str()
     c = conn()
-    rows = c.execute("""SELECT d.job_id,d.change_type,d.changed_fields,d.at,j.company,j.position,j.location,j.deadline_status
-                        FROM job_diff_log d JOIN jobs j ON j.job_id=d.job_id
+    scope_prefix = ""
+    scope_join = ""
+    if hybrid:
+        scope_prefix = (_opportunity_cte(hybrid=True)
+                        + ", public_roots AS (SELECT DISTINCT root_job_id FROM opportunities) ")
+        scope_join = " JOIN public_roots visible ON visible.root_job_id=j.job_id"
+    rows = c.execute(scope_prefix + """SELECT d.job_id,d.change_type,d.changed_fields,d.at,j.company,j.position,j.location,j.deadline_status
+                        FROM job_diff_log d JOIN jobs j ON j.job_id=d.job_id""" + scope_join + """
                         WHERE d.at >= ? ORDER BY d.at DESC LIMIT 100""", (today+"T00:00:00",)).fetchall()
     c.close()
     return [dict(r) for r in rows]

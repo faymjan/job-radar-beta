@@ -50,7 +50,23 @@ def _evidence(text, signals, kind):
 
 
 def _years(text, explicit=None):
-    years = {int(value) for value in re.findall(r"(?<!\d)(20[1-4]\d)\s*届?", text)}
+    # A bare year is commonly a posting/deadline date and is not graduation
+    # evidence. Require an explicit cohort phrase unless the source supplied a
+    # structured graduation-year field.
+    years = set()
+    range_patterns = (
+        r"(?<!\d)(20[1-4]\d)\s*(?:届\s*)?(?:-|–|—|~|至|到)\s*(20[1-4]\d)\s*届",
+        r"(?:class(?:es)?\s+of)\s*(20[1-4]\d)\s*(?:-|–|—|~|to)\s*(20[1-4]\d)",
+    )
+    for pattern in range_patterns:
+        for first, last in re.findall(pattern, text):
+            start, end = int(first), int(last)
+            if start <= end and end - start <= 10:
+                years.update(range(start, end + 1))
+    years.update(int(value) for value in re.findall(
+        r"(?<!\d)(20[1-4]\d)\s*届", text))
+    years.update(int(value) for value in re.findall(
+        r"(?:class\s+of|graduat(?:e|ing)\s+in)\s*(20[1-4]\d)", text))
     for value in explicit or []:
         try:
             year = int(value)
@@ -141,17 +157,20 @@ def _graduation_v2(payload, text, years, fresh, previous, student,
     if (actual or expected) and not source:
         source, date_confidence = "payload", 0.95
     explicit_status = str(payload.get("graduation_status") or "").strip().upper()
-    if explicit_status not in {"CURRENT_STUDENT", "EXPECTED", "GRADUATED", "UNKNOWN"}:
-        if actual and actual <= reference:
-            graduation_status = "GRADUATED"
-        elif expected or actual:
-            graduation_status = "EXPECTED"
-        elif student:
-            graduation_status = "CURRENT_STUDENT"
-        else:
-            graduation_status = "UNKNOWN"
-    else:
+    if actual:
+        graduation_status = "GRADUATED" if actual <= reference else "EXPECTED"
+    elif expected:
+        graduation_status = (
+            "CURRENT_STUDENT"
+            if explicit_status == "CURRENT_STUDENT" or student
+            else "EXPECTED"
+        )
+    elif explicit_status in {"CURRENT_STUDENT", "EXPECTED", "GRADUATED"}:
         graduation_status = explicit_status
+    elif student:
+        graduation_status = "CURRENT_STUDENT"
+    else:
+        graduation_status = "UNKNOWN"
     cohort_year = (actual or expected).year if (actual or expected) else (
         min(years) if years else None)
     months_since = _months_between(actual, reference) if actual and actual <= reference else None

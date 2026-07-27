@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
+os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": ""})
 os.environ.setdefault("SESSION_SECRET", "x" * 24)
 os.environ.setdefault("SIGN_SECRET", "y" * 24)
 os.environ.setdefault("CSRF_SECRET", "z" * 24)

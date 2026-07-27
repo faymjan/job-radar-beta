@@ -21,7 +21,7 @@ echo "== job-radar-beta v4 静态验收 =="
 # 1) 无 caddy
 grep -qi "caddy" "$COMPOSE" && fail "compose 含 caddy 服务" || ok "无 caddy 服务"
 
-# 2) 仅 app 服务, 无 postgres/redis
+# 2) 仅 app 服务；PostgreSQL 由外部正式服务提供，不在本 Compose 暴露
 for svc in postgres redis; do
   grep -qE "^[[:space:]]*$svc:" "$COMPOSE" && fail "compose 仍含 $svc 服务" || ok "无 $svc 服务"
 done
@@ -34,13 +34,17 @@ else
   fail "app 端口未严格限定 127.0.0.1:38080"
 fi
 
-# 4) 不暴露 pg/redis 端口, 无 pg/redis 服务(仅扫描服务定义与端口, 忽略说明性注释)
+# 4) 不暴露 pg/redis 端口，且正式后端配置显式 fail-closed
 if ! grep -qE "5432|6379" "$COMPOSE" && ! grep -qE "^[[:space:]]*(postgres|redis):" "$COMPOSE"; then
   ok "无 pg/redis 端口/服务"
 else
   fail "compose 出现 pg/redis 端口或服务"
 fi
-grep -q "RLS" "$APP"/*.py && fail "代码仍宣称 RLS" || ok "未宣称 RLS(确认为 SQLite 单库)"
+grep -qE "DATABASE_BACKEND:[[:space:]]*postgresql" "$COMPOSE" \
+  && ok "compose 显式选择 PostgreSQL" || fail "compose 未显式选择 PostgreSQL"
+grep -q 'DATABASE_URL:.*DATABASE_URL:?' "$COMPOSE" \
+  && ok "compose 缺少 DATABASE_URL 时拒绝启动" || fail "compose 未强制 DATABASE_URL"
+grep -q "RLS" "$APP"/*.py && fail "代码宣称未实现的 RLS" || ok "未宣称未实现的 RLS"
 
 # 5) 所有资源使用 job-radar-beta 前缀
 grep -qE "name: job-radar-beta" "$COMPOSE" && ok "compose 项目名 job-radar-beta" || fail "compose 缺 name: job-radar-beta"
@@ -70,8 +74,10 @@ grep -q "set_real_ip_from 127.0.0.1" "$NGINX_HTTPS" && ok "真实 IP 仅信任 1
 
 # 10) 代码无 Mac 绝对路径 / 无 MVP_DEMO_SECRET 兜底
 MACPAT='/Users/'"faymeg"
-grep -rq "$MACPAT" "$APP" && fail "app 仍含 Mac 绝对路径" || ok "无 Mac 绝对路径"
-grep -rq "MVP_DEMO_SECRET" "$APP" && fail "仍含 MVP_DEMO_SECRET 兜底" || ok "已删除 MVP_DEMO_SECRET 兜底"
+grep -rq --include='*.py' --include='*.json' --include='*.html' --include='*.js' --include='*.css' \
+  "$MACPAT" "$APP" && fail "app 仍含 Mac 绝对路径" || ok "无 Mac 绝对路径"
+grep -rq --include='*.py' --include='*.json' --include='*.html' --include='*.js' --include='*.css' \
+  "MVP_DEMO_SECRET" "$APP" && fail "仍含 MVP_DEMO_SECRET 兜底" || ok "已删除 MVP_DEMO_SECRET 兜底"
 
 # 11) 合成 seed 已不再是正式数据源: 文件应删除, 代码不得引用 seed_jobs(验收 #1)
 if [ -f "$APP/seed_jobs.json" ]; then
@@ -81,8 +87,8 @@ else
 fi
 grep -rq "seed_jobs" "$APP" && fail "app 仍引用合成 seed_jobs" || ok "代码未引用合成 seed_jobs"
 
-# 12) 真实 bind 挂载(验收 #16): ../data:/app/data, 且无 Docker 命名卷
-grep -qE "\.\./data:/app/data" "$COMPOSE" && ok "compose 使用真实 bind 挂载 ../data:/app/data" || fail "compose 未使用真实 bind 挂载"
+# 12) 运行时文件使用真实 bind 挂载，正式业务数据由 PostgreSQL 持久化
+grep -qE "\.\./data:/app/data" "$COMPOSE" && ok "compose 使用运行时文件 bind 挂载 ../data:/app/data" || fail "compose 未使用运行时文件 bind 挂载"
 grep -qE "^[[:space:]]*job-radar-beta-data:" "$COMPOSE" && fail "compose 仍含 Docker 命名卷" || ok "无 Docker 命名卷(使用 bind 挂载)"
 
 # 13) 资源限制(验收 #17): cpus≤1.0 / mem_limit≤768m / pids_limit≤256

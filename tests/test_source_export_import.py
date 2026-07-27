@@ -12,6 +12,8 @@ TMP = tempfile.mkdtemp(prefix="jrb_source_import_")
 DATA = os.path.join(TMP, "data")
 os.makedirs(DATA, exist_ok=True)
 os.environ.update({
+    "DATABASE_BACKEND": "sqlite",
+    "DATABASE_URL": "",
     "SESSION_SECRET": "x" * 24,
     "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24,

@@ -30,6 +30,7 @@ _opener = urllib.request.build_opener(_NoRedirect)
 def start_server(data_dir, db_path):
     env = dict(os.environ)
     env.update({
+        "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
@@ -103,7 +104,8 @@ def main():
     db_path = os.path.join(data_dir, "job-radar-beta.sqlite3")
 
     env = dict(os.environ)
-    env.update({"SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
+    env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
+                "SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
                 "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,

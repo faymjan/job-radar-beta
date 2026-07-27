@@ -43,7 +43,10 @@ def _float_env(name, default, minimum=0.0):
 
 
 def load_database_config(default_sqlite_path=None):
-    backend = str(os.environ.get("DATABASE_BACKEND", "sqlite")).strip().lower()
+    # PostgreSQL is the only formal runtime backend. SQLite remains available
+    # when compatibility tests and historical migration tools select it
+    # explicitly.
+    backend = str(os.environ.get("DATABASE_BACKEND", "postgresql")).strip().lower()
     if backend == "postgres":
         backend = "postgresql"
     if backend not in ("sqlite", "postgresql"):

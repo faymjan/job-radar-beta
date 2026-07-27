@@ -2,6 +2,7 @@
 """Unit coverage for the backend-neutral database boundary."""
 
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -40,6 +41,14 @@ def test_sql_compiler():
 def test_configuration():
     saved = dict(os.environ)
     try:
+        os.environ.pop("DATABASE_BACKEND", None)
+        os.environ.pop("DATABASE_URL", None)
+        try:
+            load_database_config("ignored.sqlite3")
+        except DatabaseConfigurationError as exc:
+            assert "DATABASE_URL" in str(exc)
+        else:
+            raise AssertionError("missing formal PostgreSQL configuration fell back to SQLite")
         os.environ["DATABASE_BACKEND"] = "postgresql"
         os.environ.pop("DATABASE_URL", None)
         try:
@@ -81,8 +90,37 @@ def test_sqlite_connection_and_rows():
             os.environ["DATABASE_BACKEND"] = saved_backend
 
 
+def test_initial_migration_checksum():
+    from db.migrations.postgres import v0001_initial
+    assert v0001_initial.checksum() == (
+        "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015"
+    )
+
+
+def test_postgresql_runtime_rejects_sqlite_backup():
+    env = dict(os.environ)
+    env.update({
+        "DATABASE_BACKEND": "postgresql",
+        "DATABASE_URL": "postgresql://operator:unused@localhost/jobradar_test",
+        "SESSION_SECRET": "backup-guard-session-secret",
+        "SIGN_SECRET": "backup-guard-sign-secret",
+        "CSRF_SECRET": "backup-guard-csrf-secret",
+        "SYNC_SECRET": "backup-guard-sync-secret",
+    })
+    result = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "app", "job_radar.py"), "backup"],
+        cwd=os.path.join(ROOT, "app"), env=env, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert result.returncode != 0
+    assert "SQLite-only" in result.stdout
+    assert "unused" not in result.stdout
+
+
 if __name__ == "__main__":
     test_sql_compiler()
     test_configuration()
     test_sqlite_connection_and_rows()
+    test_initial_migration_checksum()
+    test_postgresql_runtime_rejects_sqlite_backup()
     print("database adapter tests: ok")

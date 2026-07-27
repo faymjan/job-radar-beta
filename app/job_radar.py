@@ -6,7 +6,7 @@
   python job_radar.py initdb                # 仅建库
   python job_radar.py collect [--seed path] # 每日采集/差异/评分/shadow推送
   python job_radar.py create-invite EMAIL   # 生成一次性邀请码(首批账号)
-  python job_radar.py backup [--out PATH] [--verify PATH]  # VACUUM INTO 备份/恢复校验
+  python job_radar.py backup [--out PATH] [--verify PATH]  # 仅 SQLite 迁移/兼容环境
   python job_radar.py health                # 探活(读写探针)
   python job_radar.py baseline-status       # 查看 live baseline 状态(建立时间/各来源/稳定计数)
   python job_radar.py establish-baseline    # 显式标记 live baseline 已建立(等价 reconcile 首次对齐)
@@ -526,8 +526,12 @@ def main():
 
     if cmd == "backup":
         config.require_secrets()
-        store.init_db()
         import backup
+        try:
+            backup._require_sqlite_backend()
+        except RuntimeError as exc:
+            raise SystemExit(str(exc))
+        store.init_db()
         if args.verify:
             ok, src, res = backup.verify(args.verify)
             print("verify ok:", ok)

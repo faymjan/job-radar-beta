@@ -8,6 +8,8 @@ import tempfile
 
 TMP = tempfile.mkdtemp(prefix="jrb_source_migration_")
 os.environ.update({
+    "DATABASE_BACKEND": "sqlite",
+    "DATABASE_URL": "",
     "SESSION_SECRET": "x" * 24,
     "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24,

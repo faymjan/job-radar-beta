@@ -8,6 +8,8 @@ import tempfile
 
 TMP = tempfile.mkdtemp(prefix="jrb_data_fusion_")
 os.environ.update({
+    "DATABASE_BACKEND": "sqlite",
+    "DATABASE_URL": "",
     "SESSION_SECRET": "x" * 24,
     "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24,
@@ -56,7 +58,9 @@ def main():
         production_jobs_before = before.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
         source_rows_before = before.execute("SELECT COUNT(*) FROM job_source_records").fetchone()[0]
         before.close()
-        result = data_fusion.run_fusion(company_limit=100, job_limit=5000)
+        report_dir = os.path.join(TMP, "reports")
+        result = data_fusion.run_fusion(
+            company_limit=100, job_limit=5000, report_dir=report_dir)
         assert result["protectedJobsBefore"] == production_jobs_before
         assert result["protectedJobsAfter"] == production_jobs_before
         assert result["raw"]["rows"] == 2
@@ -71,7 +75,8 @@ def main():
         c.close()
 
         # Re-running is idempotent and does not duplicate raw or canonical assets.
-        data_fusion.run_fusion(company_limit=100, job_limit=5000)
+        data_fusion.run_fusion(
+            company_limit=100, job_limit=5000, report_dir=report_dir)
         c = store.conn()
         assert c.execute("SELECT COUNT(*) FROM raw_job_source_record").fetchone()[0] == 2
         assert c.execute("SELECT COUNT(*) FROM fusion_canonical_jobs").fetchone()[0] == 1
@@ -83,4 +88,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

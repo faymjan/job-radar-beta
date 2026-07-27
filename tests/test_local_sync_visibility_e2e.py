@@ -243,6 +243,8 @@ def main():
     os.makedirs(data_dir, exist_ok=True)
     env = dict(os.environ)
     env.update({
+        "DATABASE_BACKEND": "sqlite",
+        "DATABASE_URL": "",
         "SESSION_SECRET": "x" * 24,
         "SIGN_SECRET": "y" * 24,
         "CSRF_SECRET": "z" * 24,
