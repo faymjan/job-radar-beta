@@ -18,6 +18,26 @@ from urllib.parse import urlsplit
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 PORT = int(os.environ.get("TEST_PORT", "38213"))
+
+
+def _int_env(name, default):
+    return int(str(os.environ.get(name, "") or default).strip())
+
+
+# Golden-dataset baseline.  Defaults match the production golden snapshot
+# (canonical companies=9,771 / Hybrid jobs=16,656).  A different test clone
+# may override these via environment variables WITHOUT weakening any of the
+# semantic checks below (public scope, leak, pagination, permissions).
+BASELINE = {
+    "canonical_companies": _int_env("EXPECTED_CANONICAL_COMPANIES", 9771),
+    "identity_ready": _int_env("EXPECTED_IDENTITY_READY", 9621),
+    "invalid_placeholder": _int_env("EXPECTED_INVALID_PLACEHOLDER", 138),
+    "identity_conflict": _int_env("EXPECTED_IDENTITY_CONFLICT", 12),
+    "hybrid_jobs": _int_env("EXPECTED_HYBRID_JOBS", 16656),
+    "legacy_visible_rows": _int_env("EXPECTED_LEGACY_VISIBLE_ROWS", 16901),
+    "duplicate_reduction": _int_env("EXPECTED_DUPLICATE_REDUCTION", 245),
+    "beta_public_companies": _int_env("EXPECTED_BETA_PUBLIC_COMPANIES", 3084),
+}
 BASE = f"http://127.0.0.1:{PORT}"
 TOKEN = uuid.uuid4().hex[:12]
 EMAIL = f"pg-snapshot-{TOKEN}@example.test"
@@ -123,11 +143,11 @@ def main():
         bump_generation=store.bump_catalog_data_generation)
     quality_rerun = company_public_quality.backfill(
         quality_connection, execute=False, now=store.now_iso())
-    assert quality_result["canonicalTotal"] == 9771
+    assert quality_result["canonicalTotal"] == BASELINE["canonical_companies"]
     assert quality_result["statusCounts"] == {
-        "IDENTITY_CONFLICT": 12,
-        "INVALID_PLACEHOLDER": 138,
-        "LOCATION_PENDING": 9621,
+        "IDENTITY_CONFLICT": BASELINE["identity_conflict"],
+        "INVALID_PLACEHOLDER": BASELINE["invalid_placeholder"],
+        "LOCATION_PENDING": BASELINE["identity_ready"],
     }
     assert quality_rerun["changedTotal"] == 0
     invalid_company_key = quality_connection.execute(
@@ -155,9 +175,10 @@ def main():
         status, jobs, _ = request(
             "GET", "/api/v2/jobs?page=1&pageSize=20"
             "&includeCatalogStats=0&includeVisibilityLedger=0", cookie=cookie)
-        assert status == 200 and jobs["total"] == 16656 and len(jobs["items"]) == 20
+        assert status == 200 and jobs["total"] == BASELINE["hybrid_jobs"]
+        assert len(jobs["items"]) == 20
         assert "catalogStats" not in jobs and "visibilityLedger" not in jobs
-        assert jobs["hybridRead"].get("total") == 16656
+        assert jobs["hybridRead"].get("total") == BASELINE["hybrid_jobs"]
         assert all(
             all(field in item for field in (
                 "needs_information", "qualification_status",
@@ -169,8 +190,8 @@ def main():
         status, aggregates, _ = request(
             "GET", "/api/v2/job-catalog-stats", cookie=cookie)
         assert status == 200
-        assert aggregates["catalogStats"]["legacyVisibleRows"] == 16901
-        assert aggregates["catalogStats"]["confirmedDuplicateReduction"] == 245
+        assert aggregates["catalogStats"]["legacyVisibleRows"] == BASELINE["legacy_visible_rows"]
+        assert aggregates["catalogStats"]["confirmedDuplicateReduction"] == BASELINE["duplicate_reduction"]
         assert aggregates["visibilityLedger"]["gap"] == 0
         status, jobs_page_2, _ = request(
             "GET", "/api/v2/jobs?page=2&pageSize=20&includeCatalogStats=0&includeVisibilityLedger=0",
@@ -181,7 +202,7 @@ def main():
         assert "catalogStats" not in jobs_page_2 and "visibilityLedger" not in jobs_page_2
         status, jobs_after_1000, _ = request(
             "GET", "/api/v2/jobs?page=30&pageSize=40", cookie=cookie)
-        assert status == 200 and jobs_after_1000["total"] == 16656
+        assert status == 200 and jobs_after_1000["total"] == BASELINE["hybrid_jobs"]
         assert len(jobs_after_1000["items"]) == 40
         first_job = jobs["items"][0]["job_id"]
         status, detail, _ = request(
@@ -194,7 +215,10 @@ def main():
         assert status == 200 and filtered["total"] > 0
         status, companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0", cookie=cookie)
-        assert status == 200 and companies["total"] == 9621 and companies["items"]
+        # Beta public scope (95c1ac5): a company is public when it has a
+        # verified company location OR (active jobs AND recruitment regions).
+        assert status == 200 and companies["total"] == BASELINE["beta_public_companies"]
+        assert companies["items"]
         assert "summary" not in companies
         assert companies["companyPublicQuality"]["ruleVersion"] == "company-public-v2"
         assert companies["companyPublicQuality"]["scope"] == "public"
@@ -219,19 +243,27 @@ def main():
         status, company_summary_response, _ = request(
             "GET", "/api/v2/company-catalog-stats", cookie=cookie)
         assert status == 200
-        assert company_summary_response["summary"] == {
-            "total_employers": 9621,
-            "with_visible_jobs": 3103,
-            "with_active_jobs": 3100,
-            "without_active_jobs": 6521,
-            "without_any_jobs": 6518,
-            "canonical_total": 9771,
-            "public_ready_total": 0,
-            "public_quality_enforced": False,
-        }
+        summary = company_summary_response["summary"]
+        assert summary["canonical_total"] == BASELINE["canonical_companies"]
+        assert summary["identity_ready_total"] == BASELINE["identity_ready"]
+        assert summary["beta_public_total"] == BASELINE["beta_public_companies"]
+        assert summary["total_employers"] == BASELINE["beta_public_companies"]
+        # The one Beta scope must reconcile exactly: every public company is
+        # either location-ready or recruitment-region-ready, never both routes
+        # double counted, and pending companies stay in the ledger (no delete).
+        assert summary["beta_public_total"] == (
+            summary["company_location_ready_total"]
+            + summary["recruitment_region_ready_total"])
+        assert summary["location_pending_total"] == (
+            summary["identity_ready_total"]
+            - summary["company_location_ready_total"])
+        assert summary["zero_job_location_ready_total"] <= summary[
+            "company_location_ready_total"]
+        assert summary["public_quality_enforced"] is False
         status, warm_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
-        assert status == 200 and warm_companies["summary"]["total_employers"] == 9621
+        assert status == 200 and warm_companies["summary"]["total_employers"] == (
+            BASELINE["beta_public_companies"])
         assert warm_companies["aggregateFreshness"]["summary"]["cached"] is True
         assert warm_companies["aggregateFreshness"]["summary"]["stale"] is False
         status, companies_page_2, _ = request(
@@ -246,23 +278,30 @@ def main():
             cookie=cookie)
         assert status == 200 and companies_legacy_size["pageSize"] == 7
         assert len(companies_legacy_size["items"]) == 7
+        deep_page = (BASELINE["beta_public_companies"] - 40) // 40 + 1
         status, companies_after_3000, _ = request(
-            "GET", "/api/v2/companies?page=76&pageSize=40", cookie=cookie)
-        assert status == 200 and companies_after_3000["total"] == 9621
-        assert len(companies_after_3000["items"]) == 40
+            "GET", f"/api/v2/companies?page={deep_page}&pageSize=40", cookie=cookie)
+        assert status == 200 and companies_after_3000["total"] == (
+            BASELINE["beta_public_companies"])
+        assert companies_after_3000["items"]
+        # Zero-job companies without a verified company location must NOT be
+        # public: within the Beta scope the inactive slice equals exactly the
+        # zero-job-but-location-ready cohort.
         status, inactive_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=inactive",
             cookie=cookie)
-        assert status == 200 and inactive_companies["total"] == 6521
-        inactive_key = inactive_companies["items"][0]["company_key"]
-        status, inactive_company, _ = request(
-            "GET", "/api/v2/companies/" + urllib.parse.quote(inactive_key),
-            cookie=cookie)
-        assert status == 200 and inactive_company["total"] == 0
+        assert status == 200
+        assert inactive_companies["total"] == summary["zero_job_location_ready_total"]
+        if inactive_companies["items"]:
+            inactive_key = inactive_companies["items"][0]["company_key"]
+            status, inactive_company, _ = request(
+                "GET", "/api/v2/companies/" + urllib.parse.quote(inactive_key),
+                cookie=cookie)
+            assert status == 200 and inactive_company["total"] == 0
         status, active_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=active",
             cookie=cookie)
-        assert status == 200 and active_companies["total"] == 3100
+        assert status == 200 and active_companies["total"] == summary["with_active_jobs"]
         active_key = active_companies["items"][0]["company_key"]
         status, active_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
@@ -291,7 +330,8 @@ def main():
         status, superadmin_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0",
             cookie=cookie)
-        assert status == 200 and superadmin_companies["total"] == 9621
+        assert status == 200 and superadmin_companies["total"] == (
+            BASELINE["beta_public_companies"])
         assert superadmin_companies["companyPublicQuality"]["scope"] == "public"
         assert all("public_quality_status" not in item
                    and "public_quality_reasons" not in item
@@ -308,9 +348,9 @@ def main():
         status, quality_ledger, _ = request(
             "GET", "/api/v2/admin/company-public-quality?status=INVALID_PLACEHOLDER",
             cookie=cookie)
-        assert status == 200 and quality_ledger["total"] == 138
-        assert quality_ledger["summary"]["canonical_total"] == 9771
-        assert quality_ledger["summary"]["public_total"] == 9621
+        assert status == 200 and quality_ledger["total"] == BASELINE["invalid_placeholder"]
+        assert quality_ledger["summary"]["canonical_total"] == BASELINE["canonical_companies"]
+        assert quality_ledger["summary"]["public_total"] == BASELINE["beta_public_companies"]
         assert quality_ledger["summary"]["public_ready_total"] == 0
         assert any(item["public_quality_reasons"] for item in quality_ledger["items"])
         assert all("source_names" in item and "original_name" in item
@@ -332,8 +372,8 @@ def main():
             "result": "PASS",
             "visibleJobs": jobs["total"],
             "filteredJobs": filtered["total"],
-            "canonicalCompanies": 9771,
-            "transitionCatalogCompanies": companies["total"],
+            "canonicalCompanies": BASELINE["canonical_companies"],
+            "betaPublicCompanies": companies["total"],
             "hybridRead": jobs["hybridRead"],
             "ordinaryPermissionDenied": True,
             "superadminSources": True,

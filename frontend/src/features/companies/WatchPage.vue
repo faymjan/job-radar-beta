@@ -63,7 +63,7 @@ const companyLocationLabel = (company: CompanySummary) => (company.company_locat
       <RouterLink class="button" to="/jobs-next/companies"><Building2 :size="16" />去公司库</RouterLink>
     </EmptyState>
     <section v-else class="watch-grid" aria-label="已关注公司">
-      <article v-for="company in watchedCompanies" :key="company.company_key" class="watch-card">
+      <article v-for="company in watchedCompanies" :key="company.company_key" class="watch-card" data-testid="watch-card" :data-company-key="company.company_key">
         <header>
           <span class="company-mark">{{ company.company.trim().slice(0, 2) }}</span>
           <div class="company-heading">
@@ -73,6 +73,7 @@ const companyLocationLabel = (company: CompanySummary) => (company.company_locat
           <button
             class="icon-button"
             type="button"
+            data-testid="unwatch-button"
             :aria-label="`取消关注${company.company}`"
             title="取消关注"
             @click="unwatchMutation.mutate(company)"

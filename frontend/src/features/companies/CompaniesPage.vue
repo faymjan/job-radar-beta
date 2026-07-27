@@ -164,14 +164,15 @@ const companyLocationLabel = (company: CompanySummary) => companyLocationType(co
     <SkeletonList v-if="query.isPending.value && !displayData" />
     <ErrorState v-else-if="query.isError.value && !displayData" :error="query.error.value" @retry="query.refetch()" />
     <section v-else-if="displayData?.items.length" class="company-grid" aria-label="公开用人单位" :aria-busy="query.isFetching.value">
-      <article v-for="company in displayData.items" :key="company.company_key">
+      <article v-for="company in displayData.items" :key="company.company_key" data-testid="company-card" :data-company-key="company.company_key">
         <header>
           <span :class="['company-mark', companyTone(companyName(company))]">{{ companyName(company).slice(0,2) }}</span>
           <div>
             <h2>{{ companyName(company) }}</h2>
             <p v-if="companyMeta(company).length">{{ companyMeta(company).join(' · ') }}</p>
           </div>
-          <button type="button" :aria-label="company.is_watched ? `取消关注${companyName(company)}` : `关注${companyName(company)}`"
+          <button type="button" data-testid="watch-toggle" :data-watched="company.is_watched ? 'true' : 'false'"
+            :aria-label="company.is_watched ? `取消关注${companyName(company)}` : `关注${companyName(company)}`"
             @click="watchMutation.mutate({key:company.company_key,enabled:!company.is_watched})">
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>

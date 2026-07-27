@@ -36,10 +36,10 @@ async function login(page, account) {
   await page.getByRole('textbox', { name: '邮箱' }).fill(account.email)
   await page.getByRole('textbox', { name: '密码' }).fill(account.password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  // wait for the session cookie to be set (login API returns ok)
-  await page.waitForFunction(() => document.cookie.includes('sid='), null, { timeout: 10000 })
-    .catch(() => {})
-  // Navigte to the SPA on 5173 (cookie is host-scoped, shared across ports)
+  // wait until the backend redirects away from /login (session established);
+  // sid cookie is HttpOnly so document.cookie cannot observe it.
+  await page.waitForURL(u => !u.pathname.endsWith('/login'), { timeout: 15000 }).catch(() => {})
+  // Navigate to the SPA (cookie is host-scoped, shared across ports)
   await page.goto(`${APP_URL}/jobs-next`, { waitUntil: 'domcontentloaded' })
 }
 
@@ -140,22 +140,33 @@ async function runAccount(account) {
         return {}
       })
 
-      // Watch / unwatch on company library
+      // Watch / unwatch on company library (stable data-testid selectors)
       await step('watch-unwatch', async () => {
         await page.goto(`${APP_URL}/jobs-next/companies`, { waitUntil: 'domcontentloaded' })
-        await page.locator('.result-count strong, .company-grid, .browse-layout').first().waitFor({ timeout: 15000 }).catch(() => {})
-        // wait for at least one company card
-        const card = page.locator('.company-card, .browse-card, article').first()
+        const card = page.locator('[data-testid="company-card"]').first()
         await card.waitFor({ state: 'visible', timeout: 15000 })
-        const watchBtn = card.getByRole('button', { name: /关注|取消关注/ }).first()
-        await watchBtn.click()
-        await page.waitForTimeout(900)
-        const watchBtn2 = card.getByRole('button', { name: /关注|取消关注/ }).first()
-        const label = await watchBtn2.innerText()
+        const btn = card.locator('[data-testid="watch-toggle"]')
+        const before = await btn.getAttribute('data-watched')
+        const flipTo = before === 'true' ? 'false' : 'true'
+        await btn.click()
+        // button state must flip (query invalidation re-renders the card)
+        await page.waitForFunction(
+          (expected) => document.querySelector('[data-testid="company-card"] [data-testid="watch-toggle"]')?.getAttribute('data-watched') === expected,
+          flipTo, { timeout: 10000 },
+        )
+        // reload: state must persist
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        const cardAfter = page.locator('[data-testid="company-card"]').first()
+        await cardAfter.waitFor({ state: 'visible', timeout: 15000 })
+        const persisted = await cardAfter.locator('[data-testid="watch-toggle"]').getAttribute('data-watched')
+        if (persisted !== flipTo) throw new Error(`state lost after reload: ${persisted} != ${flipTo}`)
         // toggle back to original state
-        await watchBtn2.click()
-        await page.waitForTimeout(900)
-        return { detail: `toggled, state now "${label.trim()}"` }
+        await cardAfter.locator('[data-testid="watch-toggle"]').click()
+        await page.waitForFunction(
+          (expected) => document.querySelector('[data-testid="company-card"] [data-testid="watch-toggle"]')?.getAttribute('data-watched') === expected,
+          before, { timeout: 10000 },
+        )
+        return { detail: `watched ${before} -> ${flipTo} (persisted) -> ${before}` }
       })
       results.push(await checkLeak(page, 'companies'))
 
