@@ -27,6 +27,7 @@ def main():
     })
     sys.path.insert(0, APP)
     import config
+    import beta_readiness_backfill
     import store
     import tasks
 
@@ -59,6 +60,9 @@ def main():
             "deadline_status": "UNKNOWN",
             "sources": ["visibility-source"],
         }) == "new"
+        connection = store.conn()
+        beta_readiness_backfill.backfill(connection, execute=True, now=now)
+        connection.close()
 
         first_stats, first_freshness = store.get_cached_job_catalog_stats()
         second_stats, second_freshness = store.get_cached_job_catalog_stats()
@@ -91,30 +95,35 @@ def main():
 
         all_companies, all_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="all")
-        assert all_total == 2, all_total
+        assert all_total == 1, all_total
         assert {row["company_key"] for row in all_companies} == {
-            store.company_key(company_with_jobs), store.company_key(company_without_jobs)}
+            store.company_key(company_with_jobs)}
         inactive, inactive_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="inactive")
-        assert inactive_total == 1 and inactive[0]["active_job_count"] == 0
+        assert inactive_total == 0 and inactive == []
         active, active_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="active")
         assert active_total == 1 and active[0]["active_job_count"] == 1
         stats = store.get_company_catalog_stats()
         assert stats == {
-            "total_employers": 2,
+            "total_employers": 1,
             "with_visible_jobs": 1,
             "with_active_jobs": 1,
-            "without_active_jobs": 1,
-            "without_any_jobs": 1,
+            "without_active_jobs": 0,
+            "without_any_jobs": 0,
             "canonical_total": 2,
+            "identity_ready_total": 2,
+            "company_location_ready_total": 0,
+            "recruitment_region_ready_total": 1,
+            "zero_job_location_ready_total": 0,
+            "beta_public_total": 1,
+            "location_pending_total": 2,
             "public_ready_total": 0,
             "public_quality_enforced": False,
         }, stats
         empty_company = store.get_company_catalog(
             "visibility-user", store.company_key(company_without_jobs))
-        assert empty_company and empty_company["total"] == 0
-        assert empty_company["company"]["active_job_count"] == 0
+        assert empty_company is None
 
         rows, total, _, _ = store.search_job_opportunities({}, 1, 50)
         assert total == 1 and rows[0]["job_id"] == job_id
@@ -139,11 +148,13 @@ def main():
         )
         connection.executemany(
             """INSERT INTO employer_entities(
-                 employer_id,canonical_name,created_at,updated_at)
-               VALUES(?,?,?,?)""",
+                 employer_id,canonical_name,company_location,
+                 company_location_type,company_location_source,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?)""",
             [
                 (store.company_key(f"批量用人单位 {index:04d}"),
-                 f"批量用人单位 {index:04d}", now, now)
+                 f"批量用人单位 {index:04d}", "上海市", "HEADQUARTERS",
+                 "manual:visibility-test", now, now)
                 for index in range(3000)
             ],
         )
@@ -157,12 +168,12 @@ def main():
         assert store.search_job_opportunities({}, 1, 20)[1] == all_job_total
         later_companies, all_company_total, _, _ = store.list_companies(
             "visibility-user", page=76, page_size=40, status="all")
-        assert all_company_total == 3002 and len(later_companies) == 2, (
+        assert all_company_total == 3001 and len(later_companies) == 1, (
             all_company_total, len(later_companies))
         assert store.list_companies(
             "visibility-user", page=1, page_size=20, status="active")[1] == 1
         assert store.list_companies(
-            "visibility-user", page=1, page_size=20, status="inactive")[1] == 3001
+            "visibility-user", page=1, page_size=20, status="inactive")[1] == 3000
 
         ledger = store.get_job_visibility_ledger()
         assert ledger["gap"] == 0, ledger

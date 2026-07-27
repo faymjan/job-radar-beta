@@ -5298,7 +5298,7 @@ def _public_company_sources(connection, employer_id):
     return sources[:5], max(verified_values) if verified_values else ""
 
 
-def _public_company_predicates(alias="e", include_non_public=False):
+def _company_identity_predicates(alias="e", include_non_public=False):
     prefix = str(alias).strip() + "."
     display_name = "TRIM(COALESCE(" + prefix + "canonical_name,''))"
     predicates = [
@@ -5334,12 +5334,45 @@ def _public_company_predicates(alias="e", include_non_public=False):
         "LOWER(" + display_name + ") NOT LIKE 'md5:%'",
         prefix + "public_quality_status NOT IN "
         "('INVALID_PLACEHOLDER','IDENTITY_CONFLICT','DISABLED')",
+        "(" + prefix + "public_quality_rule_version<>"
+        + "'" + company_public_quality.RULE_VERSION + "' OR "
+        + prefix + "public_quality_status IN ('PUBLIC_READY','LOCATION_PENDING'))",
     ])
-    if config.ENFORCE_COMPANY_PUBLIC_QUALITY:
-        predicates.extend([
-            prefix + "public_quality_status='PUBLIC_READY'",
-            prefix + "public_quality_rule_version='" + company_public_quality.RULE_VERSION + "'",
-        ])
+    return predicates
+
+
+def _company_location_ready_predicate(alias="e"):
+    prefix = str(alias).strip() + "."
+    return (
+        "(" + prefix + "public_quality_status='PUBLIC_READY' OR ("
+        "TRIM(COALESCE(" + prefix + "company_location,''))<>''"
+        " AND " + prefix + "company_location_type IN ('HEADQUARTERS','REGISTERED_OFFICE')"
+        " AND TRIM(COALESCE(" + prefix + "company_location_source,''))<>''))"
+    )
+
+
+def _company_recruitment_region_ready_predicate(alias="e"):
+    prefix = str(alias).strip() + "."
+    return "TRIM(COALESCE(" + prefix + "recruitment_regions,'')) NOT IN ('','[]','null')"
+
+
+def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="jobs"):
+    """Return the one Beta public company scope used by every catalog surface.
+
+    ``PUBLIC_READY`` remains a strict quality-ledger status.  It is one valid
+    route into the Beta scope, not the only route: companies with a qualified
+    identity, current real jobs and non-empty recruitment regions may publish
+    without a verified company location.  Job locations are never used as a
+    company-location predicate.
+    """
+    predicates = _company_identity_predicates(alias, include_non_public)
+    if include_non_public:
+        return predicates
+    location_ready = _company_location_ready_predicate(alias)
+    recruitment_ready = _company_recruitment_region_ready_predicate(alias)
+    predicates.append("(" + location_ready + " OR (COALESCE("
+                      + str(jobs_alias).strip() + ".active_job_count,0)>0 AND "
+                      + recruitment_ready + "))")
     return predicates
 
 
@@ -5348,7 +5381,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
                    include_non_public=False):
     """List every active canonical employer, including zero-job entities."""
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
-    where = _public_company_predicates("e", include_non_public)
+    where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
     params = [uid]
     effective_industry = "COALESCE(NULLIF(e.industry,''),'')"
     effective_nature = "COALESCE(NULLIF(e.ownership_type,''),'')"
@@ -5433,8 +5466,9 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
 
 def get_company_catalog_stats(hybrid=False):
     c = conn()
-    public_where = " AND ".join(_public_company_predicates("e"))
-    row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
+    catalog_cte = _employer_catalog_cte(hybrid=hybrid)
+    public_where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
+    row = c.execute(catalog_cte + """ SELECT
         COUNT(*) AS total_employers,
         SUM(CASE WHEN COALESCE(jobs.visible_job_count,0)>0 THEN 1 ELSE 0 END) AS with_visible_jobs,
         SUM(CASE WHEN COALESCE(jobs.active_job_count,0)>0 THEN 1 ELSE 0 END) AS with_active_jobs,
@@ -5443,6 +5477,22 @@ def get_company_catalog_stats(hybrid=False):
         FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         WHERE """ + public_where).fetchone()
+    identity_where = " AND ".join(_company_identity_predicates("e"))
+    location_ready = _company_location_ready_predicate("e")
+    recruitment_ready = _company_recruitment_region_ready_predicate("e")
+    metrics = c.execute(catalog_cte + """ SELECT
+        SUM(CASE WHEN """ + identity_where + """ THEN 1 ELSE 0 END) AS identity_ready_total,
+        SUM(CASE WHEN """ + identity_where + " AND " + location_ready
+        + """ THEN 1 ELSE 0 END) AS company_location_ready_total,
+        SUM(CASE WHEN """ + identity_where + " AND NOT " + location_ready
+        + """ AND COALESCE(jobs.active_job_count,0)>0 AND """ + recruitment_ready
+        + """ THEN 1 ELSE 0 END) AS recruitment_region_ready_total,
+        SUM(CASE WHEN """ + identity_where + " AND " + location_ready
+        + """ AND COALESCE(jobs.active_job_count,0)=0 THEN 1 ELSE 0 END) AS zero_job_location_ready_total,
+        SUM(CASE WHEN """ + identity_where + " AND NOT " + location_ready
+        + """ THEN 1 ELSE 0 END) AS location_pending_total
+        FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id""").fetchone()
     canonical_total = c.execute("""SELECT COUNT(*) FROM employer_entities e
         WHERE e.employer_status='ACTIVE' AND e.mapping_status='MAPPED'""").fetchone()[0]
     public_ready_total = c.execute("""SELECT COUNT(*) FROM employer_entities e
@@ -5452,8 +5502,15 @@ def get_company_catalog_stats(hybrid=False):
         (company_public_quality.RULE_VERSION,)).fetchone()[0]
     c.close()
     result = {key: int(value or 0) for key, value in dict(row).items()}
+    metric_values = {key: int(value or 0) for key, value in dict(metrics).items()}
+    beta_public_total = (
+        metric_values["company_location_ready_total"]
+        + metric_values["recruitment_region_ready_total"]
+    )
     result.update({
         "canonical_total": int(canonical_total or 0),
+        **metric_values,
+        "beta_public_total": beta_public_total,
         "public_ready_total": int(public_ready_total or 0),
         "public_quality_enforced": bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
     })
@@ -5462,16 +5519,14 @@ def get_company_catalog_stats(hybrid=False):
 
 def get_cached_company_catalog_stats(hybrid=False):
     return _cached_catalog_aggregate(
-        "company_catalog_stats:" + company_public_quality.RULE_VERSION + ":strict="
-        + ("1" if config.ENFORCE_COMPANY_PUBLIC_QUALITY else "0"),
+        "company_catalog_stats:beta-location-v1:" + company_public_quality.RULE_VERSION,
         hybrid, get_company_catalog_stats)
 
 
 def peek_cached_company_catalog_stats(hybrid=False):
     """Read a company summary for a page response without rebuilding Hybrid jobs."""
     return _cached_catalog_aggregate(
-        "company_catalog_stats:" + company_public_quality.RULE_VERSION + ":strict="
-        + ("1" if config.ENFORCE_COMPANY_PUBLIC_QUALITY else "0"),
+        "company_catalog_stats:beta-location-v1:" + company_public_quality.RULE_VERSION,
         hybrid, get_company_catalog_stats,
         allow_stale=True, recompute=False)
 
@@ -5479,7 +5534,8 @@ def peek_cached_company_catalog_stats(hybrid=False):
 def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
                         include_non_public=False):
     c = conn()
-    public_where = " AND ".join(_public_company_predicates("e", include_non_public))
+    public_where = " AND ".join(
+        _public_company_predicates("e", include_non_public, jobs_alias="jobs"))
     row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
         e.employer_id AS company_key,e.canonical_name AS company,
         COALESCE(NULLIF(e.industry,''),'') AS industry,
@@ -5590,9 +5646,13 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
         FROM employer_entities GROUP BY public_quality_status""").fetchall()
     canonical_total = int(c.execute("SELECT COUNT(*) FROM employer_entities").fetchone()[0] or 0)
     public_total = int(c.execute(
-        "SELECT COUNT(*) FROM employer_entities e WHERE "
-        + " AND ".join(_public_company_predicates("e"))).fetchone()[0] or 0)
+        _employer_catalog_cte() + """ SELECT COUNT(*)
+          FROM employer_entities e
+          LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+         WHERE """ + " AND ".join(
+             _public_company_predicates("e", jobs_alias="jobs"))).fetchone()[0] or 0)
     c.close()
+    scope_stats = get_company_catalog_stats()
     items = []
     for row in rows:
         item = dict(row)
@@ -5614,6 +5674,12 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
         "summary": {
             "canonical_total": canonical_total,
             "public_total": public_total,
+            "identity_ready_total": scope_stats["identity_ready_total"],
+            "company_location_ready_total": scope_stats["company_location_ready_total"],
+            "recruitment_region_ready_total": scope_stats["recruitment_region_ready_total"],
+            "zero_job_location_ready_total": scope_stats["zero_job_location_ready_total"],
+            "beta_public_total": scope_stats["beta_public_total"],
+            "location_pending_total": scope_stats["location_pending_total"],
             "public_ready_total": by_status.get("PUBLIC_READY", 0),
             "name_pending": by_status.get("NAME_PENDING", 0),
             "location_pending": by_status.get("LOCATION_PENDING", 0),
