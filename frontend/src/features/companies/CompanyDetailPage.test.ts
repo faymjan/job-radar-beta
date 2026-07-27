@@ -90,7 +90,8 @@ describe('public company detail experience', () => {
   it('renders at most one readable pending summary and omits repeated company/missing placeholders', () => {
     const wrapper = mount(CompanyJobCard, { props: { job: response().items[0] } })
     expect(wrapper.findAll('.pending')).toHaveLength(1)
-    expect(wrapper.find('.pending').text()).toBe('职位详情待完善')
+    // Beta 公共契约：主状态文案统一走 user_display_status 词表（NEEDS_INFORMATION 优先级最高）
+    expect(wrapper.find('.pending').text()).toBe('部分信息待官方公开')
     expect(wrapper.text()).not.toContain('示例科技')
     expect(wrapper.text()).not.toContain('信息待补充')
     expect(wrapper.text()).not.toContain('资格待确认')

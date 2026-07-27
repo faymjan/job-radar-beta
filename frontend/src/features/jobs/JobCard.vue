@@ -2,7 +2,7 @@
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { canTrackApplication, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 const props = defineProps<{ job: Job; selected: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -21,9 +21,10 @@ const deadline = (status?: string) => ({
   OFFICIAL_CLOSED: '已关闭',
 }[status || ''] || status || '待确认')
 
+// 招聘对象以 Graduate Eligibility V2 届别信息为主（旧字段 jiebie_years 仅兼容回退）
 const targetYears = () => [
   props.job.education_text,
-  props.job.jiebie_years?.length ? `${props.job.jiebie_years.join(' / ')} 届` : '',
+  displayCohorts(props.job),
 ].filter(Boolean).join(' · ')
 
 const score = () => typeof props.job.match?.overall_score === 'number'

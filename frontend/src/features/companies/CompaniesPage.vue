@@ -8,7 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import Pagination from '../jobs/Pagination.vue'
 import { useUiStore } from '../../stores/ui'
-import type { CompaniesResponse } from '../../types'
+import type { CompaniesResponse, CompanySummary } from '../../types'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -124,9 +124,12 @@ const watchMutation = useMutation({
   onError: () => ui.toast('公司关注更新失败'),
 })
 const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => sum + (char.codePointAt(0) || 0), 0) % 5}`
-const companyMeta = (company: { industry?: string; company_nature?: string }) => [company.industry, company.company_nature].filter(Boolean)
-const recruitmentRegions = (company: { recruitment_regions?: string[]; locations?: string[] }) => company.recruitment_regions || company.locations || []
-const companyLocationLabel = (type?: string) => type === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
+// Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
+const companyName = (company: CompanySummary) => company.company_name || company.company
+const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
+const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
+const companyLocationType = (company: CompanySummary) => company.company_location_type || company.location_type || ''
+const companyLocationLabel = (company: CompanySummary) => companyLocationType(company) === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
 </script>
 
 <template>
@@ -163,19 +166,20 @@ const companyLocationLabel = (type?: string) => type === 'REGISTERED_OFFICE' ? '
     <section v-else-if="displayData?.items.length" class="company-grid" aria-label="公开用人单位" :aria-busy="query.isFetching.value">
       <article v-for="company in displayData.items" :key="company.company_key">
         <header>
-          <span :class="['company-mark', companyTone(company.company)]">{{ company.company.slice(0,2) }}</span>
+          <span :class="['company-mark', companyTone(companyName(company))]">{{ companyName(company).slice(0,2) }}</span>
           <div>
-            <h2>{{ company.company }}</h2>
+            <h2>{{ companyName(company) }}</h2>
             <p v-if="companyMeta(company).length">{{ companyMeta(company).join(' · ') }}</p>
           </div>
-          <button type="button" :aria-label="company.is_watched ? `取消关注${company.company}` : `关注${company.company}`"
+          <button type="button" :aria-label="company.is_watched ? `取消关注${companyName(company)}` : `关注${companyName(company)}`"
             @click="watchMutation.mutate({key:company.company_key,enabled:!company.is_watched})">
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>
         </header>
         <div class="company-count"><strong>{{ company.active_job_count }}</strong><span v-if="company.active_job_count">个真实可见在招岗位</span><span v-else>暂无在招岗位</span><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em></div>
         <div v-if="company.company_location" class="company-location">
-          <MapPin :size="15" /><strong>{{ companyLocationLabel(company.location_type) }}</strong><span>{{ company.company_location }}</span>
+          <MapPin :size="15" /><strong>{{ companyLocationLabel(company) }}</strong><span>{{ company.company_location }}</span>
+          <em v-if="company.company_location_verified" class="location-verified">已核验</em>
         </div>
         <div v-if="recruitmentRegions(company).length" class="locations">
           <MapPin :size="15" />
@@ -204,5 +208,6 @@ const companyLocationLabel = (type?: string) => type === 'REGISTERED_OFFICE' ? '
 .companies-page{width:min(1400px,100%);margin:auto;padding:18px 24px 90px}.company-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:18px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 82%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--violet-soft) 74%,var(--surface)) 76%,var(--orange-soft));box-shadow:var(--shadow)}.company-hero>div>span{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:.15em}.company-hero h1{margin:5px 0 6px;font-size:28px;letter-spacing:-.03em}.company-hero p{margin:0;color:var(--text-secondary)}.hero-actions{display:flex;align-items:center;gap:10px}.watch-link{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 11px;border:1px solid color-mix(in srgb,var(--violet) 26%,var(--border));border-radius:9px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.hero-stat{min-width:158px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:15px 17px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg-strong);box-shadow:var(--glass-shadow);color:var(--primary)}.hero-stat svg{grid-row:1/3}.hero-stat strong{font-size:27px;line-height:1}.hero-stat small{color:var(--text-muted)}.company-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto 170px;gap:9px;margin:14px 0}.company-toolbar label{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text-muted)}.company-toolbar input{width:100%;border:0;background:transparent;color:var(--text-primary)}.company-toolbar button,.company-toolbar select{min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-secondary);font-weight:750}.company-toolbar button{display:flex;align-items:center;gap:6px}.company-toolbar button.active{border-color:color-mix(in srgb,var(--violet) 30%,var(--border));background:var(--violet-soft);color:var(--violet)}.company-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-grid article{display:flex;min-width:0;min-height:258px;flex-direction:column;padding:18px 18px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);transition:transform var(--motion-fast),box-shadow var(--motion),border-color var(--motion-fast)}.company-grid article:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 30%,var(--border));box-shadow:var(--shadow)}article header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px}.company-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:900}.company-mark.tone-1{background:var(--teal-soft);color:var(--teal)}.company-mark.tone-2{background:var(--violet-soft);color:var(--violet)}.company-mark.tone-3{background:var(--orange-soft);color:var(--orange)}.company-mark.tone-4{background:var(--success-soft);color:var(--success)}article h2{overflow:hidden;margin:0;font-size:17px;text-overflow:ellipsis;white-space:nowrap}article header p{overflow:hidden;margin:2px 0 0;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}article header button{width:44px;height:44px;border:0;border-radius:10px;background:var(--surface-subtle);color:var(--violet)}.company-count{display:flex;align-items:baseline;gap:6px;margin:18px 0 10px}.company-count strong{color:var(--primary);font-size:28px}.company-count span{color:var(--text-secondary);font-size:12px}.company-count em{margin-left:auto;padding:3px 6px;border-radius:5px;background:var(--danger-soft);color:var(--danger);font-size:9px;font-style:normal;font-weight:800}.company-location,.locations{display:flex;align-items:flex-start;gap:5px;margin-top:6px;overflow:hidden;color:var(--text-muted);font-size:10px}.company-location svg,.locations svg{flex:0 0 auto;margin-top:3px}.company-location strong,.locations strong{flex:0 0 auto;color:var(--text-secondary);font-size:9px}.company-location span,.locations span{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:var(--surface-subtle);font-size:10px}.reputation{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;padding:5px 7px;border-radius:6px;background:var(--violet-soft);color:var(--violet);font-size:10px}.company-grid footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:auto -4px 0;padding-top:12px;border-top:1px solid var(--border)}footer small{color:var(--text-muted);font-size:9px}footer a{min-height:44px;display:flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.empty{min-height:320px;display:grid;place-content:center;justify-items:center;color:var(--text-muted)}.empty svg{color:var(--violet)}.empty strong{margin-top:10px;color:var(--text-primary);font-size:17px}.empty p{margin:4px}
 .status-tabs{display:flex;min-width:0;gap:5px;overflow:auto;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface-subtle)}.status-tabs button{display:flex;min-height:40px;align-items:center;justify-content:center;flex:1;gap:5px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:750;white-space:nowrap}.status-tabs button.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}.company-toolbar{grid-template-columns:minmax(260px,1fr) minmax(0,2fr) 170px}
 .browse-loading,.page-load-error{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
+.location-verified{margin-left:2px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
 @media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{grid-row:2}.company-grid{grid-template-columns:1fr}}
 </style>

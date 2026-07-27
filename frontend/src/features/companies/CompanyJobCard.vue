@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 import { ArrowUpRight, BriefcaseBusiness, CalendarClock, CircleAlert, GraduationCap, MapPin } from 'lucide-vue-next'
 import type { Job } from '../../types'
-import { displayPositionSummary, displayPositionTitle } from '../jobs/presentation'
+import { displayCohorts, displayPositionSummary, displayPositionTitle, displayStatusInfo } from '../jobs/presentation'
 
 const props = defineProps<{ job: Job }>()
 
 const recruitmentType = computed(() => props.job.batch || props.job.employment_type || '')
-const graduateYears = computed(() => props.job.jiebie_years?.length
-  ? `${props.job.jiebie_years.join(' / ')} 届`
-  : '')
+// 招聘对象以 Graduate Eligibility V2 届别信息为主（jiebie_years 仅兼容回退）
+const graduateYears = computed(() => displayCohorts(props.job))
 const updatedAt = computed(() => (props.job.date_posted || props.job.last_change_at || '').slice(0, 10))
 const deadlineLabels: Record<string, string> = {
   ROLLING: '长期有效',
@@ -20,11 +19,12 @@ const deadlineLabels: Record<string, string> = {
   OFFICIAL_CLOSED: '已关闭',
 }
 const deadlineLabel = computed(() => deadlineLabels[props.job.deadline_status || ''] || '')
+// 主状态来自契约 user_display_status（displayStatusInfo 内含旧布尔字段兼容回退）
 const pendingNotice = computed(() => {
-  if (props.job.needs_information) return '职位详情待完善'
-  if (props.job.qualification_unknown) return '毕业要求待核实'
+  const status = displayStatusInfo(props.job)
+  if (status && !['closing-soon', 'expired', 'closed'].includes(status.tone)) return status.text
   if (!props.job.apply_url && !props.job.apply_instruction) return '投递入口核实中'
-  if (props.job.status_unknown || props.job.deadline_status === 'UNKNOWN') return '招聘状态待确认'
+  if (props.job.deadline_status === 'UNKNOWN' && !status) return '招聘状态待确认'
   return ''
 })
 const applicationLabels: Record<string, string> = {

@@ -1,4 +1,79 @@
-import type { Job } from '../../types'
+import type { Job, UserDisplayStatus } from '../../types'
+
+// Beta 公共契约：user_display_status 是唯一主显示状态；旧布尔字段仅作兼容回退。
+export type DisplayStatusInfo = { text: string; tone: string }
+const USER_DISPLAY_STATUS_TEXT: Record<UserDisplayStatus, DisplayStatusInfo | null> = {
+  CLOSED: { text: '官方已关闭', tone: 'closed' },
+  EXPIRED: { text: '已过截止时间', tone: 'expired' },
+  STATUS_UNKNOWN: { text: '招聘状态以官网为准', tone: 'status-unknown' },
+  NEEDS_INFORMATION: { text: '部分信息待官方公开', tone: 'needs-information' },
+  QUALIFICATION_UNKNOWN: { text: '报名资格以官网为准', tone: 'qualification-unknown' },
+  CLOSING_SOON: { text: '即将截止', tone: 'closing-soon' },
+  OPEN: null, // 正常在招不额外打标，避免噪音
+}
+
+export const displayStatusInfo = (job: Job): DisplayStatusInfo | null => {
+  const status = job.user_display_status
+  if (status && status in USER_DISPLAY_STATUS_TEXT) return USER_DISPLAY_STATUS_TEXT[status]
+  // 兼容回退：老响应没有 user_display_status 时沿用旧布尔字段
+  if (job.needs_information) return USER_DISPLAY_STATUS_TEXT.NEEDS_INFORMATION
+  if (job.qualification_unknown) return USER_DISPLAY_STATUS_TEXT.QUALIFICATION_UNKNOWN
+  if (job.status_unknown) return USER_DISPLAY_STATUS_TEXT.STATUS_UNKNOWN
+  return null
+}
+
+// Graduate Eligibility V2 展示词表
+const COHORT_LABEL_TEXT: Record<string, string> = {
+  CURRENT_STUDENT: '在校生',
+  FRESH_GRADUATE: '应届毕业生',
+  PAST_GRADUATE: '往届毕业生',
+  GRADUATED_0_5_YEARS: '毕业 5 年内',
+  GRADUATED_OVER_5_YEARS: '毕业超过 5 年',
+}
+export const cohortLabelText = (label: string) => {
+  const cohort = /^(\d{4})_COHORT$/.exec(label)
+  if (cohort) return `${cohort[1]} 届`
+  return COHORT_LABEL_TEXT[label] || label
+}
+
+export const displayCohorts = (job: Job) => {
+  const labels = (job.recruitment_cohort_labels || []).map(cohortLabelText)
+  if (labels.length) return labels.join(' / ')
+  if (job.graduation_cohort_year) return `${job.graduation_cohort_year} 届`
+  // 兼容回退：旧字段 jiebie_years 不再是主显示来源
+  return job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
+}
+
+export const eligibilityResultText = (value?: string | null) => ({
+  ELIGIBLE: '符合报名条件',
+  NOT_ELIGIBLE: '不符合报名条件',
+  UNKNOWN: '资格待确认',
+}[value || ''] || '')
+
+export const eligibilityReasonText = (value?: string | null) => ({
+  GRADUATION_COHORT_MATCH: '毕业届别与岗位要求匹配',
+  RULE_SIGNAL_MATCH: '命中官方要求中的资格信号',
+  GRADUATION_OUTSIDE_ACCEPTED_WINDOW: '毕业时间超出岗位接受窗口',
+  NO_DECISIVE_GRADUATION_EVIDENCE: '暂无可判定的毕业信息证据',
+}[value || ''] || value || '')
+
+export const graduationStatusText = (value?: string | null) => ({
+  CURRENT_STUDENT: '在校',
+  EXPECTED: '预计毕业',
+  GRADUATED: '已毕业',
+  UNKNOWN: '未知',
+}[value || ''] || '')
+
+export const hasEligibilityV2 = (job: Job) => Boolean(
+  job.eligibility_result
+  || job.recruitment_cohort_labels?.length
+  || job.graduation_cohort_year != null
+  || job.months_since_graduation != null
+  || job.actual_graduation_date
+  || job.expected_graduation_date
+  || job.accepted_graduation_date_from
+  || job.accepted_graduation_date_to,
+)
 
 export const isPlaceholderPosition = (position?: string) => !position
   || /具体岗位未公开|具体参见官网|详见官网|岗位详见|职位详见|具体看官网/.test(position)

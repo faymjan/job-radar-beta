@@ -28,9 +28,10 @@ const unwatchMutation = useMutation({
   onError: () => ui.toast('取消关注失败，请稍后重试'),
 })
 const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近更新时间未知'
-const companyMeta = (company: CompanySummary) => [company.industry, company.company_nature].filter(Boolean)
+// Beta 公共契约：ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
+const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
 const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
-const companyLocationLabel = (company: CompanySummary) => company.location_type === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
+const companyLocationLabel = (company: CompanySummary) => (company.company_location_type || company.location_type) === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import type { ApplicationStatus, JobDetailResponse } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
+import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -30,15 +30,32 @@ const deadline = (status?: string) => ({
 }[status || ''] || status || '待确认')
 const dateText = (value?: string) => value ? value.split('T')[0] : ''
 
+// 招聘对象以 Graduate Eligibility V2 为主显示来源（jiebie_years 仅兼容回退）
 const target = computed(() => {
   const job = props.detail?.job
   if (!job) return ''
-  const years = job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
-  return [job.batch, years].filter(Boolean).join(' · ')
+  return [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
 })
-const targetYears = computed(() => props.detail?.job.jiebie_years?.length
-  ? `${props.detail.job.jiebie_years.join(' / ')} 届`
-  : '')
+const targetYears = computed(() => props.detail?.job ? displayCohorts(props.detail.job) : '')
+const eligibility = computed(() => {
+  const job = props.detail?.job
+  if (!job || !hasEligibilityV2(job)) return null
+  const window = [job.accepted_graduation_date_from, job.accepted_graduation_date_to]
+    .filter(Boolean).join(' 至 ')
+  return {
+    result: job.eligibility_result || job.eligibility_status || 'UNKNOWN',
+    resultText: eligibilityResultText(job.eligibility_result || job.eligibility_status || 'UNKNOWN'),
+    reasonText: eligibilityReasonText(job.eligibility_reason),
+    confidence: typeof job.eligibility_confidence === 'number' ? Math.round(job.eligibility_confidence * 100) : null,
+    graduationStatus: graduationStatusText(job.graduation_status),
+    actualDate: job.actual_graduation_date || '',
+    expectedDate: job.expected_graduation_date || '',
+    cohortYear: job.graduation_cohort_year ?? null,
+    monthsSince: job.months_since_graduation ?? null,
+    acceptedWindow: window,
+    cohortLabels: (job.recruitment_cohort_labels || []).map(cohortLabelText),
+  }
+})
 
 const score = computed(() => typeof props.detail?.match?.overall_score === 'number'
   ? Math.round(props.detail.match.overall_score)
@@ -171,6 +188,30 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
           <div v-if="detail.job.salary_text"><dt>薪酬信息</dt><dd class="salary-value">{{ detail.job.salary_text }}</dd></div>
           <div v-if="detail.job.date_posted"><dt>发布日期</dt><dd>{{ detail.job.date_posted.slice(0, 10) }}</dd></div>
         </dl>
+      </section>
+
+      <section v-if="eligibility" class="eligibility" aria-label="报名资格判定">
+        <div class="section-title">
+          <div><span>V2</span><h3>报名资格判定</h3></div>
+          <small>毕业资格规则 · 以官网要求为准</small>
+        </div>
+        <div :class="['eligibility-verdict', eligibility.result.toLowerCase()]">
+          <strong>{{ eligibility.resultText || '资格待确认' }}</strong>
+          <p v-if="eligibility.reasonText">判定依据：{{ eligibility.reasonText }}</p>
+          <small v-if="eligibility.confidence != null">判定置信度 {{ eligibility.confidence }}%</small>
+        </div>
+        <div v-if="eligibility.cohortLabels.length" class="cohort-chips" aria-label="招聘对象届别">
+          <span v-for="label in eligibility.cohortLabels" :key="label">{{ label }}</span>
+        </div>
+        <dl class="overview-list eligibility-list">
+          <div v-if="eligibility.graduationStatus"><dt>毕业状态</dt><dd>{{ eligibility.graduationStatus }}</dd></div>
+          <div v-if="eligibility.actualDate"><dt>实际毕业日期</dt><dd>{{ eligibility.actualDate }}</dd></div>
+          <div v-if="eligibility.expectedDate"><dt>预计毕业日期</dt><dd>{{ eligibility.expectedDate }}</dd></div>
+          <div v-if="eligibility.cohortYear != null"><dt>毕业届别年份</dt><dd>{{ eligibility.cohortYear }} 届</dd></div>
+          <div v-if="eligibility.monthsSince != null"><dt>毕业后月数</dt><dd>{{ eligibility.monthsSince }} 个月{{ eligibility.monthsSince <= 60 ? '（5 年内）' : '（超过 5 年）' }}</dd></div>
+          <div v-if="eligibility.acceptedWindow"><dt>接受毕业窗口</dt><dd>{{ eligibility.acceptedWindow }}</dd></div>
+        </dl>
+        <p class="eligibility-note">资格判定基于官方公开要求自动分析，结论为 UNKNOWN 时不影响岗位展示；请以官网报名条件为最终依据。</p>
       </section>
 
       <section class="analysis">
@@ -354,6 +395,20 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .overview-list dt { color: var(--text-muted); font-size: 11px; }
 .overview-list dd { overflow: hidden; margin: 2px 0 0; color: var(--text-primary); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .overview-list .salary-value { color: var(--orange); }
+.eligibility-verdict { display: grid; gap: 4px; padding: 12px 14px; border-left: 4px solid var(--text-muted); border-radius: 7px; background: var(--surface-subtle); }
+.eligibility-verdict strong { font-size: 14px; }
+.eligibility-verdict p { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.eligibility-verdict small { color: var(--text-muted); font-size: 10px; }
+.eligibility-verdict.eligible { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 8%, var(--surface)); }
+.eligibility-verdict.eligible strong { color: var(--success); }
+.eligibility-verdict.not_eligible { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.eligibility-verdict.not_eligible strong { color: var(--danger); }
+.eligibility-verdict.unknown { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); }
+.eligibility-verdict.unknown strong { color: var(--warning); }
+.cohort-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cohort-chips span { padding: 3px 8px; border-radius: 5px; background: var(--teal-soft); color: var(--teal); font-size: 11px; font-weight: 720; }
+.eligibility-list { margin-top: 10px; }
+.eligibility-note { margin: 10px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
 .verified-label { color: var(--success) !important; font-weight: 750; }
 .description-tools{justify-content:flex-end!important;flex-wrap:wrap}.description-tools button{min-height:36px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--primary);font-size:10px;font-weight:780}.translation-note{margin:-5px 0 12px;padding:7px 9px;border-left:3px solid var(--primary);background:var(--primary-soft);color:var(--text-secondary);font-size:10px}
 .decision-brief { display: grid; gap: 5px; margin-bottom: 10px; padding: 12px 14px; border-left: 4px solid var(--violet); border-radius: 7px; background: linear-gradient(90deg, var(--violet-soft), color-mix(in srgb, var(--surface) 88%, var(--primary-soft))); }

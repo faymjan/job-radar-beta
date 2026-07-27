@@ -15,7 +15,7 @@ import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import VipAccessPanel from '../../components/ui/VipAccessPanel.vue'
-import { displayAnalysisText, displayCompanyName, displayPositionTitle, evidenceItems } from './presentation'
+import { displayAnalysisText, displayCohorts, displayCompanyName, displayPositionTitle, evidenceItems } from './presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -136,7 +136,7 @@ const targetLabel = (job: Job) => ({
   unpublished: '详见公开招聘页',
 }[job.opening_quality || 'verified_record'])
 const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'待确认' }[job.deadline_status || ''] || job.deadline_status || '待确认')
-const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')
+const target = (job: Job) => [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
 const readiness = computed(() => ({ ready: '画像已可精细匹配', improvable: '画像可用，仍可加强', insufficient: '画像信息不足' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))
 const selectJob = (job: Job) => {
   if (matchMedia('(max-width: 900px)').matches) router.push(`/jobs-next/job/${encodeURIComponent(job.job_id)}`)

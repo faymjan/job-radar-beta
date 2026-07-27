@@ -26,10 +26,15 @@ const query = useQuery({
   placeholderData: previous => previous,
 })
 const company = computed(() => query.data.value?.company)
+// Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
+const companyName = computed(() => company.value?.company_name || company.value?.company || '')
+const ownershipType = computed(() => company.value?.ownership_type || company.value?.company_nature || '')
 const recruitmentRegions = computed(() => company.value?.recruitment_regions || company.value?.locations || [])
-const companyLocationLabel = computed(() => company.value?.location_type === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地')
+const companyLocationType = computed(() => company.value?.company_location_type || company.value?.location_type || '')
+const companyLocationLabel = computed(() => companyLocationType.value === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地')
+const locationVerified = computed(() => !!company.value?.company_location_verified)
 const profileNeedsReview = computed(() => !!company.value && (
-  !company.value.industry || !company.value.company_nature || !company.value.company_location
+  !company.value.industry || !ownershipType.value || !company.value.company_location
 ))
 const watchMutation = useMutation({
   mutationFn: (enabled: boolean) => setCompanyWatch(key.value, enabled),
@@ -59,14 +64,14 @@ const goBack = () => {
     <ErrorState v-else-if="query.isError.value && !query.data.value" :error="query.error.value" @retry="query.refetch()" />
     <template v-else-if="query.data.value && company">
       <section class="company-hero">
-        <span class="company-mark" aria-hidden="true">{{ company.company.slice(0, 2) }}</span>
+        <span class="company-mark" aria-hidden="true">{{ companyName.slice(0, 2) }}</span>
         <div class="company-heading">
           <span class="section-label">用人单位</span>
-          <h1>{{ company.company }}</h1>
-          <div v-if="company.industry || company.company_nature || company.company_location" class="company-tags">
+          <h1>{{ companyName }}</h1>
+          <div v-if="company.industry || ownershipType || company.company_location" class="company-tags">
             <span v-if="company.industry">{{ company.industry }}</span>
-            <span v-if="company.company_nature">{{ company.company_nature }}</span>
-            <span v-if="company.company_location"><MapPin :size="13" />{{ companyLocationLabel }}：{{ company.company_location }}</span>
+            <span v-if="ownershipType">{{ ownershipType }}</span>
+            <span v-if="company.company_location"><MapPin :size="13" />{{ companyLocationLabel }}：{{ company.company_location }}<em v-if="locationVerified" class="location-verified">已核验</em></span>
           </div>
         </div>
         <div class="company-actions">
@@ -83,10 +88,10 @@ const goBack = () => {
           <span class="section-label">公司资料</span>
           <h2 id="company-information-title">公司信息</h2>
         </header>
-        <dl v-if="company.industry || company.company_nature || company.company_location || company.official_sources?.length || company.last_verified_at">
+        <dl v-if="company.industry || ownershipType || company.company_location || company.official_sources?.length || company.last_verified_at">
           <div v-if="company.industry"><dt>行业</dt><dd>{{ company.industry }}</dd></div>
-          <div v-if="company.company_nature"><dt>企业性质</dt><dd>{{ company.company_nature }}</dd></div>
-          <div v-if="company.company_location"><dt>{{ companyLocationLabel }}</dt><dd>{{ company.company_location }}</dd></div>
+          <div v-if="ownershipType"><dt>企业性质</dt><dd>{{ ownershipType }}</dd></div>
+          <div v-if="company.company_location"><dt>{{ companyLocationLabel }}</dt><dd>{{ company.company_location }}<em v-if="locationVerified" class="location-verified">已核验</em></dd></div>
           <div v-if="company.official_sources?.length" class="source-row">
             <dt>官方招聘来源</dt>
             <dd><a v-for="source in company.official_sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }}<ExternalLink :size="13" /></a></dd>
@@ -129,6 +134,7 @@ const goBack = () => {
 .company-hero{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:17px;padding:23px 25px;border:1px solid color-mix(in srgb,var(--primary) 20%,var(--border));border-radius:8px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 64%,var(--surface)),var(--surface) 58%,color-mix(in srgb,var(--violet-soft) 46%,var(--surface)));box-shadow:var(--shadow)}.company-mark{width:64px;height:64px;display:grid;place-items:center;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:16px;font-weight:900}.company-heading{min-width:0}.section-label{color:var(--teal);font-size:9px;font-weight:900;letter-spacing:0}.company-heading h1{overflow-wrap:anywhere;margin:3px 0 7px;font-size:26px;line-height:1.2;letter-spacing:0}.company-tags{display:flex;flex-wrap:wrap;gap:6px}.company-tags span{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid var(--border);border-radius:5px;background:var(--glass-bg-strong);color:var(--text-secondary);font-size:10px}.company-actions{display:flex;align-items:center;gap:10px}.job-count{display:grid;gap:1px;min-width:88px;text-align:right}.job-count strong{color:var(--primary);font-size:25px;line-height:1}.job-count span{color:var(--text-muted);font-size:10px}.watch-button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;border:1px solid color-mix(in srgb,var(--violet) 32%,var(--border));border-radius:7px;background:var(--surface);color:var(--violet);font-weight:800}.watch-button.active{background:var(--violet-soft)}.watch-button:disabled{cursor:not-allowed;opacity:.55}
 .company-information{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;margin:18px 0 27px;padding:18px 4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.company-information header h2,.opportunities-head h2{margin:3px 0 0;font-size:19px;letter-spacing:0}.company-information dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:0}.company-information dl>div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}.company-information dt{color:var(--text-muted);font-size:10px}.company-information dd{min-width:0;margin:0;color:var(--text-secondary);font-size:12px;font-weight:700}.source-row dd{display:flex;flex-wrap:wrap;gap:7px}.source-row a{display:inline-flex;align-items:center;gap:4px;color:var(--primary);text-decoration:none}.source-row a:hover{text-decoration:underline}.profile-note{grid-column:2;margin:9px 0 0;color:var(--text-muted);font-size:10px}
 .opportunities{min-width:0}.opportunities-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:11px}.opportunity-total{color:var(--text-muted);font-size:11px;font-weight:750}.recruitment-regions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:11px;padding:9px 11px;border-left:3px solid var(--teal);background:color-mix(in srgb,var(--teal-soft) 48%,var(--surface));color:var(--text-secondary);font-size:10px}.recruitment-regions svg{color:var(--teal)}.recruitment-regions strong{margin-right:3px}.recruitment-regions span{padding:3px 6px;border-radius:4px;background:var(--surface);color:var(--text-secondary)}.company-jobs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.page-loading{margin-bottom:9px;padding:8px 10px;border-radius:6px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:750}.empty-jobs{display:grid;place-content:center;justify-items:center;min-height:240px;padding:24px;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted);text-align:center}.empty-jobs svg{color:var(--primary)}.empty-jobs strong{margin-top:9px;color:var(--text-primary);font-size:16px}.empty-jobs p{margin:5px 0 0;font-size:12px}
+.location-verified{margin-left:5px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
 @media(max-width:900px){.company-hero{grid-template-columns:56px minmax(0,1fr)}.company-mark{width:56px;height:56px}.company-actions{grid-column:1/-1;justify-content:space-between;padding-top:12px;border-top:1px solid var(--glass-border)}.job-count{text-align:left}.company-information{grid-template-columns:1fr}.company-information dl{grid-template-columns:1fr 1fr}.profile-note{grid-column:1}.company-jobs{grid-template-columns:1fr}}
 @media(max-width:599px){.company-page{padding:10px 12px 84px}.back-link{margin-bottom:6px}.company-hero{grid-template-columns:48px minmax(0,1fr);gap:11px;padding:17px 15px}.company-mark{width:48px;height:48px;font-size:13px}.company-heading h1{font-size:21px}.company-tags{grid-column:1/-1}.company-actions{align-items:stretch}.watch-button{min-width:126px}.company-information{gap:11px;margin:13px 0 23px;padding:15px 2px}.company-information dl{grid-template-columns:1fr}.company-information dl>div{grid-template-columns:88px minmax(0,1fr)}.opportunities-head{align-items:flex-start}.recruitment-regions{align-items:flex-start}.recruitment-regions strong{width:calc(100% - 28px)}.company-jobs{gap:9px}.empty-jobs{min-height:210px}}
 </style>

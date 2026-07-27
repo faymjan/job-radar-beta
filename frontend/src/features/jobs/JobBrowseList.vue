@@ -3,7 +3,7 @@ import { Clock3, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { canTrackApplication, displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
 defineEmits<{
@@ -12,10 +12,8 @@ defineEmits<{
   status: [Job, ApplicationStatus]
 }>()
 
-const target = (job: Job) => {
-  const years = job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
-  return [job.batch, years].filter(Boolean).join(' · ')
-}
+// 招聘对象以 Graduate Eligibility V2 为主显示来源（jiebie_years 仅兼容回退）
+const target = (job: Job) => [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
 const deadline = (job: Job) => ({
   ROLLING: '长期有效', UNKNOWN: '截止待确认', OPEN: '开放中', CLOSING_SOON: '即将截止',
   DUE_TODAY: '今日截止', EXPIRED: '已截止', OFFICIAL_CLOSED: '已关闭',
