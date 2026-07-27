@@ -12,7 +12,7 @@ const signOut = async () => { await logout(); location.href = '/login' }
 
 <template>
   <div class="account">
-    <button type="button" :aria-expanded="open" aria-controls="account-popover" @click="open = !open">
+    <button type="button" data-testid="account-menu-trigger" :aria-expanded="open" aria-controls="account-popover" @click="open = !open">
       <span class="account-name">{{ displayName }}</span>
       <span v-if="isVip" class="tier">VIP</span>
       <ChevronDown :size="16" />
@@ -24,7 +24,7 @@ const signOut = async () => { await logout(); location.href = '/login' }
         <span v-if="isVip"><Crown :size="14" />VIP 个性化匹配</span>
         <span v-else class="free">普通账号 · 基础功能</span>
       </header>
-      <button type="button" @click="signOut">退出登录</button>
+      <button type="button" data-testid="logout-button" @click="signOut">退出登录</button>
     </div>
   </div>
 </template>
