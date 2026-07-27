@@ -113,9 +113,29 @@ def main():
     })
     os.environ.update(environment)
     import db
+    import company_public_quality
     import store
 
     store.init_db()
+    quality_connection = store.conn()
+    quality_result = company_public_quality.backfill(
+        quality_connection, execute=True, now=store.now_iso(),
+        bump_generation=store.bump_catalog_data_generation)
+    quality_rerun = company_public_quality.backfill(
+        quality_connection, execute=False, now=store.now_iso())
+    assert quality_result["canonicalTotal"] == 9771
+    assert quality_result["statusCounts"] == {
+        "IDENTITY_CONFLICT": 12,
+        "INVALID_PLACEHOLDER": 138,
+        "LOCATION_PENDING": 9621,
+    }
+    assert quality_rerun["changedTotal"] == 0
+    invalid_company_key = quality_connection.execute(
+        """SELECT employer_id FROM employer_entities
+            WHERE public_quality_status='INVALID_PLACEHOLDER'
+            ORDER BY employer_id LIMIT 1"""
+    ).fetchone()[0]
+    quality_connection.close()
     invite = store.create_invite(EMAIL)
     process = None
     try:
@@ -133,17 +153,29 @@ def main():
         status, session, _ = request("GET", "/api/v2/session", cookie=cookie)
         assert status == 200 and session["user"]["role"] == "user"
         status, jobs, _ = request(
-            "GET", "/api/v2/jobs?page=1&pageSize=20", cookie=cookie)
+            "GET", "/api/v2/jobs?page=1&pageSize=20"
+            "&includeCatalogStats=0&includeVisibilityLedger=0", cookie=cookie)
         assert status == 200 and jobs["total"] == 16656 and len(jobs["items"]) == 20
-        assert jobs["catalogStats"]["legacyVisibleRows"] == 16901
-        assert jobs["catalogStats"]["confirmedDuplicateReduction"] == 245
-        assert jobs["visibilityLedger"]["gap"] == 0
+        assert "catalogStats" not in jobs and "visibilityLedger" not in jobs
         assert jobs["hybridRead"].get("total") == 16656
         assert all(
             all(field in item for field in (
                 "needs_information", "qualification_status",
                 "qualification_unknown", "status_unknown"))
             for item in jobs["items"])
+        status, aggregates, _ = request(
+            "GET", "/api/v2/job-catalog-stats", cookie=cookie)
+        assert status == 200
+        assert aggregates["catalogStats"]["legacyVisibleRows"] == 16901
+        assert aggregates["catalogStats"]["confirmedDuplicateReduction"] == 245
+        assert aggregates["visibilityLedger"]["gap"] == 0
+        status, jobs_page_2, _ = request(
+            "GET", "/api/v2/jobs?page=2&pageSize=20&includeCatalogStats=0&includeVisibilityLedger=0",
+            cookie=cookie)
+        assert status == 200 and jobs_page_2["total"] == jobs["total"]
+        assert {item["job_id"] for item in jobs["items"]}.isdisjoint(
+            {item["job_id"] for item in jobs_page_2["items"]})
+        assert "catalogStats" not in jobs_page_2 and "visibilityLedger" not in jobs_page_2
         status, jobs_after_1000, _ = request(
             "GET", "/api/v2/jobs?page=30&pageSize=40", cookie=cookie)
         assert status == 200 and jobs_after_1000["total"] == 16656
@@ -158,23 +190,59 @@ def main():
             + urllib.parse.quote("工程师"), cookie=cookie)
         assert status == 200 and filtered["total"] > 0
         status, companies, _ = request(
+            "GET", "/api/v2/companies?page=1&pageSize=20&includeSummary=0", cookie=cookie)
+        assert status == 200 and companies["total"] == 9621 and companies["items"]
+        assert "summary" not in companies
+        assert companies["companyPublicQuality"]["ruleVersion"] == "company-public-v2"
+        assert all(item["public_quality_status"] not in (
+            "INVALID_PLACEHOLDER", "IDENTITY_CONFLICT", "DISABLED")
+            for item in companies["items"])
+        status, cold_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
-        assert status == 200 and companies["total"] == 9771 and companies["items"]
-        assert companies["summary"] == {
-            "total_employers": 9771,
-            "with_visible_jobs": 3107,
-            "with_active_jobs": 3104,
-            "without_active_jobs": 6667,
-            "without_any_jobs": 6664,
+        assert status == 200 and cold_companies.get("summary") is None
+        assert cold_companies["aggregateFreshness"]["summary"]["available"] is False
+        status, hidden_company, _ = request(
+            "GET", "/api/v2/companies/" + urllib.parse.quote(invalid_company_key),
+            cookie=cookie)
+        assert status == 404 and hidden_company["error"]["code"] == "company_not_found"
+        status, company_summary_response, _ = request(
+            "GET", "/api/v2/company-catalog-stats", cookie=cookie)
+        assert status == 200
+        assert company_summary_response["summary"] == {
+            "total_employers": 9621,
+            "with_visible_jobs": 3103,
+            "with_active_jobs": 3100,
+            "without_active_jobs": 6521,
+            "without_any_jobs": 6518,
+            "canonical_total": 9771,
+            "public_ready_total": 0,
+            "public_quality_enforced": False,
         }
+        status, warm_companies, _ = request(
+            "GET", "/api/v2/companies?page=1&pageSize=20", cookie=cookie)
+        assert status == 200 and warm_companies["summary"]["total_employers"] == 9621
+        assert warm_companies["aggregateFreshness"]["summary"]["cached"] is True
+        assert warm_companies["aggregateFreshness"]["summary"]["stale"] is False
+        status, companies_page_2, _ = request(
+            "GET", "/api/v2/companies?page=2&pageSize=20&includeSummary=0",
+            cookie=cookie)
+        assert status == 200 and companies_page_2["total"] == companies["total"]
+        assert {item["company_key"] for item in companies["items"]}.isdisjoint(
+            {item["company_key"] for item in companies_page_2["items"]})
+        assert "summary" not in companies_page_2
+        status, companies_legacy_size, _ = request(
+            "GET", "/api/v2/companies?page=2&page_size=7&includeSummary=0",
+            cookie=cookie)
+        assert status == 200 and companies_legacy_size["pageSize"] == 7
+        assert len(companies_legacy_size["items"]) == 7
         status, companies_after_3000, _ = request(
             "GET", "/api/v2/companies?page=76&pageSize=40", cookie=cookie)
-        assert status == 200 and companies_after_3000["total"] == 9771
+        assert status == 200 and companies_after_3000["total"] == 9621
         assert len(companies_after_3000["items"]) == 40
         status, inactive_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=inactive",
             cookie=cookie)
-        assert status == 200 and inactive_companies["total"] == 6667
+        assert status == 200 and inactive_companies["total"] == 6521
         inactive_key = inactive_companies["items"][0]["company_key"]
         status, inactive_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(inactive_key),
@@ -183,7 +251,7 @@ def main():
         status, active_companies, _ = request(
             "GET", "/api/v2/companies?page=1&pageSize=20&status=active",
             cookie=cookie)
-        assert status == 200 and active_companies["total"] == 3104
+        assert status == 200 and active_companies["total"] == 3100
         active_key = active_companies["items"][0]["company_key"]
         status, active_company, _ = request(
             "GET", "/api/v2/companies/" + urllib.parse.quote(active_key),
@@ -205,6 +273,12 @@ def main():
         status, sources, _ = request(
             "GET", "/api/v2/admin/sources", cookie=cookie)
         assert status == 200 and "items" in sources
+        status, quality_ledger, _ = request(
+            "GET", "/api/v2/admin/company-public-quality?status=INVALID_PLACEHOLDER",
+            cookie=cookie)
+        assert status == 200 and quality_ledger["total"] == 138
+        assert quality_ledger["summary"]["canonical_total"] == 9771
+        assert quality_ledger["summary"]["public_ready_total"] == 0
         status, preferences, _ = request(
             "GET", "/api/v2/notification-preferences", cookie=cookie)
         assert status == 200 and "preferences" in preferences
@@ -222,7 +296,8 @@ def main():
             "result": "PASS",
             "visibleJobs": jobs["total"],
             "filteredJobs": filtered["total"],
-            "companies": companies["total"],
+            "canonicalCompanies": 9771,
+            "transitionCatalogCompanies": companies["total"],
             "hybridRead": jobs["hybridRead"],
             "ordinaryPermissionDenied": True,
             "superadminSources": True,

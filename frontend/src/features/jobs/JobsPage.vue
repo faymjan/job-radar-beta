@@ -4,7 +4,7 @@ import { List, Table2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ApplicationStatus, Job, JobFilters, JobsResponse } from '../../types'
-import { createApplication, getCompanies, getJob, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
+import { createApplication, getCompanies, getJob, getJobCatalogStats, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
 import { useUiStore } from '../../stores/ui'
 import GlobalSearch from './GlobalSearch.vue'
 import MobileFilterSheet from './MobileFilterSheet.vue'
@@ -29,7 +29,11 @@ const isVip = isVipSession()
 const standaloneDetail = () => matchMedia('(max-width: 980px)').matches
 const viewMode = ref<'browse' | 'table'>(route.query.view === 'browse' ? 'browse' : 'table')
 
-const filters = ref<JobFilters>({
+const positiveInt = (value: unknown, fallback: number) => {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+}
+const filtersFromRoute = (): JobFilters => ({
   keyword: String(route.query.keyword || ''),
   company: String(route.query.company || ''),
   location: String(route.query.location || ''),
@@ -46,14 +50,19 @@ const filters = ref<JobFilters>({
   scope: 'opportunities',
   source: isAdmin ? String(route.query.source || '') : '',
   sort: String(route.query.sort || 'complete'),
-  page: Number(route.query.page || 1),
-  pageSize: Number(route.query.pageSize || route.query.page_size || 40),
+  page: positiveInt(route.query.page, 1),
+  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
   selected: String(route.query.selected || ''),
 })
+const filters = ref<JobFilters>(filtersFromRoute())
+const pageError = ref<unknown>()
+const failedFilters = ref<JobFilters>()
+const pendingScroll = ref(false)
+const displayData = ref<JobsResponse>()
 
 const keyword = computed({
   get: () => filters.value.keyword || '',
-  set: value => { filters.value = { ...filters.value, keyword: value, page: 1 } },
+  set: value => { navigate({ ...filters.value, keyword: value, page: 1 }, false) },
 })
 const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','deadline_status','app_status','source']
   .filter(key => filters.value[key as keyof JobFilters]).length)
@@ -61,19 +70,42 @@ const selectedId = computed(() => filters.value.selected || '')
 const clean = (value: JobFilters) => Object.fromEntries(
   Object.entries(value).filter(([, item]) => item !== '' && item != null),
 )
-const syncRoute = () => router.replace({
+const routeQueryFor = (value: JobFilters) => ({
   query: {
-    ...clean(filters.value),
+    ...Object.fromEntries(Object.entries(clean(value)).map(([key, item]) => [key, String(item)])),
     ...(viewMode.value === 'browse' ? { view: 'browse' } : {}),
   },
 })
+const sameQuery = (value: JobFilters) => JSON.stringify(route.query) === JSON.stringify(routeQueryFor(value).query)
+const syncRoute = () => {
+  if (!sameQuery(filters.value)) router.replace(routeQueryFor(filters.value))
+}
+const navigate = (value: JobFilters, history = true) => {
+  const target = routeQueryFor(value)
+  if (JSON.stringify(route.query) === JSON.stringify(target.query)) return
+  return history ? router.push(target) : router.replace(target)
+}
+watch(() => route.query, () => {
+  const next = filtersFromRoute()
+  if (JSON.stringify(next) !== JSON.stringify(filters.value)) filters.value = next
+  const nextView = route.query.view === 'browse' ? 'browse' : 'table'
+  if (nextView !== viewMode.value) viewMode.value = nextView
+}, { deep: true })
 watch(filters, syncRoute, { deep: true })
 watch(viewMode, syncRoute)
 
-const jobsQuery = useQuery({
-  queryKey: computed(() => ['jobs', filters.value]),
-  queryFn: ({ signal }) => getJobs(filters.value, signal),
+const browseFilters = computed(() => {
+  const { selected: _selected, ...requestFilters } = filters.value
+  return requestFilters
 })
+const jobsQuery = useQuery({
+  queryKey: computed(() => ['jobs', browseFilters.value]),
+  queryFn: ({ signal }) => getJobs(browseFilters.value, signal),
+  placeholderData: previous => previous,
+})
+watch([() => jobsQuery.data.value, () => jobsQuery.isFetching.value, () => jobsQuery.error.value], ([data, fetching, error]) => {
+  if (!fetching && !error && data && data.page === filters.value.page) displayData.value = data
+}, { immediate: true })
 const filterOptionsQuery = useQuery({
   queryKey: ['job-filter-options'],
   queryFn: ({ signal }) => getJobFilters(signal),
@@ -84,14 +116,20 @@ const companyCountQuery = useQuery({
   queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
   staleTime: 5 * 60_000,
 })
-const catalogStats = computed(() => jobsQuery.data.value?.catalogStats)
+const catalogStatsQuery = useQuery({
+  queryKey: computed(() => ['job-catalog-stats', displayData.value?.dataGeneration || '0']),
+  queryFn: ({ signal }) => getJobCatalogStats(signal),
+  enabled: computed(() => jobsQuery.isSuccess.value),
+  staleTime: 5 * 60_000,
+})
+const catalogStats = computed(() => catalogStatsQuery.data.value?.catalogStats)
 const detailQuery = useQuery({
   queryKey: computed(() => ['job', selectedId.value]),
   queryFn: ({ signal }) => getJob(selectedId.value, signal),
   enabled: computed(() => !!selectedId.value),
 })
 
-watch([viewMode, () => jobsQuery.data.value?.items], ([mode, items]) => {
+watch([viewMode, () => displayData.value?.items], ([mode, items]) => {
   if (mode !== 'browse' || standaloneDetail() || !items?.length) return
   if (items.some(job => job.job_id === selectedId.value)) return
   filters.value = { ...filters.value, selected: items[0].job_id }
@@ -146,13 +184,40 @@ const saveNote = async (note: string) => {
   queryClient.invalidateQueries({ queryKey: ['job', selectedId.value] })
   ui.toast('备注已保存')
 }
-const setFilters = (value: JobFilters) => { filters.value = value }
-const remove = (key: keyof JobFilters) => { filters.value = { ...filters.value, [key]: '', page: 1 } }
-const clear = () => { filters.value = clearFilters(filters.value) }
+const setFilters = (value: JobFilters) => { navigate({ ...value, page: 1 }) }
+const remove = (key: keyof JobFilters) => { navigate({ ...filters.value, [key]: '', page: 1 }) }
+const clear = () => { navigate(clearFilters(filters.value)) }
 const onPage = (page: number) => {
-  filters.value = { ...filters.value, page }
-  document.querySelector('.table-scroll')?.scrollTo({ top: 0 })
-  document.querySelector('#job-results')?.scrollIntoView()
+  if (jobsQuery.isFetching.value) return
+  pageError.value = undefined
+  pendingScroll.value = true
+  navigate({ ...filters.value, page })
+}
+const onPageSize = (pageSize: number) => navigate({ ...filters.value, pageSize, page: 1 })
+const onSort = (sort: string) => navigate({ ...filters.value, sort, page: 1 })
+watch(() => jobsQuery.error.value, error => {
+  if (!error || !displayData.value) return
+  failedFilters.value = { ...filters.value }
+  pageError.value = error
+  const displayedPage = displayData.value.page
+  if (filters.value.page !== displayedPage) navigate({ ...filters.value, page: displayedPage }, false)
+})
+watch([() => displayData.value?.page, () => jobsQuery.isFetching.value], ([resolvedPage, fetching]) => {
+  if (fetching || resolvedPage !== filters.value.page) return
+  if (pageError.value) return
+  pageError.value = undefined
+  failedFilters.value = undefined
+  if (pendingScroll.value) {
+    document.querySelector('.table-scroll')?.scrollTo({ top: 0 })
+    document.querySelector('#job-results')?.scrollIntoView({ block: 'start' })
+  }
+  pendingScroll.value = false
+})
+const retryPage = () => {
+  const target = failedFilters.value
+  if (!target || jobsQuery.isFetching.value) return
+  pageError.value = undefined
+  navigate(target)
 }
 const external = () => window.sessionStorage.setItem('lastExternalJob', selectedId.value)
 const confirmExternal = () => {
@@ -179,10 +244,10 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="workspace">
-      <section id="job-results" class="results">
+      <section id="job-results" class="results" :aria-busy="jobsQuery.isFetching.value">
         <div class="control-strip">
           <div class="result-count" aria-live="polite">
-            <strong>{{ (jobsQuery.data.value?.total || 0).toLocaleString() }}</strong>
+            <strong>{{ (displayData?.total || 0).toLocaleString() }}</strong>
             <span>个独立岗位</span>
             <small v-if="catalogStats && companyCountQuery.data.value?.total">{{ catalogStats.splitJobs.toLocaleString() }} 个由合集逐岗拆分 · 覆盖 {{ companyCountQuery.data.value.total.toLocaleString() }} 家公司</small>
           </div>
@@ -199,7 +264,7 @@ onBeforeUnmount(() => {
           <SortSelect
             :model-value="filters.sort || 'recommended'"
             :is-vip="isVip"
-            @update:model-value="filters = { ...filters, sort: $event, page: 1 }"
+            @update:model-value="onSort($event)"
           />
           <div class="view-toggle" role="group" aria-label="结果显示方式">
             <button type="button" :class="{ active: viewMode === 'browse' }" aria-label="使用职位列表工作台" @click="setView('browse')"><List :size="17" />列表</button>
@@ -208,14 +273,16 @@ onBeforeUnmount(() => {
         </div>
 
         <ActiveFilterChips :filters="filters" @remove="remove" @clear="clear" />
-        <SkeletonList v-if="jobsQuery.isPending.value" />
+        <div v-if="jobsQuery.isFetching.value && displayData" class="browse-loading" role="status">正在加载第 {{ filters.page }} 页，当前岗位卡片会保留到请求完成</div>
+        <div v-if="pageError && displayData" class="page-load-error" role="alert">目标页加载失败，已保留第 {{ displayData.page }} 页。<button type="button" @click="retryPage">重试</button></div>
+        <SkeletonList v-if="jobsQuery.isPending.value && !displayData" />
         <ErrorState
-          v-else-if="jobsQuery.isError.value"
+          v-else-if="jobsQuery.isError.value && !displayData"
           :error="jobsQuery.error.value"
           @retry="jobsQuery.refetch()"
         />
         <EmptyState
-          v-else-if="!jobsQuery.data.value?.items.length"
+          v-else-if="!displayData?.items.length"
           title="没有找到符合条件的岗位"
           description="尝试减少筛选条件，或清除全部筛选。"
         >
@@ -224,7 +291,7 @@ onBeforeUnmount(() => {
         <template v-else>
           <div v-if="viewMode === 'browse'" class="browse-layout">
             <JobBrowseList
-              :jobs="jobsQuery.data.value.items"
+              :jobs="displayData.items"
               :selected="selectedId"
               @select="selectJob"
               @prefetch="prefetch"
@@ -244,7 +311,7 @@ onBeforeUnmount(() => {
           </div>
           <JobList
             v-else
-            :jobs="jobsQuery.data.value.items"
+            :jobs="displayData.items"
             :selected="selectedId"
             :is-admin="isAdmin"
             :is-vip="isVip"
@@ -253,14 +320,16 @@ onBeforeUnmount(() => {
             @status="(job, status) => statusMutation.mutate({ id: job.job_id, status })"
           />
           <Pagination
-            :page="jobsQuery.data.value.page"
-            :page-size="jobsQuery.data.value.pageSize"
-            :total="jobsQuery.data.value.total"
-            :total-pages="jobsQuery.data.value.totalPages"
+            :page="displayData.page"
+            :page-size="displayData.pageSize"
+            :total="displayData.total"
+            :total-pages="displayData.totalPages"
+            :loading="jobsQuery.isFetching.value"
+            :loading-page="filters.page"
             unit="条招聘目标"
             aria-label="岗位分页"
             @page="onPage"
-            @page-size="filters = { ...filters, pageSize: $event, page: 1 }"
+            @page-size="onPageSize"
           />
         </template>
       </section>
@@ -270,7 +339,7 @@ onBeforeUnmount(() => {
       :open="ui.filterOpen"
       :model-value="filters"
       :options="filterOptionsQuery.data.value"
-      :total="jobsQuery.data.value?.total || 0"
+      :total="displayData?.total || 0"
       :is-admin="isAdmin"
       :is-vip="isVip"
       @update:open="ui.filterOpen = $event"
@@ -306,6 +375,7 @@ onBeforeUnmount(() => {
 .command-bar :deep(.search) { width: 100%; }
 .workspace { display: block; }
 .results { min-width: 0; }
+.browse-loading,.page-load-error{margin:7px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .control-strip { min-height: 52px; display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .result-count { min-width: 270px; display: flex; align-items: baseline; gap: 6px; padding: 0 13px 0 7px; border-right: 1px solid var(--border); white-space: nowrap; }
 .result-count strong { color: var(--primary); font-size: 20px; letter-spacing: -.02em; }

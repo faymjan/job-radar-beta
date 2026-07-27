@@ -1,0 +1,7 @@
+Compatibility index for the requested delivery filename.
+
+The complete PostgreSQL EXPLAIN (ANALYZE, BUFFERS) output is stored in:
+reports/jobs-explain-before.txt
+
+Execution Time: 1087.580 ms
+This is the pre-optimization job browse plan and is not a SQLite plan.

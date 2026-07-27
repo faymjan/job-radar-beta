@@ -5,6 +5,7 @@ import json
 
 import config
 import store
+import company_public_quality
 
 
 AUDIENCE_SCOPES = ("FRESH_GRADUATE", "PREVIOUS_GRADUATE", "BOTH", "GENERAL_GRADUATE")
@@ -61,24 +62,46 @@ def seed_employers():
     ts = store.now_iso()
     inserted = 0
     for row in rows:
+        display_name, name_reasons, name_ready = company_public_quality.natural_display_name(
+            row["company_name"], row["company_id"], (row["company_name"],))
+        if not name_ready:
+            task_id = _id("task", "COMPANY_PUBLIC_QUALITY", row["company_id"])
+            c.execute(
+                """INSERT INTO data_enrichment_queue(
+                     task_id,task_type,target_id,priority,status,retry_count,last_error,
+                     created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                (task_id, "COMPANY_PUBLIC_QUALITY", row["company_id"], 95, "PENDING", 0,
+                 ",".join(name_reasons), ts, ts),
+            )
+            continue
         nature = nature_by_company.get(row["company_id"], "")
-        entity_type = infer_entity_type(row["company_name"], nature)
+        entity_type = infer_entity_type(display_name, nature)
+        quality = company_public_quality.assess_entity({
+            "employer_id": row["company_id"], "canonical_name": display_name,
+            "country": "", "province": "", "city": "", "employer_status": "ACTIVE",
+            "public_quality_evidence": "{}",
+        }, (display_name,))
         cursor = c.execute(
             """INSERT INTO employer_entities(
                  employer_id,canonical_name,official_domain,entity_type,ownership_type,
                  recruiting_activity_score,data_completeness_score,monitoring_priority_score,
-                 monitoring_tier,created_at,updated_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
-            (row["company_id"], row["company_name"], row["best_evidence_domain"] or "",
+                 monitoring_tier,public_quality_status,public_quality_reasons,
+                 public_quality_rule_version,public_quality_evidence,public_quality_updated_at,
+                 created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+            (row["company_id"], display_name, row["best_evidence_domain"] or "",
              entity_type, nature,
              min(100, int(row["active_recruitment_count"] or 0)),
              80 if row["best_evidence_url"] else 40,
              min(100, int(row["current_open_job_count"] or 0)),
              "TIER_1" if int(row["current_open_job_count"] or 0) >= 10 else "TIER_3",
+             quality["status"], json.dumps(quality["reasons"], ensure_ascii=False),
+             quality["rule_version"], json.dumps(quality["evidence"], ensure_ascii=False), ts,
              ts, ts),
         )
         inserted += int(cursor.rowcount or 0)
-        alias = str(row["company_name"] or "").strip()
+        alias = display_name
         c.execute(
             """INSERT INTO employer_aliases(
                  alias_id,employer_id,alias_name,normalized_alias,confidence,evidence,created_at)

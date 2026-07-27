@@ -60,6 +60,35 @@ def main():
             "sources": ["visibility-source"],
         }) == "new"
 
+        first_stats, first_freshness = store.get_cached_job_catalog_stats()
+        second_stats, second_freshness = store.get_cached_job_catalog_stats()
+        assert first_stats == second_stats
+        assert first_freshness["cached"] is False
+        assert second_freshness["cached"] is True
+        assert store.upsert_job({
+            "job_id": job_id,
+            "company": company_with_jobs,
+            "position": "软件工程师",
+            "location": "上海",
+            "industry": "科技",
+            "requirements": "负责软件研发",
+            "apply_url": "",
+            "deadline_status": "UNKNOWN",
+            "sources": ["visibility-source"],
+        }) == "changed"
+        refreshed_stats, refreshed_freshness = store.get_cached_job_catalog_stats()
+        assert refreshed_stats["visibleRows"] == first_stats["visibleRows"]
+        assert refreshed_freshness["cached"] is False
+        assert refreshed_freshness["generation"] != first_freshness["generation"]
+
+        # Page responses may use a clearly marked stale value but must never
+        # rebuild an aggregate while the user is waiting to paginate.
+        store.bump_catalog_data_generation()
+        stale_stats, stale_freshness = store.peek_cached_job_catalog_stats()
+        assert stale_stats == refreshed_stats
+        assert stale_freshness["stale"] is True
+        assert stale_freshness["generation"] != stale_freshness["sourceGeneration"]
+
         all_companies, all_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="all")
         assert all_total == 2, all_total
@@ -78,6 +107,9 @@ def main():
             "with_active_jobs": 1,
             "without_active_jobs": 1,
             "without_any_jobs": 1,
+            "canonical_total": 2,
+            "public_ready_total": 0,
+            "public_quality_enforced": False,
         }, stats
         empty_company = store.get_company_catalog(
             "visibility-user", store.company_key(company_without_jobs))
