@@ -16,6 +16,10 @@ type ProfileForm = {
   experiences: string; languages: string; intent_positions: string; intent_industries: string; intent_cities: string
   salary_floor: string; tech_tolerance: string; excluded_positions: string; career_direction: string; self_intro: string
   accept_sales: boolean; accept_travel: boolean; accept_onsite: boolean; accept_shift: boolean
+  communication_preference: '' | '高频沟通' | '适度沟通' | '偏独立'
+  work_style_preference: '' | '独立推进' | '团队协作' | '跨部门协调' | '混合'
+  value_priorities: Array<'' | '收入' | '成长' | '自由' | '稳定'>
+  risk_appetite: '' | '保守' | '平衡' | '进取'
 }
 
 const ui = useUiStore()
@@ -27,6 +31,8 @@ const form = reactive<ProfileForm>({
   intent_positions: '', intent_industries: '', intent_cities: '', salary_floor: '', tech_tolerance: 'mid',
   excluded_positions: '', career_direction: '', self_intro: '', accept_sales: false, accept_travel: false,
   accept_onsite: true, accept_shift: false,
+  communication_preference: '', work_style_preference: '',
+  value_priorities: ['', '', '', ''], risk_appetite: '',
 })
 const profileQuery = useQuery({ queryKey: ['profile'], queryFn: getProfile, enabled: computed(() => isVip) })
 const listText = (items?: string[]) => (items || []).join('，')
@@ -51,9 +57,14 @@ watch(() => profileQuery.data.value?.profile, profile => {
     career_direction: profile.career_direction || '', self_intro: profile.self_intro || '',
     accept_sales: asBool(profile.accept_sales), accept_travel: asBool(profile.accept_travel),
     accept_onsite: asBool(profile.accept_onsite), accept_shift: asBool(profile.accept_shift),
+    communication_preference: profile.communication_preference || '',
+    work_style_preference: profile.work_style_preference || '',
+    value_priorities: profile.value_priorities?.length === 4 ? [...profile.value_priorities] : ['', '', '', ''],
+    risk_appetite: profile.risk_appetite || '',
   })
 }, { immediate: true })
 
+const selectedValuePriorities = () => form.value_priorities.filter(Boolean) as Array<'收入' | '成长' | '自由' | '稳定'>
 const payload = (): UserProfile => ({
   graduation_status: form.graduation_status === 'studying' ? 'CURRENT_STUDENT' : form.graduation_status === 'graduated' ? 'GRADUATED' : 'UNKNOWN',
   actual_graduation_date: form.graduation_status === 'graduated' ? form.actual_graduation_date || null : null,
@@ -66,15 +77,25 @@ const payload = (): UserProfile => ({
   accept_sales: form.accept_sales ? 1 : 0, accept_travel: form.accept_travel ? 1 : 0,
   accept_onsite: form.accept_onsite ? 1 : 0, accept_shift: form.accept_shift ? 1 : 0,
   excluded_positions: splitProfileList(form.excluded_positions), career_direction: form.career_direction.trim(), self_intro: form.self_intro.trim(),
+  communication_preference: form.communication_preference || null,
+  work_style_preference: form.work_style_preference || null,
+  value_priorities: selectedValuePriorities().length ? selectedValuePriorities() : null,
+  risk_appetite: form.risk_appetite || null,
 })
 const validateGraduation = () => {
   if (form.graduation_status === 'graduated' && !form.actual_graduation_date) return '请选择实际毕业日期'
   if (form.graduation_status === 'studying' && !form.expected_graduation_date) return '请选择预计毕业日期'
   return ''
 }
+const validatePreferences = () => {
+  const priorities = selectedValuePriorities()
+  if (priorities.length && priorities.length !== 4) return '请完整设置收入、成长、自由、稳定的四项排序'
+  if (new Set(priorities).size !== priorities.length) return '价值优先级不能重复'
+  return ''
+}
 const saveMutation = useMutation({
   mutationFn: () => {
-    const message = validateGraduation()
+    const message = validateGraduation() || validatePreferences()
     if (message) throw new Error(message)
     return updateProfile(payload())
   },
@@ -129,6 +150,8 @@ const focusField = (field: string) => {
   element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   window.setTimeout(() => element?.focus(), 260)
 }
+const valueOptions = ['收入', '成长', '自由', '稳定'] as const
+const valueOptionDisabled = (value: string, index: number) => !!value && form.value_priorities.some((item, itemIndex) => itemIndex !== index && item === value)
 </script>
 
 <template>
@@ -241,6 +264,15 @@ const focusField = (field: string) => {
 
         <section>
           <header><span>04</span><div><h2>工作偏好与自我介绍</h2><p>边界条件会进入风险判断，不会向其他用户展示</p></div><ShieldCheck :size="20" /></header>
+          <div class="structured-preferences">
+            <label>沟通偏好<select v-model="form.communication_preference" data-profile-field="communication_preference" class="field"><option value="">暂不设置</option><option>高频沟通</option><option>适度沟通</option><option>偏独立</option></select></label>
+            <label>工作方式<select v-model="form.work_style_preference" data-profile-field="work_style_preference" class="field"><option value="">暂不设置</option><option>独立推进</option><option>团队协作</option><option>跨部门协调</option><option>混合</option></select></label>
+            <label>风险偏好<select v-model="form.risk_appetite" data-profile-field="risk_appetite" class="field"><option value="">暂不设置</option><option>保守</option><option>平衡</option><option>进取</option></select></label>
+            <fieldset class="value-priorities" data-profile-field="value_priorities">
+              <legend>价值优先级</legend>
+              <label v-for="index in 4" :key="index"><span>{{ index }}</span><select v-model="form.value_priorities[index - 1]" class="field"><option value="">请选择</option><option v-for="value in valueOptions" :key="value" :disabled="valueOptionDisabled(value, index - 1)">{{ value }}</option></select></label>
+            </fieldset>
+          </div>
           <div class="preference-grid">
             <label><input v-model="form.accept_travel" type="checkbox"><span>接受出差</span></label>
             <label><input v-model="form.accept_onsite" type="checkbox"><span>接受现场办公</span></label>
@@ -261,10 +293,11 @@ const focusField = (field: string) => {
 .profile-page{width:min(1280px,100%);margin:auto;padding:12px 24px 54px}.profile-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;align-items:start}.profile-main{min-width:0;display:grid;gap:16px}.profile-summary{position:sticky;top:84px;padding:20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 22px color-mix(in srgb,var(--text-primary) 5%,transparent)}.completion-head{display:flex;align-items:end;justify-content:space-between}.completion-head span{color:var(--text-secondary);font-weight:750}.completion-head strong{color:var(--primary);font-size:27px}.progress{height:8px;margin:10px 0 8px;overflow:hidden;border-radius:99px;background:var(--surface-subtle)}.progress i{height:100%;display:block;border-radius:inherit;background:linear-gradient(90deg,var(--teal),var(--primary))}.readiness{width:fit-content;display:flex;align-items:center;gap:5px;margin-bottom:10px;padding:3px 7px;border-radius:999px;background:var(--warning-soft);color:var(--warning);font-size:10px;font-weight:800}.readiness i{width:6px;height:6px;border-radius:50%;background:currentColor}.readiness.ready{background:var(--success-soft);color:var(--success)}.readiness.insufficient{background:var(--danger-soft);color:var(--danger)}.profile-summary>p{margin:0 0 12px;color:var(--text-secondary);font-size:12px;font-weight:650;line-height:1.55}.summary-recommend{min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;margin-bottom:10px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:12px;font-weight:800}.summary-resume{min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;margin:-3px 0 10px;border:1px solid color-mix(in srgb,var(--violet) 24%,var(--border));border-radius:8px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.profile-summary dl{display:grid;gap:0;margin:0}.profile-summary dl div{padding:13px 0;border-top:1px solid var(--border)}.profile-summary dt{display:flex;align-items:center;gap:7px;color:var(--text-muted);font-size:11px}.profile-summary dd{margin:5px 0 0;color:var(--text-primary);font-size:13px;font-weight:650;line-height:1.5}.privacy{display:flex;gap:9px;margin-top:14px;padding:12px;border-radius:8px;background:var(--primary-soft);color:var(--primary)}.privacy span{display:grid}.privacy small{color:var(--text-secondary);font-size:10px}.updated{display:block;margin-top:12px;color:var(--text-muted)}
 .intelligence-card{overflow:hidden;padding:20px 22px;background:linear-gradient(135deg,color-mix(in srgb,var(--primary-soft) 48%,var(--surface)),var(--surface) 52%);border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:12px;box-shadow:0 6px 22px color-mix(in srgb,var(--text-primary) 5%,transparent)}.intelligence-card>.intelligence-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px}.intelligence-head>div{display:flex;align-items:center;gap:10px}.intelligence-head>div>span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:var(--primary);color:white}.intelligence-head h2{margin:0;font-size:17px}.intelligence-head p{margin:2px 0 0;color:var(--text-muted);font-size:11px}.intelligence-head>small{padding:4px 8px;border-radius:999px;background:var(--surface);color:var(--primary);font-size:10px;font-weight:800}.persona-line{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}.persona-line strong{font-size:18px}.persona-line span{overflow:hidden;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}.dimension-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}.dimension-grid>div{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:10px;border:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:8px;background:color-mix(in srgb,var(--surface) 85%,transparent)}.dimension-grid span{color:var(--text-muted);font-size:10px}.dimension-grid strong{color:var(--primary);font-size:13px}.dimension-grid i{grid-column:1/-1;height:4px;overflow:hidden;border-radius:9px;background:var(--surface-subtle)}.dimension-grid b{height:100%;display:block;border-radius:inherit;background:var(--primary)}.diagnosis-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.diagnosis-grid>section{padding:14px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}.diagnosis-grid h3{margin:0 0 10px;font-size:12px}.strength-panel article{display:flex;gap:8px}.strength-panel article+article{margin-top:10px}.strength-panel svg{flex:0 0 auto;margin-top:2px;color:var(--success)}.strength-panel strong{display:block;font-size:11px}.strength-panel p{margin:2px 0 0;color:var(--text-muted);font-size:10px;line-height:1.45}.gap-panel button{width:100%;min-height:44px;display:grid;grid-template-columns:18px minmax(0,1fr) 16px;gap:7px;align-items:center;padding:7px 4px;border:0;border-top:1px solid var(--border);background:transparent;color:var(--text-secondary);text-align:left}.gap-panel button:first-of-type{border-top:0}.gap-panel button>svg:first-child{color:var(--warning)}.gap-panel button span{display:grid}.gap-panel button strong{font-size:11px}.gap-panel button small{margin-top:2px;color:var(--text-muted);font-size:9px;line-height:1.4}.no-gaps{display:flex;gap:7px;margin:0;color:var(--success);font-size:11px}.vip-preview{display:grid;grid-template-columns:auto auto 1fr auto;gap:9px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--violet-soft)}.vip-preview span{color:var(--violet);font-size:10px;font-weight:850}.vip-preview strong{font-size:13px}.vip-preview em{color:var(--text-muted);font-size:10px;font-style:normal}.vip-preview a{min-height:44px;display:flex;align-items:center;gap:4px;color:var(--primary);font-size:11px;font-weight:800}
 .profile-form{overflow:hidden;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 22px color-mix(in srgb,var(--text-primary) 5%,transparent)}.profile-form>section{padding:24px 26px}.profile-form>section+section{border-top:1px solid var(--border)}.profile-form section>header{display:grid;grid-template-columns:34px minmax(0,1fr) 22px;gap:10px;align-items:start;margin-bottom:20px}.profile-form section>header>span{width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:850}.profile-form section>header h2{margin:0;font-size:19px}.profile-form section>header p{margin:2px 0 0;color:var(--text-muted);font-size:12px}.profile-form section>header>svg{color:var(--primary)}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.form-grid.single{grid-template-columns:1fr}.span-2{grid-column:1/-1}label{display:grid;gap:6px;color:var(--text-secondary);font-size:12px;font-weight:700}.field{background:var(--surface-subtle);border-color:color-mix(in srgb,var(--border) 80%,var(--surface))}.field:focus{background:var(--surface)}textarea.field{resize:vertical;line-height:1.65}.preference-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}.preference-grid label{min-height:48px;display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface-subtle)}.preference-grid input{width:18px;height:18px;accent-color:var(--primary)}.intro-label{margin-top:4px}.save-bar{position:sticky;z-index:4;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 26px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(8px)}.save-bar>div{display:grid}.save-bar span{color:var(--text-muted);font-size:11px}.save-bar .button{min-width:220px}
+.structured-preferences{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}.value-priorities{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:12px;border:1px solid var(--border);border-radius:8px}.value-priorities legend{padding:0 5px;color:var(--text-secondary);font-size:12px;font-weight:750}.value-priorities label{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:6px}.value-priorities label>span{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:var(--primary-soft);color:var(--primary);font-size:10px}.value-priorities .field{min-width:0}
 .cohort-result{min-height:64px;display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--primary) 22%,var(--border));border-radius:8px;background:var(--primary-soft);color:var(--primary)}.cohort-result span{display:grid}.cohort-result small{margin-top:2px;color:var(--text-secondary);font-size:10px;line-height:1.4}.analysis-status{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 16px;border:1px solid color-mix(in srgb,var(--primary) 22%,var(--border));border-radius:8px;background:var(--primary-soft)}.analysis-status>div{display:flex;align-items:center;gap:9px}.analysis-status span{display:grid}.analysis-status small{color:var(--text-secondary);font-size:10px}.analysis-status ol{display:flex;gap:8px;margin:0;padding:0;list-style:none}.analysis-status li{display:flex;align-items:center;gap:4px;color:var(--text-muted);font-size:10px}.analysis-status li.completed{color:var(--success)}.analysis-status li.running{color:var(--primary)}.analysis-status.failed{border-color:color-mix(in srgb,var(--danger) 24%,var(--border));background:var(--danger-soft)}
 .profile-form>section:nth-of-type(2) header>span{background:var(--violet-soft);color:var(--violet)}.profile-form>section:nth-of-type(2) header>svg{color:var(--violet)}.profile-form>section:nth-of-type(3) header>span{background:var(--orange-soft);color:var(--orange)}.profile-form>section:nth-of-type(3) header>svg{color:var(--orange)}.profile-form>section:nth-of-type(4) header>span{background:var(--teal-soft);color:var(--teal)}.profile-form>section:nth-of-type(4) header>svg{color:var(--teal)}
-@media(max-width:900px){.profile-layout{grid-template-columns:1fr}.profile-summary{position:static}.preference-grid{grid-template-columns:repeat(2,1fr)}.dimension-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:600px){.profile-page{padding:10px 12px 98px}.intelligence-card{padding:16px}.intelligence-card>.intelligence-head{align-items:flex-start}.intelligence-head>small{display:none}.persona-line{display:grid;gap:3px}.persona-line span{white-space:normal}.dimension-grid{grid-template-columns:1fr 1fr}.diagnosis-grid{grid-template-columns:1fr}.vip-preview{grid-template-columns:1fr auto}.vip-preview em{grid-column:1/-1;grid-row:2}.vip-preview a{grid-column:2;grid-row:1}.analysis-status{align-items:flex-start;flex-direction:column}.analysis-status ol{width:100%;flex-direction:column}.profile-form>section{padding:20px 16px}.form-grid{grid-template-columns:1fr}.span-2{grid-column:auto}.save-bar{padding:12px 16px;align-items:stretch;flex-direction:column}.save-bar .button{width:100%;min-width:0}.preference-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:900px){.profile-layout{grid-template-columns:1fr}.profile-summary{position:static}.preference-grid{grid-template-columns:repeat(2,1fr)}.structured-preferences{grid-template-columns:1fr 1fr}.value-priorities{grid-template-columns:1fr 1fr}.dimension-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.profile-page{padding:10px 12px 98px}.intelligence-card{padding:16px}.intelligence-card>.intelligence-head{align-items:flex-start}.intelligence-head>small{display:none}.persona-line{display:grid;gap:3px}.persona-line span{white-space:normal}.dimension-grid{grid-template-columns:1fr 1fr}.diagnosis-grid{grid-template-columns:1fr}.vip-preview{grid-template-columns:1fr auto}.vip-preview em{grid-column:1/-1;grid-row:2}.vip-preview a{grid-column:2;grid-row:1}.analysis-status{align-items:flex-start;flex-direction:column}.analysis-status ol{width:100%;flex-direction:column}.profile-form>section{padding:20px 16px}.form-grid,.structured-preferences{grid-template-columns:1fr}.value-priorities{grid-template-columns:1fr 1fr}.span-2{grid-column:auto}.save-bar{padding:12px 16px;align-items:stretch;flex-direction:column}.save-bar .button{width:100%;min-width:0}.preference-grid{grid-template-columns:1fr 1fr}}
 .profile-upgrade{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:15px;align-items:center;padding:22px 24px;border:1px solid color-mix(in srgb,var(--violet) 24%,var(--border));border-radius:var(--radius-lg);background:linear-gradient(120deg,var(--violet-soft),color-mix(in srgb,var(--surface) 92%,var(--primary-soft)));box-shadow:var(--shadow-sm)}
 .upgrade-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--violet);color:#fff}
 .profile-upgrade span{color:var(--violet);font-size:10px;font-weight:850;letter-spacing:.08em}.profile-upgrade h2{margin:2px 0 4px;font-size:17px}.profile-upgrade p{max-width:760px;margin:0;color:var(--text-secondary);font-size:11px;line-height:1.6}.profile-upgrade .button{white-space:nowrap}

@@ -59,6 +59,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'sources', component: SourceManagementPage, beforeEnter: requireSuperadmin },
     ],
   },
+  { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireSuperadmin },
   { path: '/jobs-next/applications', redirect: redirectWithState('/jobs-next/account/applications') },
   { path: '/jobs-next/admin', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },
   { path: '/jobs-next/admin/users', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },

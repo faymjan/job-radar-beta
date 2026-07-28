@@ -109,7 +109,7 @@ const submitPreference = (suggestion = '') => {
   if (message.length < 2 || chatMutation.isPending.value) return
   chatMutation.mutate(message)
 }
-const preferenceSuggestions = ['福利好、少加班', '杭州的产品或数据岗位', '优先央企国企，稳定一些']
+const preferenceSuggestions = ['福利好、少加班', '杭州的产品或数据岗位', '喜欢高频沟通和跨部门协调，风险偏好平衡']
 const recommendationGroups = [
   { value: '', label: '全部适合' },
   { value: 'today_new', label: '今日新增' },
@@ -192,7 +192,7 @@ const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止',
 const probabilityText = (estimate?: ProbabilityEstimate) => estimate?.available ? `${estimate.low}%–${estimate.high}%` : estimate?.message || '信息不足'
 const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')
 const readiness = computed(() => ({ ready: '已可开始推荐', improvable: '已可开始推荐', exploring: '低置信度探索中', insufficient: '补充学校和专业后可开始推荐' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))
-const dimensionLabel = (key: string) => ({ careerSuitability: '职业适合度', userIntent: '用户意愿度', feasibility: '现实可行性', jobMatch: '岗位匹配度', informationConfidence: '信息置信度' }[key] || key)
+const dimensionLabel = (key: string) => ({ careerSuitability: '职业适合度', userIntent: '用户意愿度', feasibility: '现实可行性', jobMatch: '岗位匹配度', confidence: '信息置信度' }[key] || key)
 const selectJob = (job: Job) => {
   if (matchMedia('(max-width: 900px)').matches) router.push(`/jobs-next/job/${encodeURIComponent(job.job_id)}`)
   else filters.value = { ...filters.value, selected: job.job_id }
@@ -272,7 +272,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
       </header>
       <div v-if="strategy.candidateDirections.length" class="direction-list">
         <article v-for="direction in strategy.candidateDirections" :key="direction.name">
-          <h3>{{ direction.name }}</h3>
+          <h3><span>{{ direction.priority }}</span>{{ direction.name }}</h3>
           <p><b>适合原因</b>{{ direction.suitability.join('；') }}</p>
           <p><b>可能不适合</b>{{ direction.risks.join('；') }}</p>
           <p><b>进入难度</b>{{ direction.difficulty }} · <b>建议提升</b>{{ direction.skillsToImprove.join('、') }}</p>
@@ -336,7 +336,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
                 <div class="evidence-line risk"><AlertTriangle :size="14" /><b>注意</b><span v-for="item in riskFacts(job)" :key="item">{{ item }}</span></div>
                 <div class="evidence-line action"><Compass :size="14" /><b>行动</b><span>{{ nextAction(job) }}</span></div>
                 <div v-if="job.match?.decision_dimensions" class="decision-dimensions">
-                  <span v-for="(dimension, key) in job.match.decision_dimensions" :key="key"><b>{{ dimensionLabel(String(key)) }}</b>{{ dimension.label }} {{ dimension.score }}%</span>
+                  <span v-for="(dimension, key) in job.match.decision_dimensions" :key="key" :title="dimension.explanation"><b>{{ dimensionLabel(String(key)) }}</b>{{ dimension.label }} {{ dimension.score }}%</span>
                 </div>
                 <div class="probability-summary">
                   <span>初筛 {{ probabilityText(job.match?.screening_estimate) }}</span>
@@ -370,7 +370,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .ai-concierge { margin-bottom: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--border)); border-radius: 12px; background: linear-gradient(112deg, color-mix(in srgb, var(--violet-soft) 66%, var(--surface)), var(--surface) 55%, color-mix(in srgb, var(--teal-soft) 54%, var(--surface))); box-shadow: var(--shadow-sm); }
 .career-discovery { margin: 0 0 9px; padding: 16px 18px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
 .career-discovery > header { display: flex; align-items: start; justify-content: space-between; gap: 18px; }.career-discovery header span { color: var(--teal); font-size: 10px; font-weight: 850; }.career-discovery h2 { margin: 3px 0; font-size: 17px; }.career-discovery p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.55; }.career-discovery header small { max-width: 210px; color: var(--teal); font-size: 11px; font-weight: 750; text-align: right; }
-.direction-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }.direction-list article { min-width: 0; padding: 11px; border-left: 3px solid var(--teal); background: var(--surface-subtle); }.direction-list h3 { margin: 0 0 7px; font-size: 13px; }.direction-list p { margin-top: 5px; font-size: 10px; }.direction-list b { margin-right: 5px; color: var(--text-primary); }.direction-list small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }.discovery-empty { margin: 12px 0 !important; }
+.direction-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }.direction-list article { min-width: 0; padding: 11px; border-left: 3px solid var(--teal); background: var(--surface-subtle); }.direction-list h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 13px; }.direction-list h3 span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--teal-soft); font-size: 10px; }.direction-list p { margin-top: 5px; font-size: 10px; }.direction-list b { margin-right: 5px; color: var(--text-primary); }.direction-list small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }.discovery-empty { margin: 12px 0 !important; }
 .career-discovery footer { display: flex; flex-wrap: wrap; gap: 8px; }.career-discovery footer button { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); font-size: 11px; font-weight: 750; }.career-discovery footer button.active { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
 .decision-dimensions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }.decision-dimensions span { padding: 2px 5px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 9px; }.decision-dimensions b { margin-right: 3px; color: var(--text-secondary); }
 .ai-concierge > header { min-height: 58px; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 11px; }
