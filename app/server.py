@@ -147,7 +147,11 @@ def _company_public(company):
     # representation as every other job seeker.
     for key in ("public_quality_status", "public_quality_reasons",
                 "public_quality_rule_version", "public_quality_evidence",
-                "public_quality_updated_at", "mapping_status", "employer_status"):
+                "public_quality_updated_at", "public_tier", "public_tier_reasons",
+                "public_tier_evidence", "public_tier_rule_version",
+                "public_tier_updated_at", "profile_completeness_score",
+                "source_reliability_score", "brand_priority", "mapping_status",
+                "employer_status"):
         out.pop(key, None)
     # Keep the historical fields for existing clients, while exposing one
     # backend-owned vocabulary for the public Vue/API contract.  Empty facts

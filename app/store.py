@@ -399,6 +399,13 @@ def init_db():
         ("public_quality_rule_version", "TEXT NOT NULL DEFAULT 'unassessed'"),
         ("public_quality_evidence", "TEXT NOT NULL DEFAULT '{}'"),
         ("public_quality_updated_at", "TEXT"),
+        ("public_tier", "TEXT NOT NULL DEFAULT 'Q'"),
+        ("public_tier_reasons", "TEXT NOT NULL DEFAULT '[]'"),
+        ("public_tier_evidence", "TEXT NOT NULL DEFAULT '{}'"),
+        ("public_tier_rule_version", "TEXT NOT NULL DEFAULT 'unassessed'"),
+        ("public_tier_updated_at", "TEXT"),
+        ("profile_completeness_score", "REAL NOT NULL DEFAULT 0"),
+        ("source_reliability_score", "REAL NOT NULL DEFAULT 0"),
     ):
         try:
             c.execute(f"ALTER TABLE employer_entities ADD COLUMN {col} {ctype}")
@@ -433,6 +440,53 @@ def init_db():
         )""")
         c.execute("""CREATE INDEX IF NOT EXISTS idx_employer_public_quality_audit_entity
                      ON employer_public_quality_audit(employer_id,created_at DESC)""")
+        c.execute("""CREATE INDEX IF NOT EXISTS idx_employer_public_tier
+                     ON employer_entities(public_tier,source_reliability_score DESC,
+                         profile_completeness_score DESC,canonical_name,employer_id)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS company_public_tier_audit (
+          audit_id TEXT PRIMARY KEY,
+          employer_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          before_json TEXT NOT NULL,
+          after_json TEXT NOT NULL,
+          reason_codes TEXT NOT NULL DEFAULT '[]',
+          rule_version TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+        )""")
+        c.execute("""CREATE INDEX IF NOT EXISTS idx_company_public_tier_audit_entity
+                     ON company_public_tier_audit(employer_id,created_at DESC,audit_id)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS company_field_evidence (
+          evidence_id TEXT PRIMARY KEY,
+          company_key TEXT NOT NULL,
+          field_name TEXT NOT NULL,
+          field_value TEXT NOT NULL,
+          source_type TEXT NOT NULL,
+          source_ref TEXT NOT NULL,
+          confidence REAL NOT NULL,
+          verification_status TEXT NOT NULL,
+          verified_at TEXT NOT NULL,
+          rule_version TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE(company_key,field_name,rule_version),
+          FOREIGN KEY(company_key) REFERENCES employer_entities(employer_id)
+        )""")
+        c.execute("""CREATE INDEX IF NOT EXISTS idx_company_field_evidence_lookup
+                     ON company_field_evidence(company_key,field_name,verified_at DESC)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS company_brand_priorities (
+          company_key TEXT PRIMARY KEY,
+          priority INTEGER NOT NULL DEFAULT 0,
+          rationale TEXT NOT NULL,
+          source TEXT NOT NULL,
+          verified_by TEXT NOT NULL,
+          verified_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY(company_key) REFERENCES employer_entities(employer_id)
+        )""")
+        c.execute("""CREATE INDEX IF NOT EXISTS idx_company_brand_priority
+                     ON company_brand_priorities(priority DESC,company_key)""")
     except Exception:
         pass
     for statement in (
@@ -5858,9 +5912,17 @@ def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="
         return predicates
     location_ready = _company_location_ready_predicate(alias)
     recruitment_ready = _company_recruitment_region_ready_predicate(alias)
-    predicates.append("(" + location_ready + " OR (COALESCE("
-                      + str(jobs_alias).strip() + ".active_job_count,0)>0 AND "
-                      + recruitment_ready + "))")
+    legacy_gate = ("(" + location_ready + " OR (COALESCE("
+                   + str(jobs_alias).strip() + ".active_job_count,0)>0 AND "
+                   + recruitment_ready + "))")
+    tier_gate = (
+        "(" + str(alias).strip() + ".public_tier_rule_version='"
+        + company_public_quality.TIER_RULE_VERSION + "' AND "
+        + str(alias).strip() + ".public_tier IN ('A','B','C'))")
+    predicates.append("(" + tier_gate + " OR ("
+                      + str(alias).strip() + ".public_tier_rule_version<>'"
+                      + company_public_quality.TIER_RULE_VERSION + "' AND "
+                      + legacy_gate + "))")
     return predicates
 
 
@@ -6090,17 +6152,26 @@ def get_company_catalog_stats(hybrid=False):
           AND e.public_quality_status='PUBLIC_READY'
           AND e.public_quality_rule_version=?""",
         (company_public_quality.RULE_VERSION,)).fetchone()[0]
-    c.close()
     result = {key: int(value or 0) for key, value in dict(row).items()}
     metric_values = {key: int(value or 0) for key, value in dict(metrics).items()}
-    beta_public_total = (
-        metric_values["company_location_ready_total"]
-        + metric_values["recruitment_region_ready_total"]
-    )
+    beta_public_total = int(dict(row).get("total_employers") or 0)
+    tier_metrics = c.execute("""SELECT
+        SUM(CASE WHEN public_tier_rule_version=? AND public_tier='A' THEN 1 ELSE 0 END) tier_a_total,
+        SUM(CASE WHEN public_tier_rule_version=? AND public_tier='B' THEN 1 ELSE 0 END) tier_b_total,
+        SUM(CASE WHEN public_tier_rule_version=? AND public_tier='C' THEN 1 ELSE 0 END) tier_c_total,
+        SUM(CASE WHEN public_tier_rule_version=? AND public_tier='Q' THEN 1 ELSE 0 END) tier_q_total
+        FROM employer_entities""", (company_public_quality.TIER_RULE_VERSION,) * 4).fetchone()
+    tier_values = {key: int(value or 0) for key, value in dict(tier_metrics).items()}
+    c.close()
     result.update({
         "canonical_total": int(canonical_total or 0),
         **metric_values,
         "beta_public_total": beta_public_total,
+        "public_company_total": beta_public_total,
+        "high_quality_company_total": (
+            tier_values["tier_a_total"] + tier_values["tier_b_total"]
+            if sum(tier_values.values()) else beta_public_total),
+        **tier_values,
         "public_ready_total": int(public_ready_total or 0),
         "public_quality_enforced": bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
     })
@@ -6109,14 +6180,14 @@ def get_company_catalog_stats(hybrid=False):
 
 def get_cached_company_catalog_stats(hybrid=False):
     return _cached_catalog_aggregate(
-        "company_catalog_stats:beta-location-v1:" + company_public_quality.RULE_VERSION,
+        "company_catalog_stats:public-tier-v1:" + company_public_quality.TIER_RULE_VERSION,
         hybrid, get_company_catalog_stats)
 
 
 def peek_cached_company_catalog_stats(hybrid=False):
     """Read a company summary for a page response without rebuilding Hybrid jobs."""
     return _cached_catalog_aggregate(
-        "company_catalog_stats:beta-location-v1:" + company_public_quality.RULE_VERSION,
+        "company_catalog_stats:public-tier-v1:" + company_public_quality.TIER_RULE_VERSION,
         hybrid, get_company_catalog_stats,
         allow_stale=True, recompute=False)
 

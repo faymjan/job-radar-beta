@@ -16,6 +16,8 @@ import unicodedata
 
 
 RULE_VERSION = "company-public-v2"
+TIER_RULE_VERSION = "company-tier-v1"
+PUBLIC_TIERS = ("A", "B", "C", "Q")
 PUBLIC_READY = "PUBLIC_READY"
 QUALITY_STATUSES = (
     PUBLIC_READY,
@@ -371,4 +373,369 @@ def backfill(connection, execute=False, now="", bump_generation=None):
             1 for item in changes if item["before"]["canonical_name"] != item["after"]["canonical_name"]),
         "changes": changes,
         "assessments": assessments,
+    }
+
+
+def _json_dump(value):
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        default=str)
+
+
+def _same_backfill_value(key, left, right):
+    if key in ("profile_completeness_score", "source_reliability_score"):
+        return float(left or 0) == float(right or 0)
+    return str(left or "") == str(right or "")
+
+
+def _by_id(connection, sql, key="employer_id", params=()):
+    return {row[key]: dict(row) for row in connection.execute(sql, params).fetchall()}
+
+
+def assess_public_tiers(connection):
+    """Classify every canonical employer using only stored, traceable evidence."""
+    entities, legacy = assess_all(connection)
+    legacy_by_id = {item["employer_id"]: item for item in legacy}
+    assets = _by_id(connection, "SELECT * FROM company_source_assets", "company_id")
+    summaries = _by_id(connection, "SELECT * FROM company_public_summaries", "company_key")
+    registry = _by_id(connection, """SELECT company_id,
+        COUNT(*) AS source_count,
+        SUM(CASE WHEN review_status='verified' THEN 1 ELSE 0 END) AS verified_count,
+        SUM(CASE WHEN review_status='verified' AND TRIM(COALESCE(ats_type,''))<>''
+                 THEN 1 ELSE 0 END) AS verified_ats_count,
+        MAX(verified_at) AS verified_at
+      FROM company_source_registry GROUP BY company_id""", "company_id")
+    raw_jobs = _by_id(connection, """SELECT company_key(company) AS employer_id,
+        COUNT(*) AS job_count,
+        SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                  NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_job_count,
+        MAX(last_change_at) AS last_change_at
+      FROM jobs WHERE TRIM(COALESCE(company,''))<>'' GROUP BY company_key(company)""")
+    source_facts = _by_id(connection, """SELECT company_key(company) AS employer_id,
+        COUNT(*) AS source_record_count,
+        COUNT(DISTINCT NULLIF(TRIM(industry),'')) AS industry_value_count,
+        MIN(NULLIF(TRIM(industry),'')) AS deterministic_industry,
+        COUNT(DISTINCT NULLIF(TRIM(company_nature),'')) AS nature_value_count,
+        MIN(NULLIF(TRIM(company_nature),'')) AS deterministic_nature,
+        MAX(last_seen_at) AS last_seen_at
+      FROM job_source_records WHERE TRIM(COALESCE(company,''))<>''
+      GROUP BY company_key(company)""")
+    alias_counts = _by_id(connection, """SELECT employer_id,COUNT(*) AS alias_count
+      FROM employer_aliases GROUP BY employer_id""")
+
+    results = []
+    for entity in entities:
+        employer_id = entity["employer_id"]
+        old = legacy_by_id[employer_id]
+        asset = assets.get(employer_id, {})
+        summary = summaries.get(employer_id, {})
+        official = registry.get(employer_id, {})
+        jobs = raw_jobs.get(employer_id, {})
+        facts = source_facts.get(employer_id, {})
+        active_jobs = int(jobs.get("active_job_count") or 0)
+        identity_evidence = bool(
+            asset.get("identity_status") == "source_backed"
+            or int(facts.get("source_record_count") or 0) > 0
+            or int(alias_counts.get(employer_id, {}).get("alias_count") or 0) > 0)
+        verified_official = bool(
+            int(official.get("verified_count") or 0) > 0
+            or asset.get("official_source_status") == "verified")
+        source_candidate = bool(
+            verified_official
+            or asset.get("official_source_status") in (
+                "ats_candidate", "link_candidate"))
+        real_summary = bool(
+            normalize_text(summary.get("summary_text"))
+            and summary.get("summary_source") != "verified_catalog_facts")
+        invalid = old["status"] in (
+            "INVALID_PLACEHOLDER", "IDENTITY_CONFLICT", "DISABLED")
+        if invalid or not old["name_ready"] or not identity_evidence:
+            tier = "Q"
+        elif (active_jobs > 0 and old["location_ready"] and real_summary
+              and verified_official):
+            tier = "A"
+        elif active_jobs > 0:
+            tier = "B"
+        else:
+            tier = "C"
+
+        reasons = []
+        if tier == "Q":
+            if old["status"] == "IDENTITY_CONFLICT":
+                reasons.append("CONFIRMED_IDENTITY_CONFLICT")
+            if old["status"] == "INVALID_PLACEHOLDER":
+                reasons.append("INVALID_OR_TECHNICAL_NAME")
+            if old["status"] == "DISABLED":
+                reasons.append("ENTITY_DISABLED")
+            if not identity_evidence:
+                reasons.append("IDENTITY_EVIDENCE_MISSING")
+        else:
+            reasons.append("IDENTITY_SOURCE_BACKED")
+            reasons.append("ACTIVE_RECRUITMENT_EVIDENCE" if active_jobs else "NO_CURRENT_JOB")
+            if not old["location_ready"]:
+                reasons.append("COMPANY_LOCATION_UNVERIFIED")
+            if not real_summary:
+                reasons.append("COMPANY_INTRODUCTION_PENDING")
+            reasons.append(
+                "OFFICIAL_SOURCE_VERIFIED" if verified_official
+                else "SOURCE_RECORD_EVIDENCE")
+
+        industry = normalize_text(entity.get("industry"))
+        ownership = normalize_text(entity.get("ownership_type"))
+        repairs = {}
+        if (tier != "Q" and not industry
+                and int(facts.get("industry_value_count") or 0) == 1
+                and normalize_text(facts.get("deterministic_industry"))):
+            repairs["industry"] = normalize_text(facts["deterministic_industry"])
+            industry = repairs["industry"]
+        if (tier != "Q" and not ownership
+                and int(facts.get("nature_value_count") or 0) == 1
+                and normalize_text(facts.get("deterministic_nature"))):
+            repairs["ownership_type"] = normalize_text(facts["deterministic_nature"])
+            ownership = repairs["ownership_type"]
+
+        completeness = (
+            (25 if old["name_ready"] else 0)
+            + (20 if old["location_ready"] else 0)
+            + (20 if real_summary else 0)
+            + (10 if industry else 0)
+            + (10 if ownership else 0)
+            + (10 if source_candidate else 0)
+            + (5 if active_jobs else 0)
+        )
+        if verified_official:
+            reliability = 100
+        elif source_candidate:
+            reliability = 80
+        elif identity_evidence:
+            reliability = 60
+        else:
+            reliability = 0
+        last_verified = max(filter(None, (
+            normalize_text(official.get("verified_at")),
+            normalize_text(summary.get("last_verified_at")),
+            normalize_text(asset.get("last_seen_at")),
+            normalize_text(facts.get("last_seen_at")),
+            normalize_text(entity.get("public_quality_updated_at")),
+        )), default="")
+        evidence = {
+            "identity": {
+                "status": "SOURCE_BACKED" if identity_evidence else "UNSUPPORTED",
+                "sourceRecordCount": int(facts.get("source_record_count") or 0),
+                "aliasCount": int(alias_counts.get(employer_id, {}).get("alias_count") or 0),
+            },
+            "officialSource": {
+                "status": "VERIFIED" if verified_official else (
+                    "CANDIDATE" if source_candidate else "SOURCE_RECORD_ONLY"),
+                "registeredSourceCount": int(official.get("source_count") or 0),
+                "verifiedSourceCount": int(official.get("verified_count") or 0),
+            },
+            "companyLocation": {
+                "verified": bool(old["location_ready"]),
+                "policy": "headquarters_or_registered_office_only",
+            },
+            "introduction": {
+                "verified": real_summary,
+                "source": summary.get("summary_source") or "",
+            },
+            "jobs": {
+                "currentCount": active_jobs,
+                "recordCount": int(jobs.get("job_count") or 0),
+                "lastChangedAt": normalize_text(jobs.get("last_change_at")),
+            },
+            "lastVerifiedAt": last_verified,
+        }
+        results.append({
+            "employer_id": employer_id,
+            "tier": tier,
+            "reasons": sorted(set(reasons)),
+            "evidence": evidence,
+            "profile_completeness_score": completeness,
+            "source_reliability_score": reliability,
+            "repairs": repairs,
+        })
+    return results
+
+
+def _tier_audit_id(employer_id, action, before, after):
+    payload = _json_dump([
+        employer_id, action, before, after, TIER_RULE_VERSION])
+    return "cpta_" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def _field_evidence_id(employer_id, field_name, value):
+    payload = _json_dump([employer_id, field_name, value, TIER_RULE_VERSION])
+    return "cfe_" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def backfill_public_tiers(connection, execute=False, now="", bump_generation=None):
+    """Backfill tiers and deterministic source fields with idempotent lineage."""
+    assessments = assess_public_tiers(connection)
+    entities = _by_id(connection, "SELECT * FROM employer_entities")
+    changes = []
+    repair_count = 0
+    try:
+        if execute:
+            connection.execute("BEGIN IMMEDIATE")
+        for item in assessments:
+            entity = entities[item["employer_id"]]
+            before = {
+                "public_tier": entity.get("public_tier"),
+                "public_tier_reasons": entity.get("public_tier_reasons"),
+                "public_tier_evidence": entity.get("public_tier_evidence"),
+                "public_tier_rule_version": entity.get("public_tier_rule_version"),
+                "profile_completeness_score": entity.get("profile_completeness_score"),
+                "source_reliability_score": entity.get("source_reliability_score"),
+                "industry": entity.get("industry"),
+                "ownership_type": entity.get("ownership_type"),
+            }
+            after = {
+                "public_tier": item["tier"],
+                "public_tier_reasons": _json_dump(item["reasons"]),
+                "public_tier_evidence": _json_dump(item["evidence"]),
+                "public_tier_rule_version": TIER_RULE_VERSION,
+                "profile_completeness_score": item["profile_completeness_score"],
+                "source_reliability_score": item["source_reliability_score"],
+                "industry": item["repairs"].get("industry", entity.get("industry")),
+                "ownership_type": item["repairs"].get(
+                    "ownership_type", entity.get("ownership_type")),
+            }
+            changed = any(
+                not _same_backfill_value(key, before.get(key), after.get(key))
+                for key in after)
+            if changed:
+                changes.append({**item, "before": before, "after": after})
+            repair_count += len(item["repairs"])
+            if not execute or not changed:
+                continue
+            connection.execute("""UPDATE employer_entities SET
+                public_tier=?,public_tier_reasons=?,public_tier_evidence=?,
+                public_tier_rule_version=?,public_tier_updated_at=?,
+                profile_completeness_score=?,source_reliability_score=?,
+                industry=?,ownership_type=?,updated_at=? WHERE employer_id=?""",
+                (after["public_tier"], after["public_tier_reasons"],
+                 after["public_tier_evidence"], TIER_RULE_VERSION, now,
+                 after["profile_completeness_score"],
+                 after["source_reliability_score"], after["industry"],
+                 after["ownership_type"], now, item["employer_id"]))
+            audit_id = _tier_audit_id(
+                item["employer_id"], "TIER_BACKFILL", before, after)
+            connection.execute("""INSERT INTO company_public_tier_audit(
+                audit_id,employer_id,action,before_json,after_json,reason_codes,
+                rule_version,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT DO NOTHING""",
+                (audit_id, item["employer_id"], "TIER_BACKFILL",
+                 _json_dump(before), _json_dump(after),
+                 _json_dump(item["reasons"]), TIER_RULE_VERSION,
+                 "company_tier_backfill", now))
+            for field_name, value in item["repairs"].items():
+                evidence_id = _field_evidence_id(
+                    item["employer_id"], field_name, value)
+                connection.execute("""INSERT INTO company_field_evidence(
+                    evidence_id,company_key,field_name,field_value,source_type,
+                    source_ref,confidence,verification_status,verified_at,
+                    rule_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(company_key,field_name,rule_version) DO UPDATE SET
+                      field_value=excluded.field_value,source_ref=excluded.source_ref,
+                      confidence=excluded.confidence,
+                      verification_status=excluded.verification_status,
+                      verified_at=excluded.verified_at""",
+                    (evidence_id, item["employer_id"], field_name, value,
+                     "RAW_RECRUITMENT_CONSENSUS", "job_source_records",
+                     0.8, "SOURCE_BACKED", now, TIER_RULE_VERSION, now))
+        if execute:
+            from company_brand_priorities import PRIORITIES, RULE_VERSION as brand_version
+            for company_name, (priority, rationale) in PRIORITIES.items():
+                connection.execute("""INSERT INTO company_brand_priorities(
+                    company_key,priority,rationale,source,verified_by,verified_at,
+                    created_at,updated_at)
+                  SELECT employer_id,?,?,?,?,?,?,? FROM employer_entities
+                   WHERE canonical_name=?
+                  ON CONFLICT(company_key) DO UPDATE SET
+                    priority=excluded.priority,rationale=excluded.rationale,
+                    verified_by=excluded.verified_by,verified_at=excluded.verified_at,
+                    updated_at=excluded.updated_at
+                  WHERE company_brand_priorities.source=excluded.source""",
+                    (priority, rationale, brand_version, "launch_product_review",
+                     now, now, now, company_name))
+            if changes and bump_generation:
+                bump_generation(connection)
+            connection.commit()
+    except Exception:
+        if execute:
+            connection.rollback()
+        raise
+    tiers = collections.Counter(item["tier"] for item in assessments)
+    return {
+        "ruleVersion": TIER_RULE_VERSION,
+        "executed": bool(execute),
+        "canonicalTotal": len(assessments),
+        "publicTotal": sum(tiers.get(tier, 0) for tier in ("A", "B", "C")),
+        "highQualityTotal": tiers.get("A", 0) + tiers.get("B", 0),
+        "tierCounts": dict(sorted(tiers.items())),
+        "changedTotal": len(changes),
+        "deterministicFieldRepairTotal": repair_count,
+        "changes": changes,
+        "assessments": assessments,
+    }
+
+
+def rollback_public_tiers(connection, execute=False, now="", bump_generation=None):
+    """Restore the earliest pre-v1 values and remove v1 field/brand evidence."""
+    rows = connection.execute("""SELECT employer_id,before_json
+        FROM company_public_tier_audit
+       WHERE action='TIER_BACKFILL' AND rule_version=?
+       ORDER BY created_at,audit_id""", (TIER_RULE_VERSION,)).fetchall()
+    earliest = {}
+    for row in rows:
+        earliest.setdefault(row["employer_id"], json.loads(row["before_json"]))
+    changed = 0
+    try:
+        if execute:
+            connection.execute("BEGIN IMMEDIATE")
+        for employer_id, before in earliest.items():
+            current = connection.execute("""SELECT public_tier,public_tier_reasons,
+                public_tier_evidence,public_tier_rule_version,
+                profile_completeness_score,source_reliability_score,industry,
+                ownership_type FROM employer_entities WHERE employer_id=?""",
+                (employer_id,)).fetchone()
+            if not current:
+                continue
+            if all(_same_backfill_value(key, current[key], before.get(key))
+                   for key in before):
+                continue
+            changed += 1
+            if execute:
+                connection.execute("""UPDATE employer_entities SET
+                    public_tier=?,public_tier_reasons=?,public_tier_evidence=?,
+                    public_tier_rule_version=?,public_tier_updated_at=?,
+                    profile_completeness_score=?,source_reliability_score=?,
+                    industry=?,ownership_type=?,updated_at=? WHERE employer_id=?""",
+                    (before.get("public_tier") or "Q",
+                     before.get("public_tier_reasons") or "[]",
+                     before.get("public_tier_evidence") or "{}",
+                     before.get("public_tier_rule_version") or "unassessed", now,
+                     before.get("profile_completeness_score") or 0,
+                     before.get("source_reliability_score") or 0,
+                     before.get("industry"), before.get("ownership_type"), now,
+                     employer_id))
+        if execute:
+            connection.execute(
+                "DELETE FROM company_field_evidence WHERE rule_version=?",
+                (TIER_RULE_VERSION,))
+            connection.execute(
+                "DELETE FROM company_brand_priorities WHERE source=?",
+                ("curated-launch-v1",))
+            if changed and bump_generation:
+                bump_generation(connection)
+            connection.commit()
+    except Exception:
+        if execute:
+            connection.rollback()
+        raise
+    return {
+        "ruleVersion": TIER_RULE_VERSION,
+        "executed": bool(execute),
+        "auditedEmployerTotal": len(earliest),
+        "changedTotal": changed,
     }
