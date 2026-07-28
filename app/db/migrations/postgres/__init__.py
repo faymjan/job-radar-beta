@@ -14,4 +14,5 @@ MIGRATIONS = (
     "v0012_graduate_eligibility_v2",
     "v0013_profile_productization",
     "v0014_recommendation_workflow",
+    "v0015_company_public_summaries",
 )

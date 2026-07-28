@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Public job filters keep OR semantics, quality order, and stable pagination."""
+
+import datetime
+import os
+import shutil
+import sys
+import tempfile
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, "app")
+
+
+def main():
+    data_dir = tempfile.mkdtemp(prefix="jobradar-public-filters-")
+    os.environ.update({
+        "DATABASE_BACKEND": "sqlite",
+        "DATABASE_URL": "",
+        "JOBRADAR_DATA_DIR": data_dir,
+        "SESSION_SECRET": "public-filter-session-secret",
+        "SIGN_SECRET": "public-filter-sign-secret",
+        "CSRF_SECRET": "public-filter-csrf-secret",
+        "SYNC_SECRET": "public-filter-sync-secret",
+        "SECURE_COOKIE": "0",
+    })
+    sys.path.insert(0, APP)
+    import graduate_eligibility
+    import store
+
+    try:
+        store.init_db()
+        common = {
+            "company": "筛选测试公司",
+            "industry": "互联网",
+            "company_nature": "民营企业",
+            "batch": "校招",
+            "deadline_status": "OPEN",
+            "deadline_at": "2027-12-31T23:59:59+08:00",
+            "sources": ["official-careers"],
+        }
+        jobs = [
+            {
+                **common,
+                "job_id": "filter-beijing-old",
+                "position": "运营专员",
+                "location": "北京",
+                "batch": "社会招聘",
+                "requirements": "面向往届生，有运营经验",
+                "apply_url": "https://example.test/beijing",
+            },
+            {
+                **common,
+                "job_id": "filter-hangzhou-remote",
+                "position": "远程产品实习生",
+                "location": "杭州 / 远程",
+                "batch": "实习",
+                "requirements": "面向在校生，可远程办公",
+                "apply_url": "https://example.test/hangzhou",
+            },
+            {
+                **common,
+                "job_id": "filter-shanghai-complete",
+                "position": "数据分析师",
+                "location": "上海",
+                "requirements": "面向 2027 届应届生，负责业务数据分析",
+                "apply_url": "https://example.test/shanghai",
+            },
+            {
+                **common,
+                "job_id": "filter-shenzhen-incomplete",
+                "position": "用户研究员",
+                "location": "深圳",
+                "requirements": "负责用户研究",
+                "apply_url": "",
+            },
+        ]
+        for job in jobs:
+            assert store.upsert_job(job) == "new"
+        graduate_eligibility.classify_all()
+
+        connection = store.conn()
+        old = (datetime.datetime.now(datetime.timezone.utc)
+               - datetime.timedelta(days=400)).isoformat()
+        same = store.now_iso()
+        connection.execute(
+            "UPDATE jobs SET last_change_at=? WHERE job_id=?",
+            (old, "filter-beijing-old"),
+        )
+        connection.execute(
+            "UPDATE jobs SET last_change_at=? WHERE job_id IN (?,?)",
+            (same, "filter-shanghai-complete", "filter-shenzhen-incomplete"),
+        )
+        connection.commit()
+        connection.close()
+
+        selected, total, _, _ = store.search_job_opportunities(
+            {"location": "上海,杭州"}, page=1, page_size=20)
+        assert total == 2
+        assert {item["job_id"] for item in selected} == {
+            "filter-shanghai-complete", "filter-hangzhou-remote"}
+
+        remote, total, _, _ = store.search_job_opportunities(
+            {"remote": "true"}, page=1, page_size=20)
+        assert total == 1 and remote[0]["job_id"] == "filter-hangzhou-remote"
+
+        students, total, _, _ = store.search_job_opportunities(
+            {"audience": "student"}, page=1, page_size=20)
+        assert total == 1 and students[0]["job_id"] == "filter-hangzhou-remote", (
+            total, [(item["job_id"], item["qualification_status"],
+                     item["accepts_current_students"]) for item in students])
+        previous, total, _, _ = store.search_job_opportunities(
+            {"audience": "previous"}, page=1, page_size=20)
+        assert total == 1 and previous[0]["job_id"] == "filter-beijing-old"
+
+        recent, total, _, _ = store.search_job_opportunities(
+            {"updated": "30"}, page=1, page_size=20)
+        assert total == 3
+        assert "filter-beijing-old" not in {item["job_id"] for item in recent}
+
+        complete, total, _, _ = store.search_job_opportunities(
+            {"sort": "complete"}, page=1, page_size=20)
+        assert total == 4
+        assert complete[-1]["job_id"] == "filter-shenzhen-incomplete"
+        assert int(complete[0]["information_completeness"]) > int(
+            complete[-1]["information_completeness"])
+        assert all(0 <= int(item["information_completeness"]) <= 100
+                   for item in complete)
+        assert all(item["source_reliability"] in (
+            "verified_source", "source_traceable") for item in complete)
+        assert next(item for item in complete
+                    if item["job_id"] == "filter-shenzhen-incomplete")[
+                        "direct_apply_available"] == 0
+
+        first_run = [item["job_id"] for item in store.search_job_opportunities(
+            {"sort": "complete"}, page=1, page_size=2)[0]]
+        second_run = [item["job_id"] for item in store.search_job_opportunities(
+            {"sort": "complete"}, page=1, page_size=2)[0]]
+        next_page = [item["job_id"] for item in store.search_job_opportunities(
+            {"sort": "complete"}, page=2, page_size=2)[0]]
+        assert first_run == second_run
+        assert len(set(first_run + next_page)) == 4
+
+        print("public catalog filters: PASS")
+        return 0
+    finally:
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -740,6 +740,8 @@ class Handler(BaseHTTPRequestHandler):
                         uid, keyword=q.get("keyword", [""])[0],
                         industry=q.get("industry", [""])[0],
                         company_nature=q.get("companyNature", [""])[0],
+                        company_location=q.get("companyLocation", [""])[0],
+                        recruitment_region=q.get("recruitmentRegion", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         page=page, page_size=page_size, sort=q.get("sort", ["name"])[0],
                         status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
@@ -764,6 +766,8 @@ class Handler(BaseHTTPRequestHandler):
                             hybrid=hybrid_enabled)
                         payload.setdefault("aggregateFreshness", {})["summary"] = freshness
                     return _send_json(self, 200, payload)
+                if u.path == "/api/v2/company-filters":
+                    return _send_json(self, 200, store.get_company_filter_facets())
                 if u.path == "/api/v2/company-catalog-stats":
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
@@ -875,7 +879,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
                     page_size = max(1, min(req_ps, config.ABUSE_PAGE_SIZE))
                     filter_keys = ["keyword","company","location","position","industry","company_nature","batch","jiebie",
-                                   "salary","education","employment_type","deadline_status","sort","app_status","record_kind"]
+                                   "salary","education","employment_type","experience","remote","audience","updated",
+                                   "deadline_status","sort","app_status","record_kind"]
                     if is_vip: filter_keys.append("rec_level")
                     if is_admin: filter_keys.append("source")
                     filters = {k: q.get(k, [""])[0] for k in filter_keys}

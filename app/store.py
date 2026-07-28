@@ -202,6 +202,7 @@ def init_db():
             raise
         finally:
             postgres_connection.close()
+        refresh_company_public_summaries()
         return
     c = conn()
     # SQLite remains server-local and is written only through this process/API.
@@ -329,6 +330,21 @@ def init_db():
     )""")
     c.execute("""CREATE INDEX IF NOT EXISTS idx_profile_analysis_status
                  ON profile_analysis_jobs(status,updated_at,user_id)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS company_public_summaries (
+      company_key TEXT PRIMARY KEY,
+      summary_text TEXT NOT NULL,
+      summary_source TEXT NOT NULL,
+      source_url TEXT,
+      source_record TEXT,
+      generated_at TEXT NOT NULL,
+      confidence REAL NOT NULL DEFAULT 0,
+      generated_by_ai INTEGER NOT NULL DEFAULT 0,
+      verification_status TEXT NOT NULL DEFAULT 'SOURCE_BACKED',
+      last_verified_at TEXT,
+      FOREIGN KEY(company_key) REFERENCES employer_entities(employer_id)
+    )""")
+    c.execute("""CREATE INDEX IF NOT EXISTS idx_company_public_summaries_source
+                 ON company_public_summaries(summary_source,generated_at DESC,company_key)""")
     for col, ctype in (("deadline_raw", "TEXT"), ("deadline_evidence", "TEXT"),
                        ("recruit_status", "TEXT"), ("job_collection", "INTEGER DEFAULT 0"),
                        ("record_kind", "TEXT DEFAULT 'unresolved'"),
@@ -635,6 +651,7 @@ def init_db():
     c.execute("""INSERT INTO system_meta(key,value) VALUES('model_version',?)
                  ON CONFLICT(key) DO NOTHING""", (config.MODEL_VERSION,))
     c.commit(); c.close()
+    refresh_company_public_summaries()
 
 def set_meta(key, value):
     c = conn()
@@ -5007,9 +5024,15 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
         where.append("company_key(opp.company)=?")
         params.append(str(filters["_company_exact"]))
     if filters.get("location"):
-        where.append("(opp.location LIKE ? OR t.location_zh LIKE ?)")
-        value = "%" + filters["location"] + "%"
-        params += [value, value]
+        locations = [value.strip() for value in re.split(
+            r"[,，、;；|｜]+", str(filters["location"])) if value.strip()]
+        if locations:
+            clauses = []
+            for location in locations[:20]:
+                clauses.append("(opp.location LIKE ? OR t.location_zh LIKE ?)")
+                value = "%" + location + "%"
+                params += [value, value]
+            where.append("(" + " OR ".join(clauses) + ")")
     if filters.get("position"):
         value = "%" + filters["position"] + "%"
         where.append("(opp.position LIKE ? OR opp.industry LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
@@ -5028,6 +5051,28 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
         where.append("e.education_text LIKE ?"); params.append("%" + filters["education"] + "%")
     if filters.get("employment_type"):
         where.append("e.employment_type LIKE ?"); params.append("%" + filters["employment_type"] + "%")
+    if filters.get("experience"):
+        where.append("e.experience_text LIKE ?"); params.append("%" + filters["experience"] + "%")
+    if str(filters.get("remote") or "").lower() in ("1", "true", "yes", "remote"):
+        where.append("(opp.location LIKE '%远程%' OR LOWER(COALESCE(opp.location,'')) LIKE '%remote%' "
+                     "OR COALESCE(t.location_zh,'') LIKE '%远程%' OR COALESCE(e.description,opp.requirements,'') LIKE '%远程%' "
+                     "OR LOWER(COALESCE(e.description,opp.requirements,'')) LIKE '%remote%')")
+    audience_column = {
+        "student": "g.accepts_current_students",
+        "fresh": "g.accepts_fresh_graduates",
+        "previous": "g.accepts_past_graduates",
+    }.get(str(filters.get("audience") or ""))
+    if audience_column:
+        where.append("COALESCE(" + audience_column + ",0)=1")
+    if filters.get("updated"):
+        try:
+            updated_days = max(1, min(int(filters["updated"]), 365))
+            updated_from = (datetime.datetime.now(datetime.timezone.utc)
+                            - datetime.timedelta(days=updated_days)).isoformat()
+            where.append("COALESCE(opp.last_change_at,opp.first_seen_at,'')>=?")
+            params.append(updated_from)
+        except (TypeError, ValueError):
+            pass
     if filters.get("deadline_status"):
         values = [value.strip() for value in filters["deadline_status"].split(",") if value.strip()]
         if values:
@@ -5084,51 +5129,62 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
         COALESCE(g.eligibility_evidence,'{}') AS eligibility_evidence,
         COALESCE(g.eligibility_result,'UNKNOWN') AS eligibility_result,
         COALESCE(g.eligibility_reason,'') AS eligibility_reason"""
+    match_join = ""
+    from_params = []
+    if filters.get("_uid"):
+        match_join = " LEFT JOIN user_job_matches um ON um.user_id=? AND um.job_id=opp.root_job_id"
+        from_params.append(filters["_uid"])
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
         LEFT JOIN job_translations t ON t.job_id=opp.job_id
-        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id"""
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id""" + match_join
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
-    completeness_order = ",".join([
-        "CASE WHEN TRIM(COALESCE(opp.company,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(opp.industry,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(opp.company_nature,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(e.salary_text,''))<>'' THEN 0 ELSE 1 END",
-        "CASE WHEN TRIM(COALESCE(e.education_text,''))<>'' THEN 0 ELSE 1 END",
-    ])
     china_location_order = (
         "COALESCE(opp.location,'') ~ '[一-鿿]'"
         if db.database_backend(DB_PATH) == "postgresql"
         else "COALESCE(opp.location,'') GLOB '*[一-鿿]*'"
     )
+    completeness_score = "+".join([
+        "CASE WHEN TRIM(COALESCE(opp.company,'')) NOT IN ('','企业未公开') THEN 15 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 15 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(t.position_zh,''))<>'' OR COALESCE(opp.position,'') "
+        + ("~ '[一-鿿]'" if db.database_backend(DB_PATH) == "postgresql" else "GLOB '*[一-鿿]*'")
+        + " THEN 5 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 15 ELSE 0 END",
+        "CASE WHEN COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR COALESCE(g.audience_type,'UNCERTAIN') NOT IN ('UNCERTAIN','UNKNOWN') THEN 10 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 15 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 15 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.last_change_at,''))<>'' THEN 5 ELSE 0 END",
+        "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 5 ELSE 0 END",
+    ])
+    match_order = "COALESCE(um.overall_score,0) DESC," if filters.get("_uid") else ""
     sort_sql = {
         "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC,opp.job_id",
         "updated": "opp.last_change_at DESC,opp.job_id",
-        "complete": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
+        "complete": match_order + completeness_score + " DESC,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,opp.last_change_at DESC,CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END,opp.job_id",
         "company": "opp.company,opp.position,opp.job_id",
         # Within the same publication/quality tier, the stable job hash spreads
         # employers instead of filling the first page with one freshly-synced ATS
         # board.  This keeps pagination deterministic while still preserving the
         # explicit quality and deadline gates above it.
-        "recommended": completeness_order + ",CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.job_id,opp.last_change_at DESC",
+        "recommended": match_order + completeness_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
     }
     sql = (opportunity_cte + " SELECT opp.*," + enrichment_fields + "," +
-           translation_fields + "," + visibility_fields +
+           translation_fields + "," + visibility_fields + "," +
+           completeness_score + " AS information_completeness," +
+           "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability," +
+           "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 END AS direct_apply_available" +
            ",COUNT(*) OVER() AS __catalog_total" + from_sql + where_sql)
     sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["complete"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
-                     cte_params + params + [page_size, (page - 1) * page_size]).fetchall()
+                     cte_params + from_params + params + [page_size, (page - 1) * page_size]).fetchall()
     if rows:
         total = int(rows[0]["__catalog_total"] or 0)
     else:
         # An out-of-range page still reports the real total.  Normal page loads
         # avoid this second CTE entirely.
         total = c.execute(opportunity_cte + " SELECT COUNT(*)" + from_sql + where_sql,
-                          cte_params + params).fetchone()[0]
+                          cte_params + from_params + params).fetchone()[0]
     c.close()
     items = []
     for row in rows:
@@ -5753,9 +5809,84 @@ def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="
     return predicates
 
 
+def _company_summary_from_catalog_facts(item):
+    company = str(item.get("company") or item.get("canonical_name") or "").strip()
+    active_jobs = int(item.get("active_job_count") or item.get("job_count") or 0)
+    regions = public_contracts.normalize_regions(
+        item.get("recruitment_regions") or item.get("locations") or [])[:4]
+    location = str(item.get("company_location") or "").strip()
+    location_type = str(item.get("company_location_type") or item.get("location_type") or "")
+    if active_jobs:
+        text = f"目前有 {active_jobs} 个公开招聘岗位"
+        if regions:
+            text += "，招聘地区覆盖" + "、".join(regions)
+        text += "。"
+    elif location:
+        label = "注册地" if location_type == "REGISTERED_OFFICE" else "公司所在地"
+        text = f"公开资料显示{label}为{location}，当前暂无公开在招岗位。"
+    else:
+        text = f"{company}当前暂无公开在招岗位。" if company else "当前暂无公开在招岗位。"
+    evidence = {
+        "activeJobCount": active_jobs,
+        "recruitmentRegions": regions,
+        "companyLocation": location,
+        "companyLocationType": location_type,
+    }
+    return text, json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
+
+
+def refresh_company_public_summaries(limit=0):
+    """Cache deterministic summaries from public catalog facts; never overwrite sourced copy."""
+    c = conn()
+    public_where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
+    sql = _employer_catalog_cte(hybrid=False) + """ SELECT
+        e.employer_id AS company_key,e.canonical_name AS company,
+        COALESCE(jobs.active_job_count,0) AS active_job_count,
+        jobs.locations,jobs.last_updated,e.company_location,e.company_location_type,
+        e.company_location_verified_at,e.recruitment_regions
+        FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        WHERE """ + public_where + " ORDER BY e.employer_id"
+    params = []
+    if limit and int(limit) > 0:
+        sql += " LIMIT ?"
+        params.append(min(int(limit), 10000))
+    rows = c.execute(sql, params).fetchall()
+    ts = now_iso()
+    changed = 0
+    for row in rows:
+        item = dict(row)
+        stored_regions = public_contracts.normalize_regions(item.get("recruitment_regions"))
+        if not stored_regions:
+            stored_regions = public_contracts.normalize_regions(
+                [value.strip() for value in str(item.get("locations") or "").split(",")
+                 if value.strip()])
+        item["recruitment_regions"] = stored_regions
+        summary, evidence = _company_summary_from_catalog_facts(item)
+        last_verified = (item.get("company_location_verified_at")
+                         or item.get("last_updated") or ts)
+        result = c.execute("""INSERT INTO company_public_summaries(
+            company_key,summary_text,summary_source,source_url,source_record,
+            generated_at,confidence,generated_by_ai,verification_status,last_verified_at)
+            VALUES(?,?,'verified_catalog_facts',NULL,?,?,?,?, 'SOURCE_BACKED',?)
+            ON CONFLICT(company_key) DO UPDATE SET
+              summary_text=excluded.summary_text,source_record=excluded.source_record,
+              generated_at=excluded.generated_at,confidence=excluded.confidence,
+              generated_by_ai=excluded.generated_by_ai,
+              verification_status=excluded.verification_status,
+              last_verified_at=excluded.last_verified_at
+            WHERE company_public_summaries.summary_source='verified_catalog_facts'
+              AND company_public_summaries.source_record<>excluded.source_record""",
+            (item["company_key"], summary, evidence, ts, 0.9, False, last_verified))
+        changed += max(0, int(result.rowcount or 0))
+    c.commit(); c.close()
+    return {"processed": len(rows), "changed": changed,
+            "source": "verified_catalog_facts", "generatedByAi": False}
+
+
 def list_companies(uid, keyword="", industry="", company_nature="", watched_only=False,
                    page=1, page_size=24, sort="name", status="all", hybrid=False,
-                   include_non_public=False):
+                   include_non_public=False, company_location="", recruitment_region=""):
     """List every active canonical employer, including zero-job entities."""
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
     where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
@@ -5772,6 +5903,21 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     if company_nature:
         where.append(effective_nature + " LIKE ?")
         params.append("%" + str(company_nature).strip() + "%")
+    if company_location:
+        values = [value.strip() for value in re.split(
+            r"[,，、;；|｜]+", str(company_location)) if value.strip()][:20]
+        if values:
+            where.append("(" + " OR ".join("e.company_location LIKE ?" for _ in values) + ")")
+            params += ["%" + value + "%" for value in values]
+    if recruitment_region:
+        values = [value.strip() for value in re.split(
+            r"[,，、;；|｜]+", str(recruitment_region)) if value.strip()][:20]
+        if values:
+            clauses = []
+            for value in values:
+                clauses.append("(e.recruitment_regions LIKE ? OR jobs.locations LIKE ?)")
+                params += ["%" + value + "%", "%" + value + "%"]
+            where.append("(" + " OR ".join(clauses) + ")")
     if watched_only or status == "watched":
         where.append("w.user_id IS NOT NULL")
     elif status == "active":
@@ -5781,7 +5927,8 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     where_sql = " WHERE " + " AND ".join(where)
     from_sql = """ FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
-        LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=e.employer_id"""
+        LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=e.employer_id
+        LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id"""
     c = conn()
     cte = _employer_catalog_cte(hybrid=hybrid)
     order_sql = {
@@ -5802,6 +5949,9 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         e.public_quality_status,e.public_quality_reasons,e.public_quality_evidence,
         e.company_location,e.company_location_type,e.company_location_source,
         e.company_location_verified_at,e.recruitment_regions,
+        s.summary_text,s.summary_source,s.source_url AS summary_source_url,
+        s.source_record AS summary_source_record,s.generated_at AS summary_generated_at,
+        s.confidence AS summary_confidence,s.generated_by_ai AS summary_generated_by_ai,
         COUNT(*) OVER() AS __catalog_total,
         CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_watched
         """ + from_sql + where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
@@ -5836,6 +5986,14 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         except (TypeError, ValueError):
             item["public_quality_reasons"] = []
         item["is_watched"] = bool(item["is_watched"])
+        if not str(item.get("summary_text") or "").strip():
+            item["summary_text"], item["summary_source_record"] = _company_summary_from_catalog_facts(item)
+            item["summary_source"] = "verified_catalog_facts"
+            item["summary_generated_at"] = item.get("last_updated") or now_iso()
+            item["summary_confidence"] = 0.9
+            item["summary_generated_by_ai"] = False
+        else:
+            item["summary_generated_by_ai"] = bool(item.get("summary_generated_by_ai"))
         item["reputation"] = reputation_map.get(item["company_key"])
         items.append(item)
     return items, total, page, page_size
@@ -5924,9 +6082,13 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         COALESCE(jobs.urgent_count,0) AS urgent_count,
         jobs.locations,jobs.last_updated,e.public_quality_status,e.public_quality_reasons,
         e.public_quality_evidence,e.company_location,e.company_location_type,
-        e.company_location_source,e.company_location_verified_at,e.recruitment_regions
+        e.company_location_source,e.company_location_verified_at,e.recruitment_regions,
+        s.summary_text,s.summary_source,s.source_url AS summary_source_url,
+        s.source_record AS summary_source_record,s.generated_at AS summary_generated_at,
+        s.confidence AS summary_confidence,s.generated_by_ai AS summary_generated_by_ai
         FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id
         WHERE e.employer_id=? AND """ + public_where,
         (key,)).fetchone()
     reputation = c.execute("""SELECT worklife_score,benefits_score,overtime_risk,summary,evidence_title,
@@ -5955,6 +6117,14 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     company["official_sources"] = official_sources
     company["last_verified_at"] = last_verified_at
     company["is_watched"] = bool(watched)
+    if not str(company.get("summary_text") or "").strip():
+        company["summary_text"], company["summary_source_record"] = _company_summary_from_catalog_facts(company)
+        company["summary_source"] = "verified_catalog_facts"
+        company["summary_generated_at"] = company.get("last_updated") or now_iso()
+        company["summary_confidence"] = 0.9
+        company["summary_generated_by_ai"] = False
+    else:
+        company["summary_generated_by_ai"] = bool(company.get("summary_generated_by_ai"))
     company["reputation"] = dict(reputation) if reputation else None
     jobs, total, page, page_size = search_job_opportunities(
         {"_company_exact": key, "sort": "complete",
@@ -5962,6 +6132,25 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         page, page_size, hybrid=hybrid)
     return {"company": company, "items": jobs, "page": page, "pageSize": page_size,
             "total": total, "totalPages": max(1, (total + page_size - 1) // page_size)}
+
+
+def get_company_filter_facets():
+    c = conn()
+    public_where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
+    cte = _employer_catalog_cte(hybrid=False)
+    base = """ FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        WHERE """ + public_where
+    industries = [row["value"] for row in c.execute(
+        cte + " SELECT COALESCE(NULLIF(TRIM(e.industry),''),'') AS value,COUNT(*) AS n" + base
+        + " AND TRIM(COALESCE(e.industry,''))<>'' GROUP BY value ORDER BY n DESC,value LIMIT 50"
+    ).fetchall()]
+    company_natures = [row["value"] for row in c.execute(
+        cte + " SELECT COALESCE(NULLIF(TRIM(e.ownership_type),''),'') AS value,COUNT(*) AS n" + base
+        + " AND TRIM(COALESCE(e.ownership_type,''))<>'' GROUP BY value ORDER BY n DESC,value LIMIT 20"
+    ).fetchall()]
+    c.close()
+    return {"industries": industries, "companyNatures": company_natures}
 
 
 def list_company_public_quality(status="", reason="", page=1, page_size=50):

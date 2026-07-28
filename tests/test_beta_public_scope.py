@@ -98,7 +98,25 @@ def main():
             bump_generation=store.bump_catalog_data_generation)
         assert quality["statusCounts"]["LOCATION_PENDING"] == 2
         beta_readiness_backfill.backfill(connection, execute=True, now=now)
+        connection.execute(
+            """INSERT INTO company_public_summaries(
+                 company_key,summary_text,summary_source,source_url,source_record,
+                 generated_at,confidence,generated_by_ai,verification_status,last_verified_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (job_ready_id, "官方资料中的公司简介。", "official_website",
+             "https://example.test/about", "official-about-page", now, 1.0,
+             False, "VERIFIED", now),
+        )
+        connection.commit()
         connection.close()
+
+        summary_refresh = store.refresh_company_public_summaries()
+        assert summary_refresh == {
+            "processed": 3,
+            "changed": 2,
+            "source": "verified_catalog_facts",
+            "generatedByAi": False,
+        }
 
         stats = store.get_company_catalog_stats()
         assert {
@@ -126,6 +144,28 @@ def main():
         assert total == 3
         assert {item["company_key"] for item in items} == {
             region_id, zero_ready_id, job_ready_id}
+        assert all(item["summary_text"] for item in items)
+        summaries = {item["company_key"]: item for item in items}
+        assert summaries[region_id]["summary_source"] == "verified_catalog_facts"
+        assert summaries[region_id]["summary_generated_by_ai"] is False
+        assert summaries[zero_ready_id]["summary_text"] == (
+            "公开资料显示公司所在地为上海市，当前暂无公开在招岗位。")
+        assert summaries[job_ready_id]["summary_text"] == "官方资料中的公司简介。"
+        assert summaries[job_ready_id]["summary_source"] == "official_website"
+
+        location_items, location_total, _, _ = store.list_companies(
+            "beta-user", company_location="上海", page=1, page_size=20)
+        assert location_total == 2
+        assert {item["company_key"] for item in location_items} == {
+            zero_ready_id, job_ready_id}
+        recruitment_items, recruitment_total, _, _ = store.list_companies(
+            "beta-user", recruitment_region="北京", page=1, page_size=20)
+        assert recruitment_total == 1
+        assert [item["company_key"] for item in recruitment_items] == [region_id]
+        cross_region_items, cross_region_total, _, _ = store.list_companies(
+            "beta-user", recruitment_region="北京,杭州", page=1, page_size=20)
+        assert cross_region_total == 1
+        assert [item["company_key"] for item in cross_region_items] == [region_id]
         region = store.get_company_catalog("beta-user", region_id)
         assert region and region["company"]["company_location"] == ""
         assert region["company"]["location_type"] == ""
