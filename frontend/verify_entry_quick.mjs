@@ -1,17 +1,39 @@
-import { chromium } from 'playwright'
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
-const ctx = await browser.newContext()
-const page = await ctx.newPage()
-// logged-out root -> login on 5175
-await page.goto('http://127.0.0.1:5175/', { waitUntil: 'networkidle' })
-await page.waitForTimeout(1200)
-console.log('logged-out root ->', page.url(), '| form:', await page.locator('#f-login').isVisible().catch(() => false))
-// login
-await page.locator('#f-login input[name="email"]').fill('codex-browser-ordinary@example.test')
-await page.locator('#f-login input[name="password"]').fill('QA-Preview-2026!')
-await page.locator('#f-login button[type="submit"]').click()
-await page.waitForURL('**/jobs-next**', { timeout: 15000 })
-console.log('after login ->', page.url())
-await page.reload({ waitUntil: 'networkidle' })
-console.log('after refresh ->', page.url(), '| total:', (await page.locator('.result-count strong').innerText().catch(() => '?')).trim())
-await browser.close()
+import { launchChromium, requiredEnv } from './e2e/runtime.mjs'
+
+const baseUrl = requiredEnv('JOBRADAR_E2E_BASE_URL').replace(/\/$/, '')
+const email = requiredEnv('JOBRADAR_E2E_EMAIL')
+const password = requiredEnv('JOBRADAR_E2E_PASSWORD')
+
+const browser = await launchChromium()
+try {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const consoleErrors = []
+  const pageErrors = []
+  page.on('console', message => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
+  page.on('pageerror', error => pageErrors.push(error.message))
+
+  await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('heading', {
+    level: 1,
+    name: '把分散的招聘信息 拆成看得懂的单岗位',
+  }).waitFor()
+  await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('textbox', { name: '邮箱' }).fill(email)
+  await page.getByRole('textbox', { name: '密码' }).fill(password)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await page.waitForURL(/\/jobs-next(?:[/?#]|$)/)
+  await page.reload({ waitUntil: 'networkidle' })
+  if (!/\/jobs-next(?:[/?#]|$)/.test(page.url())) {
+    throw new Error(`session was not preserved after refresh: ${page.url()}`)
+  }
+  if (consoleErrors.length || pageErrors.length) {
+    throw new Error(
+      `browser errors: console=${consoleErrors.length} page=${pageErrors.length}`)
+  }
+  console.log('entry quick verify: PASS')
+} finally {
+  await browser.close()
+}

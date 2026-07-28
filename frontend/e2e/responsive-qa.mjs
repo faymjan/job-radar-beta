@@ -1,16 +1,15 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { chromium } from 'playwright'
+import { launchChromium, repositoryDir, requiredEnv } from './runtime.mjs'
 
-const baseUrl = process.env.JOBRADAR_E2E_BASE_URL || 'http://127.0.0.1:38080'
-const email = process.env.JOBRADAR_E2E_EMAIL || 'faymeg.admin@local.test'
-const password = process.env.JOBRADAR_E2E_PASSWORD
-if (!password) throw new Error('JOBRADAR_E2E_PASSWORD is required')
+const baseUrl = requiredEnv('JOBRADAR_E2E_BASE_URL').replace(/\/$/, '')
+const email = requiredEnv('JOBRADAR_E2E_EMAIL')
+const password = requiredEnv('JOBRADAR_E2E_PASSWORD')
 
-const outputDir = path.resolve(process.cwd(), '..', 'artifacts', 'browser')
+const outputDir = path.resolve(repositoryDir, 'artifacts', 'browser')
 await mkdir(outputDir, { recursive: true })
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = await launchChromium()
 const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
   extraHTTPHeaders: { 'X-Forwarded-For': '127.0.0.42' },
@@ -134,7 +133,7 @@ for (const item of cases) {
 await browser.close()
 const report = {
   baseUrl,
-  chrome: 'system Google Chrome',
+  browser: process.env.CHROME_EXECUTABLE_PATH ? 'explicit executable' : 'playwright chromium',
   results,
   consoleProblems: [...new Set(consoleProblems)],
   missingResources: [...new Set(missingResources)],
