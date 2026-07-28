@@ -67,4 +67,5 @@ label { display: grid; gap: 5px; margin: 0; color: var(--text-secondary); font-s
 .field { height: 44px; padding: 0 10px; }
 .admin-only { padding-bottom: 1px; }
 @media(max-width:520px) { .field-grid { grid-template-columns: 1fr; } }
+.head span{font-size:13px}.head h2{font-size:20px}.head button,section h3,label{font-size:15px}.field{font-size:15px}
 </style>

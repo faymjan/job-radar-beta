@@ -19,5 +19,5 @@ defineEmits<{ 'update:modelValue': [string] }>()
 <style scoped>
 .sort { display: flex; align-items: center; gap: 7px; color: var(--text-muted); white-space: nowrap; }
 .sort .field { width: auto; max-width: 220px; }
-@media (max-width: 520px) { .sort { font-size: 0; }.sort .field { max-width: 150px; font-size: 12px; } }
+@media (max-width: 520px) { .sort { font-size: 0; }.sort .field { max-width: 160px; font-size: 15px; } }
 </style>
