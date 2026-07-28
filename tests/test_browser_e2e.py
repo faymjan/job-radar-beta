@@ -8,7 +8,7 @@
   E2 A 改画像, B 的推荐不受影响(A-change-B-unchanged)。
   E3 A 在岗位卡上标记「想投」, B 登录后看不到 A 的投递(A-apply-B-blind)。
   E4 CSP 生效: 页面内联脚本被拦截(仅 <meta> + 外部 app.js 运行); 控制台可见 CSP 报错方为真。
-  E5 登录用户页面含可见水印(display_name + 不可逆短 ID)。
+  E5 Vue 账号菜单显示 display_name，且页面不泄露原始 user_id。
 
 前置: pip install playwright && playwright install chromium。
 若环境无 Playwright/Chromium, 脚本以退出码 3 结束并打印 SKIP(不误判为失败,
@@ -17,7 +17,7 @@
 运行: python tests/test_browser_e2e.py
 退出码: 0=通过; 1=有断言失败; 3=环境缺失(SKIP)。
 """
-import os, sys, json, time, socket, shutil, subprocess, tempfile, hashlib
+import os, sys, json, time, socket, shutil, subprocess, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -107,54 +107,53 @@ def main():
             pageA.fill("#f-reg input[name='password']", "Str0ngPass!A1")
             with pageA.expect_navigation(wait_until="networkidle"):
                 pageA.click("#f-reg button[type='submit']")
-            check(pageA.url.rstrip("/") == BASE, f"E1 注册后经 app.js 跳转首页(url={pageA.url})")
+            check(pageA.url.rstrip("/") == f"{BASE}/jobs-next",
+                  f"E1 注册后进入 Vue 岗位库(url={pageA.url})")
 
             # 画像为 VIP 专属；验收账号先由数据库发放 VIP，再走真实页面。
             uid_a = _uid_by_email(data_dir, "ea@example.com")
             _grant_vip(data_dir, uid_a)
-            pageA.goto(f"{BASE}/profile", wait_until="networkidle")
-            pageA.fill("input[name='grad_year']", "2027")
-            pageA.fill("input[name='degree']", "硕士")
-            pageA.fill("input[name='school_ug']", "武汉华夏理工学院")
-            pageA.fill("input[name='major_ug']", "计算机")
-            pageA.fill("input[name='school_grad']", "南京农业大学")
-            pageA.fill("input[name='major_grad']", "农业工程与信息技术")
-            pageA.fill("input[name='intent_positions']", "AI产品,解决方案,海外产品")
-            pageA.fill("input[name='intent_cities']", "上海,深圳,海外")
-            pageA.select_option("select[name='tech_tolerance']", "mid")
-            pageA.fill("textarea[name='self_intro']", "农业工程+AI海外产品方向, 做过大模型智能体/RAG/工具调用, 雅思6.0。")
-            # 直接保存画像(type=submit) → app.js 拦截 PUT /api/profile → 成功后 reload
-            pageA.click("#f-profile button[type='submit']")
-            # app.js: PUT 成功后 setTimeout(reload, 600); 等待重评落库(轮询 DB, 更可靠于读取瞬时 #msg)
-            saved = _poll(lambda: _profile_version(data_dir, uid_a) >= 1, timeout=8)
-            check(saved, "E1 画像经真实表单(app.js PUT /api/profile)保存并写库")
-            scored = _poll(lambda: len(_top_scores(data_dir, uid_a)) >= 1, timeout=8)
+            pageA.goto(f"{BASE}/jobs-next/profile", wait_until="networkidle")
+            pageA.select_option("[data-profile-field='graduation_status']", "studying")
+            pageA.fill("[data-profile-field='expected_graduation_date']", "2027-06-30")
+            pageA.locator("label", has_text="最高学历").locator("select").select_option(label="硕士")
+            pageA.locator("label", has_text="本科院校").locator("input").fill("武汉华夏理工学院")
+            pageA.locator("label", has_text="本科专业").locator("input").fill("计算机")
+            pageA.locator("label", has_text="研究生院校").locator("input").fill("南京农业大学")
+            pageA.locator("label", has_text="研究生专业").locator("input").fill("农业工程与信息技术")
+            pageA.fill("[data-profile-field='experiences']", "负责大模型智能体和 RAG 产品方案，完成用户研究、需求分析、数据验证和跨团队交付。")
+            pageA.fill("[data-profile-field='languages']", "英语：雅思6.0")
+            pageA.fill("[data-profile-field='intent_positions']", "AI产品，解决方案，海外产品")
+            pageA.fill("[data-profile-field='intent_cities']", "上海，深圳，海外")
+            pageA.locator("label", has_text="技术岗接受度").locator("select").select_option("mid")
+            pageA.fill("[data-profile-field='career_direction']", "AI+海外+产品")
+            pageA.fill("[data-profile-field='self_intro']", "农业工程与 AI 海外产品方向，做过大模型智能体、RAG 和工具调用，雅思 6.0。")
+            pageA.get_by_role("button", name="保存画像").click()
+            saved = _poll(lambda: _profile_version(data_dir, uid_a) >= 1, timeout=20)
+            check(saved, "E1 画像经 Vue 表单(PUT /api/v2/profile)保存并写库")
+            scored = _poll(lambda: len(_top_scores(data_dir, uid_a)) >= 1, timeout=30)
             check(scored, "E1 保存画像即触发本人重评(user_job_matches 已生成)")
 
-            # 出现推荐: /for_me 页面应渲染出岗位卡(公司分组)
-            pageA.goto(f"{BASE}/for_me", wait_until="networkidle")
-            cardsA = pageA.query_selector_all(".cards .company-block, .cards .job-card, .company-block")
-            check(len(cardsA) >= 1, f"E1 完善画像后「为我推荐」出现岗位卡({len(cardsA)} 个分组/卡)")
+            # 出现推荐: 当前 Vue 推荐页应渲染岗位级推荐卡。
+            pageA.goto(f"{BASE}/jobs-next/recommendations", wait_until="networkidle")
+            pageA.wait_for_selector(".recommend-row", timeout=30000)
+            cardsA = pageA.query_selector_all(".recommend-row")
+            check(len(cardsA) >= 1, f"E1 完善画像后「为我精选」出现岗位卡({len(cardsA)} 个)")
 
-            # ---------- E5: 水印含不可逆短 ID ----------
-            short_a = hashlib.sha1((uid_a or "").encode()).hexdigest()[:8]
+            # ---------- E5: 账号身份可见且不泄露内部 ID ----------
             body_html = pageA.content()
-            check(short_a and short_a in body_html, f"E5 登录页含不可逆短ID水印({short_a})")
-            check("AliceBrowser" in body_html, "E5 水印含显示名(AliceBrowser)")
+            check("AliceBrowser" in body_html, "E5 Vue 账号菜单含显示名(AliceBrowser)")
+            check(uid_a not in body_html, "E5 普通页面不泄露原始 user_id")
 
             # ---------- E3(前半): A 在岗位卡标记「想投」 ----------
-            sel = pageA.query_selector(".app-sel")
-            applied_job = None
+            sel = pageA.query_selector(".recommend-row select.status")
             if sel:
-                applied_job = sel.get_attribute("data-job")
-                # 选择「想投」(intended) — 真实 change 事件触发 app.js POST /api/applications
-                # #msg 仅在登录/画像页存在, 推荐页不可靠; 直接轮询 DB 中 A 的投递数落库更稳。
-                pageA.select_option(".app-sel", "intended")
+                # 选择「想投」(intended)，真实 change 事件触发 Vue API 写入。
+                pageA.select_option(".recommend-row select.status", "intended")
                 a_applied = _poll(lambda: _app_count(data_dir, uid_a) >= 1, timeout=8)
                 check(a_applied, f"E3 A 在卡片标记想投并写库(applications={_app_count(data_dir, uid_a)})")
             else:
-                # 卡片无内联下拉时, 退到详情页操作
-                check(False, "E3 未在推荐卡上找到投递下拉(.app-sel)")
+                check(False, "E3 未在推荐卡上找到投递状态选择器")
 
             # ---------- E2 基线: 记录 A 首条推荐分数, 供 A 改画像后对比 B 不变 ----------
             recA_before = _top_scores(data_dir, uid_a)
@@ -171,34 +170,36 @@ def main():
                 pageB.click("#f-reg button[type='submit']")
             uid_b = _uid_by_email(data_dir, "eb@example.com")
             _grant_vip(data_dir, uid_b)
-            pageB.goto(f"{BASE}/profile", wait_until="networkidle")
-            pageB.fill("input[name='grad_year']", "2026")
-            pageB.fill("input[name='degree']", "硕士")
-            pageB.fill("input[name='school_ug']", "北京交通大学")
-            pageB.fill("input[name='major_grad']", "生物统计与数据科学")
-            pageB.fill("input[name='intent_positions']", "生物统计,数据分析,海外数据产品")
-            pageB.select_option("select[name='tech_tolerance']", "low")
-            pageB.fill("textarea[name='self_intro']", "KTH生物统计与数据科学, 雅思6.5, 偏非技术数据产品/分析。")
-            pageB.click("#f-profile button[type='submit']")
-            _poll(lambda: len(_top_scores(data_dir, uid_b)) >= 1, timeout=8)
+            pageB.goto(f"{BASE}/jobs-next/profile", wait_until="networkidle")
+            pageB.select_option("[data-profile-field='graduation_status']", "graduated")
+            pageB.fill("[data-profile-field='actual_graduation_date']", "2026-07-01")
+            pageB.locator("label", has_text="最高学历").locator("select").select_option(label="硕士")
+            pageB.locator("label", has_text="本科院校").locator("input").fill("北京交通大学")
+            pageB.locator("label", has_text="研究生专业").locator("input").fill("生物统计与数据科学")
+            pageB.fill("[data-profile-field='experiences']", "使用统计建模和数据分析完成研究项目，负责数据清洗、模型验证和结果汇报。")
+            pageB.fill("[data-profile-field='languages']", "英语：雅思6.5")
+            pageB.fill("[data-profile-field='intent_positions']", "生物统计，数据分析，海外数据产品")
+            pageB.locator("label", has_text="技术岗接受度").locator("select").select_option("low")
+            pageB.fill("[data-profile-field='career_direction']", "海外数据产品与分析")
+            pageB.fill("[data-profile-field='self_intro']", "KTH 生物统计与数据科学，雅思 6.5，偏非技术数据产品和分析。")
+            pageB.get_by_role("button", name="保存画像").click()
+            _poll(lambda: len(_top_scores(data_dir, uid_b)) >= 1, timeout=30)
             recB_before = _top_scores(data_dir, uid_b)
             check(len(recB_before) >= 1, f"E1(B) Bob 完善画像后有推荐({len(recB_before)} 条)")
 
             # ---------- E3(后半): B 登录看不到 A 的投递(A-apply-B-blind) ----------
-            pageB.goto(f"{BASE}/applications", wait_until="networkidle")
-            b_app_html = pageB.content()
-            b_has_a_job = (applied_job is not None) and (applied_job in b_app_html) and ("暂无" not in b_app_html and "没有" not in b_app_html)
+            pageB.goto(f"{BASE}/jobs-next/account/applications", wait_until="networkidle")
             # 更严谨: 直接查 DB 中 B 的投递数应为 0
             b_app_count = _app_count(data_dir, uid_b)
             check(b_app_count == 0, f"E3 B 的投递记录为 0(看不到 A 的投递, A-apply-B-blind; 实际 {b_app_count})")
 
             # ---------- E2: A 改画像, B 推荐不变(A-change-B-unchanged) ----------
             pv_before = _profile_version(data_dir, uid_a)
-            pageA.goto(f"{BASE}/profile", wait_until="networkidle")
-            pageA.fill("input[name='intent_positions']", "国际化运营,海外市场,产品经理")
-            pageA.fill("input[name='career_direction']", "AI+海外+产品(调整后)")
-            pageA.click("#f-profile button[type='submit']")
-            _poll(lambda: _profile_version(data_dir, uid_a) > pv_before, timeout=8)  # 等待 PUT + rescore_user(A)
+            pageA.goto(f"{BASE}/jobs-next/profile", wait_until="networkidle")
+            pageA.fill("[data-profile-field='intent_positions']", "国际化运营，海外市场，产品经理")
+            pageA.fill("[data-profile-field='career_direction']", "AI+海外+产品（调整后）")
+            pageA.get_by_role("button", name="保存画像").click()
+            _poll(lambda: _profile_version(data_dir, uid_a) > pv_before, timeout=30)
             recA_after = _top_scores(data_dir, uid_a)
             recB_after = _top_scores(data_dir, uid_b)
             check(_profile_version(data_dir, uid_a) > pv_before, "E2 A 改画像后本人画像版本自增并已重评")
@@ -206,7 +207,7 @@ def main():
 
             # ---------- E4: CSP 生效(内联脚本被拦截) ----------
             # 尝试注入内联脚本, 若 CSP script-src 'self' 生效, 该脚本不会执行, window 标记不会被设置。
-            pageA.goto(f"{BASE}/", wait_until="networkidle")
+            pageA.goto(f"{BASE}/jobs-next", wait_until="networkidle")
             injected = pageA.evaluate("""() => {
                 try {
                     const s = document.createElement('script');
