@@ -261,6 +261,7 @@ def main():
         "JOBRADAR_PORT": str(PORT),
         "JOBRADAR_BIND": "127.0.0.1",
         "SECURE_COOKIE": "0",
+        "JOBRADAR_ENVIRONMENT": "development",
         "JOBRADAR_RECONCILE_MODE": "0",
         "JOBRADAR_TEST_MODE": "1",
         "ENABLE_HYBRID_JOB_READ": "1",

@@ -246,17 +246,17 @@ try {
   })
   await check(26, '毕业日期保存', async () => {
     await vip.locator('[data-profile-field="graduation_status"]').selectOption('studying')
-    await vip.locator('[data-profile-field="expected_graduation_date"]').fill('2027-12-15')
+    await vip.locator('[data-profile-field="expected_graduation_date"]').fill('2027-12')
     await vip.getByRole('button', { name: '保存画像' }).click()
     await vip.getByText(/资料已保存/).first().waitFor({ timeout: 15000 })
   })
   await check(27, '届别计算', async () => {
     const cohort = await vip.locator('.cohort-result').innerText()
-    if (!cohort.includes('2027 届') || !cohort.includes('2027-12-15')) {
+    if (!cohort.includes('2027 届') || !cohort.includes('12 月')) {
       throw new Error(`unexpected cohort display: ${cohort}`)
     }
     await vip.reload({ waitUntil: 'networkidle' })
-    if (await vip.locator('[data-profile-field="expected_graduation_date"]').inputValue() !== '2027-12-15') {
+    if (await vip.locator('[data-profile-field="expected_graduation_date"]').inputValue() !== '2027-12') {
       throw new Error('graduation date did not persist across refresh')
     }
   })

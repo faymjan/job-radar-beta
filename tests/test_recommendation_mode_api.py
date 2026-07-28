@@ -21,6 +21,7 @@ os.environ.update({
     "CSRF_SECRET": "z" * 24, "SYNC_SECRET": "s" * 24,
     "JOBRADAR_DATA_DIR": TMP, "JOBRADAR_PORT": str(PORT),
     "JOBRADAR_BIND": "127.0.0.1", "SECURE_COOKIE": "0",
+    "JOBRADAR_ENVIRONMENT": "development",
     "JOBRADAR_RECONCILE_MODE": "0",
 })
 sys.path.insert(0, APP)
