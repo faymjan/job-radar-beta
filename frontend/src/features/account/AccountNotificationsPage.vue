@@ -15,6 +15,7 @@ const form = reactive({
   minScore: 75,
   quietStart: '22:00',
   quietEnd: '08:00',
+  dailyRecommendationsEnabled: true,
 })
 
 onMounted(async () => {
@@ -89,6 +90,19 @@ const submit = async () => {
               <label class="account-control-label">
                 <span class="sr-only">最低匹配度</span>
                 <input v-model.number="form.minScore" type="range" min="60" max="95" step="5" :disabled="!isVip">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="account-settings-section">
+          <header><div><h2>站内每日推荐</h2><p>今日新增与全部适合岗位分开呈现</p></div><BellRing :size="18" /></header>
+          <div class="account-settings-body">
+            <div class="account-setting-row">
+              <span><strong>每日推荐候选</strong><small>关闭后不生成“今日新增适合我”的站内候选；全部推荐仍可浏览</small></span>
+              <label class="account-switch" aria-label="站内每日推荐">
+                <input v-model="form.dailyRecommendationsEnabled" type="checkbox" :disabled="!isVip">
+                <i aria-hidden="true" />
               </label>
             </div>
           </div>

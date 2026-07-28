@@ -166,6 +166,16 @@ def main():
         check(0 <= estimate.get("low", -1) <= estimate.get("point", -1) <= estimate.get("high", 101) <= 100
               and "录用概率" in estimate.get("disclaimer", ""),
               "适配估计提供区间和明确概率边界，不冒充录用预测")
+        screening = top_match.get("screening_estimate") or {}
+        interview = top_match.get("interview_competitiveness") or {}
+        check((screening.get("available") is False and screening.get("message") == "信息不足，暂无法可靠估计。")
+              or (0 <= screening.get("low", -1) <= screening.get("high", 101) <= 100
+                  and "不代表企业实际通过率" in screening.get("disclaimer", "")),
+              "简历初筛只输出带置信度和免责声明的区间，信息不足时不强算")
+        check((interview.get("available") is False and interview.get("message") == "信息不足，暂无法可靠估计。")
+              or (0 <= interview.get("low", -1) <= interview.get("high", 101) <= 100
+                  and "不代表企业实际通过率" in interview.get("disclaimer", "")),
+              "面试竞争力区间使用同一可解释边界，不承诺真实结果")
         check(bool((top_match.get("hiring_persona") or {}).get("signals"))
               and bool(top_match.get("knowledge_plan"))
               and bool(top_match.get("experience_plan")),

@@ -285,11 +285,17 @@ def init_db():
     except Exception:
         pass
     for col, ctype in (("quiet_start", "TEXT NOT NULL DEFAULT '22:00'"),
-                       ("quiet_end", "TEXT NOT NULL DEFAULT '08:00'")):
+                       ("quiet_end", "TEXT NOT NULL DEFAULT '08:00'"),
+                       ("daily_recommendations_enabled", "INTEGER NOT NULL DEFAULT 1")):
         try:
             c.execute(f"ALTER TABLE notification_preferences ADD COLUMN {col} {ctype}")
         except Exception:
             pass
+    try:
+        c.execute("""ALTER TABLE user_recommendation_preferences
+                     ADD COLUMN pending_json TEXT NOT NULL DEFAULT '{}'""")
+    except Exception:
+        pass
     for col, ctype in (
         ("graduation_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
         ("actual_graduation_date", "TEXT"),
@@ -2625,6 +2631,124 @@ def analyze_resume_for_job(uid, resume_id, job_id):
     result["analysisId"] = analysis_id
     result["createdAt"] = ts
     return "ok", result
+
+
+def extract_resume_profile_proposal(uid, resume_id):
+    """Extract reviewable candidates from one user's resume without writing profile facts."""
+    resume = get_resume(uid, resume_id, include_text=True)
+    if not resume or resume.get("archived"):
+        return "resume_not_found", None
+    text = str(resume.get("content_text") or "").strip()
+    if len(text) < 40:
+        return "resume_text_required", None
+    current = get_profile(uid) or {}
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()
+             if line.strip()]
+    items = []
+    structured = {}
+
+    def add(field, label, value, evidence, confidence=0.9, category="profile",
+            write_field=True):
+        if value in (None, "", [], {}):
+            return
+        target = field if write_field else None
+        existing = current.get(field) if target else None
+        if field == "graduation_status" and existing == "UNKNOWN":
+            existing = None
+        items.append({
+            "field": field, "writeField": target, "label": label,
+            "value": value, "source": "resume_extracted",
+            "evidence": str(evidence or "")[:160],
+            "confidence": round(float(confidence), 2),
+            "conflictsWithExisting": bool(existing),
+            "defaultSelected": bool(target and not existing),
+            "category": category,
+        })
+        if target:
+            structured[target] = value
+
+    first_line = lines[0] if lines else ""
+    if re.fullmatch(r"[\u4e00-\u9fff·]{2,12}|[A-Za-z][A-Za-z .'-]{1,40}", first_line):
+        add("name", "姓名", first_line, first_line, 0.78, "identity", write_field=False)
+    degree_match = re.search(r"(?<!非)(博士|硕士|本科|大专)(?:研究生|学历|毕业)?", text)
+    if degree_match:
+        add("degree", "最高学历", degree_match.group(1), degree_match.group(0), 0.92, "education")
+    schools = list(dict.fromkeys(re.findall(
+        r"[\u4e00-\u9fffA-Za-z·]{2,30}(?:大学|学院)", text)))
+    if schools:
+        school_field = "school_grad" if degree_match and degree_match.group(1) in ("硕士", "博士") else "school_ug"
+        add(school_field, "院校", schools[0], schools[0], 0.88, "education")
+    major_match = re.search(r"(?:专业|主修)[：:\s]*([^\n，,；;]{2,30})", text)
+    if major_match:
+        major_field = "major_grad" if degree_match and degree_match.group(1) in ("硕士", "博士") else "major_ug"
+        add(major_field, "专业", major_match.group(1).strip(), major_match.group(0), 0.88, "education")
+
+    expected = re.search(
+        r"(?:预计|预期|计划)(?:于)?[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)\s*毕业", text)
+    actual = re.search(
+        r"(?:实际(?:毕业日期)?|已于|毕业日期)[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)", text)
+    def iso_date(value):
+        cleaned = str(value).replace("年", "-").replace("月", "-").replace("日", "")
+        cleaned = cleaned.replace("/", ".").replace(".", "-")
+        try:
+            return datetime.date.fromisoformat(cleaned).isoformat()
+        except ValueError:
+            return ""
+    if actual and iso_date(actual.group(1)):
+        actual_date = iso_date(actual.group(1))
+        add("graduation_status", "毕业状态", "graduated", actual.group(0), 0.96, "education")
+        add("actual_graduation_date", "实际毕业日期", actual_date, actual.group(0), 0.96, "education")
+    elif expected and iso_date(expected.group(1)):
+        expected_date = iso_date(expected.group(1))
+        add("graduation_status", "毕业状态", "studying", expected.group(0), 0.96, "education")
+        add("expected_graduation_date", "预计毕业日期", expected_date, expected.group(0), 0.96, "education")
+
+    language_values = extract_languages_from_text(text)
+    if language_values:
+        add("languages", "语言能力", language_values,
+            next((line for line in lines if re.search(r"雅思|托福|CET|英语|日语|JLPT", line, re.I)), ""),
+            0.92, "language")
+    skills = [skill for skill in _RESUME_SKILLS if resume_has_skill(skill, text)]
+    if skills:
+        add("skills", "技能", skills[:20], "、".join(skills[:8]), 0.86,
+            "skills", write_field=False)
+    certificates = list(dict.fromkeys(re.findall(
+        r"CET-?[46]|雅思\s*\d(?:\.\d)?|托福\s*\d{2,3}|JLPT\s*N?[1-5]|"
+        r"(?:CPA|CFA|ACCA|PMP)|[\u4e00-\u9fff]{2,16}(?:资格证|证书)", text, re.I)))
+    if certificates:
+        add("certificates", "证书", certificates[:12], "、".join(certificates[:6]),
+            0.88, "certificates", write_field=False)
+
+    experience_lines = [line for line in lines if re.search(
+        r"实习|工作经历|项目|课题|研究经历|负责|主导|推动|设计|搭建|分析|优化|交付", line)]
+    if experience_lines:
+        add("experiences", "经历与项目", experience_lines[:12],
+            experience_lines[0], 0.82, "experience")
+    target_match = re.search(r"(?:求职意向|目标岗位|期望职位)[：:\s]*([^\n；;]{2,80})", text)
+    if target_match:
+        targets = [value.strip() for value in re.split(r"[/、,，|｜]", target_match.group(1))
+                   if value.strip()]
+        add("intent_positions", "目标岗位线索", targets[:6], target_match.group(0),
+            0.9, "preference")
+    location_match = re.search(r"(?:意向城市|期望地点|工作地点)[：:\s]*([^\n；;]{2,80})", text)
+    if location_match:
+        locations = [value.strip() for value in re.split(r"[/、,，|｜]", location_match.group(1))
+                     if value.strip()]
+        add("intent_cities", "工作地点线索", locations[:8], location_match.group(0),
+            0.88, "preference")
+
+    if not items:
+        return "no_extractable_fields", None
+    draft_id = "pd_" + secrets.token_hex(16)
+    save_profile_draft(
+        uid, draft_id, "resume_extraction",
+        "resume=" + resume_id + " extracted_fields=" + str(len(items)), structured)
+    return "ok", {
+        "draftId": draft_id, "resumeId": resume_id,
+        "analysisMode": "grounded_resume_extraction",
+        "items": items,
+        "disclaimer": "仅提取简历原文中的候选值；未确认前不会写入画像，也不会覆盖已有字段。",
+    }
 
 # ============ 画像草稿(验收 #四) ============
 def save_profile_draft(uid, draft_id, mode, raw_summary, structured):
@@ -5958,26 +6082,55 @@ def set_company_watch(uid, key, company_name, enabled=True, email_enabled=True):
 
 def get_recommendation_preferences(uid):
     c = conn()
-    row = c.execute("SELECT preference_text,structured_json,updated_at FROM user_recommendation_preferences WHERE user_id=?",
+    row = c.execute("SELECT preference_text,structured_json,pending_json,updated_at FROM user_recommendation_preferences WHERE user_id=?",
                     (uid,)).fetchone()
     c.close()
     if not row:
-        return {"preferenceText": "", "structured": {}, "updatedAt": None}
+        return {"preferenceText": "", "structured": {}, "pendingProposal": None,
+                "updatedAt": None}
+    try:
+        pending = json.loads(row["pending_json"] or "{}")
+    except (TypeError, ValueError):
+        pending = {}
     return {"preferenceText": row["preference_text"] or "",
             "structured": json.loads(row["structured_json"] or "{}"),
+            "pendingProposal": pending or None,
             "updatedAt": row["updated_at"]}
 
 def save_recommendation_preferences(uid, preference_text, structured):
     ts = now_iso(); c = conn()
-    c.execute("""INSERT INTO user_recommendation_preferences(user_id,preference_text,structured_json,updated_at)
-        VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET preference_text=excluded.preference_text,
-        structured_json=excluded.structured_json,updated_at=excluded.updated_at""",
+    c.execute("""INSERT INTO user_recommendation_preferences(
+        user_id,preference_text,structured_json,pending_json,updated_at)
+        VALUES(?,?,?,'{}',?) ON CONFLICT(user_id) DO UPDATE SET
+        preference_text=excluded.preference_text,structured_json=excluded.structured_json,
+        pending_json='{}',updated_at=excluded.updated_at""",
         (uid, str(preference_text or "")[:4000],
          json.dumps(structured or {}, ensure_ascii=False, separators=(",", ":")), ts))
     c.commit(); c.close()
 
+
+def save_recommendation_proposal(uid, preference_text, proposal):
+    ts = now_iso(); c = conn()
+    c.execute("""INSERT INTO user_recommendation_preferences(
+        user_id,preference_text,structured_json,pending_json,updated_at)
+        VALUES(?,?,'{}',?,?) ON CONFLICT(user_id) DO UPDATE SET
+        preference_text=excluded.preference_text,pending_json=excluded.pending_json,
+        updated_at=excluded.updated_at""",
+        (uid, str(preference_text or "")[:4000],
+         json.dumps(proposal or {}, ensure_ascii=False, separators=(",", ":")), ts))
+    c.commit(); c.close()
+
+
+def reject_recommendation_proposal(uid):
+    c = conn()
+    changed = c.execute("""UPDATE user_recommendation_preferences
+        SET pending_json='{}',updated_at=? WHERE user_id=?""", (now_iso(), uid)).rowcount
+    c.commit(); c.close()
+    return changed > 0
+
 def add_recommendation_message(uid, role, content, parsed=None):
-    message_id = "rm_" + secrets.token_hex(12); c = conn()
+    # The nanosecond prefix preserves insertion order when created_at shares a second.
+    message_id = "rm_" + str(time.time_ns()).zfill(20) + "_" + secrets.token_hex(5); c = conn()
     c.execute("""INSERT INTO recommendation_messages(message_id,user_id,role,content,parsed_json,created_at)
         VALUES(?,?,?,?,?,?)""", (message_id, uid, role, str(content or "")[:6000],
         json.dumps(parsed, ensure_ascii=False) if parsed is not None else None, now_iso()))
@@ -6028,18 +6181,23 @@ def verified_company_reputations():
 
 def get_notification_preferences(uid):
     c = conn()
-    row = c.execute("""SELECT email_enabled,frequency,min_score,quiet_start,quiet_end,updated_at
+    row = c.execute("""SELECT email_enabled,frequency,min_score,quiet_start,quiet_end,
+        daily_recommendations_enabled,updated_at
         FROM notification_preferences WHERE user_id=?""", (uid,)).fetchone()
     c.close()
     if not row:
         return {"emailEnabled": True, "frequency": "daily", "minScore": 75,
-                "quietStart": "22:00", "quietEnd": "08:00", "updatedAt": None}
+                "quietStart": "22:00", "quietEnd": "08:00",
+                "dailyRecommendationsEnabled": True, "updatedAt": None}
     return {"emailEnabled": bool(row["email_enabled"]), "frequency": row["frequency"],
             "minScore": row["min_score"], "quietStart": row["quiet_start"],
-            "quietEnd": row["quiet_end"], "updatedAt": row["updated_at"]}
+            "quietEnd": row["quiet_end"],
+            "dailyRecommendationsEnabled": bool(row["daily_recommendations_enabled"]),
+            "updatedAt": row["updated_at"]}
 
 def save_notification_preferences(uid, email_enabled, frequency, min_score,
-                                  quiet_start="22:00", quiet_end="08:00"):
+                                  quiet_start="22:00", quiet_end="08:00",
+                                  daily_recommendations_enabled=True):
     if frequency not in ("instant", "daily", "weekly"):
         return "invalid_frequency"
     try: min_score = max(60, min(int(min_score), 95))
@@ -6052,12 +6210,16 @@ def save_notification_preferences(uid, email_enabled, frequency, min_score,
         return "invalid_quiet_time"
     c = conn(); ts = now_iso()
     c.execute("""INSERT INTO notification_preferences(
-        user_id,email_enabled,frequency,min_score,quiet_start,quiet_end,updated_at)
-        VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+        user_id,email_enabled,frequency,min_score,quiet_start,quiet_end,
+        daily_recommendations_enabled,updated_at)
+        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
         email_enabled=excluded.email_enabled,frequency=excluded.frequency,
         min_score=excluded.min_score,quiet_start=excluded.quiet_start,
-        quiet_end=excluded.quiet_end,updated_at=excluded.updated_at""",
-        (uid, 1 if email_enabled else 0, frequency, min_score, quiet_start, quiet_end, ts))
+        quiet_end=excluded.quiet_end,
+        daily_recommendations_enabled=excluded.daily_recommendations_enabled,
+        updated_at=excluded.updated_at""",
+        (uid, 1 if email_enabled else 0, frequency, min_score, quiet_start, quiet_end,
+         1 if daily_recommendations_enabled else 0, ts))
     c.commit(); c.close()
     return "ok"
 

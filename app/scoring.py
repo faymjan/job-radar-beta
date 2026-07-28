@@ -496,6 +496,30 @@ def _vip_job_playbook(job, profile, match, intent):
         "disclaimer": "这是岗位适配估计，不是简历通过、面试或录用概率。",
     }
 
+    has_requirements = len(str(job.get("requirements") or "").strip()) >= 80
+    evidence_count = len(profile.get("experiences") or [])
+    capability = int((match.get("capability_evidence") or {}).get("capability_score") or 0)
+    if not has_requirements or evidence_count == 0:
+        screening_estimate = interview_estimate = {
+            "available": False, "message": "信息不足，暂无法可靠估计。",
+            "confidence": "low", "keyEvidence": [],
+            "uncertainties": (["岗位要求不完整"] if not has_requirements else [])
+            + (["画像缺少经历证据"] if evidence_count == 0 else []),
+        }
+    else:
+        screening_point = round(overall * .65 + capability * .35)
+        interview_point = round(capability * .60 + int(match.get("pref_score") or 0) * .20
+                                + int(match.get("career_score") or 0) * .20)
+        def interval(point, label):
+            return {"available": True, "low": max(5, point - 10),
+                    "high": min(95, point + 10), "confidence": "medium",
+                    "label": label,
+                    "keyEvidence": (match.get("reasons") or [])[:3],
+                    "uncertainties": (match.get("gaps") or [])[:3],
+                    "disclaimer": "基于已确认画像与岗位公开要求的校准区间，不代表企业实际通过率。"}
+        screening_estimate = interval(screening_point, "简历初筛匹配概率区间")
+        interview_estimate = interval(interview_point, "进入面试后的竞争力区间")
+
     text = " ".join(str(job.get(key) or "") for key in
                     ("position", "requirements", "industry", "education_text", "experience_text")).lower()
     role = _role_family(job.get("position")) or str(job.get("position") or intent or "目标岗位")
@@ -571,6 +595,8 @@ def _vip_job_playbook(job, profile, match, intent):
     project["integrityRule"] = "可以学习和复现开源项目，但必须注明来源、独立完成改造并说明本人贡献；不得把他人项目冒充为本人原创。"
     return {
         "fit_estimate": fit_estimate,
+        "screening_estimate": screening_estimate,
+        "interview_competitiveness": interview_estimate,
         "hiring_persona": {
             "headline": f"该岗位更看重：{track}",
             "signals": persona_signals,
@@ -669,7 +695,8 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
         LEFT JOIN job_enrichments e ON e.job_id=j.job_id
         LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=j.job_id
-        WHERE m.user_id=? AND m.eligible=1 AND j.record_kind='atomic'
+        WHERE m.user_id=? AND (m.eligible=1 OR m.eligibility='needs_verification')
+          AND j.record_kind='atomic'
           AND j.deadline_status IN {open_states}""", (uid,)).fetchall()
     opening_rows = c.execute(f"""SELECT j.*,{enrichment},
         o.opening_id AS target_opening_id,o.parent_job_id AS target_parent_job_id,
@@ -682,7 +709,8 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         o.extraction_version AS target_extraction_version,
         COALESCE(a.status,'') AS app_status
         FROM job_openings o JOIN jobs j ON j.job_id=o.parent_job_id
-        JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=? AND m.eligible=1
+        JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=?
+          AND (m.eligible=1 OR m.eligibility='needs_verification')
         LEFT JOIN job_enrichments e ON e.job_id=j.job_id
         LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=o.opening_id
         WHERE (o.review_status IN ('structured','verified') OR (
@@ -747,7 +775,7 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         if job.get("job_id") in suppressed_job_ids or job.get("app_status") == "ignored":
             return False
         if (not all(str(job.get(key) or "").strip()
-                    for key in ("company", "position", "location", "industry", "company_nature", "apply_url"))
+                    for key in ("company", "position", "apply_url"))
                 or job.get("opening_quality") == "unpublished"):
             return False
         excluded = [str(value).lower() for value in preference_state.get("exclude_keywords", [])]
@@ -770,8 +798,10 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
                 return False
         # VIP 推荐不是“所有资格通过”的换皮列表。无论用户是否继续筛选，
         # 都先通过方向命中、行动价值与综合分三重门槛。
-        quality_passed = (match.get("rec_level") in ("优先投递", "值得尝试")
-                          and int(match.get("overall_score") or 0) >= 60
+        uncertain = (match.get("eligibility") == "needs_verification"
+                     or (match.get("capability_evidence") or {}).get("preliminary_only"))
+        quality_passed = (match.get("rec_level") != "不建议"
+                          and (int(match.get("overall_score") or 0) >= 55 or uncertain)
                           and int(match.get("career_score") or 0) >= 62)
         if not quality_passed:
             return False
@@ -815,6 +845,7 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         1 if item["match"].get("direction_precision") == "exact" else 0,
         1 if item["job"].get("opening_quality") in ("verified", "verified_record") else 0,
         item["job"].get("company") or "",
+        item["job"].get("job_id") or "",
     ), reverse=True)
     # 同一公司同一岗位只保留最高质量的一条，避免多个来源/批次让用户重复决策。
     deduplicated = []
@@ -825,10 +856,32 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
             continue
         seen_targets.add(key)
         deduplicated.append(item)
-    # 默认页是个人决策短名单，而不是招聘库的另一个入口。
-    ranked = deduplicated[:40]
+    # Keep a bounded but useful decision pool; incomplete jobs remain visible
+    # with lower confidence instead of being deleted from recommendations.
+    ranked = deduplicated[:500]
+    today = store.today_str()
     for index, item in enumerate(ranked):
-        item["match"]["daily_tier"] = "prior" if index < 10 else "sprint" if index < 20 else "try" if index < 40 else "pool"
+        match, job = item["match"], item["job"]
+        first_seen = str(job.get("first_seen_at") or "")[:10]
+        is_today_new = bool(first_seen and first_seen == today)
+        if job.get("app_status") == "intended":
+            group = "saved"
+        elif is_today_new:
+            group = "today_new"
+        elif (match.get("eligibility") == "needs_verification"
+              or (match.get("capability_evidence") or {}).get("preliminary_only")):
+            group = "insufficient_information"
+        elif int(match.get("overall_score") or 0) >= 78:
+            group = "high_match"
+        else:
+            group = "worth_trying"
+        match["recommendation_group"] = group
+        match["is_today_new"] = is_today_new
+        match["daily_tier"] = "prior" if index < 10 else "sprint" if index < 30 else "try" if index < 100 else "pool"
+    requested_group = str(filters.get("group") or "").strip()
+    if requested_group:
+        ranked = [item for item in ranked
+                  if item["match"].get("recommendation_group") == requested_group]
     total = len(ranked)
     start = (page - 1) * page_size
     return ranked[start:start + page_size], total, page, page_size

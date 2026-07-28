@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { bootstrapSession } from './client'
-import { analyzeResume, createResumeVariant, fileToBase64, updateResume, uploadResume } from './resumes'
+import { analyzeResume, confirmResumeProfile, createResumeVariant, extractResumeProfile, fileToBase64, updateResume, uploadResume } from './resumes'
 
 describe('resume api', () => {
   it('encodes a local resume without sending its filesystem path', async () => {
@@ -38,5 +38,20 @@ describe('resume api', () => {
     await createResumeVariant('cv base', { jobId: 'job-1', selectedTemplateId: 'product' })
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v2/resumes/cv%20base/variants')
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ jobId: 'job-1', selectedTemplateId: 'product' })
+  })
+
+  it('extracts a reviewable profile draft and confirms only selected fields', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ proposal: { draftId: 'pd_1', items: [] } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ profile: {}, analysisStatus: { status: 'queued' } }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await extractResumeProfile('cv private')
+    await confirmResumeProfile('cv private', 'pd_1', { intent_cities: ['上海', '杭州'] })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v2/resumes/cv%20private/profile-extraction')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/v2/resumes/cv%20private/profile-extraction/confirm')
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      draftId: 'pd_1',
+      confirmedFields: { intent_cities: ['上海', '杭州'] },
+    })
   })
 })

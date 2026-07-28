@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AlertTriangle, Ban, Bot, ChevronRight, Clock3, Compass, MapPin, MessageCircle, Search, Send, SlidersHorizontal, Target, ThumbsDown, X } from 'lucide-vue-next'
+import { AlertTriangle, Ban, BellRing, Bot, Check, ChevronRight, Clock3, Compass, MapPin, MessageCircle, Search, Send, SlidersHorizontal, Target, ThumbsDown, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { ApplicationStatus, Job, RecommendationChatResponse, RecommendationFilters, RecommendationsResponse } from '../../types'
-import { createApplication, getJob, getRecommendationChat, getRecommendations, sendJobFeedback, sendRecommendationMessage, updateApplication } from '../../api/jobs'
+import type { ApplicationStatus, Job, ProbabilityEstimate, RecommendationChatResponse, RecommendationFilters, RecommendationsResponse } from '../../types'
+import { createApplication, getJob, getNotificationPreferences, getRecommendationChat, getRecommendations, respondToRecommendationProposal, saveNotificationPreferences, sendJobFeedback, sendRecommendationMessage, updateApplication } from '../../api/jobs'
 import { getSessionRole, isVipSession } from '../../api/client'
 import { useUiStore } from '../../stores/ui'
 import RecommendationFilterPanel from './RecommendationFilterPanel.vue'
@@ -15,7 +15,7 @@ import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import VipAccessPanel from '../../components/ui/VipAccessPanel.vue'
-import { displayAnalysisText, displayCohorts, displayCompanyName, displayPositionTitle, evidenceItems } from './presentation'
+import { displayAnalysisText, displayCompanyName, displayPositionTitle, evidenceItems } from './presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,13 +34,14 @@ const filters = ref<RecommendationFilters>({
   rec_level: String(route.query.rec_level || ''),
   deadline_status: String(route.query.deadline_status || ''),
   app_status: String(route.query.app_status || ''),
+  group: String(route.query.group || ''),
   page: Number(route.query.page || 1),
   pageSize: Number(route.query.pageSize || route.query.page_size || 20),
   selected: String(route.query.selected || ''),
 })
 const searchDraft = ref(filters.value.keyword || '')
 const selectedId = computed(() => filters.value.selected || '')
-const activeCount = computed(() => ['keyword','company','location','position','rec_level','deadline_status','app_status']
+const activeCount = computed(() => ['keyword','company','location','position','rec_level','deadline_status','app_status','group']
   .filter(key => filters.value[key as keyof RecommendationFilters]).length)
 const clean = (value: RecommendationFilters) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== '' && item != null))
 const syncRoute = () => router.replace({ query: clean(filters.value) })
@@ -65,16 +66,33 @@ const recommendationChat = useQuery({
 const chatMessages = computed(() => recommendationChat.data.value?.messages || [])
 const recentMessages = computed(() => chatMessages.value.slice(-6))
 const lastAssistant = computed(() => [...chatMessages.value].reverse().find(message => message.role === 'assistant'))
+const pendingProposal = computed(() => recommendationChat.data.value?.preferences?.pendingProposal || recommendationChat.data.value?.proposal || null)
+const displayProposalValue = (value: unknown) => {
+  if (Array.isArray(value)) return value.join('、')
+  if (value && typeof value === 'object') return Object.entries(value as Record<string, unknown>).map(([key, item]) => `${key}：${String(item)}`).join('；')
+  if (typeof value === 'boolean') return value ? '愿意 / 接受' : '不愿意 / 不接受'
+  return String(value ?? '')
+}
 const chatMutation = useMutation({
   mutationFn: (message: string) => sendRecommendationMessage(message),
   onSuccess: data => {
     queryClient.setQueryData<RecommendationChatResponse>(['recommendation-chat'], data)
-    filters.value = { ...filters.value, ...(data.filters || {}), page: 1, selected: '' }
     chatDraft.value = ''
-    queryClient.invalidateQueries({ queryKey: ['recommendations'] })
-    ui.toast('已理解并保存你的要求，精选结果已更新')
+    ui.toast('已整理为待确认的画像调整')
   },
   onError: () => ui.toast('暂时无法理解这条要求，请稍后再试'),
+})
+const proposalMutation = useMutation({
+  mutationFn: (action: 'confirm' | 'reject') => respondToRecommendationProposal(action),
+  onSuccess: (data, action) => {
+    queryClient.setQueryData<RecommendationChatResponse>(['recommendation-chat'], data)
+    if (action === 'confirm') {
+      filters.value = { ...filters.value, page: 1, selected: '' }
+      queryClient.invalidateQueries({ queryKey: ['recommendations'] })
+      ui.toast('画像调整已确认，推荐正在更新')
+    } else ui.toast('本次调整已取消，画像保持不变')
+  },
+  onError: () => ui.toast('暂时无法处理这次调整，请稍后重试'),
 })
 const submitPreference = (suggestion = '') => {
   const message = (suggestion || chatDraft.value).trim()
@@ -82,6 +100,31 @@ const submitPreference = (suggestion = '') => {
   chatMutation.mutate(message)
 }
 const preferenceSuggestions = ['福利好、少加班', '杭州的产品或数据岗位', '优先央企国企，稳定一些']
+const recommendationGroups = [
+  { value: '', label: '全部适合' },
+  { value: 'today_new', label: '今日新增' },
+  { value: 'high_match', label: '高匹配' },
+  { value: 'worth_trying', label: '值得尝试' },
+  { value: 'insufficient_information', label: '信息不足但可能适合' },
+  { value: 'saved', label: '已收藏' },
+]
+const notificationQuery = useQuery({
+  queryKey: ['notification-preferences'],
+  queryFn: ({ signal }) => getNotificationPreferences(signal),
+  enabled: isVip,
+})
+const notificationMutation = useMutation({
+  mutationFn: (enabled: boolean) => {
+    const current = notificationQuery.data.value?.preferences
+    if (!current) throw new Error('notification preferences unavailable')
+    return saveNotificationPreferences({ ...current, dailyRecommendationsEnabled: enabled })
+  },
+  onSuccess: data => {
+    queryClient.setQueryData(['notification-preferences'], data)
+    ui.toast(data.preferences.dailyRecommendationsEnabled ? '每日站内推荐已开启' : '每日站内推荐已关闭')
+  },
+  onError: () => ui.toast('每日推荐设置保存失败'),
+})
 const detail = useQuery({
   queryKey: computed(() => ['job', selectedId.value]),
   queryFn: ({ signal }) => getJob(selectedId.value, signal),
@@ -135,8 +178,9 @@ const targetLabel = (job: Job) => ({
   pending_split: '岗位范围待细分',
   unpublished: '详见公开招聘页',
 }[job.opening_quality || 'verified_record'])
-const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'待确认' }[job.deadline_status || ''] || job.deadline_status || '待确认')
-const target = (job: Job) => [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
+const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'招聘截止时间未公开' }[job.deadline_status || ''] || job.deadline_status || '招聘截止时间未公开')
+const probabilityText = (estimate?: ProbabilityEstimate) => estimate?.available ? `${estimate.low}%–${estimate.high}%` : estimate?.message || '信息不足'
+const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')
 const readiness = computed(() => ({ ready: '画像已可精细匹配', improvable: '画像可用，仍可加强', insufficient: '画像信息不足' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))
 const selectJob = (job: Job) => {
   if (matchMedia('(max-width: 900px)').matches) router.push(`/jobs-next/job/${encodeURIComponent(job.job_id)}`)
@@ -144,7 +188,6 @@ const selectJob = (job: Job) => {
 }
 const prefetch = (job: Job) => queryClient.prefetchQuery({ queryKey: ['job', job.job_id], queryFn: ({ signal }) => getJob(job.job_id, signal), staleTime: 60_000 })
 const closeDetail = () => { filters.value = { ...filters.value, selected: '' } }
-const setTier = (value: string) => { filters.value = { ...filters.value, rec_level: filters.value.rec_level === value ? '' : value, page: 1 } }
 const setFilters = (value: RecommendationFilters) => { filters.value = { ...value, selected: filters.value.selected } }
 const clear = () => { filters.value = { page: 1, pageSize: filters.value.pageSize }; searchDraft.value = '' }
 const onPage = (page: number) => { filters.value = { ...filters.value, page }; document.querySelector('#recommend-results')?.scrollIntoView() }
@@ -187,14 +230,25 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
             <b>{{ message.role === 'user' ? '我' : 'AI' }}</b><span>{{ message.content }}</span>
           </p>
         </div>
+        <section v-if="pendingProposal" class="proposal-review" aria-label="待确认的画像调整">
+          <header><strong>准备调整的画像字段</strong><small>确认前不会写入画像</small></header>
+          <div v-if="pendingProposal.changes.length" class="proposal-changes">
+            <span v-for="change in pendingProposal.changes" :key="change.field"><b>{{ change.label }}</b>{{ displayProposalValue(change.value) }}</span>
+          </div>
+          <p v-else>这次只会更新已明确表达的岗位偏好，不会补写学历、经历或技能。</p>
+          <footer>
+            <button type="button" class="reject" :disabled="proposalMutation.isPending.value" @click="proposalMutation.mutate('reject')"><X :size="15" />不采用</button>
+            <button type="button" class="confirm" :disabled="proposalMutation.isPending.value" @click="proposalMutation.mutate('confirm')"><Check :size="15" />确认并重新推荐</button>
+          </footer>
+        </section>
         <div class="preference-suggestions" aria-label="常用岗位偏好">
           <button v-for="suggestion in preferenceSuggestions" :key="suggestion" type="button" @click="submitPreference(suggestion)">{{ suggestion }}</button>
         </div>
         <form class="chat-composer" @submit.prevent="submitPreference()">
           <label class="sr-only" for="recommendation-chat">描述你想找的岗位</label>
           <input id="recommendation-chat" v-model="chatDraft" maxlength="3000" placeholder="例如：我想找杭州的产品岗，福利好一点，尽量少加班" />
-          <button type="submit" :disabled="chatDraft.trim().length < 2 || chatMutation.isPending.value">
-            <Send :size="16" />{{ chatMutation.isPending.value ? '理解中' : '应用要求' }}
+          <button type="submit" :disabled="chatDraft.trim().length < 2 || chatMutation.isPending.value || !!pendingProposal">
+            <Send :size="16" />{{ chatMutation.isPending.value ? '理解中' : '整理偏好' }}
           </button>
         </form>
       </div>
@@ -202,11 +256,13 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 
     <section class="command-strip">
       <div class="search"><Search :size="18" /><label class="sr-only" for="recommend-search">搜索推荐</label><input id="recommend-search" v-model="searchDraft" placeholder="搜索公司、岗位或技能"></div>
-      <nav aria-label="匹配建议快捷筛选">
-        <button :class="{ active: !filters.rec_level }" @click="filters = { ...filters, rec_level: '', page: 1 }">全部</button>
-        <button :class="{ active: filters.rec_level === '优先投递' }" @click="setTier('优先投递')">优先投递</button>
-        <button :class="{ active: filters.rec_level === '值得尝试' }" @click="setTier('值得尝试')">值得尝试</button>
+      <nav aria-label="推荐结果分组">
+        <button v-for="group in recommendationGroups" :key="group.value" :class="{ active: (filters.group || '') === group.value }" @click="filters = { ...filters, group: group.value, page: 1, selected: '' }">{{ group.label }}</button>
       </nav>
+      <label v-if="notificationQuery.data.value" class="daily-toggle">
+        <BellRing :size="16" />每日推荐
+        <input type="checkbox" :checked="notificationQuery.data.value.preferences.dailyRecommendationsEnabled" :disabled="notificationMutation.isPending.value" @change="notificationMutation.mutate(($event.target as HTMLInputElement).checked)">
+      </label>
       <RouterLink class="profile-link" to="/jobs-next/profile">调整画像</RouterLink>
       <button class="filter-trigger" type="button" :aria-label="activeCount ? `打开筛选，已选 ${activeCount} 项` : '打开筛选'" @click="filterOpen = true"><SlidersHorizontal :size="17" />筛选<span v-if="activeCount">{{ activeCount }}</span></button>
     </section>
@@ -246,6 +302,10 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
                 <div class="evidence-line reason"><Target :size="14" /><b>优势</b><span v-for="item in reasonFacts(job)" :key="item">{{ item }}</span></div>
                 <div class="evidence-line risk"><AlertTriangle :size="14" /><b>注意</b><span v-for="item in riskFacts(job)" :key="item">{{ item }}</span></div>
                 <div class="evidence-line action"><Compass :size="14" /><b>行动</b><span>{{ nextAction(job) }}</span></div>
+                <div class="probability-summary">
+                  <span>初筛 {{ probabilityText(job.match?.screening_estimate) }}</span>
+                  <span>面试竞争力 {{ probabilityText(job.match?.interview_competitiveness) }}</span>
+                </div>
               </div>
               <div class="deadline"><Clock3 :size="15" /><strong>{{ deadline(job) }}</strong><small v-if="job.days_left != null">剩 {{ job.days_left }} 天</small></div>
               <div class="row-actions" @click.stop>
@@ -283,6 +343,15 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .chat-history p { width: fit-content; max-width: min(760px, 92%); display: flex; gap: 7px; margin: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-secondary); font-size: 11px; line-height: 1.55; }
 .chat-history p.user { justify-self: end; border-color: color-mix(in srgb, var(--primary) 26%, var(--border)); background: var(--primary-soft); }
 .chat-history b { flex: 0 0 auto; color: var(--violet); }
+.proposal-review { display: grid; gap: 8px; padding: 11px; border: 1px solid color-mix(in srgb, var(--violet) 32%, var(--border)); border-radius: 9px; background: var(--surface); }
+.proposal-review header, .proposal-review footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.proposal-review header small, .proposal-review p { margin: 0; color: var(--text-muted); font-size: 10px; }
+.proposal-changes { display: flex; flex-wrap: wrap; gap: 6px; }
+.proposal-changes span { display: grid; gap: 2px; max-width: 100%; padding: 6px 8px; border-radius: 6px; background: var(--violet-soft); color: var(--text-secondary); font-size: 10px; overflow-wrap: anywhere; }
+.proposal-changes b { color: var(--violet); }
+.proposal-review footer { justify-content: flex-end; }
+.proposal-review footer button { min-height: 38px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text-secondary); font-weight: 750; }
+.proposal-review footer .confirm { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
 .preference-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .preference-suggestions button { min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-secondary); font-size: 11px; }
 .preference-suggestions button:hover { border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); color: var(--primary); }
@@ -293,9 +362,11 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .command-strip { min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 5px 7px; margin-bottom: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 3px 12px color-mix(in srgb, var(--text-primary) 4%, transparent); }
 .search { width: min(370px, 34vw); display: flex; align-items: center; gap: 8px; padding: 0 10px; border-right: 1px solid var(--border); color: var(--text-muted); }
 .search input { width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--text-primary); }
-.command-strip nav { display: flex; gap: 4px; }
+.command-strip nav { min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .command-strip nav button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); white-space: nowrap; }
 .command-strip nav button.active { background: var(--primary-soft); color: var(--primary); font-weight: 750; }
+.daily-toggle { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 10px; font-weight: 750; white-space: nowrap; }
+.daily-toggle input { width: 34px; height: 18px; accent-color: var(--primary); }
 .profile-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px; color: var(--primary); font-size: 12px; font-weight: 750; white-space: nowrap; }
 .filter-trigger { min-width: 76px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; margin-left: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-weight: 750; }
 .filter-trigger span { min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 99px; background: var(--primary); color: #fff; font-size: 9px; }
@@ -334,6 +405,8 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .reason { color: var(--success); }.risk { color: var(--danger); }
 .reason span { background: var(--success-soft); }.risk span { background: var(--danger-soft); }
 .action { color: var(--violet); }.action span { max-width: 100%; background: var(--violet-soft); color: var(--violet); }
+.probability-summary { display: flex; flex-wrap: wrap; gap: 5px; }
+.probability-summary span { padding: 3px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 9px; }
 .deadline { display: grid; grid-template-columns: 17px 1fr; align-items: center; color: var(--warning); }
 .deadline strong { color: var(--text-primary); font-size: 12px; }.deadline small { grid-column: 2; color: var(--text-muted); font-size: 10px; }
 .row-actions { display: grid; grid-template-columns: minmax(0,1fr) 34px 34px; gap: 6px; align-items: center; }
@@ -361,6 +434,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
   .chat-history p { max-width: 96%; }
   .chat-composer { grid-template-columns: 1fr; }
   .chat-composer button { justify-content: center; }
+  .proposal-review header { align-items: flex-start; flex-direction: column; }
   .command-strip { position: sticky; z-index: 20; top: 56px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 7px; }
   .search { width: auto; border-right: 0; }
   .command-strip nav { grid-row: 2; grid-column: 1 / -1; overflow-x: auto; }

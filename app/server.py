@@ -464,7 +464,8 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(v, str):
                 fields[jk] = [x.strip() for x in v.split(",") if x.strip()]
         for bk in ("accept_sales","accept_travel","accept_onsite","accept_shift"):
-            fields[bk] = 1 if fields.get(bk) else 0
+            if bk in fields:
+                fields[bk] = 1 if fields.get(bk) else 0
         exp = fields.get("experiences")
         if isinstance(exp, str):
             fields["experiences"] = [x.strip() for x in exp.split("\n") if x.strip()]
@@ -959,7 +960,7 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
                     page_size = max(1, min(req_ps, 40))
                     filters = {"tab":"for_me"}
-                    for key in ("keyword","company","location","position","rec_level","deadline_status","app_status"):
+                    for key in ("keyword","company","location","position","rec_level","deadline_status","app_status","group"):
                         filters[key] = q.get(key, [""])[0]
                     matches, total, page, page_size = scoring.search_vip_recommendations(
                         uid, filters=filters, page=page, page_size=page_size)
@@ -978,6 +979,23 @@ class Handler(BaseHTTPRequestHandler):
                         "countUnit":"personalized_job_target","profileBasis":profile_insights["basis"],
                         "methodology":{"scope":"job_opening","qualityGate":"direction_matched",
                             "collectionsExcluded":True,"analysisMode":"explainable_profile_rules"}})
+                if u.path == "/api/v2/notification-candidates":
+                    if not is_vip:
+                        return _send_json(self, 403, {"error":{"code":"vip_required","message":"每日推荐为 VIP 功能"}})
+                    preferences = store.get_notification_preferences(uid)
+                    if not preferences.get("dailyRecommendationsEnabled", True):
+                        return _send_json(self, 200, {"enabled":False,"date":store.today_str(),
+                            "items":[],"total":0,"countUnit":"job_opening"})
+                    matches, total, _, _ = scoring.search_vip_recommendations(
+                        uid, filters={"group":"today_new"}, page=1, page_size=40)
+                    items = []
+                    for target in matches:
+                        item = _job_public(target["job"], include_internal=False)
+                        item["match"] = _match_public(target["match"])
+                        items.append(item)
+                    return _send_json(self, 200, {"enabled":True,"date":store.today_str(),
+                        "items":items,"total":total,"countUnit":"job_opening",
+                        "definition":"first_seen_at in the current public opening scope; confirmed duplicates excluded"})
                 if u.path == "/api/v2/job-filters":
                     payload = {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"recordKinds":["atomic"],"pageSizes":[20,40],"countUnit":"job",**store.get_job_filter_facets()}
                     if is_admin:
@@ -1722,6 +1740,40 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/v2/recommendation-chat" and self.command == "POST":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"对话式岗位精选为 VIP 功能"}})
+                action = str(p.get("action") or "").strip().lower()
+                if action in ("confirm", "reject"):
+                    state = store.get_recommendation_preferences(uid)
+                    proposal = state.get("pendingProposal") or {}
+                    if not proposal:
+                        return _send_json(self, 409, {"error":{"code":"no_pending_proposal",
+                            "message":"没有待确认的画像调整"}})
+                    if action == "reject":
+                        store.reject_recommendation_proposal(uid)
+                        store.add_recommendation_message(uid, "assistant", "已取消这次调整，当前画像和推荐保持不变。", {"action":"rejected"})
+                        return _send_json(self, 200, {"confirmed":False,
+                            "messages":store.list_recommendation_messages(uid),
+                            "preferences":store.get_recommendation_preferences(uid)})
+                    profile_patch = proposal.get("profilePatch") or {}
+                    if profile_patch:
+                        try:
+                            confirmed = store.normalize_profile_graduation(
+                                profile_patch, current=store.get_profile(uid), strict=True)
+                        except store.ProfileValidationError as exc:
+                            return _send_json(self, 400, {"error":{"code":exc.code,
+                                "message":exc.message,"field":exc.field}})
+                        pv = store.upsert_profile(uid, self._norm_profile_fields(confirmed))
+                        store.queue_profile_analysis(uid, pv)
+                        _start_profile_analysis(uid, pv)
+                    store.save_recommendation_preferences(
+                        uid, state.get("preferenceText"), proposal.get("structured") or {})
+                    store.add_recommendation_message(uid, "assistant", "调整已确认，岗位匹配正在后台更新。", {"action":"confirmed"})
+                    store.audit(uid, "user", "recommendation_preference_confirm",
+                                target_user_id=uid, detail="fields=" + ",".join(sorted(profile_patch)))
+                    return _send_json(self, 200, {"confirmed":True,
+                        "appliedChanges":proposal.get("changes") or [],
+                        "messages":store.list_recommendation_messages(uid),
+                        "preferences":store.get_recommendation_preferences(uid),
+                        "analysisStatus":store.get_profile_analysis(uid)})
                 message = str(p.get("message") or "").strip()
                 if not 2 <= len(message) <= 3000:
                     return _send_json(self, 400, {"error":{"code":"invalid_message","message":"请用 2 至 3000 个字符描述岗位偏好"}})
@@ -1729,19 +1781,21 @@ class Handler(BaseHTTPRequestHandler):
                 previous = store.get_recommendation_preferences(uid)
                 result = recommendation_chat.parse(message, previous.get("structured"))
                 store.add_recommendation_message(uid, "user", message, result["parsed"])
-                store.save_recommendation_preferences(uid, message, result["structured"])
+                store.save_recommendation_proposal(uid, message, result["proposal"])
                 store.add_recommendation_message(uid, "assistant", result["assistant"], result["filters"])
                 store.audit(uid, "user", "recommendation_preference_chat", target_user_id=uid,
                             detail=f"mode={result['mode']} keys={sorted(result['parsed'])}")
                 return _send_json(self, 200, {**result,
-                    "messages":store.list_recommendation_messages(uid)})
+                    "messages":store.list_recommendation_messages(uid),
+                    "preferences":store.get_recommendation_preferences(uid)})
             if u.path == "/api/v2/notification-preferences" and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"岗位邮件提醒为 VIP 功能"}})
                 result = store.save_notification_preferences(
                     uid, bool(p.get("emailEnabled", True)),
                     str(p.get("frequency") or "daily"), p.get("minScore", 75),
-                    p.get("quietStart", "22:00"), p.get("quietEnd", "08:00"))
+                    p.get("quietStart", "22:00"), p.get("quietEnd", "08:00"),
+                    bool(p.get("dailyRecommendationsEnabled", True)))
                 if result != "ok":
                     return _send_json(self, 400, {"error":{"code":result,"message":"提醒设置无效"}})
                 store.audit(uid, actor.get("role", "user"), "notification_preferences_update",
@@ -1862,6 +1916,47 @@ class Handler(BaseHTTPRequestHandler):
                 store.audit(uid, "user", "resume_upload", target_user_id=uid,
                             detail=f"resume={resume['resume_id']} size={resume['file_size']}")
                 return _send_json(self, 201, {"resume":resume})
+            if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/profile-extraction") and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历画像提取为 VIP 功能"}})
+                resume_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/resumes/"):-len("/profile-extraction")]).strip("/")
+                status, proposal = store.extract_resume_profile_proposal(uid, resume_id)
+                errors = {
+                    "resume_not_found": (404, "resume_not_found", "简历不存在"),
+                    "resume_text_required": (422, "resume_text_required", "该文件尚无可可靠提取的文本，请先补充正文"),
+                    "no_extractable_fields": (422, "no_extractable_fields", "未在简历原文中识别到可确认的画像字段"),
+                }
+                if status != "ok":
+                    code, error_code, message = errors.get(status, (400, "resume_extraction_failed", "简历提取失败"))
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.audit(uid, "user", "resume_profile_extract", target_user_id=uid,
+                            detail=f"resume={resume_id} draft={proposal['draftId']} fields={len(proposal['items'])}")
+                return _send_json(self, 200, {"proposal":proposal})
+            if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/profile-extraction/confirm") and self.command == "POST":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历画像提取为 VIP 功能"}})
+                resume_id = urllib.parse.unquote(
+                    u.path[len("/api/v2/resumes/"):-len("/profile-extraction/confirm")]).strip("/")
+                if not store.get_resume(uid, resume_id):
+                    return _send_json(self, 404, {"error":{"code":"resume_not_found","message":"简历不存在"}})
+                draft_id = str(p.get("draftId") or "")
+                confirmed_fields = p.get("confirmedFields") or {}
+                if not draft_id or not isinstance(confirmed_fields, dict):
+                    return _send_json(self, 400, {"error":{"code":"invalid_confirmation","message":"请选择要写入画像的字段"}})
+                result, pv = store.confirm_profile_draft(draft_id, uid, confirmed_fields)
+                error_map = {"forbidden": (403, "forbidden_draft", "不能确认他人的提取结果"),
+                             "notfound": (404, "draft_not_found", "提取结果不存在"),
+                             "empty": (400, "no_confirmed_fields", "至少确认一个可写入字段")}
+                if result != "ok":
+                    code, error_code, message = error_map[result]
+                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
+                store.queue_profile_analysis(uid, pv)
+                _start_profile_analysis(uid, pv)
+                store.audit(uid, "user", "resume_profile_confirm", target_user_id=uid,
+                            detail=f"resume={resume_id} draft={draft_id} fields={','.join(sorted(confirmed_fields))}")
+                return _send_json(self, 200, {"profile":store.get_profile(uid),
+                    "analysisStatus":store.get_profile_analysis(uid)})
             if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/variants") and self.command == "POST":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"公司·岗位定制简历为 VIP 功能"}})

@@ -13,16 +13,22 @@ import config
 
 
 ALLOWED_KEYS = {
-    "positions", "companies", "locations", "company_natures", "exclude_keywords",
+    "positions", "companies", "locations", "industries", "company_natures",
+    "exclude_positions", "exclude_company_natures", "exclude_keywords", "skills",
     "worklife_priority", "benefits_priority", "avoid_overtime", "remote_preference",
-    "salary_hint",
+    "salary_hint", "salary_floor", "travel_willing", "overseas_willing",
+    "outdoor_willing", "growth_priority", "income_priority", "languages", "degree",
+    "graduation_status", "actual_graduation_date", "expected_graduation_date",
 }
-LIST_KEYS = {"positions", "companies", "locations", "company_natures", "exclude_keywords"}
-BOOL_KEYS = {"worklife_priority", "benefits_priority", "avoid_overtime", "remote_preference"}
+LIST_KEYS = {"positions", "companies", "locations", "industries", "company_natures",
+             "exclude_positions", "exclude_company_natures", "exclude_keywords", "skills"}
+BOOL_KEYS = {"worklife_priority", "benefits_priority", "avoid_overtime", "remote_preference",
+             "travel_willing", "overseas_willing", "outdoor_willing", "growth_priority",
+             "income_priority"}
 ROLE_WORDS = (
     "AI产品经理", "海外产品经理", "产品经理", "商业分析师", "数据分析师", "数据工程师",
     "算法工程师", "后端工程师", "前端工程师", "软件工程师", "解决方案工程师",
-    "解决方案顾问", "用户研究", "运营", "市场", "设计师", "管培生", "实习生",
+    "解决方案顾问", "AI售前", "售前", "用户研究", "运营", "市场", "设计师", "管培生", "实习生",
 )
 CITY_WORDS = (
     "北京", "上海", "深圳", "广州", "杭州", "南京", "苏州", "成都", "武汉", "西安",
@@ -51,8 +57,19 @@ def validate(payload):
                 result[key] = cleaned
         elif key in BOOL_KEYS and isinstance(value, bool):
             result[key] = value
-        elif key == "salary_hint" and value:
+        elif key == "salary_floor":
+            try:
+                amount = int(value)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= amount <= 1000000:
+                result[key] = amount
+        elif key in ("salary_hint", "degree", "graduation_status",
+                     "actual_graduation_date", "expected_graduation_date") and value:
             result[key] = str(value)[:40]
+        elif key == "languages" and isinstance(value, dict):
+            result[key] = {str(name)[:20]: str(level)[:80]
+                           for name, level in list(value.items())[:8] if str(name).strip()}
     return result
 
 
@@ -62,20 +79,58 @@ def rule_parse(text):
         "positions": [word for word in ROLE_WORDS if word.lower() in text.lower()],
         "locations": [word for word in CITY_WORDS if word in text],
         "company_natures": [word for word in NATURE_WORDS if word in text],
-        "worklife_priority": bool(re.search(r"少加班|不加班|工作生活平衡|生活平衡|wlb|轻松一些", text, re.I)),
-        "benefits_priority": bool(re.search(r"福利|待遇好|年假|补贴|六险|公积金", text, re.I)),
-        "avoid_overtime": bool(re.search(r"少加班|不加班|拒绝加班|加班少|不卷", text, re.I)),
-        "remote_preference": bool(re.search(r"远程|居家办公|混合办公", text, re.I)),
     }
+    explicit_booleans = (
+        ("worklife_priority", True, r"少加班|不加班|工作生活平衡|生活平衡|wlb|轻松一些"),
+        ("benefits_priority", True, r"福利|待遇好|年假|补贴|六险|公积金"),
+        ("avoid_overtime", True, r"少加班|不加班|拒绝加班|加班少|不卷"),
+        ("remote_preference", True, r"远程|居家办公|混合办公"),
+        ("travel_willing", False, r"不(?:能|愿|接受).{0,3}出差"),
+        ("travel_willing", True, r"愿意出差|接受出差|可以出差"),
+        ("overseas_willing", True, r"海外|出海|新加坡|境外"),
+        ("outdoor_willing", False, r"不接受.{0,4}户外|不要.{0,4}户外|拒绝.{0,4}户外"),
+        ("growth_priority", True, r"看重成长|重视成长|成长空间"),
+        ("income_priority", True, r"看重收入|重视收入|收入优先|薪资优先"),
+    )
+    for key, value, pattern in explicit_booleans:
+        if re.search(pattern, text, re.I):
+            result[key] = value
+    if re.search(r"不想做体制内|不考虑体制内|排除体制内", text):
+        result["exclude_company_natures"] = ["党政机关", "事业单位"]
     companies = re.findall(r"(?:只看|想看|关注|喜欢)\s*([\u4e00-\u9fffA-Za-z0-9·（）()]{2,24}?)(?:公司|的岗位|岗位)", text)
     if companies:
         result["companies"] = companies
     excluded = re.findall(r"(?:不要|排除|不考虑|不喜欢)\s*([^，。；;]{2,20})", text)
     if excluded:
-        result["exclude_keywords"] = excluded
+        cleaned = [re.sub(r"^(?:给我)?推荐", "", value).strip() for value in excluded]
+        result["exclude_keywords"] = cleaned
+        result["exclude_positions"] = [value for value in cleaned
+                                       if re.search(r"开发|销售|户外|体制|岗位|工作", value)]
     salary = re.search(r"(?:月薪|薪资|待遇)[^\d]{0,5}(\d{1,3}\s*[kK万]?(?:\s*[-–—到至]\s*\d{1,3}\s*[kK万]?)?)", text)
     if salary:
         result["salary_hint"] = salary.group(1)
+        amount = salary.group(1).lower().replace(" ", "")
+        first = re.match(r"(\d{1,3})([k万]?)", amount)
+        if first:
+            result["salary_floor"] = int(first.group(1)) * (
+                10000 if first.group(2) == "万" else 1000 if first.group(2) == "k" else 1)
+    elif re.search(r"月薪.{0,4}(?:过万|一万以上|至少一万)", text):
+        result["salary_hint"] = "10000+"
+        result["salary_floor"] = 10000
+    language = re.search(r"(英语|日语|法语|德语|西班牙语)\s*(一般|熟练|流利|母语|基础)", text)
+    if language:
+        result["languages"] = {language.group(1): language.group(2) + "（用户自述）"}
+    degree = re.search(r"(博士|硕士|本科|大专)(?:学历|毕业)?", text)
+    if degree:
+        result["degree"] = degree.group(1)
+    actual = re.search(r"(?:实际|已经|已于)?\s*(20\d{2}-\d{2}-\d{2})\s*毕业", text)
+    expected = re.search(r"(?:预计|计划)\s*(?:于)?\s*(20\d{2}-\d{2}-\d{2})\s*毕业", text)
+    if actual:
+        result["graduation_status"] = "graduated"
+        result["actual_graduation_date"] = actual.group(1)
+    elif expected:
+        result["graduation_status"] = "studying"
+        result["expected_graduation_date"] = expected.group(1)
     return validate(result)
 
 
@@ -87,8 +142,10 @@ def _model_parse(text):
         "messages": [
             {"role": "system", "content": (
                 "把中国求职者的自然语言要求转成 JSON。仅允许键 positions,companies,locations,"
-                "company_natures,exclude_keywords,worklife_priority,benefits_priority,avoid_overtime,"
-                "remote_preference,salary_hint。数组只复制用户明确表达的词；布尔值必须有明确证据。"
+                "industries,company_natures,exclude_positions,exclude_company_natures,exclude_keywords,skills,"
+                "worklife_priority,benefits_priority,avoid_overtime,remote_preference,salary_hint,salary_floor,"
+                "travel_willing,overseas_willing,outdoor_willing,growth_priority,income_priority,languages,degree,"
+                "graduation_status,actual_graduation_date,expected_graduation_date。数组只复制用户明确表达的词；布尔值必须有明确证据。"
                 "不要推断敏感信息，不要输出解释。"
             )},
             {"role": "user", "content": str(text or "")[:3000]},
@@ -143,8 +200,31 @@ def parse(text, previous=None):
     if parsed.get("remote_preference"): signals.append("偏好远程或混合办公")
     signals.extend(parsed.get("positions") or [])
     signals.extend(parsed.get("locations") or [])
-    assistant = ("我已记住：" + "、".join(signals[:8]) + "。") if signals else "我还没有识别到明确条件，可以继续告诉我岗位、城市、公司类型或工作节奏偏好。"
+    profile_patch = {}
+    mapping = {"positions": "intent_positions", "industries": "intent_industries",
+               "locations": "intent_cities", "exclude_positions": "excluded_positions",
+               "salary_floor": "salary_floor", "travel_willing": "accept_travel",
+               "languages": "languages", "degree": "degree",
+               "graduation_status": "graduation_status",
+               "actual_graduation_date": "actual_graduation_date",
+               "expected_graduation_date": "expected_graduation_date"}
+    for source, target in mapping.items():
+        if source in parsed:
+            profile_patch[target] = parsed[source]
+    labels = {"intent_positions": "目标岗位", "intent_industries": "行业偏好",
+              "intent_cities": "地点偏好", "excluded_positions": "不接受岗位",
+              "salary_floor": "月薪底线", "accept_travel": "出差意愿",
+              "languages": "语言能力", "degree": "学历", "graduation_status": "毕业状态",
+              "actual_graduation_date": "实际毕业日期", "expected_graduation_date": "预计毕业日期"}
+    changes = [{"field": key, "label": labels.get(key, key), "value": value,
+                "source": "user_explicit", "confidence": 1.0, "requiresConfirmation": True}
+               for key, value in profile_patch.items()]
+    assistant = ("我理解为：" + "、".join(signals[:8]) + "。") if signals else "我提取到了一些偏好，请先检查准备调整的字段。"
+    assistant += " 请确认下面的调整；确认前不会覆盖画像或改变推荐。"
     if any(parsed.get(key) for key in ("worklife_priority", "benefits_priority", "avoid_overtime")):
         assistant += " 企业风评只在存在可核验证据时参与排序；证据不足时不会把传闻当事实。"
+    proposal = {"preferencePatch": parsed, "structured": structured,
+                "profilePatch": profile_patch, "changes": changes}
     return {"mode": mode, "parsed": parsed, "structured": structured,
-            "filters": filters, "assistant": assistant}
+            "filters": filters, "assistant": assistant, "proposal": proposal,
+            "confirmationRequired": True}

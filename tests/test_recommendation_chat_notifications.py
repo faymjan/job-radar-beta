@@ -40,6 +40,8 @@ def main():
               "自然语言岗位与城市会转换为安全筛选条件")
         check(parsed["structured"]["benefits_priority"] and parsed["structured"]["avoid_overtime"],
               "福利和加班偏好进入持久化结构")
+        check(parsed["confirmationRequired"] and parsed["proposal"]["changes"],
+              "对话提取先形成待确认画像调整")
 
         password_hash, salt = auth.hash_password("VipAlert2026!")
         uid = store.create_user("vip-alert@example.test", "提醒测试", password_hash, salt,
@@ -52,6 +54,14 @@ def main():
         })
         store.add_recommendation_message(uid, "user", "福利好、少加班")
         store.add_recommendation_message(uid, "assistant", parsed["assistant"])
+        profile_before = store.get_profile(uid)
+        store.save_recommendation_proposal(uid, "福利好、少加班", parsed["proposal"])
+        check(store.get_recommendation_preferences(uid)["pendingProposal"] is not None
+              and store.get_profile(uid) == profile_before,
+              "确认前只保存提议，不覆盖正式画像")
+        store.reject_recommendation_proposal(uid)
+        check(store.get_recommendation_preferences(uid)["pendingProposal"] is None,
+              "用户拒绝后清除提议并保持画像不变")
         messages = store.list_recommendation_messages(uid)
         check([item["role"] for item in messages] == ["user", "assistant"],
               "同一秒写入的对话仍按用户提问、AI 回复稳定排序")
