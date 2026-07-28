@@ -298,6 +298,10 @@ def init_db():
     except Exception:
         pass
     for col, ctype in (
+        ("communication_preference", "TEXT"),
+        ("work_style_preference", "TEXT"),
+        ("value_priorities", "TEXT"),
+        ("risk_appetite", "TEXT"),
         ("graduation_status", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
         ("actual_graduation_date", "TEXT"),
         ("expected_graduation_date", "TEXT"),

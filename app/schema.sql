@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   excluded_positions TEXT,                        -- JSON
   career_direction   TEXT, self_intro TEXT,
   pref_weights       TEXT,                         -- JSON: 可配置偏好权重
+  communication_preference TEXT,                  -- 高频沟通 / 适度沟通 / 偏独立
+  work_style_preference TEXT,                     -- 独立推进 / 团队协作 / 跨部门协调 / 混合
+  value_priorities   TEXT,                        -- JSON: 收入、成长、自由、稳定的完整排序
+  risk_appetite      TEXT,                        -- 保守 / 平衡 / 进取
   graduation_status  TEXT NOT NULL DEFAULT 'UNKNOWN',
   work_experience_months INTEGER,
   current_employment_status TEXT,
