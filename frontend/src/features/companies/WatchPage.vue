@@ -108,8 +108,8 @@ const companyLocationLabel = (company: CompanySummary) => (company.company_locat
 <style scoped>
 .watch-page{width:min(1180px,100%);margin:auto;padding:22px 24px 90px}
 .watch-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--teal) 25%,var(--border));border-radius:18px;background:linear-gradient(120deg,color-mix(in srgb,var(--teal-soft) 78%,var(--surface)),var(--surface) 58%,color-mix(in srgb,var(--orange-soft) 60%,var(--surface)));box-shadow:var(--shadow)}
-.eyebrow{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:.16em}
-.watch-hero h1{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:27px;letter-spacing:-.03em}
+.eyebrow{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:0}
+.watch-hero h1{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:27px;letter-spacing:0}
 .watch-hero h1 svg{color:var(--teal)}
 .watch-hero p{margin:0;color:var(--text-secondary)}
 .watch-stats{display:flex;gap:16px;flex:none}

@@ -55,12 +55,12 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
 <style scoped>
 .filters { position: sticky; top: 80px; max-height: calc(100vh - 96px); overflow: auto; padding: 0 16px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 5px 18px color-mix(in srgb, var(--text-primary) 5%, transparent); }
 .head { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 15px 16px 13px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.head span { display: block; color: var(--primary); font-size: 9px; font-weight: 850; letter-spacing: .12em; }
+.head span { display: block; color: var(--primary); font-size: 9px; font-weight: 850; letter-spacing: 0; }
 .head h2 { margin: 1px 0 0; font-size: 16px; }
 .head button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--primary); font-weight: 700; }
 section { padding-top: 15px; }
 section + section { margin-top: 5px; border-top: 1px solid var(--border); }
-section h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+section h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 10px; font-weight: 800; letter-spacing: 0; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 12px; }
 .wide { grid-column: 1 / -1; }
 label { display: grid; gap: 5px; margin: 0; color: var(--text-secondary); font-size: 12px; font-weight: 650; }

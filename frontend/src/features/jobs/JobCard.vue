@@ -170,7 +170,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: .04em;
+  letter-spacing: 0;
 }
 .cell h3,
 .cell strong,

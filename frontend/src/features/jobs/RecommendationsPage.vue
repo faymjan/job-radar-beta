@@ -375,7 +375,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .recommend-workspace { display: block; }
 .results { min-width: 0; }
 .results-head { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 4px; }
-.results-head span { color: var(--primary); font-size: 9px; font-weight: 900; letter-spacing: .13em; }
+.results-head span { color: var(--primary); font-size: 9px; font-weight: 900; letter-spacing: 0; }
 .results-head h2 { margin: 1px 0 0; font-size: 17px; }
 .results-head p { margin: 0; color: var(--text-muted); font-size: 12px; }
 .list-labels { display: grid; grid-template-columns: 64px minmax(340px, 1.35fr) minmax(310px, 1.15fr) 94px 142px; gap: 12px; padding: 7px 14px; color: var(--text-muted); font-size: 10px; font-weight: 800; }

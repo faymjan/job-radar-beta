@@ -155,7 +155,7 @@ table { width: 100%; min-width: 1050px; border-spacing: 0; table-layout: fixed; 
 thead { position: static; }
 th { position: sticky; z-index: 5; top: 64px; height: 44px; padding: 0 10px; border-right: 1px solid var(--border); border-bottom: 2px solid var(--primary); background: color-mix(in srgb,var(--primary-soft) 45%,var(--surface)); text-align: left; vertical-align: middle; }
 th:last-child { border-right: 0; }
-.column-name { display: block; color: var(--text-secondary); font-size: 11px; font-weight: 820; letter-spacing: .035em; }
+.column-name { display: block; color: var(--text-secondary); font-size: 11px; font-weight: 820; letter-spacing: 0; }
 .column-filter { width: 100%; height: 44px; min-width: 0; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-primary); font-size: 12px; }
 .locked-filter { height: 44px; display: flex; align-items: center; color: var(--text-muted); font-size: 10px; font-weight: 650; }
 .vip-lock { color: var(--violet) !important; font-size: 12px !important; }

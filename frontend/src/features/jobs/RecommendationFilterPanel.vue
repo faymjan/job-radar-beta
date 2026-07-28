@@ -51,12 +51,12 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
 <style scoped>
 .recommend-filters { display: grid; gap: 15px; padding: 3px 0 0; background: var(--surface); }
 .filter-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.filter-head span { display: block; color: var(--violet); font-size: 9px; font-weight: 900; letter-spacing: .14em; }
+.filter-head span { display: block; color: var(--violet); font-size: 9px; font-weight: 900; letter-spacing: 0; }
 .filter-head h2 { margin: 1px 0 0; font-size: 16px; }
 .filter-head p { margin: 4px 0 0; color: var(--text-muted); font-size: 11px; }
 .filter-head button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--primary); font-weight: 700; }
 section + section { padding-top: 15px; border-top: 1px solid var(--border); }
-h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 10px; font-weight: 850; letter-spacing: .08em; }
+h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 10px; font-weight: 850; letter-spacing: 0; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; font-weight: 700; }
 label.wide { grid-column: 1 / -1; }

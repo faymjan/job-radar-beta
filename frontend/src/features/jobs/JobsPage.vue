@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
 .browse-loading,.page-load-error{margin:7px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .control-strip { min-height: 52px; display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .result-count { min-width: 270px; display: flex; align-items: baseline; gap: 6px; padding: 0 13px 0 7px; border-right: 1px solid var(--border); white-space: nowrap; }
-.result-count strong { color: var(--primary); font-size: 20px; letter-spacing: -.02em; }
+.result-count strong { color: var(--primary); font-size: 20px; letter-spacing: 0; }
 .result-count span { color: var(--text-secondary); font-size: 12px; font-weight: 720; }
 .result-count small { margin-left: 5px; color: var(--text-muted); font-size: 10.5px; }
 .pending-note { flex: 1 1 auto; margin: 0; color: var(--text-muted); font-size: 11px; }
