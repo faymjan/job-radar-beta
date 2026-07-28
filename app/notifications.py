@@ -56,6 +56,10 @@ def prepare_vip_alerts(limit_per_user=5):
         if not store.is_vip_user(user) or not store.get_profile(user["user_id"]):
             skipped += 1
             continue
+        # Exploration is browse-only until the user chooses a recommendation mode.
+        if not store.get_recommendation_preferences(user["user_id"]).get("discoveryConfirmed"):
+            skipped += 1
+            continue
         prefs = store.get_notification_preferences(user["user_id"])
         if not prefs["emailEnabled"]:
             skipped += 1

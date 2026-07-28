@@ -67,6 +67,7 @@ def main():
               "同一秒写入的对话仍按用户提问、AI 回复稳定排序")
 
         store.save_notification_preferences(uid, True, "daily", 75)
+        store.save_recommendation_mode(uid, "AI_DISCOVERY")
         original_search = notifications.scoring.search_vip_recommendations
         notifications.scoring.search_vip_recommendations = lambda *_args, **_kwargs: ([{
             "job": {

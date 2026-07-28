@@ -1004,10 +1004,16 @@ class Handler(BaseHTTPRequestHandler):
                         items.append(item)
                     profile_insights = scoring.build_profile_insights(
                         store.get_profile(uid), matches, vip_unlocked=True)
+                    preference_state = store.get_recommendation_preferences(uid)
+                    career_exploration = scoring.build_career_exploration(
+                        store.get_profile(uid), matches)
                     return _send_json(self, 200, {"items":items,"page":page,"pageSize":page_size,
                         "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
                         "countUnit":"personalized_job_target","profileBasis":profile_insights["basis"],
-                        "methodology":{"scope":"job_opening","qualityGate":"direction_matched",
+                        "recommendationStrategy":{"mode":preference_state.get("recommendationMode") or "AI_DISCOVERY",
+                            "confirmed":bool(preference_state.get("discoveryConfirmed")),
+                            "candidateDirections":career_exploration},
+                        "methodology":{"scope":"job_opening","qualityGate":"confirmed_exclusions_only",
                             "collectionsExcluded":True,"analysisMode":"explainable_profile_rules"}})
                 if u.path == "/api/v2/notification-candidates":
                     if not is_vip:
@@ -1016,6 +1022,12 @@ class Handler(BaseHTTPRequestHandler):
                     if not preferences.get("dailyRecommendationsEnabled", True):
                         return _send_json(self, 200, {"enabled":False,"date":store.today_str(),
                             "items":[],"total":0,"countUnit":"job_opening"})
+                    strategy = store.get_recommendation_preferences(uid)
+                    if not strategy.get("discoveryConfirmed"):
+                        return _send_json(self, 200, {"enabled":True,"date":store.today_str(),
+                            "items":[],"total":0,"countUnit":"job_opening",
+                            "strategyConfirmed":False,
+                            "definition":"职业探索方向尚未确认，今日新增仅在确认推荐策略后开放"})
                     matches, total, _, _ = scoring.search_vip_recommendations(
                         uid, filters={"group":"today_new"}, page=1, page_size=40)
                     items = []
@@ -1767,6 +1779,17 @@ class Handler(BaseHTTPRequestHandler):
                 store.audit(uid, actor.get("role", "user"), "company_watch_update",
                             target_user_id=uid, detail=f"company={company_key} enabled={enabled}")
                 return _send_json(self, 200, {"ok":True,"watched":enabled})
+            if u.path == "/api/v2/recommendation-mode" and self.command == "PUT":
+                if not is_vip:
+                    return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐策略为 VIP 功能"}})
+                state = store.save_recommendation_mode(uid, str(p.get("mode") or ""))
+                if not state:
+                    return _send_json(self, 400, {"error":{"code":"invalid_recommendation_mode",
+                        "message":"推荐策略无效"}})
+                store.audit(uid, "user", "recommendation_mode_confirm", target_user_id=uid,
+                            detail=f"mode={state['recommendationMode']}")
+                return _send_json(self, 200, {"recommendationStrategy":{
+                    "mode":state["recommendationMode"], "confirmed":state["discoveryConfirmed"]}})
             if u.path == "/api/v2/recommendation-chat" and self.command == "POST":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"对话式岗位精选为 VIP 功能"}})

@@ -6276,17 +6276,41 @@ def get_recommendation_preferences(uid):
     c.close()
     if not row:
         return {"preferenceText": "", "structured": {}, "pendingProposal": None,
-                "updatedAt": None}
+                "recommendationMode": None, "discoveryConfirmed": False, "updatedAt": None}
     try:
         pending = json.loads(row["pending_json"] or "{}")
     except (TypeError, ValueError):
         pending = {}
+    structured = json.loads(row["structured_json"] or "{}")
+    mode = structured.get("recommendation_mode")
     return {"preferenceText": row["preference_text"] or "",
-            "structured": json.loads(row["structured_json"] or "{}"),
+            "structured": structured,
             "pendingProposal": pending or None,
+            "recommendationMode": mode if mode in ("AI_DISCOVERY", "HYBRID", "USER_INTENT") else None,
+            "discoveryConfirmed": bool(structured.get("discovery_confirmed")),
             "updatedAt": row["updated_at"]}
 
+
+def save_recommendation_mode(uid, mode):
+    if mode not in ("AI_DISCOVERY", "HYBRID", "USER_INTENT"):
+        return None
+    state = get_recommendation_preferences(uid)
+    structured = dict(state.get("structured") or {})
+    # This records the user's choice of strategy only. Candidate directions stay
+    # ephemeral and are never copied into the formal profile without a separate edit.
+    structured["recommendation_mode"] = mode
+    structured["discovery_confirmed"] = True
+    save_recommendation_preferences(uid, state.get("preferenceText"), structured)
+    return get_recommendation_preferences(uid)
+
 def save_recommendation_preferences(uid, preference_text, structured):
+    # Chat preference updates must not silently erase an already confirmed
+    # recommendation strategy.
+    previous = get_recommendation_preferences(uid)
+    structured = dict(structured or {})
+    for key in ("recommendation_mode", "discovery_confirmed"):
+        if key not in structured and key in (previous.get("structured") or {}):
+            structured[key] = previous["structured"][key]
     ts = now_iso(); c = conn()
     c.execute("""INSERT INTO user_recommendation_preferences(
         user_id,preference_text,structured_json,pending_json,updated_at)
@@ -6294,7 +6318,7 @@ def save_recommendation_preferences(uid, preference_text, structured):
         preference_text=excluded.preference_text,structured_json=excluded.structured_json,
         pending_json='{}',updated_at=excluded.updated_at""",
         (uid, str(preference_text or "")[:4000],
-         json.dumps(structured or {}, ensure_ascii=False, separators=(",", ":")), ts))
+         json.dumps(structured, ensure_ascii=False, separators=(",", ":")), ts))
     c.commit(); c.close()
 
 

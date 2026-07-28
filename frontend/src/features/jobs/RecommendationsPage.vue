@@ -3,8 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlertTriangle, Ban, BellRing, Bot, Check, ChevronRight, Clock3, Compass, MapPin, MessageCircle, Search, Send, SlidersHorizontal, Target, ThumbsDown, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import type { ApplicationStatus, Job, ProbabilityEstimate, RecommendationChatResponse, RecommendationFilters, RecommendationsResponse } from '../../types'
-import { createApplication, getJob, getNotificationPreferences, getRecommendationChat, getRecommendations, respondToRecommendationProposal, saveNotificationPreferences, sendJobFeedback, sendRecommendationMessage, updateApplication } from '../../api/jobs'
+import type { ApplicationStatus, Job, ProbabilityEstimate, RecommendationChatResponse, RecommendationFilters, RecommendationMode, RecommendationsResponse } from '../../types'
+import { createApplication, getJob, getNotificationPreferences, getRecommendationChat, getRecommendations, respondToRecommendationProposal, saveNotificationPreferences, sendJobFeedback, sendRecommendationMessage, updateApplication, updateRecommendationMode } from '../../api/jobs'
 import { getSessionRole, isVipSession } from '../../api/client'
 import { useUiStore } from '../../stores/ui'
 import RecommendationFilterPanel from './RecommendationFilterPanel.vue'
@@ -94,6 +94,16 @@ const proposalMutation = useMutation({
   },
   onError: () => ui.toast('暂时无法处理这次调整，请稍后重试'),
 })
+const strategy = computed(() => recommendations.data.value?.recommendationStrategy)
+const modeLabel = (mode?: RecommendationMode) => ({ AI_DISCOVERY: '采用 AI 探索', HYBRID: 'AI 与我的意向结合', USER_INTENT: '按我的意向推荐' }[mode || 'AI_DISCOVERY'])
+const modeMutation = useMutation({
+  mutationFn: (mode: RecommendationMode) => updateRecommendationMode(mode),
+  onSuccess: (_data, mode) => {
+    queryClient.invalidateQueries({ queryKey: ['recommendations'] })
+    ui.toast(`${modeLabel(mode)}已保存，后续推荐将按此策略排序`)
+  },
+  onError: () => ui.toast('推荐策略保存失败，请稍后重试'),
+})
 const submitPreference = (suggestion = '') => {
   const message = (suggestion || chatDraft.value).trim()
   if (message.length < 2 || chatMutation.isPending.value) return
@@ -181,7 +191,8 @@ const targetLabel = (job: Job) => ({
 const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'待确认' }[job.deadline_status || ''] || job.deadline_status || '待确认')
 const probabilityText = (estimate?: ProbabilityEstimate) => estimate?.available ? `${estimate.low}%–${estimate.high}%` : estimate?.message || '信息不足'
 const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')
-const readiness = computed(() => ({ ready: '画像已可精细匹配', improvable: '画像可用，仍可加强', insufficient: '画像信息不足' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))
+const readiness = computed(() => ({ ready: '已可开始推荐', improvable: '已可开始推荐', exploring: '低置信度探索中', insufficient: '补充学校和专业后可开始推荐' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))
+const dimensionLabel = (key: string) => ({ careerSuitability: '职业适合度', userIntent: '用户意愿度', feasibility: '现实可行性', jobMatch: '岗位匹配度', informationConfidence: '信息置信度' }[key] || key)
 const selectJob = (job: Job) => {
   if (matchMedia('(max-width: 900px)').matches) router.push(`/jobs-next/job/${encodeURIComponent(job.job_id)}`)
   else filters.value = { ...filters.value, selected: job.job_id }
@@ -254,6 +265,28 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
       </div>
     </section>
 
+    <section v-if="strategy" class="career-discovery" aria-label="职业探索方向与推荐策略">
+      <header>
+        <div><span>CAREER EXPLORATION</span><h2>先看适合的职业方向</h2><p>方向来自当前已确认画像和真实岗位样本，仅用于本轮探索，不会自动写入你的意向岗位。</p></div>
+        <small>{{ strategy.confirmed ? `当前策略：${modeLabel(strategy.mode)}` : '请确认后用于后续推荐和推送' }}</small>
+      </header>
+      <div v-if="strategy.candidateDirections.length" class="direction-list">
+        <article v-for="direction in strategy.candidateDirections" :key="direction.name">
+          <h3>{{ direction.name }}</h3>
+          <p><b>适合原因</b>{{ direction.suitability.join('；') }}</p>
+          <p><b>可能不适合</b>{{ direction.risks.join('；') }}</p>
+          <p><b>进入难度</b>{{ direction.difficulty }} · <b>建议提升</b>{{ direction.skillsToImprove.join('、') }}</p>
+          <small>岗位样本：{{ direction.samples.map(sample => `${sample.company} ${sample.position}`).join('；') }}</small>
+        </article>
+      </div>
+      <p v-else class="discovery-empty">当前公开岗位中暂未形成足够的方向样本，推荐仍会保留信息不足但可能适合的岗位。</p>
+      <footer>
+        <button type="button" :class="{ active: strategy.confirmed && strategy.mode === 'AI_DISCOVERY' }" :disabled="modeMutation.isPending.value" @click="modeMutation.mutate('AI_DISCOVERY')">满意：采用 AI 探索</button>
+        <button type="button" :class="{ active: strategy.confirmed && strategy.mode === 'HYBRID' }" :disabled="modeMutation.isPending.value" @click="modeMutation.mutate('HYBRID')">部分满意：结合我的意向</button>
+        <button type="button" :class="{ active: strategy.confirmed && strategy.mode === 'USER_INTENT' }" :disabled="modeMutation.isPending.value" @click="modeMutation.mutate('USER_INTENT')">不满意：按我的意向</button>
+      </footer>
+    </section>
+
     <section class="command-strip">
       <div class="search"><Search :size="18" /><label class="sr-only" for="recommend-search">搜索推荐</label><input id="recommend-search" v-model="searchDraft" placeholder="搜索公司、岗位或技能"></div>
       <nav aria-label="推荐结果分组">
@@ -302,6 +335,9 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
                 <div class="evidence-line reason"><Target :size="14" /><b>优势</b><span v-for="item in reasonFacts(job)" :key="item">{{ item }}</span></div>
                 <div class="evidence-line risk"><AlertTriangle :size="14" /><b>注意</b><span v-for="item in riskFacts(job)" :key="item">{{ item }}</span></div>
                 <div class="evidence-line action"><Compass :size="14" /><b>行动</b><span>{{ nextAction(job) }}</span></div>
+                <div v-if="job.match?.decision_dimensions" class="decision-dimensions">
+                  <span v-for="(dimension, key) in job.match.decision_dimensions" :key="key"><b>{{ dimensionLabel(String(key)) }}</b>{{ dimension.label }} {{ dimension.score }}%</span>
+                </div>
                 <div class="probability-summary">
                   <span>初筛 {{ probabilityText(job.match?.screening_estimate) }}</span>
                   <span>面试竞争力 {{ probabilityText(job.match?.interview_competitiveness) }}</span>
@@ -332,6 +368,11 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 <style scoped>
 .recommend-page { width: min(1440px, 100%); margin: auto; padding: 10px 24px 38px; }
 .ai-concierge { margin-bottom: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--border)); border-radius: 12px; background: linear-gradient(112deg, color-mix(in srgb, var(--violet-soft) 66%, var(--surface)), var(--surface) 55%, color-mix(in srgb, var(--teal-soft) 54%, var(--surface))); box-shadow: var(--shadow-sm); }
+.career-discovery { margin: 0 0 9px; padding: 16px 18px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
+.career-discovery > header { display: flex; align-items: start; justify-content: space-between; gap: 18px; }.career-discovery header span { color: var(--teal); font-size: 10px; font-weight: 850; }.career-discovery h2 { margin: 3px 0; font-size: 17px; }.career-discovery p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.55; }.career-discovery header small { max-width: 210px; color: var(--teal); font-size: 11px; font-weight: 750; text-align: right; }
+.direction-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }.direction-list article { min-width: 0; padding: 11px; border-left: 3px solid var(--teal); background: var(--surface-subtle); }.direction-list h3 { margin: 0 0 7px; font-size: 13px; }.direction-list p { margin-top: 5px; font-size: 10px; }.direction-list b { margin-right: 5px; color: var(--text-primary); }.direction-list small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }.discovery-empty { margin: 12px 0 !important; }
+.career-discovery footer { display: flex; flex-wrap: wrap; gap: 8px; }.career-discovery footer button { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); font-size: 11px; font-weight: 750; }.career-discovery footer button.active { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+.decision-dimensions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }.decision-dimensions span { padding: 2px 5px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 9px; }.decision-dimensions b { margin-right: 3px; color: var(--text-secondary); }
 .ai-concierge > header { min-height: 58px; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 11px; }
 .bot-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: linear-gradient(145deg, var(--violet), var(--primary)); color: #fff; box-shadow: var(--shadow-sm); }
 .ai-concierge header div { min-width: 0; display: grid; gap: 2px; }
@@ -427,6 +468,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
   .recommend-page { padding-inline: 18px; }
 }
 @media(max-width:900px) {
+  .career-discovery { padding: 14px 12px; }.career-discovery > header { display: grid; gap: 5px; }.career-discovery header small { max-width: none; text-align: left; }.direction-list { grid-template-columns: 1fr; gap: 7px; }
   .recommend-page { padding: 10px 14px 100px; }
   .ai-concierge > header { grid-template-columns: 38px minmax(0, 1fr); }
   .ai-concierge header button { grid-column: 1 / -1; justify-content: center; }

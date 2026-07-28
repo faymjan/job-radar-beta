@@ -4,6 +4,7 @@ export const getJobCatalogStats=(signal?:AbortSignal)=>api<{catalogStats:JobCata
 export const getJobFilters=(signal?:AbortSignal)=>api<JobFilterOptions>('/api/v2/job-filters',{signal});
 export const getJob=(id:string,signal?:AbortSignal)=>api<JobDetailResponse>(`/api/v2/jobs/${encodeURIComponent(id)}`,{signal});
 export const getRecommendations=(filters:RecommendationFilters,signal?:AbortSignal)=>api<RecommendationsResponse>(`/api/v2/recommendations?${toQuery({...filters})}`,{signal});
+export const updateRecommendationMode=(mode:'AI_DISCOVERY'|'HYBRID'|'USER_INTENT')=>api<{recommendationStrategy:{mode:'AI_DISCOVERY'|'HYBRID'|'USER_INTENT';confirmed:boolean}}>('/api/v2/recommendation-mode',{method:'PUT',body:JSON.stringify({mode})});
 export const getCompanies=(params:Record<string,unknown>,signal?:AbortSignal)=>api<CompaniesResponse>(`/api/v2/companies?${toQuery({...params,includeSummary:0})}`,{signal});
 export const getCompanyFilters=(signal?:AbortSignal)=>api<{industries:string[];companyNatures:string[]}>('/api/v2/company-filters',{signal});
 export const getCompany=(companyKey:string,params:Record<string,unknown>={},signal?:AbortSignal)=>api<CompanyJobsResponse>(`/api/v2/companies/${encodeURIComponent(companyKey)}?${toQuery(params)}`,{signal});
