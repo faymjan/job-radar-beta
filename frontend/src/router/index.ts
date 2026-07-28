@@ -18,6 +18,7 @@ import CompanyGovernancePage from '../features/account/CompanyGovernancePage.vue
 import CompaniesPage from '../features/companies/CompaniesPage.vue'
 import CompanyDetailPage from '../features/companies/CompanyDetailPage.vue'
 import WatchPage from '../features/companies/WatchPage.vue'
+import LandingPage from '../features/landing/LandingPage.vue'
 
 const redirectWithState = (path: string): RouteRecordRedirectOption => to => ({
   path,
@@ -29,6 +30,7 @@ const requireSuperadmin = () =>
   getSessionRole() === 'superadmin' ? true : '/jobs-next/account/applications'
 
 export const routes: RouteRecordRaw[] = [
+  { path: '/', component: LandingPage },
   { path: '/jobs-next', component: JobsPage },
   { path: '/jobs-next/companies', component: CompaniesPage },
   { path: '/jobs-next/companies/watch', redirect: redirectWithState('/jobs-next/account/companies') },

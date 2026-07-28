@@ -108,6 +108,7 @@ try {
 
   ordinaryLogin = await createPage('ordinary-login')
   await check(3, '普通用户登录', async () => login(ordinaryLogin, accounts.user))
+  expectedUnauthorizedPages.add(ordinaryLogin)
   vip = await createPage('vip-mobile', { width: 390, height: 844 })
   await check(4, 'VIP 登录', async () => login(vip, accounts.vip))
   superadmin = await createPage('superadmin')

@@ -514,6 +514,31 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_json(self, 200, {"robots": "User-agent: *\nDisallow: /api/\nDisallow: /static/\n"})
             if u.path.startswith("/static/"):
                 return self._static(u.path)
+            # ---- /api/v2/session 允许匿名访问(首页公开入口需要 bootstrap) ----
+            if u.path == "/api/v2/session":
+                s = self._optional_session()
+                actor = store.get_user_by_id(s["user_id"]) if s else None
+                is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
+                is_superadmin = bool(actor and actor.get("role") == "superadmin")
+                is_vip = store.is_vip_user(actor) if actor else False
+                return _send_json(self, 200, {
+                    "user": {
+                        "displayName": actor.get("display_name", "") if actor else "",
+                        "email": actor.get("email", "") if actor else "",
+                        "role": actor.get("role", "user") if actor else "user",
+                        "membershipTier": "vip" if is_vip else "free",
+                        "membershipExpiresAt": actor.get("membership_expires_at") if actor else None,
+                    },
+                    "features": {"admin": is_admin, "vipMatching": is_vip, "profileIntelligence": is_vip,
+                                 "resumeManagement": is_vip, "targetedResume": is_vip,
+                                 "superadmin": is_superadmin, "sourceManagement": is_superadmin,
+                                 "companyMonitoring": True, "emailAlerts": is_vip,
+                                 "freshGraduateView": config.ENABLE_FRESH_GRADUATE_VIEW,
+                                 "previousGraduateView": config.ENABLE_PREVIOUS_GRADUATE_VIEW,
+                                 "audienceFiltering": config.ENABLE_AUDIENCE_FILTERING,
+                                 "hybridRead": config.ENABLE_HYBRID_JOB_READ},
+                    "csrfToken": s.get("csrf_token", "") if s else "",
+                })
             # ---- API(除公开探活外均需登录) ----
             if u.path.startswith("/api/"):
                 s, err = self._require_session()
