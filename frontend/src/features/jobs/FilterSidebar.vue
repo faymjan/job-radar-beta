@@ -44,7 +44,7 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
     <section>
       <h3>进度与优先级</h3>
       <div class="field-grid">
-        <label>截止时间<select class="field" :value="modelValue.deadline_status" @change="set('deadline_status', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="CLOSING_SOON">3天内截止</option><option value="ROLLING">官方明确长期有效</option><option value="UNKNOWN">截止时间未公开</option><option value="EXPIRED">已截止</option></select></label>
+        <label>截止时间<select class="field" :value="modelValue.deadline_status" @change="set('deadline_status', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="CLOSING_SOON">3天内截止</option><option value="ROLLING">官方明确长期有效</option><option value="UNKNOWN">截止待确认</option><option value="EXPIRED">已截止</option></select></label>
         <label>投递状态<select class="field" :value="modelValue.app_status" @change="set('app_status', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="none">未投递</option><option value="intended">想投</option><option value="applied">已投递</option><option value="written">笔试</option><option value="interview">面试</option><option value="offer">Offer</option></select></label>
       </div>
     </section>

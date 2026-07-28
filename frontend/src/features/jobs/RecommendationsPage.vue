@@ -178,7 +178,7 @@ const targetLabel = (job: Job) => ({
   pending_split: '岗位范围待细分',
   unpublished: '详见公开招聘页',
 }[job.opening_quality || 'verified_record'])
-const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'招聘截止时间未公开' }[job.deadline_status || ''] || job.deadline_status || '招聘截止时间未公开')
+const deadline = (job: Job) => ({ OPEN:'开放中', CLOSING_SOON:'即将截止', DUE_TODAY:'今日截止', ROLLING:'长期有效', UNKNOWN:'待确认' }[job.deadline_status || ''] || job.deadline_status || '待确认')
 const probabilityText = (estimate?: ProbabilityEstimate) => estimate?.available ? `${estimate.low}%–${estimate.high}%` : estimate?.message || '信息不足'
 const target = (job: Job) => [job.batch, job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''].filter(Boolean).join(' · ')
 const readiness = computed(() => ({ ready: '画像已可精细匹配', improvable: '画像可用，仍可加强', insufficient: '画像信息不足' }[recommendations.data.value?.profileBasis?.readiness || 'insufficient']))

@@ -15,9 +15,9 @@ defineEmits<{
 // 招聘对象以 Graduate Eligibility V2 为主显示来源（jiebie_years 仅兼容回退）
 const target = (job: Job) => [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
 const deadline = (job: Job) => ({
-  ROLLING: '长期有效', UNKNOWN: '招聘截止时间未公开', OPEN: '开放中', CLOSING_SOON: '即将截止',
+  ROLLING: '长期有效', UNKNOWN: '待确认', OPEN: '开放中', CLOSING_SOON: '即将截止',
   DUE_TODAY: '今日截止', EXPIRED: '已截止', OFFICIAL_CLOSED: '已关闭',
-}[job.deadline_status || ''] || job.deadline_status || '招聘截止时间未公开')
+}[job.deadline_status || ''] || job.deadline_status || '待确认')
 const score = (job: Job) => typeof job.match?.overall_score === 'number' ? Math.round(job.match.overall_score) : null
 const companyMark = (job: Job) => displayCompanyName(job).trim().slice(0, 2)
 const companyTone = (company?: string) => `tone-${[...(company || '企')].reduce((sum, char) => sum + (char.codePointAt(0) || 0), 0) % 5}`

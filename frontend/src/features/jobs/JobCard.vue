@@ -13,13 +13,13 @@ defineEmits<{
 
 const deadline = (status?: string) => ({
   ROLLING: '长期有效',
-  UNKNOWN: '招聘截止时间未公开',
+  UNKNOWN: '待确认',
   OPEN: '开放中',
   CLOSING_SOON: '即将截止',
   DUE_TODAY: '今日截止',
   EXPIRED: '已截止',
   OFFICIAL_CLOSED: '已关闭',
-}[status || ''] || status || '招聘截止时间未公开')
+}[status || ''] || status || '待确认')
 
 // 招聘对象以 Graduate Eligibility V2 届别信息为主（旧字段 jiebie_years 仅兼容回退）
 const targetYears = () => [
