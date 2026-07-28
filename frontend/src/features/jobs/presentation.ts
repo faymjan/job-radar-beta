@@ -146,6 +146,23 @@ export const displayAnalysisText = (value?: string, fallback = '信息不足，�
     .replace(/待核验/g, '信息不足')
 }
 
+export type RecommendationGroupInfo = { text: string; tone: string }
+
+const RECOMMENDATION_GROUP_TEXT: Record<string, RecommendationGroupInfo> = {
+  high_match: { text: '高匹配', tone: 'high-match' },
+  worth_trying: { text: '值得尝试', tone: 'worth-trying' },
+  insufficient_information: { text: '信息不足但可能适合', tone: 'insufficient-information' },
+  saved: { text: '已收藏', tone: 'saved' },
+  today_new: { text: '今日新增', tone: 'today-new' },
+}
+
+export const recommendationGroupInfo = (job: Job): RecommendationGroupInfo => {
+  const group = job.match?.recommendation_group
+  if (group && RECOMMENDATION_GROUP_TEXT[group]) return RECOMMENDATION_GROUP_TEXT[group]
+  const fallback = displayAnalysisText(job.match?.action_suggestion)
+  return { text: fallback, tone: fallback.includes('信息不足') ? 'insufficient-information' : 'unclassified' }
+}
+
 export type DescriptionBlock = { title: string; items: string[] }
 
 export const descriptionBlocks = (value?: string): DescriptionBlock[] => {

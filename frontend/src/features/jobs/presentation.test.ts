@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, evidenceItems, positionFragments } from './presentation'
+import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
 
 describe('job presentation', () => {
   it('labels a collection without presenting the whole source row as one job title', () => {
@@ -17,6 +17,17 @@ describe('job presentation', () => {
 
   it('turns matching evidence into short scan-friendly facts', () => {
     expect(evidenceItems('方向契合关键词: 人工智能、AI、海外产品')).toEqual(['人工智能', 'AI', '海外产品'])
+  })
+
+  it('uses the backend recommendation group as the visible filter label', () => {
+    expect(recommendationGroupInfo({
+      job_id: '1', company: 'A', position: '产品经理',
+      match: { recommendation_group: 'insufficient_information', action_suggestion: '值得尝试' },
+    })).toEqual({ text: '信息不足但可能适合', tone: 'insufficient-information' })
+    expect(recommendationGroupInfo({
+      job_id: '2', company: 'B', position: '研发工程师',
+      match: { recommendation_group: 'worth_trying', action_suggestion: '待核验' },
+    })).toEqual({ text: '值得尝试', tone: 'worth-trying' })
   })
 
   it('keeps company and position in separate display columns', () => {

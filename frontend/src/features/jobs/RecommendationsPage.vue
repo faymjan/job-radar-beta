@@ -15,7 +15,7 @@ import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import VipAccessPanel from '../../components/ui/VipAccessPanel.vue'
-import { displayAnalysisText, displayCompanyName, displayPositionTitle, evidenceItems } from './presentation'
+import { displayCompanyName, displayPositionTitle, evidenceItems, recommendationGroupInfo } from './presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -329,7 +329,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
               <div class="job-core">
                 <div class="company-line"><span class="company">{{ displayCompanyName(job) }}</span><span v-if="isAdmin" :class="['target-kind', job.opening_quality || 'verified_record']">{{ targetLabel(job) }}</span></div>
                 <button type="button" @click="selectJob(job)">{{ displayPositionTitle(job) }}</button>
-                <div class="job-meta"><span v-if="job.location"><MapPin :size="13" />{{ job.location }}</span><span v-if="target(job)">{{ target(job) }}</span><span>{{ displayAnalysisText(job.match?.action_suggestion) }}</span></div>
+                <div class="job-meta"><span v-if="job.location"><MapPin :size="13" />{{ job.location }}</span><span v-if="target(job)">{{ target(job) }}</span><span :class="['recommendation-group', recommendationGroupInfo(job).tone]">{{ recommendationGroupInfo(job).text }}</span></div>
               </div>
               <div class="evidence-summary">
                 <div class="evidence-line reason"><Target :size="14" /><b>优势</b><span v-for="item in reasonFacts(job)" :key="item">{{ item }}</span></div>
@@ -437,7 +437,11 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .job-core > button { width: 100%; display: -webkit-box; overflow: hidden; margin: 3px 0 5px; padding: 0; border: 0; background: transparent; color: var(--text-primary); font-size: 15px; font-weight: 800; line-height: 1.35; text-align: left; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .job-meta { display: flex; flex-wrap: wrap; gap: 5px; }
 .job-meta span { min-height: 23px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 10px; }
-.job-meta span:last-child { background: var(--violet-soft); color: var(--violet); font-weight: 750; }
+.job-meta .recommendation-group { font-weight: 750; }
+.job-meta .recommendation-group.high-match { background: var(--teal-soft); color: var(--teal); }
+.job-meta .recommendation-group.worth-trying { background: var(--warning-soft); color: var(--warning); }
+.job-meta .recommendation-group.insufficient-information { background: var(--violet-soft); color: var(--violet); }
+.job-meta .recommendation-group.saved,.job-meta .recommendation-group.today-new { background: var(--success-soft); color: var(--success); }
 .evidence-summary { min-width: 0; display: grid; gap: 8px; }
 .evidence-line { min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; }
 .evidence-line > svg { flex: 0 0 auto; }
