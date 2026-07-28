@@ -188,4 +188,5 @@ td > small { display: block; margin-top: 3px; color: var(--text-muted); font-siz
   .desktop-table { display: none; }
   .mobile-cards { display: grid; gap: 11px; }
 }
+.column-name,.column-filter,.locked-filter{font-size:13px}.column-filter{font-size:15px}td>strong,.role-button strong,.company-cell strong{font-size:15px}td>small,.role-translation,.role-direction,.company-cell small,.match-cell span,.collection-status{font-size:13px;line-height:1.5}.nature-cell span,.status-cell :deep(.status){font-size:14px}.match-cell strong small{font-size:13px}
 </style>

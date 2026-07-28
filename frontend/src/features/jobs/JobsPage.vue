@@ -427,4 +427,11 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 1100px) { .quick-filters { position: static; grid-template-columns: minmax(300px,1fr) repeat(3,minmax(105px,.4fr)) auto auto; }.reset-filters{display:none} }
 @media (max-width: 768px) { .quick-filters { grid-template-columns:1fr 1fr; padding:8px; }.quick-location{grid-column:1/-1}.quick-filters>label:not(.remote-toggle):nth-of-type(n+3){display:none}.more-filters{grid-column:auto}.reset-filters{display:inline-flex;width:auto;padding:0 9px}.reset-filters span{display:inline}.remote-toggle{justify-content:center} }
+
+/* Launch readability pass. */
+.command-bar,.quick-filters,.control-strip{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters,.remote-toggle{font-size:15px}
+.result-count strong{font-size:24px}.result-count span,.result-count small,.pending-note{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.browse-layout{gap:14px}.drawer{background:var(--surface)}
+@media(max-width:768px){.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.quick-filters{background:var(--surface)}}
 </style>

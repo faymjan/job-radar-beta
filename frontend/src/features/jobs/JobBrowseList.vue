@@ -162,4 +162,6 @@ footer :deep(.status) { width: 140px; height: 44px; }
   .company-tags { display: none; }
   .tags .direction { max-width: 62%; }
 }
+h2{font-size:18px}.translated-title small,.decision,.facts span,.facts .location-copy small,.tags span,.company-copy small,.company-tags b,.choose-opening{font-size:13px}.salary,.company-copy strong{font-size:15px}
+@media(max-width:520px){h2{font-size:17px}.salary{font-size:14px}}
 </style>

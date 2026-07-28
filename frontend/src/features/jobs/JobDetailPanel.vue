@@ -481,4 +481,11 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
   .vip-locked { grid-template-columns: auto 1fr; }
   .vip-locked a { grid-column: 2; }
 }
+
+/* Launch readability pass. */
+.panel{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.detail-head h2{font-size:24px;line-height:1.35}.company,.salary{font-size:16px}.meta,.data-note,.section-title small{font-size:14px;line-height:1.6}.section-title h3,section>h3,details summary{font-size:19px}
+.description-group{background:var(--surface);box-shadow:var(--shadow-sm)}.description-group h4{font-size:17px}.description-group p,.description-group li,.description-empty p,.tracking label{font-size:15px;line-height:1.7}
+.score-board strong{font-size:20px}.score-board span,.score-board small,.career-playbook p,.career-playbook li{font-size:14px;line-height:1.6}.tracking textarea,.tracking :deep(select),.save{font-size:15px}
+@media(max-width:768px){.detail-head h2{font-size:22px}.panel{border-radius:0}}
 </style>

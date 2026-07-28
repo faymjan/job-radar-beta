@@ -309,4 +309,6 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
   .actions :deep(.status) { width: 100%; max-width: none; min-height: 44px; height: 44px; }
   .detail { width: 100%; }
 }
+.cell-label,.role-heading>div small,.company-line small,.company-facts small,.collection-action{font-size:13px}.role-heading .salary,.company-line strong,.cell p small,.company-facts span,.cell:not(.role) strong{font-size:14px}.cell h3{font-size:17px;line-height:1.4}.actions :deep(.status),.detail{font-size:14px}
+@media(max-width:350px){.cell-label{font-size:12px}.cell:not(.role) strong{font-size:13px}}
 </style>
