@@ -16,6 +16,8 @@ const response = (overrides: Record<string, unknown> = {}) => ({
     job_count: 1, active_job_count: 1, visible_job_count: 1, historical_job_count: 0,
     urgent_count: 0, locations: ['上海'], recruitment_regions: ['上海'], job_locations: ['上海'],
     company_location: '', location_type: '', official_sources: [], last_verified_at: '',
+    summary_text: '目前有 1 个公开招聘岗位，招聘地区覆盖上海。',
+    summary_source: 'verified_catalog_facts', summary_generated_by_ai: false,
     is_watched: false, ...overrides,
   },
   items: [{
@@ -56,6 +58,8 @@ describe('public company detail experience', () => {
     const { wrapper } = await mountPage()
     expect(wrapper.find('.company-hero').exists()).toBe(true)
     expect(wrapper.find('.company-information').exists()).toBe(true)
+    expect(wrapper.find('.company-description').text()).toContain('目前有 1 个公开招聘岗位')
+    expect(wrapper.find('.company-description').text()).toContain('基于公开事实整理')
     expect(wrapper.find('.company-job-card').exists()).toBe(true)
     expect(wrapper.find('table').exists()).toBe(false)
     expect(wrapper.find('select').exists()).toBe(false)
@@ -96,6 +100,7 @@ describe('public company detail experience', () => {
     expect(wrapper.text()).not.toContain('信息待补充')
     expect(wrapper.text()).not.toContain('资格待确认')
     expect(wrapper.text()).not.toContain('状态待确认')
+    expect(wrapper.text()).not.toContain('待核实')
     expect(wrapper.text()).not.toContain('—')
   })
 

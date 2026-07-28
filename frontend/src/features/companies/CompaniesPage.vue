@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, Search, Sparkles } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, RotateCcw, Search, Sparkles } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
-import { getCompanies, setCompanyWatch } from '../../api/jobs'
+import { getCompanies, getCompanyFilters, setCompanyWatch } from '../../api/jobs'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import Pagination from '../jobs/Pagination.vue'
 import { useUiStore } from '../../stores/ui'
 import type { CompaniesResponse, CompanySummary } from '../../types'
+import LocationMultiSelect from '../jobs/LocationMultiSelect.vue'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
 type CompanyStatus = 'all' | 'active' | 'inactive' | 'watched'
-type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; page:number; pageSize:number }
+type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; industry:string; companyNature:string; companyLocation:string; recruitmentRegion:string; page:number; pageSize:number }
 const positiveInt = (value: unknown, fallback: number) => {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
@@ -28,13 +29,22 @@ const stateFromRoute = (): CompanyRouteState => ({
   keyword: String(route.query.keyword || ''),
   status: statusFromRoute(route.query.status),
   sort: String(route.query.sort || 'name'),
+  industry: String(route.query.industry || ''),
+  companyNature: String(route.query.companyNature || ''),
+  companyLocation: String(route.query.companyLocation || ''),
+  recruitmentRegion: String(route.query.recruitmentRegion || ''),
   page: positiveInt(route.query.page, 1),
   pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
 })
 const initial = stateFromRoute()
 const keyword = ref(initial.keyword)
+const keywordDraft = ref(initial.keyword)
 const status = ref<CompanyStatus>(initial.status)
 const sort = ref(initial.sort)
+const industry = ref(initial.industry)
+const companyNature = ref(initial.companyNature)
+const companyLocation = ref(initial.companyLocation)
+const recruitmentRegion = ref(initial.recruitmentRegion)
 const page = ref(initial.page)
 const pageSize = ref(initial.pageSize)
 const pageError = ref<unknown>()
@@ -47,12 +57,13 @@ const companyStatuses = [
   { value: 'inactive', label: '暂无在招', icon: CircleOff },
   { value: 'watched', label: '我关注的公司', icon: BellRing },
 ] as const
-const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, page: page.value, pageSize: pageSize.value }))
+const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, industry: industry.value, companyNature: companyNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value }))
 const query = useQuery({
   queryKey: computed(() => ['companies', params.value]),
   queryFn: ({ signal }) => getCompanies(params.value, signal),
   placeholderData: previous => previous,
 })
+const filterOptionsQuery = useQuery({ queryKey: ['company-filters'], queryFn: ({ signal }) => getCompanyFilters(signal), staleTime: 5 * 60_000 })
 watch([() => query.data.value, () => query.isFetching.value, () => query.error.value], ([data, fetching, error]) => {
   if (!fetching && !error && data && data.page === page.value) displayData.value = data
 }, { immediate: true })
@@ -60,10 +71,14 @@ const queryFor = (value: CompanyRouteState) => ({
   ...(value.keyword ? { keyword: value.keyword } : {}),
   ...(value.status !== 'all' ? { status: value.status } : {}),
   ...(value.sort !== 'name' ? { sort: value.sort } : {}),
+  ...(value.industry ? { industry: value.industry } : {}),
+  ...(value.companyNature ? { companyNature: value.companyNature } : {}),
+  ...(value.companyLocation ? { companyLocation: value.companyLocation } : {}),
+  ...(value.recruitmentRegion ? { recruitmentRegion: value.recruitmentRegion } : {}),
   ...(value.page !== 1 ? { page: String(value.page) } : {}),
   ...(value.pageSize !== 40 ? { pageSize: String(value.pageSize) } : {}),
 })
-const currentState = (): CompanyRouteState => ({ keyword: keyword.value, status: status.value, sort: sort.value, page: page.value, pageSize: pageSize.value })
+const currentState = (): CompanyRouteState => ({ keyword: keyword.value, status: status.value, sort: sort.value, industry: industry.value, companyNature: companyNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value })
 const sameState = (left: CompanyRouteState, right: CompanyRouteState) => JSON.stringify(left) === JSON.stringify(right)
 const navigate = (value: CompanyRouteState, history = true) => {
   const query = queryFor(value)
@@ -74,19 +89,31 @@ watch(() => route.query, () => {
   const next = stateFromRoute()
   if (!sameState(next, currentState())) {
     keyword.value = next.keyword
+    keywordDraft.value = next.keyword
     status.value = next.status
     sort.value = next.sort
+    industry.value = next.industry
+    companyNature.value = next.companyNature
+    companyLocation.value = next.companyLocation
+    recruitmentRegion.value = next.recruitmentRegion
     page.value = next.page
     pageSize.value = next.pageSize
   }
 }, { deep: true })
-watch([keyword, status, sort, page, pageSize], () => {
+watch([keyword, status, sort, industry, companyNature, companyLocation, recruitmentRegion, page, pageSize], () => {
   const next = currentState()
   if (!sameState(next, stateFromRoute())) navigate(next, false)
 })
-const updateKeyword = (value: string) => navigate({ ...currentState(), keyword: value, page: 1 }, false)
+let keywordTimer: ReturnType<typeof setTimeout> | undefined
+const updateKeyword = (value: string) => {
+  keywordDraft.value = value
+  if (keywordTimer) clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => navigate({ ...currentState(), keyword: value.trim(), page: 1 }, false), 300)
+}
 const updateStatus = (value: CompanyStatus) => navigate({ ...currentState(), status: value, page: 1 })
 const updateSort = (value: string) => navigate({ ...currentState(), sort: value, page: 1 })
+const updateFilter = (key: 'industry'|'companyNature'|'companyLocation'|'recruitmentRegion', value: string) => navigate({ ...currentState(), [key]: value, page: 1 })
+const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'name', industry: '', companyNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
 const updatePage = (value: number) => {
   if (query.isFetching.value) return
   pageError.value = undefined
@@ -130,6 +157,7 @@ const companyMeta = (company: CompanySummary) => [company.industry, company.owne
 const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
 const companyLocationType = (company: CompanySummary) => company.company_location_type || company.location_type || ''
 const companyLocationLabel = (company: CompanySummary) => companyLocationType(company) === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
+onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 </script>
 
 <template>
@@ -147,7 +175,7 @@ const companyLocationLabel = (company: CompanySummary) => companyLocationType(co
     </section>
 
     <section class="company-toolbar">
-      <label><Search :size="18" /><span class="sr-only">搜索公司</span><input :value="keyword" placeholder="搜索公司或行业" @input="updateKeyword(($event.target as HTMLInputElement).value)" /></label>
+      <label><Search :size="18" /><span class="sr-only">搜索公司</span><input :value="keywordDraft" placeholder="搜索公司或行业" @input="updateKeyword(($event.target as HTMLInputElement).value)" /></label>
       <div class="status-tabs" role="tablist" aria-label="公司范围">
         <button v-for="item in companyStatuses" :key="item.value" :class="{ active: status === item.value }" type="button" role="tab"
           :aria-selected="status === item.value" @click="updateStatus(item.value)">
@@ -157,6 +185,14 @@ const companyLocationLabel = (company: CompanySummary) => companyLocationType(co
       <select :value="sort" aria-label="公司排序" @change="updateSort(($event.target as HTMLSelectElement).value)">
         <option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
       </select>
+    </section>
+
+    <section class="company-filters" aria-label="公司筛选">
+      <label>行业<select class="field" :value="industry" @change="updateFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
+      <label>企业类型<select class="field" :value="companyNature" @change="updateFilter('companyNature', ($event.target as HTMLSelectElement).value)"><option value="">全部类型</option><option v-for="item in filterOptionsQuery.data.value?.companyNatures || []" :key="item" :value="item">{{ item }}</option></select></label>
+      <LocationMultiSelect label="公司所在地" :model-value="companyLocation" @update:model-value="updateFilter('companyLocation', $event)" />
+      <LocationMultiSelect label="招聘地区" :model-value="recruitmentRegion" @update:model-value="updateFilter('recruitmentRegion', $event)" />
+      <button type="button" class="reset-company-filters" @click="resetFilters"><RotateCcw :size="16" />一键重置</button>
     </section>
 
     <div v-if="query.isFetching.value && displayData" class="browse-loading" role="status">正在加载第 {{ page }} 页，公司卡片会在请求完成后更新</div>
@@ -177,6 +213,7 @@ const companyLocationLabel = (company: CompanySummary) => companyLocationType(co
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>
         </header>
+        <p class="company-summary">{{ company.summary_text }}</p>
         <div class="company-count"><strong>{{ company.active_job_count }}</strong><span v-if="company.active_job_count">个真实可见在招岗位</span><span v-else>暂无在招岗位</span><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em></div>
         <div v-if="company.company_location" class="company-location">
           <MapPin :size="15" /><strong>{{ companyLocationLabel(company) }}</strong><span>{{ company.company_location }}</span>
@@ -208,7 +245,8 @@ const companyLocationLabel = (company: CompanySummary) => companyLocationType(co
 <style scoped>
 .companies-page{width:min(1400px,100%);margin:auto;padding:18px 24px 90px}.company-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:18px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 82%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--violet-soft) 74%,var(--surface)) 76%,var(--orange-soft));box-shadow:var(--shadow)}.company-hero>div>span{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:.15em}.company-hero h1{margin:5px 0 6px;font-size:28px;letter-spacing:-.03em}.company-hero p{margin:0;color:var(--text-secondary)}.hero-actions{display:flex;align-items:center;gap:10px}.watch-link{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 11px;border:1px solid color-mix(in srgb,var(--violet) 26%,var(--border));border-radius:9px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.hero-stat{min-width:158px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:15px 17px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg-strong);box-shadow:var(--glass-shadow);color:var(--primary)}.hero-stat svg{grid-row:1/3}.hero-stat strong{font-size:27px;line-height:1}.hero-stat small{color:var(--text-muted)}.company-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto 170px;gap:9px;margin:14px 0}.company-toolbar label{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text-muted)}.company-toolbar input{width:100%;border:0;background:transparent;color:var(--text-primary)}.company-toolbar button,.company-toolbar select{min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-secondary);font-weight:750}.company-toolbar button{display:flex;align-items:center;gap:6px}.company-toolbar button.active{border-color:color-mix(in srgb,var(--violet) 30%,var(--border));background:var(--violet-soft);color:var(--violet)}.company-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-grid article{display:flex;min-width:0;min-height:258px;flex-direction:column;padding:18px 18px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);transition:transform var(--motion-fast),box-shadow var(--motion),border-color var(--motion-fast)}.company-grid article:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 30%,var(--border));box-shadow:var(--shadow)}article header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px}.company-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:900}.company-mark.tone-1{background:var(--teal-soft);color:var(--teal)}.company-mark.tone-2{background:var(--violet-soft);color:var(--violet)}.company-mark.tone-3{background:var(--orange-soft);color:var(--orange)}.company-mark.tone-4{background:var(--success-soft);color:var(--success)}article h2{overflow:hidden;margin:0;font-size:17px;text-overflow:ellipsis;white-space:nowrap}article header p{overflow:hidden;margin:2px 0 0;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}article header button{width:44px;height:44px;border:0;border-radius:10px;background:var(--surface-subtle);color:var(--violet)}.company-count{display:flex;align-items:baseline;gap:6px;margin:18px 0 10px}.company-count strong{color:var(--primary);font-size:28px}.company-count span{color:var(--text-secondary);font-size:12px}.company-count em{margin-left:auto;padding:3px 6px;border-radius:5px;background:var(--danger-soft);color:var(--danger);font-size:9px;font-style:normal;font-weight:800}.company-location,.locations{display:flex;align-items:flex-start;gap:5px;margin-top:6px;overflow:hidden;color:var(--text-muted);font-size:10px}.company-location svg,.locations svg{flex:0 0 auto;margin-top:3px}.company-location strong,.locations strong{flex:0 0 auto;color:var(--text-secondary);font-size:9px}.company-location span,.locations span{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:var(--surface-subtle);font-size:10px}.reputation{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;padding:5px 7px;border-radius:6px;background:var(--violet-soft);color:var(--violet);font-size:10px}.company-grid footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:auto -4px 0;padding-top:12px;border-top:1px solid var(--border)}footer small{color:var(--text-muted);font-size:9px}footer a{min-height:44px;display:flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.empty{min-height:320px;display:grid;place-content:center;justify-items:center;color:var(--text-muted)}.empty svg{color:var(--violet)}.empty strong{margin-top:10px;color:var(--text-primary);font-size:17px}.empty p{margin:4px}
 .status-tabs{display:flex;min-width:0;gap:5px;overflow:auto;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface-subtle)}.status-tabs button{display:flex;min-height:40px;align-items:center;justify-content:center;flex:1;gap:5px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:750;white-space:nowrap}.status-tabs button.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}.company-toolbar{grid-template-columns:minmax(260px,1fr) minmax(0,2fr) 170px}
+.company-filters{position:sticky;z-index:17;top:67px;display:grid;grid-template-columns:150px 150px minmax(300px,1fr) minmax(300px,1fr) auto;gap:8px;align-items:end;margin:-5px 0 12px;padding:9px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:var(--shadow-sm);backdrop-filter:blur(12px)}.company-filters>label{display:grid;gap:4px;color:var(--text-muted);font-size:9px}.company-filters .field{height:42px;padding:0 8px}.reset-company-filters{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:10px;font-weight:780;white-space:nowrap}.company-summary{display:-webkit-box;overflow:hidden;min-height:3em;margin:12px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.company-grid article{border-radius:8px}.company-mark{border-radius:8px}
 .browse-loading,.page-load-error{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .location-verified{margin-left:2px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
-@media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{grid-row:2}.company-grid{grid-template-columns:1fr}}
+@media(max-width:1200px){.company-filters{position:static;grid-template-columns:1fr 1fr}.company-filters>:nth-child(n+3){grid-column:span 1}.reset-company-filters{grid-column:1/-1}}@media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{grid-row:2}.company-filters{grid-template-columns:1fr}.company-filters>*{grid-column:1!important}.company-grid{grid-template-columns:1fr}}
 </style>
