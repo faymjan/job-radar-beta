@@ -53,7 +53,7 @@ const filtersFromRoute = (): JobFilters => ({
   app_status: String(route.query.app_status || ''),
   scope: 'opportunities',
   source: '',
-  sort: String(route.query.sort || 'complete'),
+  sort: String(route.query.sort || 'quality'),
   page: positiveInt(route.query.page, 1),
   pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
   selected: String(route.query.selected || ''),

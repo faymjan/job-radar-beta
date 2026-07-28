@@ -28,7 +28,7 @@ const statusFromRoute = (value: unknown): CompanyStatus => {
 const stateFromRoute = (): CompanyRouteState => ({
   keyword: String(route.query.keyword || ''),
   status: statusFromRoute(route.query.status),
-  sort: String(route.query.sort || 'name'),
+  sort: String(route.query.sort || 'quality'),
   industry: String(route.query.industry || ''),
   companyNature: String(route.query.companyNature || ''),
   companyLocation: String(route.query.companyLocation || ''),
@@ -70,7 +70,7 @@ watch([() => query.data.value, () => query.isFetching.value, () => query.error.v
 const queryFor = (value: CompanyRouteState) => ({
   ...(value.keyword ? { keyword: value.keyword } : {}),
   ...(value.status !== 'all' ? { status: value.status } : {}),
-  ...(value.sort !== 'name' ? { sort: value.sort } : {}),
+  ...(value.sort !== 'quality' ? { sort: value.sort } : {}),
   ...(value.industry ? { industry: value.industry } : {}),
   ...(value.companyNature ? { companyNature: value.companyNature } : {}),
   ...(value.companyLocation ? { companyLocation: value.companyLocation } : {}),
@@ -113,7 +113,7 @@ const updateKeyword = (value: string) => {
 const updateStatus = (value: CompanyStatus) => navigate({ ...currentState(), status: value, page: 1 })
 const updateSort = (value: string) => navigate({ ...currentState(), sort: value, page: 1 })
 const updateFilter = (key: 'industry'|'companyNature'|'companyLocation'|'recruitmentRegion', value: string) => navigate({ ...currentState(), [key]: value, page: 1 })
-const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'name', industry: '', companyNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
+const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'quality', industry: '', companyNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
 const updatePage = (value: number) => {
   if (query.isFetching.value) return
   pageError.value = undefined
@@ -183,7 +183,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
         </button>
       </div>
       <select :value="sort" aria-label="公司排序" @change="updateSort(($event.target as HTMLSelectElement).value)">
-        <option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
+        <option value="quality">综合质量</option><option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
       </select>
     </section>
 

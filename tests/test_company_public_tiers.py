@@ -136,10 +136,25 @@ def main():
             "SELECT COUNT(*) FROM company_field_evidence").fetchone()[0] == 4
         connection.close()
 
+        connection = store.conn()
+        connection.execute("""INSERT INTO company_brand_priorities(
+            company_key,priority,rationale,source,verified_by,verified_at,created_at,updated_at)
+            VALUES(?,100,'test priority','test fixture','test',?,?,?)""",
+            (tier_b_id, now, now, now))
+        connection.execute("""UPDATE employer_entities
+            SET source_reliability_score=99,profile_completeness_score=99
+            WHERE employer_id=?""", (tier_c_id,))
+        connection.commit()
+        connection.close()
+
         items, total, _, _ = store.list_companies("tier-user", page=1, page_size=20)
         assert total == 3
+        assert items[0]["company_key"] == tier_b_id
         assert {item["company_key"] for item in items} == {
             tier_a_id, tier_b_id, tier_c_id}
+        assert store.get_public_company_total() == total
+        totals = store.get_company_identity_totals(total)
+        assert totals == {"canonicalCompanyTotal": 6, "highQualityCompanyTotal": 2}
         assert store.get_company_catalog("tier-user", tier_c_id)["total"] == 0
         assert store.get_company_catalog("tier-user", "co_tier_uuid") is None
         public_shape = server._company_public({

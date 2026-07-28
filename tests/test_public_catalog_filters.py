@@ -132,6 +132,13 @@ def main():
                     if item["job_id"] == "filter-shenzhen-incomplete")[
                         "direct_apply_available"] == 0
 
+        quality, quality_total, _, _ = store.search_job_opportunities(
+            {}, page=1, page_size=20)
+        assert quality_total == store.get_public_opportunity_total() == 4
+        assert quality[-1]["job_id"] == "filter-shenzhen-incomplete"
+        assert int(quality[0]["information_completeness"]) > int(
+            quality[-1]["information_completeness"])
+
         first_run = [item["job_id"] for item in store.search_job_opportunities(
             {"sort": "complete"}, page=1, page_size=2)[0]]
         second_run = [item["job_id"] for item in store.search_job_opportunities(

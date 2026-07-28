@@ -123,7 +123,7 @@ def _job_public(job, include_internal=False):
                     "deadline_raw", "deadline_evidence", "notice_url", "direction_inferred",
                     "enrichment_source_url", "enrichment_status", "enrichment_error",
                     "company_nature_basis", "industry_basis", "root_job_id",
-                    "hybrid_canonical_job_id"):
+                    "hybrid_canonical_job_id", "company_quality_rank"):
             out.pop(key, None)
     return out
 
@@ -775,7 +775,7 @@ class Handler(BaseHTTPRequestHandler):
                         company_location=q.get("companyLocation", [""])[0],
                         recruitment_region=q.get("recruitmentRegion", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
-                        page=page, page_size=page_size, sort=q.get("sort", ["name"])[0],
+                        page=page, page_size=page_size, sort=q.get("sort", ["quality"])[0],
                         status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
                     payload = {"items":[_company_public(item) for item in items],
                                "page":page,"pageSize":page_size,
@@ -797,6 +797,28 @@ class Handler(BaseHTTPRequestHandler):
                         payload["summary"], freshness = store.peek_cached_company_catalog_stats(
                             hybrid=hybrid_enabled)
                         payload.setdefault("aggregateFreshness", {})["summary"] = freshness
+                    summary = payload.get("summary") or {}
+                    unfiltered_companies = not any((
+                        q.get("keyword", [""])[0], q.get("industry", [""])[0],
+                        q.get("companyNature", [""])[0], q.get("companyLocation", [""])[0],
+                        q.get("recruitmentRegion", [""])[0],
+                        q.get("watched", ["0"])[0] in ("1", "true", "yes"),
+                        q.get("status", ["all"])[0] != "all",
+                    ))
+                    public_company_total = summary.get("public_company_total")
+                    if public_company_total is None:
+                        public_company_total = (total if unfiltered_companies
+                                                else store.get_public_company_total(hybrid_enabled))
+                    identity_totals = store.get_company_identity_totals(public_company_total)
+                    payload.update({
+                        **identity_totals,
+                        "canonicalCompanyTotal": summary.get(
+                            "canonical_total", identity_totals["canonicalCompanyTotal"]),
+                        "publicCompanyTotal": public_company_total,
+                        "filteredTotal": total,
+                        "highQualityCompanyTotal": summary.get(
+                            "high_quality_company_total", identity_totals["highQualityCompanyTotal"]),
+                    })
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/company-filters":
                     return _send_json(self, 200, store.get_company_filter_facets())
@@ -967,6 +989,16 @@ class Handler(BaseHTTPRequestHandler):
                                 hybrid=bool(hybrid_meta.get("enabled")))
                             payload.setdefault("aggregateFreshness", {})["visibilityLedger"] = freshness
                         payload["hybridRead"] = hybrid_meta
+                        meaningful_job_filters = any(
+                            value for key, value in filters.items()
+                            if key not in ("_uid", "sort", "record_kind"))
+                        catalog_total = (payload.get("catalogStats") or {}).get("visibleRows")
+                        if catalog_total is None:
+                            catalog_total = (store.get_public_opportunity_total(
+                                hybrid=bool(hybrid_meta.get("enabled")))
+                                if meaningful_job_filters else total)
+                        payload["hybridJobTotal"] = catalog_total
+                        payload["filteredTotal"] = total
                         payload["dataGeneration"] = store.get_catalog_data_generation()
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/job-catalog-stats":

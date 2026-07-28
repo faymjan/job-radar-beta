@@ -5246,31 +5246,46 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     from_sql = """ FROM opportunities opp
         LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
         LEFT JOIN job_translations t ON t.job_id=opp.job_id
-        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id""" + match_join
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
+        LEFT JOIN employer_entities job_company
+          ON job_company.employer_id=company_key(opp.company)""" + match_join
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     china_location_order = (
         "COALESCE(opp.location,'') ~ '[一-鿿]'"
         if db.database_backend(DB_PATH) == "postgresql"
         else "COALESCE(opp.location,'') GLOB '*[一-鿿]*'"
     )
-    completeness_score = "+".join([
-        "CASE WHEN TRIM(COALESCE(opp.company,'')) NOT IN ('','企业未公开') THEN 15 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 15 ELSE 0 END",
+    information_quality_score = "+".join([
+        "CASE WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=120 THEN 16 "
+        "WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=40 THEN 10 "
+        "WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 4 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.company,'')) NOT IN ('','企业未公开') THEN 8 ELSE 0 END",
+        "CASE WHEN COALESCE(job_company.source_reliability_score,0)>=80 THEN 6 "
+        "WHEN COALESCE(job_company.source_reliability_score,0)>=50 THEN 4 "
+        "WHEN COALESCE(job_company.source_reliability_score,0)>0 THEN 2 ELSE 0 END",
+        "CASE WHEN COALESCE(job_company.profile_completeness_score,0)>=80 THEN 6 "
+        "WHEN COALESCE(job_company.profile_completeness_score,0)>=50 THEN 4 "
+        "WHEN COALESCE(job_company.profile_completeness_score,0)>0 THEN 2 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 8 ELSE 0 END",
         "CASE WHEN TRIM(COALESCE(t.position_zh,''))<>'' OR COALESCE(opp.position,'') "
         + ("~ '[一-鿿]'" if db.database_backend(DB_PATH) == "postgresql" else "GLOB '*[一-鿿]*'")
-        + " THEN 5 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 15 ELSE 0 END",
-        "CASE WHEN COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR COALESCE(g.audience_type,'UNCERTAIN') NOT IN ('UNCERTAIN','UNKNOWN') THEN 10 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 15 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 15 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.last_change_at,''))<>'' THEN 5 ELSE 0 END",
-        "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 5 ELSE 0 END",
+        + " THEN 1 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 9 ELSE 0 END",
+        "CASE WHEN COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR COALESCE(g.audience_type,'UNCERTAIN') NOT IN ('UNCERTAIN','UNKNOWN') THEN 8 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(e.education_text,''))<>'' THEN 5 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(e.experience_text,''))<>'' THEN 5 ELSE 0 END",
+        "CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 10 ELSE 0 END",
+        "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 8 WHEN opp.opening_quality='structured' THEN 4 ELSE 0 END",
+        "CASE WHEN COALESCE(opp.deadline_status,'UNKNOWN') IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 6 WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN' THEN 2 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.last_change_at,opp.first_seen_at,''))<>'' THEN 4 ELSE 0 END",
     ])
+    completeness_score = information_quality_score
     match_order = "COALESCE(um.overall_score,0) DESC," if filters.get("_uid") else ""
     sort_sql = {
         "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC,opp.job_id",
         "updated": "opp.last_change_at DESC,opp.job_id",
-        "complete": match_order + completeness_score + " DESC,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,opp.last_change_at DESC,CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END,opp.job_id",
+        "quality": match_order + "CAST((" + information_quality_score + ") / 10 AS INTEGER) DESC,company_quality_rank," + information_quality_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 WHEN opp.deadline_status='UNKNOWN' THEN 1 ELSE 2 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 WHEN opp.opening_quality='structured' THEN 1 ELSE 2 END,CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,COALESCE(opp.last_change_at,opp.first_seen_at,'') DESC,opp.job_id",
+        "complete": match_order + information_quality_score + " DESC,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,opp.last_change_at DESC,CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END,opp.job_id",
         "company": "opp.company,opp.position,opp.job_id",
         # Within the same publication/quality tier, the stable job hash spreads
         # employers instead of filling the first page with one freshly-synced ATS
@@ -5281,10 +5296,12 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     sql = (opportunity_cte + " SELECT opp.*," + enrichment_fields + "," +
            translation_fields + "," + visibility_fields + "," +
            completeness_score + " AS information_completeness," +
+           "ROW_NUMBER() OVER(PARTITION BY company_key(opp.company) ORDER BY " +
+           information_quality_score + " DESC,COALESCE(opp.last_change_at,opp.first_seen_at,'') DESC,opp.job_id) AS company_quality_rank," +
            "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability," +
            "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 END AS direct_apply_available" +
            ",COUNT(*) OVER() AS __catalog_total" + from_sql + where_sql)
-    sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["complete"])
+    sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["quality"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
                      cte_params + from_params + params + [page_size, (page - 1) * page_size]).fetchall()
     if rows:
@@ -6002,7 +6019,7 @@ def refresh_company_public_summaries(limit=0):
 
 
 def list_companies(uid, keyword="", industry="", company_nature="", watched_only=False,
-                   page=1, page_size=24, sort="name", status="all", hybrid=False,
+                   page=1, page_size=24, sort="quality", status="all", hybrid=False,
                    include_non_public=False, company_location="", recruitment_region=""):
     """List every active canonical employer, including zero-job entities."""
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
@@ -6045,15 +6062,25 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     from_sql = """ FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=e.employer_id
-        LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id"""
+        LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id
+        LEFT JOIN company_brand_priorities bp ON bp.company_key=e.employer_id"""
     c = conn()
     cte = _employer_catalog_cte(hybrid=hybrid)
     order_sql = {
+        "quality": "COALESCE(bp.priority,0) DESC,e.source_reliability_score DESC,"
+                   "e.profile_completeness_score DESC,active_job_count DESC,"
+                   "CASE WHEN TRIM(COALESCE(last_updated,''))<>'' THEN 0 ELSE 1 END,"
+                   "last_updated DESC,COALESCE(e.public_tier_updated_at,e.public_quality_updated_at,e.updated_at,'') DESC,"
+                   "company,company_key",
         "updated": "last_updated DESC,active_job_count DESC,company,company_key",
         "name": "company,company_key",
         "watched": "is_watched DESC,active_job_count DESC,company,company_key",
         "jobs": "active_job_count DESC,last_updated DESC,company,company_key",
-    }.get(sort, "company,company_key")
+    }.get(sort, "COALESCE(bp.priority,0) DESC,e.source_reliability_score DESC,"
+                "e.profile_completeness_score DESC,active_job_count DESC,"
+                "CASE WHEN TRIM(COALESCE(last_updated,''))<>'' THEN 0 ELSE 1 END,"
+                "last_updated DESC,COALESCE(e.public_tier_updated_at,e.public_quality_updated_at,e.updated_at,'') DESC,"
+                "company,company_key")
     rows = c.execute(cte + """ SELECT e.employer_id AS company_key,
         e.canonical_name AS company,""" + effective_industry + """ AS industry,
         """ + effective_nature + """ AS company_nature,
@@ -6176,6 +6203,54 @@ def get_company_catalog_stats(hybrid=False):
         "public_quality_enforced": bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
     })
     return result
+
+
+def get_company_identity_totals(public_total=None):
+    """Return stable company headline totals without rebuilding job aggregates."""
+    c = conn()
+    row = c.execute("""SELECT
+        SUM(CASE WHEN employer_status='ACTIVE' AND mapping_status='MAPPED' THEN 1 ELSE 0 END)
+          AS canonical_total,
+        SUM(CASE WHEN employer_status='ACTIVE' AND mapping_status='MAPPED'
+                  AND public_tier_rule_version=? THEN 1 ELSE 0 END) AS assessed_total,
+        SUM(CASE WHEN employer_status='ACTIVE' AND mapping_status='MAPPED'
+                  AND public_tier_rule_version=? AND public_tier IN ('A','B') THEN 1 ELSE 0 END)
+          AS high_quality_total
+        FROM employer_entities""", (
+            company_public_quality.TIER_RULE_VERSION,
+            company_public_quality.TIER_RULE_VERSION,
+        )).fetchone()
+    c.close()
+    canonical = int(row["canonical_total"] or 0)
+    assessed = int(row["assessed_total"] or 0)
+    public_value = int(public_total or 0)
+    return {
+        "canonicalCompanyTotal": canonical,
+        "highQualityCompanyTotal": (
+            int(row["high_quality_total"] or 0) if assessed else public_value),
+    }
+
+
+def get_public_company_total(hybrid=False):
+    """Count the exact unfiltered company public scope used by list/detail/search."""
+    c = conn()
+    cte = _employer_catalog_cte(hybrid=hybrid)
+    where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
+    total = c.execute(cte + """ SELECT COUNT(*) FROM employer_entities e
+        LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        WHERE """ + where).fetchone()[0]
+    c.close()
+    return int(total or 0)
+
+
+def get_public_opportunity_total(hybrid=False):
+    """Count the exact unfiltered public job scope, including Hybrid deduplication."""
+    c = conn()
+    total = c.execute(
+        _opportunity_cte(hybrid=hybrid) + " SELECT COUNT(*) FROM opportunities"
+    ).fetchone()[0]
+    c.close()
+    return int(total or 0)
 
 
 def get_cached_company_catalog_stats(hybrid=False):
@@ -6712,7 +6787,21 @@ def search_matches(uid, filters=None, page=1, page_size=30, hybrid=False):
     if filters.get("tab") == "closing_soon":
         sql += f" ORDER BY {target}.days_left ASC"
     else:
-        sql += f" ORDER BY m.overall_score DESC, {target}.job_id"
+        personalized_quality = "+".join([
+            f"CASE WHEN LENGTH(TRIM(COALESCE({target}.requirements,'')))>=120 THEN 30 "
+            f"WHEN LENGTH(TRIM(COALESCE({target}.requirements,'')))>=40 THEN 20 "
+            f"WHEN TRIM(COALESCE({target}.requirements,''))<>'' THEN 8 ELSE 0 END",
+            f"CASE WHEN TRIM(COALESCE({target}.location,''))<>'' THEN 15 ELSE 0 END",
+            f"CASE WHEN COALESCE({target}.jiebie_years,'') NOT IN ('','[]','null') THEN 15 ELSE 0 END",
+            f"CASE WHEN LOWER(TRIM(COALESCE({target}.apply_url,''))) LIKE 'http://%' "
+            f"OR LOWER(TRIM(COALESCE({target}.apply_url,''))) LIKE 'https://%' THEN 20 ELSE 0 END",
+            f"CASE WHEN COALESCE({target}.deadline_status,'UNKNOWN') IN "
+            "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 15 "
+            f"WHEN COALESCE({target}.deadline_status,'UNKNOWN')='UNKNOWN' THEN 5 ELSE 0 END",
+            f"CASE WHEN TRIM(COALESCE({target}.last_change_at,''))<>'' THEN 5 ELSE 0 END",
+        ])
+        sql += (f" ORDER BY m.overall_score DESC,({personalized_quality}) DESC,"
+                f"COALESCE({target}.last_change_at,{target}.first_seen_at,'') DESC,{target}.job_id")
     total = c.execute(
         scope_prefix
         + "SELECT COUNT(*) FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id"

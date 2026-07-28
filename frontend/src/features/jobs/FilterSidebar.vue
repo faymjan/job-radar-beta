@@ -5,7 +5,7 @@ import LocationMultiSelect from './LocationMultiSelect.vue'
 const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isVip?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JobFilters] }>()
 const set = (key: keyof JobFilters, value: string) => emit('update:modelValue', { ...props.modelValue, [key]: value, page: 1 })
-const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'complete', scope: 'opportunities' })
+const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'quality', scope: 'opportunities' })
 </script>
 
 <template>

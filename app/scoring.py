@@ -1136,7 +1136,7 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         if job.get("job_id") in suppressed_job_ids or job.get("app_status") == "ignored":
             return False
         if (not all(str(job.get(key) or "").strip()
-                    for key in ("company", "position", "apply_url"))
+                    for key in ("company", "position"))
                 or job.get("opening_quality") == "unpublished"):
             return False
         excluded = [str(value).lower() for value in preference_state.get("exclude_keywords", [])]
@@ -1198,8 +1198,22 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
             continue
         match["daily_tier"] = "pool"
         ranked.append({"job": job, "match": match})
+    def job_quality(item):
+        job = item["job"]
+        requirements = str(job.get("requirements") or "").strip()
+        apply_url = str(job.get("apply_url") or "").strip().lower()
+        return (
+            30 if len(requirements) >= 120 else 20 if len(requirements) >= 40 else 8 if requirements else 0
+        ) + (15 if str(job.get("location") or "").strip() else 0) + (
+            15 if str(job.get("jiebie_years") or "").strip() not in ("", "[]", "null") else 0
+        ) + (20 if apply_url.startswith(("http://", "https://")) else 0) + (
+            15 if job.get("deadline_status") in ("OPEN", "CLOSING_SOON", "DUE_TODAY", "ROLLING")
+            else 5 if job.get("deadline_status") == "UNKNOWN" else 0
+        ) + (10 if job.get("opening_quality") in ("verified", "verified_record") else 5)
+
     ranked.sort(key=lambda item: (
         int(item["match"].get("overall_score") or 0),
+        job_quality(item),
         1 if item["match"].get("direction_precision") == "exact" else 0,
         1 if item["job"].get("opening_quality") in ("verified", "verified_record") else 0,
         item["job"].get("company") or "",
