@@ -1,0 +1,505 @@
+{
+  "audit_at": "2026-07-29T02:39:50.675156",
+  "repo": "/Users/faymeg/Projects/job-radar-beta-phase1-data",
+  "branch": "workbuddy/phase1-data-release-isolation",
+  "source_ids_in_sync_client": [
+    "wps_summary",
+    "td1",
+    "td_spring26",
+    "wps_foreign_june",
+    "fs24",
+    "xiaolin",
+    "td4",
+    "wps_foreign_july",
+    "fs27_early",
+    "td27_delivery"
+  ],
+  "source_ids_count": 10,
+  "document_feeds_registered": [
+    "wps_summary",
+    "td_spring26",
+    "wps_foreign_june",
+    "wps_foreign_july",
+    "fs27_early",
+    "td27_delivery"
+  ],
+  "document_feeds_count": 6,
+  "builtin_adapters": {},
+  "builtin_adapters_count": 0,
+  "field_keys": {
+    "company": [
+      "企业名称",
+      "公司名称",
+      "公司",
+      "雇主",
+      "单位",
+      "company"
+    ],
+    "position": [
+      "招聘岗位",
+      "岗位",
+      "职位",
+      "jd名称",
+      "title",
+      "post",
+      "position",
+      "pos"
+    ],
+    "location": [
+      "工作地点",
+      "工作地",
+      "城市",
+      "地点",
+      "地区",
+      "location",
+      "loc"
+    ],
+    "industry": [
+      "行业大类",
+      "所属行业",
+      "行业",
+      "领域",
+      "industry",
+      "ind"
+    ],
+    "company_nature": [
+      "企业性质",
+      "公司性质",
+      "公司类型",
+      "企业类型",
+      "company_nature",
+      "nature"
+    ],
+    "deadline": [
+      "截止时间",
+      "截止日期",
+      "投递截止",
+      "报名截止",
+      "截止",
+      "due",
+      "deadline",
+      "dead"
+    ],
+    "jiebie": [
+      "招聘对象",
+      "面向届",
+      "届别",
+      "届",
+      "年级",
+      "jiebie",
+      "grade"
+    ],
+    "batch": [
+      "招聘类型",
+      "类别",
+      "批次",
+      "提前批",
+      "正式批",
+      "批",
+      "阶段",
+      "batch",
+      "type"
+    ],
+    "apply_url": [
+      "投递方式",
+      "投递链接",
+      "相关链接",
+      "网申链接",
+      "投递",
+      "网申",
+      "报名",
+      "申请",
+      "url",
+      "apply",
+      "apply_url"
+    ],
+    "notice_url": [
+      "官方公告",
+      "招聘公告",
+      "公告",
+      "notice"
+    ],
+    "recruit_status": [
+      "网申状态",
+      "招聘状态",
+      "投递状态",
+      "岗位状态",
+      "recruit_status",
+      "recruit status",
+      "status"
+    ],
+    "requirements": [
+      "要求",
+      "职责",
+      "jd",
+      "任职",
+      "qualification",
+      "描述"
+    ]
+  },
+  "field_keys_count": 12,
+  "sources": {
+    "wps_summary": {
+      "source_id": "wps_summary",
+      "type": "document_feed",
+      "name": "WPS·求职信息汇总表",
+      "env_var": "JOBRADAR_COLLECT_WPS_SUMMARY",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    },
+    "td1": {
+      "source_id": "td1",
+      "type": "unknown"
+    },
+    "td_spring26": {
+      "source_id": "td_spring26",
+      "type": "document_feed",
+      "name": "腾讯文档·2026届春招汇总表",
+      "env_var": "JOBRADAR_COLLECT_TD_SPRING26",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    },
+    "wps_foreign_june": {
+      "source_id": "wps_foreign_june",
+      "type": "document_feed",
+      "name": "WPS·校招外企岗位六月指南",
+      "env_var": "JOBRADAR_COLLECT_WPS_FOREIGN_JUNE",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    },
+    "fs24": {
+      "source_id": "fs24",
+      "type": "unknown"
+    },
+    "xiaolin": {
+      "source_id": "xiaolin",
+      "type": "unknown"
+    },
+    "td4": {
+      "source_id": "td4",
+      "type": "unknown"
+    },
+    "wps_foreign_july": {
+      "source_id": "wps_foreign_july",
+      "type": "document_feed",
+      "name": "WPS·校招外企岗位7月指南",
+      "env_var": "JOBRADAR_COLLECT_WPS_FOREIGN_JULY",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    },
+    "fs27_early": {
+      "source_id": "fs27_early",
+      "type": "document_feed",
+      "name": "飞书·27届秋招提前批招聘信息汇总表",
+      "env_var": "JOBRADAR_COLLECT_FS27_EARLY",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    },
+    "td27_delivery": {
+      "source_id": "td27_delivery",
+      "type": "document_feed",
+      "name": "腾讯文档·2027校招投递表",
+      "env_var": "JOBRADAR_COLLECT_TD27_DELIVERY",
+      "requires_login": true,
+      "capability": "client_sync",
+      "adapter": "DocumentFeedAdapter",
+      "parser": "parse_tabular_export"
+    }
+  },
+  "security": {
+    "hmac_algorithm": "HMAC-SHA256",
+    "hmac_call": "secret.encode(\"utf-8\"",
+    "canonicalization": "json.dumps(sort_keys=True, separators=(',',':'), ensure_ascii=False) excluding 'signature'",
+    "nonce_source": "os.urandom(16).hex()",
+    "nonce_assignment": "os.urandom(16).hex()",
+    "nonce_replay_protection_table": "sync_nonces (schema.sql:1504-1509, server.py:2337-2339 use_nonce, store.py:2877-2888 use_nonce, config.py:137 SYNC_NONCE_TTL=86400)",
+    "timestamp_source": "int(time.time())",
+    "timestamp_window_seconds": "86400 (SYNC_NONCE_TTL, config.py:137)",
+    "idempotency_key_default": "args.idempotency_key\n        or f\"{args.client_id}:{snap['sync_mode']}:{snap['generated_at']}\"",
+    "idempotency_key_override": "--idempotency-key CLI",
+    "all_failed_guard_exit_code_3": true,
+    "sync_mode_values": [
+      "FULL_SNAPSHOT",
+      "INCREMENTAL"
+    ],
+    "max_body_mb_default": 20,
+    "demo_rejected_by_server": "--demo 标记被服务端拒绝",
+    "nonce_validation_regex": "^[A-Za-z0-9]{16,64}$ (server.py:2257 _NONCE_RE)",
+    "hmac_verification_location": "server.py:2251-2320 (handle_sync_upload)",
+    "all_failed_guard_location": "sync_client.py:214 _all_failed → exit 3; tasks.py:760-763 demo拒绝"
+  },
+  "dry_run_mechanisms": {
+    "source_migration_cli": {
+      "file": "app/source_migration_cli.py",
+      "subcommands": [
+        "dry-run",
+        "apply",
+        "rollback"
+      ],
+      "target_db": "SQLite (data/job-radar-beta.sqlite3)",
+      "note": "面向SQLite时代; PostgreSQL需走source_orchestrator或新入口"
+    },
+    "source_orchestrator": {
+      "file": "app/source_orchestrator.py",
+      "function": "monitor_company_sources(dry_run=False, ...)",
+      "behavior": "dry_run=True时不持久化, 不mark_company_source_processing",
+      "target": "PostgreSQL (company_source_registry)"
+    },
+    "tasks_py_has_dry_run": false,
+    "job_radar_cli": {
+      "file": "app/job_radar.py",
+      "subcommands_with_dry_run": [
+        "enrich-jobs --dry-run",
+        "monitor-official --dry-run",
+        "monitor-ncss --dry-run",
+        "monitor-ats --dry-run",
+        "company-sources-monitor --dry-run",
+        "beta-readiness-backfill --dry-run",
+        "import-official-details --dry-run (待确认)"
+      ],
+      "target_db": "PostgreSQL (DATABASE_URL)"
+    },
+    "official_sources": {
+      "file": "app/official_sources.py:167 monitor_registry(dry_run=False)"
+    },
+    "job_enrichment": {
+      "file": "app/job_enrichment.py:345 enrich_jobs(dry_run=False)"
+    }
+  },
+  "last_known_good": {
+    "found_in_server_py": false,
+    "found_in_store_py": false,
+    "found_in_tasks_py": false,
+    "candidate_store_functions": [
+      "mark_snapshot_receipt",
+      "stage_snapshot",
+      "latest_staged_snapshot",
+      "claim_staged_snapshot",
+      "mark_snapshot_processed",
+      "set_source_status",
+      "get_source_statuses"
+    ],
+    "candidate_tables": [
+      "source_status",
+      "source_sync_snapshots",
+      "sync_source_uploads",
+      "source_import_batches"
+    ],
+    "semantic": "来源读取失败时, 不清空已有岗位/快照, 保留上次成功状态",
+    "note": "代码中无显式 'last_known_good' 字符串; 保护通过 SourceUnavailable 异常 + 不删除历史 + status=unavailable 实现",
+    "semantic_implementation": [
+      "source_status 表承载: state/last_success_at/last_successful_snapshot_at/consecutive_failures/job_count/snapshot_tag",
+      "store.py:7647 注释: '表格清空不会删除历史公司资产'",
+      "source_orchestrator.py:234 注释: '失败或空快照不会清空历史岗位'",
+      "process_client_snapshot (tasks.py:785-809): unavailable/error 来源不参与 absence logic, 保留 job_count",
+      "sync_cron (tasks.py:1106-1141): 无新快照不重放旧快照, 仅记录 no_new_snapshot",
+      "SourceUnavailable 异常 (collectors/__init__.py:143): 来源不可读时抛出, 上层记录状态不伪造"
+    ],
+    "source_status_baseline": {
+      "total_rows": 26,
+      "client_sync_sources": [
+        "fs24(baseline_loaded,3304)",
+        "td4(baseline_loaded,562)",
+        "wps_summary(baseline_loaded,0)",
+        "xiaolin(baseline_loaded,10000)",
+        "wps_foreign_july(live_ok,1)",
+        "wps_foreign_june(live_ok,1)"
+      ],
+      "error_sources_with_preserved_job_count": [
+        "td1(error,job_count=1567,consecutive_failures=3)",
+        "td_spring26(error,job_count=0,consecutive_failures=3)"
+      ],
+      "public_browser": [
+        "td27_delivery(live_ok,0)"
+      ],
+      "public_ats_live": "10个 ats:* 来源 live_ok",
+      "public_ats_error": "4个 ats:workday:* error (consecutive_failures=4, job_count=0)",
+      "missing_from_source_status": [
+        "fs27_early (新来源, 未建立基线)"
+      ]
+    }
+  },
+  "source_11_pending": {
+    "url": "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu?tab=BB08J2",
+    "platform": "腾讯文档",
+    "tab_ukey": "BB08J2",
+    "status": "pending_manifest_from_workbuddy_a",
+    "source_id_tentative": "td27_early_2 (待确认)",
+    "required_changes": [
+      "client_sync/sync_client.py SOURCE_IDS 添加第11项",
+      "app/collectors/document_feeds.DOCUMENT_FEEDS 添加第11项",
+      "可能需新增 JOBRADAR_COLLECT_<ID> 环境变量"
+    ]
+  },
+  "config_sources": {
+    "file": "app/config.py:286",
+    "count": 10,
+    "ids": [
+      "wps_summary",
+      "td1",
+      "td_spring26",
+      "wps_foreign_june",
+      "td4",
+      "fs24",
+      "xiaolin",
+      "wps_foreign_july",
+      "fs27_early",
+      "td27_delivery"
+    ],
+    "note": "config.SOURCES 是 ALLOWED_SOURCES (tasks.py:406) 的源头; 与 sync_client.SOURCE_IDS 完全一致"
+  },
+  "process_client_snapshot": {
+    "file": "app/tasks.py:747",
+    "phase_1_validate_sources": "785-809行: 验证来源状态, unavailable/error 不参与 absence logic",
+    "phase_2_import": "811-897+行: BEGIN IMMEDIATE + advisory_xact_lock + stable_source_record_key + content_hash + source_record_ingest_policy + match_canonical_job",
+    "key_functions": [
+      "store.stable_source_record_key(sid, source_record) - 稳定来源记录键(幂等基础)",
+      "store.source_record_content_hash(source_record) - 内容哈希(检测变化)",
+      "store.source_record_ingest_policy(sid, source_record) - 导入策略(INSERT/UPDATE)",
+      "store.match_canonical_job(sid, display_job, stable_key) - canonical匹配(EXACT_MATCH/HIGH_CONFIDENCE)",
+      "store.advisory_xact_lock('source_sync', sid) - PostgreSQL咨询锁(防死锁)"
+    ]
+  },
+  "migrations": {
+    "directory": "app/db/migrations/postgres/",
+    "versions": [
+      "v0001",
+      "v0002",
+      "v0003",
+      "v0004",
+      "v0005",
+      "v0006",
+      "v0007",
+      "v0009",
+      "v0010",
+      "v0011",
+      "v0012",
+      "v0013",
+      "v0014",
+      "v0015",
+      "v0016"
+    ],
+    "missing_versions": [
+      "v0008 (跳过)",
+      "v0017 (不存在)"
+    ],
+    "latest": "v0016_recommendation_personality_phase1.py"
+  },
+  "temp_database": {
+    "name": "jobradar_phase1_release_data_test",
+    "host": "127.0.0.1",
+    "port": 55441,
+    "contains_test": true,
+    "created_via": "CREATE DATABASE + pg_dump jobradar_local | psql (5秒完成)",
+    "table_count": 92,
+    "size": "376 MB",
+    "key_tables_verified": {
+      "jobs": 15397,
+      "job_source_records": 17099,
+      "employer_entities": 9771,
+      "fusion_canonical_jobs": 1861,
+      "company_public_summaries": 3084,
+      "users": 28,
+      "source_status": 26,
+      "source_import_batches": 16,
+      "job_source_occurrences": 17099,
+      "source_company_leads": 2703
+    },
+    "baseline_captured": true,
+    "baseline_files": [
+      "reports/phase1_baseline_before.txt (242行完整SQL输出)",
+      "scripts/phase1/phase1_baseline.json (结构化JSON)"
+    ]
+  },
+  "audit_completed_at": "2026-07-29T02:46:34.237462",
+  "audit_status": "PHASE1_STAGE1_SCOPE_CORRECTED — 阶段1口径已修正, 等待 WorkBuddy-A fresh manifest",
+  "scope_correction": {
+    "corrected_at": "2026-07-29T02:53:00 (WorkBuddy-B)",
+    "status": "PHASE1_STAGE1_SCOPE_CORRECTED",
+    "deprecated_assumption": "代码现有10来源 + 1新增 = 11来源",
+    "new_authoritative_scope": {
+      "source": "用户当前 Chrome 中实际打开的 10 个顶层表格链接",
+      "normalization": "规范化 + 按文档ID去重",
+      "extraction": "每个顶层文档内部所有 Sheet/Tab 全部扫描和提取"
+    },
+    "workbuddy_a_manifest_required_fields": [
+      "openWorkbookLinkCount=10",
+      "uniqueWorkbookCount",
+      "totalInternalSheetCount",
+      "每个文档的全部 Sheet 清单"
+    ],
+    "legacy_config_sources_role": "仅作历史配置参考, 不决定本轮实际范围",
+    "tencent_doc_correction": {
+      "document_id": "DSm5KSWxoYUNvcnJu",
+      "current_url": "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu?tab=jbc2ep",
+      "deprecated_tab": "BB08J2 (作废)",
+      "principle": "以文档ID识别顶层文档, 等 WorkBuddy-A 枚举全部 tab, 任何单一 tab 不能代表整个文档"
+    },
+    "old_lkg_batch": {
+      "path": "/Users/faymeg/JobRadarData/releases/phase1-release-20260729/",
+      "nature": "last-known-good 冻结 (非新鲜抓取)",
+      "source_count": 10,
+      "sources_with_data": 4,
+      "sources_without_lkg": 6,
+      "rule": "不得导入临时库, 不得作为首发最新数据, 不得用旧10来源冒充当前10个打开文档"
+    },
+    "fresh_batch_waiting": {
+      "path": "/Users/faymeg/JobRadarData/releases/phase1-release-20260729-fresh/",
+      "status": "FRESH_10_WORKBOOK_ALL_SHEETS_BATCH_READY (等待中)",
+      "current_state": "目录已创建但为空 (02:49)"
+    },
+    "validation_unit_changed": {
+      "from": "固定 source_id (10个)",
+      "to": "两层: 顶层文档 × 内部 Sheet",
+      "top_level_fields": [
+        "provider",
+        "provider_document_id",
+        "source_id",
+        "workbook_url"
+      ],
+      "sheet_level_fields": [
+        "sheet_id/tab_id",
+        "sheet_name",
+        "source_sheet_key",
+        "parent_source_id",
+        "row_count",
+        "schema_fingerprint",
+        "SHA-256"
+      ],
+      "stable_subsource_key": "source_id + provider_document_id + sheet_id"
+    },
+    "guarantees": [
+      "同文档不同 Sheet 不互相覆盖",
+      "同 Sheet 重复导入幂等",
+      "空 Sheet 不生成清空操作",
+      "抓取失败不使 LKG 失活",
+      "同文档不同 tab 链接不重复计算顶层文档"
+    ],
+    "source_reconciliation_categories": [
+      "MATCHED_EXISTING (复用 source_id)",
+      "NEW_SOURCE (需正式登记)",
+      "CONFIGURED_NOT_OPEN (本轮不得伪装成已更新)",
+      "DUPLICATE_LINK (按文档ID去重)",
+      "ACCESS_BLOCKED (标记 unavailable, 不伪造)"
+    ],
+    "rule_no_more_questions": "不再要求用户确认'到底10还是11', 按 manifest 实证判断",
+    "new_deliverables": [
+      "scripts/phase1/phase1_validator.py (重写为两层验证)",
+      "scripts/phase1/phase1_source_reconciliation.py (来源对账)",
+      "scripts/phase1/phase1_dry_run_guide.md (修正版)",
+      "data/phase1_release/SOURCE_SCOPE_CORRECTION.md (口径修正记录)",
+      "data/phase1_release/SOURCE_11_PENDING.md (已标记作废)"
+    ]
+  },
+  "scope_corrected_at": "2026-07-29T02:56:38.512641"
+}

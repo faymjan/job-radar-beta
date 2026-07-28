@@ -1,0 +1,270 @@
+{
+  "global": {
+    "jobs": 15397,
+    "users": 28,
+    "sync_nonces": 0,
+    "source_status": 26,
+    "employer_entities": 9771,
+    "job_source_records": 17099,
+    "fusion_canonical_jobs": 1861,
+    "source_import_batches": 16,
+    "job_source_occurrences": 17099,
+    "company_public_summaries": 3084
+  },
+  "database": "jobradar_phase1_release_data_test",
+  "captured_at": "2026-07-29T02:46:07",
+  "source_rows": {
+    "td1": 1567,
+    "td4": 562,
+    "fs24": 3304,
+    "ncss": 20,
+    "xiaolin": 10000,
+    "ats:ashby:ashby": 58,
+    "ats:ashby:linear": 25,
+    "wps_foreign_july": 1,
+    "wps_foreign_june": 1,
+    "ats:lever:shieldai": 431,
+    "ats:greenhouse:figma": 173,
+    "ats:greenhouse:appian": 185,
+    "ats:greenhouse:dropbox": 32,
+    "ats:greenhouse:coinbase": 152,
+    "ats:greenhouse:canonical": 302,
+    "ats:greenhouse:coreweave": 286
+  },
+  "source_status": {
+    "td1": {
+      "state": "error",
+      "job_count": 1567,
+      "capability": "cloud_browser",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 3,
+      "last_successful_snapshot_at": null
+    },
+    "td4": {
+      "state": "baseline_loaded",
+      "job_count": 562,
+      "capability": "client_sync",
+      "snapshot_tag": "baseline",
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": null
+    },
+    "fs24": {
+      "state": "baseline_loaded",
+      "job_count": 3304,
+      "capability": "client_sync",
+      "snapshot_tag": "baseline",
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": null
+    },
+    "ncss": {
+      "state": "live_ok",
+      "job_count": 20,
+      "capability": "direct",
+      "snapshot_tag": null,
+      "last_success_at": "2026-07-24T23:08:01+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-24T23:08:01+08:00"
+    },
+    "xiaolin": {
+      "state": "baseline_loaded",
+      "job_count": 10000,
+      "capability": "client_sync",
+      "snapshot_tag": "baseline",
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": null
+    },
+    "td_spring26": {
+      "state": "error",
+      "job_count": 0,
+      "capability": "cloud_browser",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 3,
+      "last_successful_snapshot_at": null
+    },
+    "wps_summary": {
+      "state": "baseline_loaded",
+      "job_count": 0,
+      "capability": "client_sync",
+      "snapshot_tag": "baseline",
+      "last_success_at": null,
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": null
+    },
+    "td27_delivery": {
+      "state": "live_ok",
+      "job_count": 0,
+      "capability": "public_browser",
+      "snapshot_tag": "public_browser_20260725T011046",
+      "last_success_at": "2026-07-25T01:10:46+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T01:10:46+08:00"
+    },
+    "ats:ashby:ashby": {
+      "state": "live_ok",
+      "job_count": 60,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_5cd6c560b97d57c7ba749567",
+      "last_success_at": "2026-07-25T04:47:50+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:50+08:00"
+    },
+    "ats:ashby:linear": {
+      "state": "live_ok",
+      "job_count": 25,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_f48c14a71d2eb7e964035e7f",
+      "last_success_at": "2026-07-25T04:47:53+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:53+08:00"
+    },
+    "wps_foreign_july": {
+      "state": "live_ok",
+      "job_count": 1,
+      "capability": "client_sync",
+      "snapshot_tag": "cloud_browser_20260724T182513",
+      "last_success_at": "2026-07-24T18:25:13+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-24T18:25:13+08:00"
+    },
+    "wps_foreign_june": {
+      "state": "live_ok",
+      "job_count": 1,
+      "capability": "client_sync",
+      "snapshot_tag": "cloud_browser_20260724T182526",
+      "last_success_at": "2026-07-24T18:25:26+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-24T18:25:26+08:00"
+    },
+    "ats:workday:shell": {
+      "state": "error",
+      "job_count": 0,
+      "capability": "public_ats_api",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 4,
+      "last_successful_snapshot_at": null
+    },
+    "ats:greenhouse:axq": {
+      "state": "live_ok",
+      "job_count": 21,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_3d1c454000f053b17415a13e",
+      "last_success_at": "2026-07-25T04:47:56+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:56+08:00"
+    },
+    "ats:lever:shieldai": {
+      "state": "live_ok",
+      "job_count": 432,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_79e664cb2d3be768abeab3e5",
+      "last_success_at": "2026-07-25T04:47:55+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:55+08:00"
+    },
+    "ats:workday:nvidia": {
+      "state": "error",
+      "job_count": 0,
+      "capability": "public_ats_api",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 4,
+      "last_successful_snapshot_at": null
+    },
+    "ats:workday:marvell": {
+      "state": "error",
+      "job_count": 0,
+      "capability": "public_ats_api",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 4,
+      "last_successful_snapshot_at": null
+    },
+    "ats:greenhouse:figma": {
+      "state": "live_ok",
+      "job_count": 174,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_ccf1b4f5ed5ac2094d05e930",
+      "last_success_at": "2026-07-25T04:47:53+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:53+08:00"
+    },
+    "ats:greenhouse:appian": {
+      "state": "live_ok",
+      "job_count": 186,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_81abc3f775962965c8d2d4f3",
+      "last_success_at": "2026-07-25T04:47:51+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:51+08:00"
+    },
+    "ats:greenhouse:dropbox": {
+      "state": "live_ok",
+      "job_count": 30,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_ce969e2a9a695097811b6c4a",
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00"
+    },
+    "ats:greenhouse:coinbase": {
+      "state": "live_ok",
+      "job_count": 157,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_5e0363d8ef682fb994fdfafb",
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00"
+    },
+    "ats:greenhouse:canonical": {
+      "state": "live_ok",
+      "job_count": 302,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_5c6e9459e00fa469575dcc5c",
+      "last_success_at": "2026-07-25T04:47:51+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:51+08:00"
+    },
+    "ats:greenhouse:coreweave": {
+      "state": "live_ok",
+      "job_count": 288,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_55122fefdffc2ec605045508",
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00"
+    },
+    "ats:workable:rystad-energy": {
+      "state": "live_ok",
+      "job_count": 6,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_515bacef4a19d9df732ed8c7",
+      "last_success_at": "2026-07-25T04:48:07+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:48:07+08:00"
+    },
+    "ats:workday:herbertsmithfreehills": {
+      "state": "error",
+      "job_count": 0,
+      "capability": "public_ats_api",
+      "snapshot_tag": null,
+      "last_success_at": null,
+      "consecutive_failures": 4,
+      "last_successful_snapshot_at": null
+    },
+    "ats:greenhouse:alphagrepsecurities": {
+      "state": "live_ok",
+      "job_count": 22,
+      "capability": "public_ats_api",
+      "snapshot_tag": "snap_e63a0cf641df0a80741bf210",
+      "last_success_at": "2026-07-25T04:47:54+08:00",
+      "consecutive_failures": 0,
+      "last_successful_snapshot_at": "2026-07-25T04:47:54+08:00"
+    }
+  }
+}
