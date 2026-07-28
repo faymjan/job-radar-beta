@@ -2442,6 +2442,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve():
     config.require_secrets()
+    # Fail-fast: production must keep Secure cookies. SECURE_COOKIE=0 is a
+    # development-only convenience for HTTP loopback (e.g. Safari on 127.0.0.1).
+    if config.JOBRADAR_ENVIRONMENT == "production" and not SECURE_COOKIE:
+        raise RuntimeError(
+            "SECURE_COOKIE=0 is not allowed in production (JOBRADAR_ENVIRONMENT=production). "
+            "Use SECURE_COOKIE=1 or set JOBRADAR_ENVIRONMENT=development for local HTTP."
+        )
     store.init_db()
     # 首次启动: 若岗位池为空且存在真实基线文件, 自动导入(只建基线, 不计入今日新增)
     if store.count_jobs() == 0 and os.path.isfile(config.BASELINE_PATH):
