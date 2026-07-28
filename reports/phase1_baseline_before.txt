@@ -1,0 +1,242 @@
+Timing is off.
+Pager usage is off.
+=== Phase1 导入前完整基线 ===
+
+--- 1. 全局关键表行数 ---
+        table_name        | row_count 
+--------------------------+-----------
+ audit_logs               |       507
+ company_public_summaries |      3084
+ company_source_assets    |      9771
+ company_source_registry  |        16
+ employer_aliases         |      9771
+ employer_entities        |      9771
+ fusion_canonical_jobs    |      1861
+ job_source_occurrences   |     17099
+ job_source_records       |     17099
+ jobs                     |     15397
+ source_company_leads     |      2703
+ source_import_batches    |        16
+ source_status            |        26
+ sync_nonces              |         0
+ sync_runs                |         0
+ users                    |        28
+(16 rows)
+
+
+--- 2. source_status 完整内容 (last_known_good) ---
+             source_id              |      state      |   capability   |      last_success_at      | last_successful_snapshot_at | consecutive_failures | job_count |          snapshot_tag          |        updated_at         
+------------------------------------+-----------------+----------------+---------------------------+-----------------------------+----------------------+-----------+--------------------------------+---------------------------
+ ats:ashby:ashby                    | live_ok         | public_ats_api | 2026-07-25T04:47:50+08:00 | 2026-07-25T04:47:50+08:00   |                    0 |        60 | snap_5cd6c560b97d57c7ba749567  | 2026-07-25T04:47:50+08:00
+ ats:ashby:linear                   | live_ok         | public_ats_api | 2026-07-25T04:47:53+08:00 | 2026-07-25T04:47:53+08:00   |                    0 |        25 | snap_f48c14a71d2eb7e964035e7f  | 2026-07-25T04:47:53+08:00
+ ats:greenhouse:alphagrepsecurities | live_ok         | public_ats_api | 2026-07-25T04:47:54+08:00 | 2026-07-25T04:47:54+08:00   |                    0 |        22 | snap_e63a0cf641df0a80741bf210  | 2026-07-25T04:47:54+08:00
+ ats:greenhouse:appian              | live_ok         | public_ats_api | 2026-07-25T04:47:51+08:00 | 2026-07-25T04:47:51+08:00   |                    0 |       186 | snap_81abc3f775962965c8d2d4f3  | 2026-07-25T04:47:51+08:00
+ ats:greenhouse:axq                 | live_ok         | public_ats_api | 2026-07-25T04:47:56+08:00 | 2026-07-25T04:47:56+08:00   |                    0 |        21 | snap_3d1c454000f053b17415a13e  | 2026-07-25T04:47:56+08:00
+ ats:greenhouse:canonical           | live_ok         | public_ats_api | 2026-07-25T04:47:51+08:00 | 2026-07-25T04:47:51+08:00   |                    0 |       302 | snap_5c6e9459e00fa469575dcc5c  | 2026-07-25T04:47:51+08:00
+ ats:greenhouse:coinbase            | live_ok         | public_ats_api | 2026-07-25T04:47:52+08:00 | 2026-07-25T04:47:52+08:00   |                    0 |       157 | snap_5e0363d8ef682fb994fdfafb  | 2026-07-25T04:47:52+08:00
+ ats:greenhouse:coreweave           | live_ok         | public_ats_api | 2026-07-25T04:47:52+08:00 | 2026-07-25T04:47:52+08:00   |                    0 |       288 | snap_55122fefdffc2ec605045508  | 2026-07-25T04:47:52+08:00
+ ats:greenhouse:dropbox             | live_ok         | public_ats_api | 2026-07-25T04:47:52+08:00 | 2026-07-25T04:47:52+08:00   |                    0 |        30 | snap_ce969e2a9a695097811b6c4a  | 2026-07-25T04:47:52+08:00
+ ats:greenhouse:figma               | live_ok         | public_ats_api | 2026-07-25T04:47:53+08:00 | 2026-07-25T04:47:53+08:00   |                    0 |       174 | snap_ccf1b4f5ed5ac2094d05e930  | 2026-07-25T04:47:53+08:00
+ ats:lever:shieldai                 | live_ok         | public_ats_api | 2026-07-25T04:47:55+08:00 | 2026-07-25T04:47:55+08:00   |                    0 |       432 | snap_79e664cb2d3be768abeab3e5  | 2026-07-25T04:47:55+08:00
+ ats:workable:rystad-energy         | live_ok         | public_ats_api | 2026-07-25T04:48:07+08:00 | 2026-07-25T04:48:07+08:00   |                    0 |         6 | snap_515bacef4a19d9df732ed8c7  | 2026-07-25T04:48:07+08:00
+ ats:workday:herbertsmithfreehills  | error           | public_ats_api |                           |                             |                    4 |         0 |                                | 2026-07-25T04:48:19+08:00
+ ats:workday:marvell                | error           | public_ats_api |                           |                             |                    4 |         0 |                                | 2026-07-25T04:48:06+08:00
+ ats:workday:nvidia                 | error           | public_ats_api |                           |                             |                    4 |         0 |                                | 2026-07-25T04:48:06+08:00
+ ats:workday:shell                  | error           | public_ats_api |                           |                             |                    4 |         0 |                                | 2026-07-25T04:48:07+08:00
+ fs24                               | baseline_loaded | client_sync    |                           |                             |                    0 |      3304 | baseline                       | 2026-07-24T16:15:07+08:00
+ ncss                               | live_ok         | direct         | 2026-07-24T23:08:01+08:00 | 2026-07-24T23:08:01+08:00   |                    0 |        20 |                                | 2026-07-24T23:08:01+08:00
+ td1                                | error           | cloud_browser  |                           |                             |                    3 |      1567 |                                | 2026-07-24T18:25:44+08:00
+ td27_delivery                      | live_ok         | public_browser | 2026-07-25T01:10:46+08:00 | 2026-07-25T01:10:46+08:00   |                    0 |         0 | public_browser_20260725T011046 | 2026-07-25T01:10:46+08:00
+ td4                                | baseline_loaded | client_sync    |                           |                             |                    0 |       562 | baseline                       | 2026-07-24T16:15:06+08:00
+ td_spring26                        | error           | cloud_browser  |                           |                             |                    3 |         0 |                                | 2026-07-24T18:25:33+08:00
+ wps_foreign_july                   | live_ok         | client_sync    | 2026-07-24T18:25:13+08:00 | 2026-07-24T18:25:13+08:00   |                    0 |         1 | cloud_browser_20260724T182513  | 2026-07-24T18:25:13+08:00
+ wps_foreign_june                   | live_ok         | client_sync    | 2026-07-24T18:25:26+08:00 | 2026-07-24T18:25:26+08:00   |                    0 |         1 | cloud_browser_20260724T182526  | 2026-07-24T18:25:26+08:00
+ wps_summary                        | baseline_loaded | client_sync    |                           |                             |                    0 |         0 | baseline                       | 2026-07-24T16:15:06+08:00
+ xiaolin                            | baseline_loaded | client_sync    |                           |                             |                    0 |     10000 | baseline                       | 2026-07-24T16:15:08+08:00
+(26 rows)
+
+
+--- 3. job_source_records 各来源行数 ---
+        source_id         | rows  
+--------------------------+-------
+ ats:ashby:ashby          |    58
+ ats:ashby:linear         |    25
+ ats:greenhouse:appian    |   185
+ ats:greenhouse:canonical |   302
+ ats:greenhouse:coinbase  |   152
+ ats:greenhouse:coreweave |   286
+ ats:greenhouse:dropbox   |    32
+ ats:greenhouse:figma     |   173
+ ats:lever:shieldai       |   431
+ fs24                     |  3304
+ ncss                     |    20
+ td1                      |  1567
+ td4                      |   562
+ wps_foreign_july         |     1
+ wps_foreign_june         |     1
+ xiaolin                  | 10000
+(16 rows)
+
+
+--- 4. jobs 按 deadline_status 分布 ---
+ deadline_status | count 
+-----------------+-------
+ ROLLING         | 10031
+ UNKNOWN         |  4259
+ OPEN            |  1043
+ EXPIRED         |    39
+ DUE_TODAY       |    12
+ CLOSING_SOON    |    12
+ OFFICIAL_CLOSED |     1
+(7 rows)
+
+
+--- 5. jobs 按 batch 分布 (前20) ---
+     batch     | count 
+---------------+-------
+ 春招          |  5330
+ 秋招          |  4462
+ 社会招聘      |  1658
+ 暑期实习      |  1022
+ 实习          |   779
+ 日常实习      |   529
+ 春招补录      |   205
+ 春招/日常实习 |   202
+ 提前批        |   177
+ 秋招提前批    |   174
+ 秋招补录      |   157
+ 春招/转正实习 |   135
+ 春招;实习     |   126
+ 26届提前批    |    90
+ 寒假实习      |    46
+ 春招;暑期实习 |    41
+ 人才计划      |    38
+ 春招/管培生   |    31
+ 转正实习      |    31
+ 春招/暑期实习 |    28
+(20 rows)
+
+
+--- 6. jobs 含 jiebie_years 的分布 ---
+ jiebie_year | count 
+-------------+-------
+ 23          |    70
+ 24          |   491
+ 25          |  1181
+ 26          |  6624
+ 27          |  3325
+ 28          |    86
+ 29          |    21
+(7 rows)
+
+
+--- 7. employer_entities 按 industry 分布 (前20) ---
+ industry | count 
+----------+-------
+          |  9771
+(1 row)
+
+
+--- 8. company_public_summaries 按 summary_source 分布 ---
+     summary_source     | count 
+------------------------+-------
+ verified_catalog_facts |  3084
+(1 row)
+
+
+--- 9. 外键孤儿检查 (必须=0) ---
+               check_name                | orphan_count 
+-----------------------------------------+--------------
+ job_source_records.job_id → jobs.job_id |            0
+(1 row)
+
+
+--- 10. jobs.job_id 重复 (必须=0, 显示前10) ---
+ job_id | dup_count 
+--------+-----------
+(0 rows)
+
+
+--- 11. company_public_summaries 前50 (按 confidence DESC) ---
+      company_key      |                                          summary_preview                                           |     summary_source     | confidence |      generated_at      
+-----------------------+----------------------------------------------------------------------------------------------------+------------------------+------------+------------------------
+ co_001ac2a11365a667f0 | 目前有 4 个公开招聘岗位，招聘地区覆盖合肥。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_003fd2f317bbab604a | 目前有 8 个公开招聘岗位，招聘地区覆盖上海、上海市。                                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0051cef65b642045e4 | 目前有 5 个公开招聘岗位，招聘地区覆盖全国各地、海外。                                              | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_008d1d46f97be26b8a | 目前有 1 个公开招聘岗位，招聘地区覆盖佛山市。                                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0096c07b19ba215704 | 目前有 1 个公开招聘岗位，招聘地区覆盖郑州、郑州市。                                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00acf67e958fa10aa7 | 目前有 4 个公开招聘岗位，招聘地区覆盖上海、上海市、北京、北京市。                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00b0b918ad9b70133a | 目前有 4 个公开招聘岗位，招聘地区覆盖乌兰察布、北京、嘉峪关、曲靖。                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00b30a1ba2e7f3240b | 目前有 5 个公开招聘岗位，招聘地区覆盖佛山、北京、杭州、武汉。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00c14f957472ae3ada | 目前有 7 个公开招聘岗位，招聘地区覆盖上海、合肥、合肥 上海、合肥市。                               | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00c6d326e0178cd89e | 目前有 1 个公开招聘岗位，招聘地区覆盖上海、东莞、乌鲁木齐、九江。                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00d03482f741cf7fba | 目前有 7 个公开招聘岗位，招聘地区覆盖云南、广东、广西。                                            | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_00ea016dacdfc048cb | 目前有 18 个公开招聘岗位，招聘地区覆盖上海、上海 武汉、太仓、武汉。                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_01118b2f50eba17834 | 目前有 9 个公开招聘岗位，招聘地区覆盖北京、广州。                                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0122f1e445ae9f8e38 | 目前有 7 个公开招聘岗位，招聘地区覆盖南京、泰州。                                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0132a11ed665ee4cb8 | 目前有 7 个公开招聘岗位，招聘地区覆盖上海。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_014ce00afdb1535cf6 | 目前有 6 个公开招聘岗位，招聘地区覆盖上海、北京、济南。                                            | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_018f1a0421375e29a4 | 目前有 2 个公开招聘岗位，招聘地区覆盖上海、上海市、北京、北京市。                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_01a8931afb2be62adc | 目前有 1 个公开招聘岗位，招聘地区覆盖上海 苏州 深圳 北京 成都 大连 杭州 合肥 厦门 广州 香港 全国。 | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0205ad3264a706bb77 | 目前有 1 个公开招聘岗位，招聘地区覆盖北京、咸阳、大连、成都。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_020b416b89d885e5a0 | 目前有 7 个公开招聘岗位，招聘地区覆盖北京、沈阳、西安。                                            | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_025f8747ad8013fa8c | 目前有 4 个公开招聘岗位，招聘地区覆盖乌鲁木齐、合肥、广州、珠海。                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0265460372de5eb049 | 目前有 1 个公开招聘岗位，招聘地区覆盖上海、天津。                                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02692da441b89cace3 | 目前有 2 个公开招聘岗位，招聘地区覆盖广元市、成都市、重庆市。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_027ab357effb0d5610 | 目前有 1 个公开招聘岗位，招聘地区覆盖招满即止。                                                    | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_028263ab02e139f12e | 目前有 3 个公开招聘岗位，招聘地区覆盖信阳、信阳市、孝感市、安陆。                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0290d9f2dc11aafc00 | 目前有 1 个公开招聘岗位，招聘地区覆盖上海市、杭州市。                                              | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02a9c62bce43f83676 | 目前有 6 个公开招聘岗位，招聘地区覆盖成都。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02c4a451d0168b3fe6 | 目前有 3 个公开招聘岗位，招聘地区覆盖杭州、杭州市。                                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02d9084d1962ce3135 | 目前有 1 个公开招聘岗位，招聘地区覆盖北京。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02eb0b9c5551e378cf | 目前有 6 个公开招聘岗位，招聘地区覆盖武汉。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02f623d97773f72b78 | 目前有 13 个公开招聘岗位，招聘地区覆盖南京市、宜春市、常州市、苏州市。                             | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_02f712867ed2a68ee3 | 目前有 11 个公开招聘岗位，招聘地区覆盖厦门、杭州。                                                 | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_031311831ac2a5ca0d | 目前有 2 个公开招聘岗位，招聘地区覆盖北京。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0327ff8b16c19c2726 | 目前有 4 个公开招聘岗位，招聘地区覆盖南京、海外。                                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03337245cbb5025bae | 目前有 1 个公开招聘岗位，招聘地区覆盖威海、宁德、济宁、青岛。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03461c81648e3d66b4 | 目前有 3 个公开招聘岗位，招聘地区覆盖西安、西安市。                                                | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_034659cbee3deafe64 | 目前有 6 个公开招聘岗位，招聘地区覆盖全国各地。                                                    | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0351a9aafaee25c18d | 目前有 13 个公开招聘岗位，招聘地区覆盖北京、北京市、巴西、巴西......。                             | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03558d9884e890149e | 目前有 11 个公开招聘岗位，招聘地区覆盖上海、北京、广州、杭州。                                     | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03775519cbc311c77c | 目前有 1 个公开招聘岗位，招聘地区覆盖吐鲁番市、杭州、杭州市。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_037f7b70c34c8bd508 | 目前有 3 个公开招聘岗位，招聘地区覆盖北京。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0390e3cde7bb4fbda7 | 目前有 16 个公开招聘岗位，招聘地区覆盖合肥。                                                       | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0391ab05638fe27235 | 目前有 3 个公开招聘岗位，招聘地区覆盖南京、岳阳。                                                  | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03da30dfb02c0c3948 | 目前有 4 个公开招聘岗位，招聘地区覆盖上海、北京、广州、武汉。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03dd47c21e230ffe08 | 目前有 1 个公开招聘岗位，招聘地区覆盖广州。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_03f2ddc4e10a289ec9 | 目前有 11 个公开招聘岗位，招聘地区覆盖上海市、北京市、天津市、太原市。                             | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_041a046158dcde3c28 | 目前有 1 个公开招聘岗位，招聘地区覆盖上海市、北京市、厦门市、成都市。                              | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0434537d6150074343 | 目前有 5 个公开招聘岗位，招聘地区覆盖福建。                                                        | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0446790835d5a99dab | 目前有 1 个公开招聘岗位，招聘地区覆盖北京 天津 长沙 上海 广州 郑州 武汉。                          | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+ co_0469911bc0aefbcf65 | 目前有 9 个公开招聘岗位，招聘地区覆盖上海、北京、南京、嘉兴。                                      | verified_catalog_facts |        0.9 | 2026-07-28 18:18:52+08
+(50 rows)
+
+
+--- 12. jobs 前50 (按 created_at DESC) ---
+psql:/Users/faymeg/Projects/job-radar-beta-phase1-data/scripts/phase1/phase1_baseline.sql:97: ERROR:  column "created_at" does not exist
+LINE 1: ..., position, location, deadline_status, days_left, created_at
+                                                             ^
+
+--- 13. schema_migrations 当前版本 ---
+                name                | version |          applied_at           
+------------------------------------+---------+-------------------------------
+ recommendation_personality_phase1  | 0016    | 2026-07-29 01:21:43.735612+08
+ company_public_summaries           | 0015    | 2026-07-28 18:16:15.265959+08
+ recommendation_workflow            | 0014    | 2026-07-28 18:16:15.265959+08
+ profile_productization             | 0013    | 2026-07-28 18:16:15.265959+08
+ graduate_eligibility_v2            | 0012    | 2026-07-27 23:43:54.96126+08
+ beta_readiness_contract            | 0011    | 2026-07-27 23:43:54.96126+08
+ company_public_quality             | 0010    | 2026-07-27 07:52:26.613491+08
+ position_classification_cache      | 0009    | 2026-07-27 07:52:26.613491+08
+ company_key_unicode_parity         | 0007    | 2026-07-27 07:52:26.613491+08
+ source_record_current_identity     | 0006    | 2026-07-27 07:52:26.613491+08
+ position_classifier_python_parity  | 0005    | 2026-07-27 07:52:26.613491+08
+ long_text_unique_key_compatibility | 0004    | 2026-07-27 07:52:26.613491+08
+ sqlite_snapshot_import_ledger      | 0003    | 2026-07-27 07:52:26.613491+08
+ runtime_sql_compatibility          | 0002    | 2026-07-27 07:52:26.613491+08
+ initial_jobradar_schema            | 0001    | 2026-07-27 07:52:26.613491+08
+(15 rows)
+
+
+=== Phase1 导入前基线记录完成 ===
