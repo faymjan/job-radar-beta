@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-07-28T16:37:24.963377+00:00",
+  "generatedAt": "2026-07-28T17:05:35.662797+00:00",
   "beforeCommit": "68715f8",
-  "afterCommit": "374f3ea65bb7e53956cfac4ee3722d9adf55cf7f",
+  "afterCommit": "cd9cfda6caca3525d01445919d2b2f0eda51f76b",
   "before": {
     "engine": "before",
     "modelVersion": "score-v4.4-exploration-readiness",
@@ -39,7 +39,7 @@
       "career_direction": "人与技术结合、国际化机会",
       "self_intro": "硕士在读，2027 届；计算机本科与农业工程信息技术硕士背景。偏好高成长、高收入、较高自由度和国际化机会，接受频繁出差与海外机会；不偏好长期重复机械劳动和恶劣户外环境。英语当前较弱，需要持续提升。",
       "pref_weights": {},
-      "updated_at": "2026-07-29T00:36:51+08:00",
+      "updated_at": "2026-07-29T01:05:04+08:00",
       "graduation_status": "CURRENT_STUDENT",
       "work_experience_months": null,
       "current_employment_status": null,
@@ -1411,7 +1411,7 @@
       "career_direction": "人与技术结合、国际化机会",
       "self_intro": "硕士在读，2027 届；计算机本科与农业工程信息技术硕士背景。偏好高成长、高收入、较高自由度和国际化机会，接受频繁出差与海外机会；不偏好长期重复机械劳动和恶劣户外环境。英语当前较弱，需要持续提升。",
       "pref_weights": {},
-      "updated_at": "2026-07-29T00:37:10+08:00",
+      "updated_at": "2026-07-29T01:05:22+08:00",
       "graduation_status": "CURRENT_STUDENT",
       "work_experience_months": null,
       "current_employment_status": null,
@@ -1438,41 +1438,14 @@
     "modes": {
       "AI_DISCOVERY": {
         "ok": true,
-        "total": 5055,
-        "returned": 5055,
+        "total": 1648,
+        "returned": 1648,
         "tierDistribution": {
-          "insufficient_information": 5055
+          "insufficient_information": 1648
         },
         "directions": [
           {
             "priority": 1,
-            "name": "技术管培生",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_9495c3b7826916c364938892965c398ad061bdeb",
-                "company": "东软集团",
-                "position": "技术管培生"
-              },
-              {
-                "jobId": "j_6ddd7e25db07bffcfdad769ce69b90256a007a0a",
-                "company": "湖北徽阳新材料有限公司",
-                "position": "安全管理员"
-              }
-            ]
-          },
-          {
-            "priority": 2,
             "name": "技术研发与工程",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -1499,61 +1472,7 @@
             ]
           },
           {
-            "priority": 3,
-            "name": "国际业务与海外解决方案",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "较高",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_7466513ae56399ae302d4672fb0d17c84b64d24d",
-                "company": "极石汽车",
-                "position": "海外营销管培生(俄/阿/法/西语)"
-              },
-              {
-                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
-                "company": "中铁大桥院-海外人才招聘",
-                "position": "海外工程设计及项目管理岗"
-              }
-            ]
-          },
-          {
-            "priority": 4,
-            "name": "数字化咨询",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_502d4b62ea5a0dd04e5503849b224b4dd7ead5d3",
-                "company": "Policy Nexus汇策咨询",
-                "position": "新媒体运营实习生"
-              },
-              {
-                "jobId": "j_dad420d544d71ea2cdce2e63ca4d08815aacc9f2",
-                "company": "麦肯锡中国区",
-                "position": "商业分析师"
-              }
-            ]
-          },
-          {
-            "priority": 5,
+            "priority": 2,
             "name": "解决方案与技术顾问",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -1580,8 +1499,8 @@
             ]
           },
           {
-            "priority": 6,
-            "name": "研究员",
+            "priority": 3,
+            "name": "产品与业务设计",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
             ],
@@ -1595,37 +1514,50 @@
             ],
             "samples": [
               {
-                "jobId": "j_8d6575fa6a9c59a4eab1801462370302877fb243",
-                "company": "拾贝投资",
-                "position": "行业研究员"
+                "jobId": "op_8f0fe38cd7c5c4b341fce8160491",
+                "company": "恩智浦",
+                "position": "产品工程师"
               },
               {
-                "jobId": "j_4522432ad57bfb071b40eca886f31bc4e0e95d7f",
-                "company": "资瑞兴投资",
-                "position": "行业研究员"
+                "jobId": "j_728441f1f11d76d9e099e9c363c3a286e4f7c436",
+                "company": "小红书「Product Engineer 产品工程师」",
+                "position": "Product Engineer 产品工程师"
+              }
+            ]
+          },
+          {
+            "priority": 4,
+            "name": "国际业务与海外解决方案",
+            "suitability": [
+              "教育背景和已确认经历可用于初步排序"
+            ],
+            "risks": [
+              "岗位方向与你的意向关键词无明显重合",
+              "建议补充与目标方向直接相关的项目/实习经历"
+            ],
+            "difficulty": "较高",
+            "skillsToImprove": [
+              "补充与具体岗位相关的项目或技能证据"
+            ],
+            "samples": [
+              {
+                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
+                "company": "中铁大桥院-海外人才招聘",
+                "position": "海外工程设计及项目管理岗"
+              },
+              {
+                "jobId": "op_01bb9eac79aa2c76bef7171b9fcf",
+                "company": "阿里国际技术-AI类岗位",
+                "position": "大模型算法实习生(国际化电商广告生成式排序优化)"
               }
             ]
           }
         ],
         "top20DirectionDistribution": {
-          "国际业务与海外解决方案": 2,
-          "技术研发与工程": 2,
-          "技术管培生": 1,
-          "数字化咨询": 1,
-          "解决方案与技术顾问": 1,
-          "财务": 1,
-          "研究员": 1,
-          "产品与业务设计": 1,
-          "数据分析": 1,
-          "设计师": 1,
-          "会计": 1,
-          "运营": 1,
-          "市场": 1,
-          "商业分析": 1,
-          "法务": 1,
-          "顾问": 1,
-          "行业智能化交叉方向": 1,
-          "安全管理员": 1
+          "技术研发与工程": 5,
+          "解决方案与技术顾问": 5,
+          "产品与业务设计": 5,
+          "国际业务与海外解决方案": 5
         },
         "specialRoles": {
           "algorithmResearch": {
@@ -1633,7 +1565,7 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4887,
+                "rank": 1416,
                 "company": "科大讯飞研究院-研究算法人才专项",
                 "position": "AI研究算法工程师(多方向)",
                 "score": 59,
@@ -1642,7 +1574,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4922,
+                "rank": 1424,
                 "company": "蒙玺投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -1651,7 +1583,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4923,
+                "rank": 1425,
                 "company": "聚宽投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -1660,7 +1592,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4928,
+                "rank": 1427,
                 "company": "明汯投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -1669,7 +1601,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4929,
+                "rank": 1428,
                 "company": "明汯投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -1684,46 +1616,46 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4884,
-                "company": "陆生生私募基金",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4885,
-                "company": "阿巴马投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4886,
-                "company": "量派投资",
-                "position": "量化策略研究员",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4888,
-                "company": "益清投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4889,
+                "rank": 1417,
                 "company": "皓兴科技",
                 "position": "量化研究员",
                 "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1426,
+                "company": "玄信资产",
+                "position": "AI量化研究员",
+                "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1473,
+                "company": "陆生生私募基金",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1474,
+                "company": "阿巴马投资",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1475,
+                "company": "量派投资",
+                "position": "量化策略研究员",
+                "score": 52,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
@@ -1735,10 +1667,10 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4939,
+                "rank": 1510,
                 "company": "申万宏源证券分支机构",
                 "position": "财富顾问岗",
-                "score": 58,
+                "score": 51,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "销售/财富岗位仍需确认沟通偏好、销售意愿、工作压力边界"
@@ -1747,68 +1679,6 @@
           }
         },
         "dimensionExamples": [
-          {
-            "position": "技术管培生",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 60,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 72,
-                "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 65,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
-          {
-            "position": "海外营销管培生(俄/阿/法/西语)",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 59,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 45,
-                "label": "资格待核验",
-                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 64,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
           {
             "position": "AI应用工程师（专业不限）",
             "dimensions": {
@@ -1841,25 +1711,56 @@
             "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "新媒体运营实习生",
+            "position": "2026届海外解决方案管培生(西班牙语)",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 55,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 53,
+                "score": 61,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 45,
+                "label": "资格待核验",
+                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "产品工程师",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 50,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 51,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
               "feasibility": {
                 "score": 82,
                 "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+                "explanation": "届别命中: 你2027届在岗位面向[2025, 2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 59,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -1872,15 +1773,15 @@
             "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "2026届海外解决方案管培生(西班牙语)",
+            "position": "海外工程设计及项目管理岗",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 50,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 59,
+                "score": 54,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
@@ -1890,7 +1791,7 @@
                 "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 58,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -1900,47 +1801,51 @@
                 "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
               }
             },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "AI与数据分析实习生",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 52,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 54,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 82,
+                "label": "现实条件可评估",
+                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           }
         ]
       },
       "HYBRID": {
         "ok": true,
-        "total": 5055,
-        "returned": 5055,
+        "total": 1648,
+        "returned": 1648,
         "tierDistribution": {
-          "insufficient_information": 5055
+          "insufficient_information": 1648
         },
         "directions": [
           {
             "priority": 1,
-            "name": "技术管培生",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_9495c3b7826916c364938892965c398ad061bdeb",
-                "company": "东软集团",
-                "position": "技术管培生"
-              },
-              {
-                "jobId": "j_6ddd7e25db07bffcfdad769ce69b90256a007a0a",
-                "company": "湖北徽阳新材料有限公司",
-                "position": "安全管理员"
-              }
-            ]
-          },
-          {
-            "priority": 2,
             "name": "技术研发与工程",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -1967,61 +1872,7 @@
             ]
           },
           {
-            "priority": 3,
-            "name": "国际业务与海外解决方案",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "较高",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_7466513ae56399ae302d4672fb0d17c84b64d24d",
-                "company": "极石汽车",
-                "position": "海外营销管培生(俄/阿/法/西语)"
-              },
-              {
-                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
-                "company": "中铁大桥院-海外人才招聘",
-                "position": "海外工程设计及项目管理岗"
-              }
-            ]
-          },
-          {
-            "priority": 4,
-            "name": "数字化咨询",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_502d4b62ea5a0dd04e5503849b224b4dd7ead5d3",
-                "company": "Policy Nexus汇策咨询",
-                "position": "新媒体运营实习生"
-              },
-              {
-                "jobId": "j_dad420d544d71ea2cdce2e63ca4d08815aacc9f2",
-                "company": "麦肯锡中国区",
-                "position": "商业分析师"
-              }
-            ]
-          },
-          {
-            "priority": 5,
+            "priority": 2,
             "name": "解决方案与技术顾问",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -2048,8 +1899,8 @@
             ]
           },
           {
-            "priority": 6,
-            "name": "研究员",
+            "priority": 3,
+            "name": "产品与业务设计",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
             ],
@@ -2063,37 +1914,50 @@
             ],
             "samples": [
               {
-                "jobId": "j_8d6575fa6a9c59a4eab1801462370302877fb243",
-                "company": "拾贝投资",
-                "position": "行业研究员"
+                "jobId": "op_8f0fe38cd7c5c4b341fce8160491",
+                "company": "恩智浦",
+                "position": "产品工程师"
               },
               {
-                "jobId": "j_4522432ad57bfb071b40eca886f31bc4e0e95d7f",
-                "company": "资瑞兴投资",
-                "position": "行业研究员"
+                "jobId": "j_728441f1f11d76d9e099e9c363c3a286e4f7c436",
+                "company": "小红书「Product Engineer 产品工程师」",
+                "position": "Product Engineer 产品工程师"
+              }
+            ]
+          },
+          {
+            "priority": 4,
+            "name": "国际业务与海外解决方案",
+            "suitability": [
+              "教育背景和已确认经历可用于初步排序"
+            ],
+            "risks": [
+              "岗位方向与你的意向关键词无明显重合",
+              "建议补充与目标方向直接相关的项目/实习经历"
+            ],
+            "difficulty": "较高",
+            "skillsToImprove": [
+              "补充与具体岗位相关的项目或技能证据"
+            ],
+            "samples": [
+              {
+                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
+                "company": "中铁大桥院-海外人才招聘",
+                "position": "海外工程设计及项目管理岗"
+              },
+              {
+                "jobId": "op_01bb9eac79aa2c76bef7171b9fcf",
+                "company": "阿里国际技术-AI类岗位",
+                "position": "大模型算法实习生(国际化电商广告生成式排序优化)"
               }
             ]
           }
         ],
         "top20DirectionDistribution": {
-          "国际业务与海外解决方案": 2,
-          "技术研发与工程": 2,
-          "技术管培生": 1,
-          "数字化咨询": 1,
-          "解决方案与技术顾问": 1,
-          "财务": 1,
-          "研究员": 1,
-          "产品与业务设计": 1,
-          "数据分析": 1,
-          "设计师": 1,
-          "会计": 1,
-          "运营": 1,
-          "市场": 1,
-          "商业分析": 1,
-          "法务": 1,
-          "顾问": 1,
-          "行业智能化交叉方向": 1,
-          "安全管理员": 1
+          "技术研发与工程": 5,
+          "解决方案与技术顾问": 5,
+          "产品与业务设计": 5,
+          "国际业务与海外解决方案": 5
         },
         "specialRoles": {
           "algorithmResearch": {
@@ -2101,7 +1965,7 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4887,
+                "rank": 1416,
                 "company": "科大讯飞研究院-研究算法人才专项",
                 "position": "AI研究算法工程师(多方向)",
                 "score": 59,
@@ -2110,7 +1974,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4922,
+                "rank": 1424,
                 "company": "蒙玺投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -2119,7 +1983,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4923,
+                "rank": 1425,
                 "company": "聚宽投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -2128,7 +1992,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4928,
+                "rank": 1427,
                 "company": "明汯投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -2137,7 +2001,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4929,
+                "rank": 1428,
                 "company": "明汯投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -2152,46 +2016,46 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4884,
-                "company": "陆生生私募基金",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4885,
-                "company": "阿巴马投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4886,
-                "company": "量派投资",
-                "position": "量化策略研究员",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4888,
-                "company": "益清投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4889,
+                "rank": 1417,
                 "company": "皓兴科技",
                 "position": "量化研究员",
                 "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1426,
+                "company": "玄信资产",
+                "position": "AI量化研究员",
+                "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1473,
+                "company": "陆生生私募基金",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1474,
+                "company": "阿巴马投资",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1475,
+                "company": "量派投资",
+                "position": "量化策略研究员",
+                "score": 52,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
@@ -2203,10 +2067,10 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4939,
+                "rank": 1510,
                 "company": "申万宏源证券分支机构",
                 "position": "财富顾问岗",
-                "score": 58,
+                "score": 51,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "销售/财富岗位仍需确认沟通偏好、销售意愿、工作压力边界"
@@ -2215,68 +2079,6 @@
           }
         },
         "dimensionExamples": [
-          {
-            "position": "技术管培生",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 60,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 72,
-                "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 65,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
-          {
-            "position": "海外营销管培生(俄/阿/法/西语)",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 59,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 45,
-                "label": "资格待核验",
-                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 64,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
           {
             "position": "AI应用工程师（专业不限）",
             "dimensions": {
@@ -2309,25 +2111,56 @@
             "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "新媒体运营实习生",
+            "position": "2026届海外解决方案管培生(西班牙语)",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 55,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 53,
+                "score": 61,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 45,
+                "label": "资格待核验",
+                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "产品工程师",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 50,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 51,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
               "feasibility": {
                 "score": 82,
                 "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+                "explanation": "届别命中: 你2027届在岗位面向[2025, 2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 59,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -2340,15 +2173,15 @@
             "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "2026届海外解决方案管培生(西班牙语)",
+            "position": "海外工程设计及项目管理岗",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 50,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 59,
+                "score": 54,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
@@ -2358,7 +2191,7 @@
                 "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 58,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -2368,47 +2201,51 @@
                 "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
               }
             },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "AI与数据分析实习生",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 52,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 54,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 82,
+                "label": "现实条件可评估",
+                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           }
         ]
       },
       "USER_INTENT": {
         "ok": true,
-        "total": 5055,
-        "returned": 5055,
+        "total": 1648,
+        "returned": 1648,
         "tierDistribution": {
-          "insufficient_information": 5055
+          "insufficient_information": 1648
         },
         "directions": [
           {
             "priority": 1,
-            "name": "技术管培生",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_9495c3b7826916c364938892965c398ad061bdeb",
-                "company": "东软集团",
-                "position": "技术管培生"
-              },
-              {
-                "jobId": "j_6ddd7e25db07bffcfdad769ce69b90256a007a0a",
-                "company": "湖北徽阳新材料有限公司",
-                "position": "安全管理员"
-              }
-            ]
-          },
-          {
-            "priority": 2,
             "name": "技术研发与工程",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -2435,61 +2272,7 @@
             ]
           },
           {
-            "priority": 3,
-            "name": "国际业务与海外解决方案",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "较高",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_7466513ae56399ae302d4672fb0d17c84b64d24d",
-                "company": "极石汽车",
-                "position": "海外营销管培生(俄/阿/法/西语)"
-              },
-              {
-                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
-                "company": "中铁大桥院-海外人才招聘",
-                "position": "海外工程设计及项目管理岗"
-              }
-            ]
-          },
-          {
-            "priority": 4,
-            "name": "数字化咨询",
-            "suitability": [
-              "教育背景和已确认经历可用于初步排序"
-            ],
-            "risks": [
-              "岗位方向与你的意向关键词无明显重合",
-              "建议补充与目标方向直接相关的项目/实习经历"
-            ],
-            "difficulty": "中等",
-            "skillsToImprove": [
-              "补充与具体岗位相关的项目或技能证据"
-            ],
-            "samples": [
-              {
-                "jobId": "j_502d4b62ea5a0dd04e5503849b224b4dd7ead5d3",
-                "company": "Policy Nexus汇策咨询",
-                "position": "新媒体运营实习生"
-              },
-              {
-                "jobId": "j_dad420d544d71ea2cdce2e63ca4d08815aacc9f2",
-                "company": "麦肯锡中国区",
-                "position": "商业分析师"
-              }
-            ]
-          },
-          {
-            "priority": 5,
+            "priority": 2,
             "name": "解决方案与技术顾问",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
@@ -2516,8 +2299,8 @@
             ]
           },
           {
-            "priority": 6,
-            "name": "研究员",
+            "priority": 3,
+            "name": "产品与业务设计",
             "suitability": [
               "教育背景和已确认经历可用于初步排序"
             ],
@@ -2531,37 +2314,50 @@
             ],
             "samples": [
               {
-                "jobId": "j_8d6575fa6a9c59a4eab1801462370302877fb243",
-                "company": "拾贝投资",
-                "position": "行业研究员"
+                "jobId": "op_8f0fe38cd7c5c4b341fce8160491",
+                "company": "恩智浦",
+                "position": "产品工程师"
               },
               {
-                "jobId": "j_4522432ad57bfb071b40eca886f31bc4e0e95d7f",
-                "company": "资瑞兴投资",
-                "position": "行业研究员"
+                "jobId": "j_728441f1f11d76d9e099e9c363c3a286e4f7c436",
+                "company": "小红书「Product Engineer 产品工程师」",
+                "position": "Product Engineer 产品工程师"
+              }
+            ]
+          },
+          {
+            "priority": 4,
+            "name": "国际业务与海外解决方案",
+            "suitability": [
+              "教育背景和已确认经历可用于初步排序"
+            ],
+            "risks": [
+              "岗位方向与你的意向关键词无明显重合",
+              "建议补充与目标方向直接相关的项目/实习经历"
+            ],
+            "difficulty": "较高",
+            "skillsToImprove": [
+              "补充与具体岗位相关的项目或技能证据"
+            ],
+            "samples": [
+              {
+                "jobId": "j_cf607a760a510b4f510664b023256949ef6797a6",
+                "company": "中铁大桥院-海外人才招聘",
+                "position": "海外工程设计及项目管理岗"
+              },
+              {
+                "jobId": "op_01bb9eac79aa2c76bef7171b9fcf",
+                "company": "阿里国际技术-AI类岗位",
+                "position": "大模型算法实习生(国际化电商广告生成式排序优化)"
               }
             ]
           }
         ],
         "top20DirectionDistribution": {
-          "国际业务与海外解决方案": 2,
-          "技术研发与工程": 2,
-          "技术管培生": 1,
-          "数字化咨询": 1,
-          "解决方案与技术顾问": 1,
-          "财务": 1,
-          "研究员": 1,
-          "产品与业务设计": 1,
-          "数据分析": 1,
-          "设计师": 1,
-          "会计": 1,
-          "运营": 1,
-          "市场": 1,
-          "商业分析": 1,
-          "法务": 1,
-          "顾问": 1,
-          "行业智能化交叉方向": 1,
-          "安全管理员": 1
+          "技术研发与工程": 5,
+          "解决方案与技术顾问": 5,
+          "产品与业务设计": 5,
+          "国际业务与海外解决方案": 5
         },
         "specialRoles": {
           "algorithmResearch": {
@@ -2569,7 +2365,7 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4887,
+                "rank": 1416,
                 "company": "科大讯飞研究院-研究算法人才专项",
                 "position": "AI研究算法工程师(多方向)",
                 "score": 59,
@@ -2578,7 +2374,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4922,
+                "rank": 1424,
                 "company": "蒙玺投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -2587,7 +2383,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4923,
+                "rank": 1425,
                 "company": "聚宽投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -2596,7 +2392,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4928,
+                "rank": 1427,
                 "company": "明汯投资",
                 "position": "AI算法研究实习生",
                 "score": 59,
@@ -2605,7 +2401,7 @@
                 "reason": "算法研究岗位缺少算法、数学或科研成果证据"
               },
               {
-                "rank": 4929,
+                "rank": 1428,
                 "company": "明汯投资",
                 "position": "AI算法研究员",
                 "score": 59,
@@ -2620,46 +2416,46 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4884,
-                "company": "陆生生私募基金",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4885,
-                "company": "阿巴马投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4886,
-                "company": "量派投资",
-                "position": "量化策略研究员",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4888,
-                "company": "益清投资",
-                "position": "量化研究实习生",
-                "score": 59,
-                "tier": "insufficient_information",
-                "evidenceGate": "insufficient",
-                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
-              },
-              {
-                "rank": 4889,
+                "rank": 1417,
                 "company": "皓兴科技",
                 "position": "量化研究员",
                 "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1426,
+                "company": "玄信资产",
+                "position": "AI量化研究员",
+                "score": 59,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1473,
+                "company": "陆生生私募基金",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1474,
+                "company": "阿巴马投资",
+                "position": "量化研究实习生",
+                "score": 52,
+                "tier": "insufficient_information",
+                "evidenceGate": "insufficient",
+                "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
+              },
+              {
+                "rank": 1475,
+                "company": "量派投资",
+                "position": "量化策略研究员",
+                "score": 52,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "量化岗位缺少数学/统计/金融与技术的组合证据"
@@ -2671,10 +2467,10 @@
             "correctlyDowngraded": true,
             "samples": [
               {
-                "rank": 4939,
+                "rank": 1510,
                 "company": "申万宏源证券分支机构",
                 "position": "财富顾问岗",
-                "score": 58,
+                "score": 51,
                 "tier": "insufficient_information",
                 "evidenceGate": "insufficient",
                 "reason": "销售/财富岗位仍需确认沟通偏好、销售意愿、工作压力边界"
@@ -2683,68 +2479,6 @@
           }
         },
         "dimensionExamples": [
-          {
-            "position": "技术管培生",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 60,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 72,
-                "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 65,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
-          {
-            "position": "海外营销管培生(俄/阿/法/西语)",
-            "dimensions": {
-              "careerSuitability": {
-                "score": 52,
-                "label": "探索推断",
-                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
-              },
-              "userIntent": {
-                "score": 59,
-                "label": "已纳入排序",
-                "explanation": "只使用已确认的目标、价值排序和边界偏好"
-              },
-              "feasibility": {
-                "score": 45,
-                "label": "资格待核验",
-                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
-              },
-              "jobMatch": {
-                "score": 64,
-                "label": "具体岗位匹配",
-                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
-              },
-              "confidence": {
-                "score": 45,
-                "label": "信息不足",
-                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
-              }
-            },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
-          },
           {
             "position": "AI应用工程师（专业不限）",
             "dimensions": {
@@ -2777,25 +2511,56 @@
             "summary": "作为备选：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "新媒体运营实习生",
+            "position": "2026届海外解决方案管培生(西班牙语)",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 55,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 53,
+                "score": 61,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 45,
+                "label": "资格待核验",
+                "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "产品工程师",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 50,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 51,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
               "feasibility": {
                 "score": 82,
                 "label": "现实条件可评估",
-                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+                "explanation": "届别命中: 你2027届在岗位面向[2025, 2026, 2027]中；风险偏好尚未确认，本轮不扩大探索范围"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 59,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -2808,15 +2573,15 @@
             "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           },
           {
-            "position": "2026届海外解决方案管培生(西班牙语)",
+            "position": "海外工程设计及项目管理岗",
             "dimensions": {
               "careerSuitability": {
-                "score": 52,
+                "score": 50,
                 "label": "探索推断",
                 "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
               },
               "userIntent": {
-                "score": 59,
+                "score": 54,
                 "label": "已纳入排序",
                 "explanation": "只使用已确认的目标、价值排序和边界偏好"
               },
@@ -2826,7 +2591,7 @@
                 "explanation": "届别未标注: 无明确证据表明覆盖你2027届；风险偏好尚未确认，本轮不扩大探索范围；英语当前较弱，作为现实提升项而非淘汰条件"
               },
               "jobMatch": {
-                "score": 61,
+                "score": 58,
                 "label": "具体岗位匹配",
                 "explanation": "综合方向、能力证据、偏好与岗位公开要求"
               },
@@ -2836,7 +2601,38 @@
                 "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
               }
             },
-            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好契合。 探索边界：风险偏好待确认，不扩大范围。"
+            "summary": "待核验：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
+          },
+          {
+            "position": "AI与数据分析实习生",
+            "dimensions": {
+              "careerSuitability": {
+                "score": 52,
+                "label": "探索推断",
+                "explanation": "已结合职业方向、沟通偏好与工作方式偏好"
+              },
+              "userIntent": {
+                "score": 54,
+                "label": "已纳入排序",
+                "explanation": "只使用已确认的目标、价值排序和边界偏好"
+              },
+              "feasibility": {
+                "score": 82,
+                "label": "现实条件可评估",
+                "explanation": "届别命中: 你2027届在岗位面向[2027]中；风险偏好尚未确认，本轮不扩大探索范围"
+              },
+              "jobMatch": {
+                "score": 62,
+                "label": "具体岗位匹配",
+                "explanation": "综合方向、能力证据、偏好与岗位公开要求"
+              },
+              "confidence": {
+                "score": 45,
+                "label": "信息不足",
+                "explanation": "岗位要求与用户证据的完整度决定该维度，不代表录取概率"
+              }
+            },
+            "summary": "不建议：岗位方向探索候选，能力仍需补证，偏好存在边界。 探索边界：风险偏好待确认，不扩大范围。"
           }
         ]
       }

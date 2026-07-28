@@ -167,11 +167,63 @@ def _recommendation_readiness(profile):
 
 
 def _exploration_direction(job, profile):
-    """Temporary candidate direction; this result is never written to the profile."""
+    """Return a bounded evidence-backed direction; unrelated broad roles stay out."""
     major = profile.get("major_grad") or profile.get("major_ug") or "专业"
     evidence = "专业和项目" if _as_list(profile.get("experiences")) else "专业"
+    profile_text = " ".join(_tokenize(
+        profile.get("major_ug"), profile.get("major_grad"), profile.get("experiences"),
+        profile.get("career_direction"), profile.get("self_intro"))).lower()
+    technical = any(token in profile_text for token in (
+        "计算机", "软件", "人工智能", "ai", "数据", "算法", "智能体", "信息技术", "工程"))
+    project_evidence = bool(_as_list(profile.get("experiences")))
+    people_and_tech = any(token in profile_text for token in (
+        "人与技术", "产品", "解决方案", "顾问", "咨询", "跨部门", "业务"))
+    international = profile.get("accept_travel") in (True, 1) or any(
+        token in profile_text for token in ("海外", "国际", "出海", "global", "overseas"))
+    agriculture = any(token in profile_text for token in (
+        "农业", "农学", "种植", "水稻", "农机"))
+
+    allowed = []
+    if technical and agriculture:
+        allowed.append("industry_intelligence")
+    if technical:
+        allowed.append("solution_consulting")
+    if technical:
+        allowed.append("technology_engineering")
+    if technical or project_evidence:
+        allowed.append("product_strategy")
+    if international and (technical or people_and_tech):
+        allowed.append("international_business")
+    if technical:
+        allowed.append("digital_consulting")
+    allowed = list(dict.fromkeys(allowed))
     risk = profile.get("risk_appetite")
-    score = {"保守": 48, "平衡": 56, "进取": 64}.get(risk, 52)
+    direction_limit = {"保守": 3, "平衡": 5, "进取": 6}.get(risk, 5)
+    allowed = allowed[:direction_limit]
+    direction_key, _ = _career_direction(job, profile)
+    title = str(job.get("position") or "")
+    job_text = _career_text(job)
+    special_title = bool(re.search(
+        r"量化|quant|算法研究|研究算法|算法科学家|机器学习研究|财富顾问|理财经理|财富管理|销售|营销",
+        title, re.I))
+    if direction_key not in allowed:
+        if special_title:
+            return (1, f"{title}（专项证据核验，当前不进入优先方向）", 35)
+        return None
+    if direction_key == "technology_engineering" and not any(token in job_text for token in (
+            "ai", "人工智能", "软件", "数据", "算法", "机器学习", "计算机", "信息技术",
+            "智能", "python", "java", "前端", "后端", "系统", "平台", "云计算")):
+        return (1, f"{title}（专项证据核验，当前不进入优先方向）", 35) if special_title else None
+    if direction_key == "international_business" and not any(token in job_text for token in (
+            "解决方案", "产品", "技术", "软件", "数据", "算法", "人工智能", "ai", "数字化",
+            "项目管理", "业务分析", "咨询", "工程")):
+        return (1, f"{title}（专项证据核验，当前不进入优先方向）", 35) if special_title else None
+    if direction_key == "industry_intelligence" and not any(token in job_text for token in (
+            "智能", "数字化", "信息技术", "软件", "数据", "算法", "人工智能", "ai", "自动化")):
+        return None
+    priority = allowed.index(direction_key)
+    base_score = {"保守": 54, "平衡": 60, "进取": 66}.get(risk, 58)
+    score = max(44, base_score - priority * 3)
     return (1, f"{job.get('position') or '候选岗位'}（根据{major}{evidence}临时排序，尚未写入画像）", score)
 
 
@@ -207,7 +259,7 @@ def _special_role_evidence(job, profile, resume_text="", confirmed_preferences=N
         if not research:
             return "insufficient", "算法研究岗位缺少算法、数学或科研成果证据"
         return "supported", "已有算法、数学或科研证据支撑研究方向"
-    if re.search(r"财富顾问|理财经理|财富管理|销售顾问|客户经理|销售", title):
+    if re.search(r"财富顾问|理财经理|财富管理|销售顾问|客户经理|销售|营销", title):
         communication = profile.get("communication_preference")
         sales_willing = profile.get("accept_sales") in (True, 1)
         pressure_known = "avoid_overtime" in confirmed_preferences
@@ -353,6 +405,8 @@ def build_career_exploration(profile, recommendation_items):
     grouped = {}
     for item in recommendation_items or []:
         match, job = item.get("match") or {}, item.get("job") or {}
+        if match.get("evidence_gate") == "insufficient":
+            continue
         key = match.get("career_direction_key") or "role_exploration"
         group = grouped.setdefault(key, {"label": match.get("career_direction") or "职业探索", "items": []})
         group["items"].append(item)
@@ -888,6 +942,8 @@ def score_vip_target(job, profile, resume_text="", recommendation_mode="HYBRID",
     direction_match = _target_direction_match(job, ranking_profile)
     exploratory = not direction_match
     direction_match = direction_match or _exploration_direction(job, profile)
+    if direction_match is None:
+        return None
     match = score_one(job, ranking_profile)
     precision, intent, direction_score = direction_match
     match["career_score"] = max(int(match.get("career_score") or 0), direction_score)

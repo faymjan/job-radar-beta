@@ -119,6 +119,10 @@ def main():
         check(people_fit is not None and independent is not None
               and people_fit["career_score"] > independent["career_score"],
               "沟通和工作方式只改变职业适合度与排序，不硬过滤岗位")
+        unrelated = scoring.score_vip_target(
+            job("legal", "法务专员", "合同审核、诉讼与法律研究"),
+            profile(), recommendation_mode="AI_DISCOVERY")
+        check(unrelated is None, "缺少方向和能力证据的宽泛职业不会进入探索召回")
 
         income_first = scoring._value_alignment(
             job("income", "薪酬分析师", salary_text="月薪 30k"),
