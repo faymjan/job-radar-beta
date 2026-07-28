@@ -1,0 +1,5379 @@
+{
+  "generatedAt": "2026-07-29T02:30:20.714062+08:00",
+  "auditMode": "read_only",
+  "database": {
+    "database": "jobradar_local",
+    "host": "127.0.0.1/32",
+    "port": 55441,
+    "read_only": "on"
+  },
+  "git": {
+    "branch": "codex/product-closeout-20260729",
+    "head": "df322ce879c531f8fc7557b8f76257bb5c4c58ab"
+  },
+  "frozenTableCounts": {
+    "jobs": 15397,
+    "employer_entities": 9771,
+    "fusion_canonical_jobs": 1861,
+    "job_source_records": 17099
+  },
+  "totals": {
+    "canonicalCompanyTotal": 9771,
+    "publicCompanyTotal": 3084,
+    "hiddenCompanyTotal": 6687,
+    "highQualityCompanyTotal": 8599,
+    "hybridJobTotal": 16656
+  },
+  "decisionTotals": {
+    "deterministicRepair": 2125,
+    "restorableWithoutRepair": 6537,
+    "needsLaterCompletion": 6537,
+    "quarantine": 150,
+    "projectedPublicTotal": 9621
+  },
+  "primaryReasons": {
+    "2": 5422,
+    "4": 994,
+    "1": 121,
+    "7": 55,
+    "8": 83,
+    "9": 12
+  },
+  "categoryLabels": {
+    "1": "名称真实可读但缺公司所在地",
+    "2": "有真实岗位和招聘地区但缺公司所在地",
+    "3": "缺简介",
+    "4": "当前 0 岗位",
+    "5": "有官网、官方招聘页或 ATS",
+    "6": "只有原始表格或岗位来源证据",
+    "7": "名称是 UUID、company_key、entity_id、source key 或内部标识",
+    "8": "名称明显无效、乱码、占位或过短",
+    "9": "confirmed duplicate、别名或可合并实体",
+    "10": "可完全依靠现有证据确定性修复",
+    "11": "真实但资料不全，可直接公开并自然提示",
+    "12": "需要未来联网 enrichment 或人工复核",
+    "13": "确认应该隔离的脏数据"
+  },
+  "categoryCounts": {
+    "1": 6537,
+    "2": 5422,
+    "3": 6687,
+    "4": 1158,
+    "5": 5443,
+    "6": 1244,
+    "7": 55,
+    "8": 83,
+    "9": 12,
+    "10": 2125,
+    "11": 6537,
+    "12": 6537,
+    "13": 150
+  },
+  "crossMatrix": {
+    "1": {
+      "1": 6537,
+      "2": 5422,
+      "3": 6537,
+      "4": 1022,
+      "5": 5431,
+      "6": 1106,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10": 2118,
+      "11": 6537,
+      "12": 6537,
+      "13": 0
+    },
+    "2": {
+      "1": 5422,
+      "2": 5422,
+      "3": 5422,
+      "4": 0,
+      "5": 5314,
+      "6": 108,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10": 2077,
+      "11": 5422,
+      "12": 5422,
+      "13": 0
+    },
+    "3": {
+      "1": 6537,
+      "2": 5422,
+      "3": 6687,
+      "4": 1158,
+      "5": 5443,
+      "6": 1244,
+      "7": 55,
+      "8": 83,
+      "9": 12,
+      "10": 2125,
+      "11": 6537,
+      "12": 6537,
+      "13": 150
+    },
+    "4": {
+      "1": 1022,
+      "2": 0,
+      "3": 1158,
+      "4": 1158,
+      "5": 28,
+      "6": 1130,
+      "7": 53,
+      "8": 78,
+      "9": 5,
+      "10": 22,
+      "11": 1022,
+      "12": 1022,
+      "13": 136
+    },
+    "5": {
+      "1": 5431,
+      "2": 5314,
+      "3": 5443,
+      "4": 28,
+      "5": 5443,
+      "6": 0,
+      "7": 1,
+      "8": 4,
+      "9": 7,
+      "10": 2121,
+      "11": 5431,
+      "12": 5431,
+      "13": 12
+    },
+    "6": {
+      "1": 1106,
+      "2": 108,
+      "3": 1244,
+      "4": 1130,
+      "5": 0,
+      "6": 1244,
+      "7": 54,
+      "8": 79,
+      "9": 5,
+      "10": 4,
+      "11": 1106,
+      "12": 1106,
+      "13": 138
+    },
+    "7": {
+      "1": 0,
+      "2": 0,
+      "3": 55,
+      "4": 53,
+      "5": 1,
+      "6": 54,
+      "7": 55,
+      "8": 0,
+      "9": 0,
+      "10": 2,
+      "11": 0,
+      "12": 0,
+      "13": 55
+    },
+    "8": {
+      "1": 0,
+      "2": 0,
+      "3": 83,
+      "4": 78,
+      "5": 4,
+      "6": 79,
+      "7": 0,
+      "8": 83,
+      "9": 0,
+      "10": 2,
+      "11": 0,
+      "12": 0,
+      "13": 83
+    },
+    "9": {
+      "1": 0,
+      "2": 0,
+      "3": 12,
+      "4": 5,
+      "5": 7,
+      "6": 5,
+      "7": 0,
+      "8": 0,
+      "9": 12,
+      "10": 3,
+      "11": 0,
+      "12": 0,
+      "13": 12
+    },
+    "10": {
+      "1": 2118,
+      "2": 2077,
+      "3": 2125,
+      "4": 22,
+      "5": 2121,
+      "6": 4,
+      "7": 2,
+      "8": 2,
+      "9": 3,
+      "10": 2125,
+      "11": 2118,
+      "12": 2118,
+      "13": 7
+    },
+    "11": {
+      "1": 6537,
+      "2": 5422,
+      "3": 6537,
+      "4": 1022,
+      "5": 5431,
+      "6": 1106,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10": 2118,
+      "11": 6537,
+      "12": 6537,
+      "13": 0
+    },
+    "12": {
+      "1": 6537,
+      "2": 5422,
+      "3": 6537,
+      "4": 1022,
+      "5": 5431,
+      "6": 1106,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10": 2118,
+      "11": 6537,
+      "12": 6537,
+      "13": 0
+    },
+    "13": {
+      "1": 0,
+      "2": 0,
+      "3": 150,
+      "4": 136,
+      "5": 12,
+      "6": 138,
+      "7": 55,
+      "8": 83,
+      "9": 12,
+      "10": 7,
+      "11": 0,
+      "12": 0,
+      "13": 150
+    }
+  },
+  "proposedTiers": {
+    "B": 8599,
+    "C": 1022,
+    "Q": 150
+  },
+  "hiddenTop100": [
+    {
+      "companyKey": "co_61b1ef4ea3229da5ce",
+      "company": "中兴通讯",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 14,
+      "rawJobs": 14,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "南京",
+        "南京市",
+        "天津",
+        "成都",
+        "武汉"
+      ],
+      "officialDomain": "job.zte.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 9,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_a931b6a1481999db80",
+      "company": "小米集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 10,
+      "rawJobs": 10,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京 上海 武汉 南京 西安 深圳",
+        "北京 武汉 南京",
+        "北京市",
+        "北京武汉南京",
+        "南京",
+        "武汉"
+      ],
+      "officialDomain": "hr.xiaomi.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 9,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_01bc587b67db2c35ca",
+      "company": "理想汽车",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 10,
+      "rawJobs": 10,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 常州 杭州 深圳等",
+        "北京上海常州杭州深圳等",
+        "常州",
+        "杭州",
+        "海外"
+      ],
+      "officialDomain": "lixiang.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 7,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_7ba7e97fa320caabe7",
+      "company": "叠纸游戏",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 10,
+      "rawJobs": 10,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "全国各地",
+        "海外"
+      ],
+      "officialDomain": "career.papegames.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 9,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_827fb7dbdadeaf4296",
+      "company": "安克创新",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 10,
+      "rawJobs": 10,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "杭州",
+        "海外",
+        "深圳",
+        "深圳 长沙 杭州 上海 北京",
+        "深圳 长沙 苏州 北京 上海 杭州",
+        "深圳长沙苏州北京上海杭州"
+      ],
+      "officialDomain": "career.anker.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_974e77fbcc089cb994",
+      "company": "鹰角网络",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 9,
+      "rawJobs": 9,
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 7,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_95610c0e9dabe378d6",
+      "company": "美团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 深圳 成都 香港 广州 武汉 杭州 西安 重庆 南京 厦门",
+        "天津",
+        "广州",
+        "成都",
+        "杭州"
+      ],
+      "officialDomain": "zhaopin.meituan.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_3c85c68653148686ae",
+      "company": "宁德时代",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "东营",
+        "东营市",
+        "全国各地",
+        "北京",
+        "北京市",
+        "厦门"
+      ],
+      "officialDomain": "talent.catl.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4c26afcda85c147178",
+      "company": "智元机器人",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "上海 北京 深圳",
+        "北京",
+        "北京 上海 深圳",
+        "海外",
+        "深圳",
+        "澳门",
+        "香港"
+      ],
+      "officialDomain": "agirobot.jobs.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 7,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b1bfa242a6362853b0",
+      "company": "华润置地",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "佛山",
+        "全国各地",
+        "全国各地100+城市",
+        "北京",
+        "天津",
+        "广州",
+        "成都"
+      ],
+      "officialDomain": "2026.yingjiesheng.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_6c4164f17c50a6f4b7",
+      "company": "360集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京 成都 沈阳 福州 南宁 广州 海口 天津 石家庄",
+        "南京",
+        "南宁",
+        "天津",
+        "广州",
+        "成都"
+      ],
+      "officialDomain": "360campus.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_463d3376e1c8577351",
+      "company": "亿联网络",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "厦门",
+        "广州",
+        "杭州",
+        "海外",
+        "深圳",
+        "苏州"
+      ],
+      "officialDomain": "yealink.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_f02175b4e9e9886444",
+      "company": "阿里国际",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "广州",
+        "杭州",
+        "深圳",
+        "香港"
+      ],
+      "officialDomain": "campus-talent.alibaba.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 7,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_f94dd5c959e625e83a",
+      "company": "作业帮",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 西安",
+        "合肥",
+        "武汉",
+        "济南",
+        "石家庄"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c86bb992e0c094c3fd",
+      "company": "小鹏汽车",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "国外",
+        "广州",
+        "武汉",
+        "海外",
+        "深圳"
+      ],
+      "officialDomain": "xiaopeng.jobs.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_e77589b6e0cb873344",
+      "company": "先临三维",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "北京",
+        "杭州",
+        "香港"
+      ],
+      "officialDomain": "文末扫码投递",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_751ad3bc913e83e52b",
+      "company": "祖龙娱乐",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京市"
+      ],
+      "officialDomain": "campus.zulong.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_e4beccf9289d3033af",
+      "company": "苏商银行",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "南京",
+        "南京市"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_42f631c3b60c9cd177",
+      "company": "平行线教育",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "全国各地",
+        "北京",
+        "北京 广州 深圳 郑州 西安 成都 开封 洛阳 南阳 安阳 商丘 焦作 许昌 平顶山 新乡",
+        "北京市",
+        "南阳",
+        "南阳市",
+        "商丘",
+        "商丘市"
+      ],
+      "officialDomain": "bsurl.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 7,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c40a1876db3896c2a7",
+      "company": "拓竹科技",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "杭州",
+        "武汉",
+        "海外",
+        "深圳",
+        "深圳 上海 杭州 北京 武汉",
+        "深圳 上海 武汉 杭州 北京"
+      ],
+      "officialDomain": "bambulab.jobs.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_0f3b5fefe54432aea4",
+      "company": "许昌智能",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "北京",
+        "新加坡",
+        "武汉",
+        "许昌",
+        "郑州"
+      ],
+      "officialDomain": "文末邮箱投递",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_09413239a8269ca01b",
+      "company": "中国航发商发",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "上海市"
+      ],
+      "officialDomain": "young.yingjiesheng.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_ee5268e0e0d28403d0",
+      "company": "好未来学而思",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 7,
+      "rawJobs": 7,
+      "recruitmentRegions": [
+        "上海",
+        "东莞",
+        "中山",
+        "北京",
+        "北京等",
+        "南通",
+        "天津",
+        "广州"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_3842b661854a028f82",
+      "company": "腾讯",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "北京",
+        "北京市",
+        "合肥 •",
+        "天津",
+        "广州",
+        "广州市"
+      ],
+      "officialDomain": "join.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_88593a0892e1667fd2",
+      "company": "OPPO",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "东莞",
+        "北京",
+        "南京",
+        "成都",
+        "武汉",
+        "深圳",
+        "深圳 东莞 上海"
+      ],
+      "officialDomain": "career.oppo.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_5d38c0f08248b89ebc",
+      "company": "德勤",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 天津 深圳 上海 广州 杭州 上海 厦门",
+        "南京",
+        "大连",
+        "天津",
+        "广州"
+      ],
+      "officialDomain": "wecruit.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_2485b664759facee7f",
+      "company": "海大集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "三明",
+        "上海",
+        "丽水",
+        "佛山",
+        "全国各地",
+        "南平",
+        "南昌",
+        "天津"
+      ],
+      "officialDomain": "haid1.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4f8d0c7375dab66db9",
+      "company": "阿里巴巴",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "广州",
+        "成都",
+        "杭州",
+        "杭州 北京 上海 广州 深圳 成都 南京 西安 武汉 济南 长沙 厦门 重庆 苏州 河源 宁波 温州 天津 合肥 南通 郑州 常州等",
+        "深圳"
+      ],
+      "officialDomain": "campus-talent.alibaba.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_1efb89df9d73fd69fa",
+      "company": "滴滴",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京 上海 广州 杭州",
+        "广州",
+        "成都",
+        "杭州",
+        "深圳",
+        "贵阳"
+      ],
+      "officialDomain": "campus.didiglobal.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c0060218e730dad13e",
+      "company": "凯捷中国",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "大连",
+        "沈阳",
+        "沈阳 大连 上海 北京",
+        "沈阳大连上海北京",
+        "长春",
+        "青岛"
+      ],
+      "officialDomain": "v.wjx.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_72fb12cc6f94adb8bc",
+      "company": "太阳纸业",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "兖州",
+        "北海",
+        "北海市",
+        "南宁",
+        "南宁市",
+        "山东",
+        "广西",
+        "济宁"
+      ],
+      "officialDomain": "文末电话咨询",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 6,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_ee1f080fcf50801e58",
+      "company": "奇瑞捷豹路虎",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "上海 苏州常熟",
+        "上海市",
+        "常熟",
+        "苏州",
+        "苏州市"
+      ],
+      "officialDomain": "liepin.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_87f30c1e5e7fa8d939",
+      "company": "完美世界",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "北京",
+        "北京 上海 苏州",
+        "北京 成都 武汉 潮州 广州",
+        "北京市",
+        "苏州",
+        "苏州市"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_935d3fb7af238a3245",
+      "company": "思特奇",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "全国各地",
+        "北京",
+        "北京 成都 长春 广州 贵阳 哈尔滨 沈阳 合肥 杭州 深圳 太原 西安 武汉 重庆 大理",
+        "合肥",
+        "哈尔滨",
+        "大理",
+        "天津",
+        "太原"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_5bdbfce3b558091124",
+      "company": "新浪微博",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "北京",
+        "北京杭州"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_ae8ec00697c5fa3268",
+      "company": "上汽大众",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "长沙"
+      ],
+      "officialDomain": "csvw.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_af71c130c465ea6a92",
+      "company": "中国平安",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 广州 深圳 杭州 成都 重庆 西安 武汉 昆明 哈尔滨 海口 新疆 西藏 宁夏 内蒙 广西 贵州 甘肃 青海",
+        "南京等全国多城",
+        "哈尔滨",
+        "广州",
+        "成都"
+      ],
+      "officialDomain": "campus.pingan.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_a0785538cbd77978ab",
+      "company": "天康生物",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "乌鲁木齐",
+        "乌鲁木齐市",
+        "全国各地",
+        "兰州",
+        "吉林",
+        "呼和浩特",
+        "喀什",
+        "喀什地区"
+      ],
+      "officialDomain": "文末邮箱投递",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b4ea1c8e58c02cb835",
+      "company": "奇瑞汽车",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "南京",
+        "合肥",
+        "大连",
+        "开封",
+        "海外",
+        "福州",
+        "芜湖"
+      ],
+      "officialDomain": "chery1.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_caf3e6a976369f19e5",
+      "company": "西山居",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "成都",
+        "珠海",
+        "珠海 成都",
+        "珠海市"
+      ],
+      "officialDomain": "job.seasungames.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_fe47e9409db948a06e",
+      "company": "奥特维",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "无锡",
+        "无锡 深圳"
+      ],
+      "officialDomain": "文末邮箱投递",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_476b65020b4252f040",
+      "company": "9377游戏",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "四川",
+        "广州",
+        "海南"
+      ],
+      "officialDomain": "文末邮箱投递",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_f5b31ba99ba8906dba",
+      "company": "万物云",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "中山",
+        "佛山",
+        "全国各地",
+        "北京",
+        "南京",
+        "南宁",
+        "南昌"
+      ],
+      "officialDomain": "vt.onewo.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_18b739bc60b7c4f15c",
+      "company": "仲利国际",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "南京",
+        "南宁",
+        "南宁等全国近百个城市",
+        "南通",
+        "厦门"
+      ],
+      "officialDomain": "chailease.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_df80153d019dfbcec9",
+      "company": "申能集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 6,
+      "rawJobs": 6,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "东莞",
+        "吴忠",
+        "杭州",
+        "海口",
+        "淮北"
+      ],
+      "officialDomain": "jrzp.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_55eedafcc686247dab",
+      "company": "中国电信",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "全国各地",
+        "全国各省(区",
+        "市)所有城市"
+      ],
+      "officialDomain": "job.chinatelecom.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_51770dce26eb6d5ad6",
+      "company": "双胞胎集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "全国各地",
+        "南昌",
+        "咸阳",
+        "天水",
+        "渭南",
+        "白银"
+      ],
+      "officialDomain": "wecruit.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_13dce20396b1cbab3e",
+      "company": "江淮汽车",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "合肥"
+      ],
+      "officialDomain": "jac.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b3e800742450e52906",
+      "company": "长鑫存储",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "合肥",
+        "合肥 北京 上海 西安 日本",
+        "合肥北京 上海 西安日本",
+        "日本",
+        "海外",
+        "西安"
+      ],
+      "officialDomain": "neitui.italent.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4abb9a80910ff6e3d1",
+      "company": "路易威登",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "三亚",
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 南京 杭州 广州 深圳 沈阳 济南 宁波 武汉 厦门 福州 南昌 天津 石家庄 苏州 成都 长春 重庆 西安 昆明 长沙 三亚 南宁",
+        "北京 上海 杭州 成都 武汉 深圳 沈阳 三亚 西安 重庆 南京 广州 长沙 天津 苏州 济南 厦门 无锡 宁波 合肥 南昌",
+        "南京",
+        "南京 杭州 南昌 济南 西安 长沙 合肥 北京 成都 海口 重庆 南宁 乌鲁木齐 厦门 天津 全国其他"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4e541695275329c750",
+      "company": "灵犀互娱",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "广州",
+        "浙江"
+      ],
+      "officialDomain": "go.lingxigames.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b3db930f8f21f94528",
+      "company": "网易",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "杭州",
+        "杭州上海广州"
+      ],
+      "officialDomain": "hr.163.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_14ab04270c4b8d59c1",
+      "company": "方太集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "天津",
+        "宁波",
+        "广州",
+        "成都等全国 500 + 城市(核心布局长三角地区",
+        "杭州"
+      ],
+      "officialDomain": "fotile.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_0cc2662f5eb157c8ff",
+      "company": "百度",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京 上海 深圳 广州 杭州 成都 南京 苏州 郑州 大连 保定",
+        "大连",
+        "广州",
+        "成都",
+        "深圳"
+      ],
+      "officialDomain": "talent.baidu.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_879e4077d7cc7e8f9b",
+      "company": "多益网络",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "广州",
+        "广州 武汉 杭州",
+        "广州武汉杭州",
+        "杭州",
+        "武汉",
+        "苏州"
+      ],
+      "officialDomain": "xz.duoyi.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4c5ec7afda47ae632c",
+      "company": "兆易创新",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "北京 上海 深圳 西安 成都 合肥 苏州 珠海横琴 武汉",
+        "合肥",
+        "成都",
+        "武汉",
+        "深圳"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_708260a1fc06caeaf2",
+      "company": "建邦集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "临汾",
+        "山东",
+        "山西",
+        "青岛"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_ecaa0d50f4fb74fe7c",
+      "company": "热联集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "佛山",
+        "合肥",
+        "广州",
+        "无锡",
+        "杭州",
+        "海外",
+        "长沙"
+      ],
+      "officialDomain": "m.liepin.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b17102f58e9e6f460a",
+      "company": "中国电科34所",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "桂林",
+        "桂林市"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_2a8c5f6c9aaf088990",
+      "company": "盛趣游戏",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "成都"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_a14b623fe3080203cc",
+      "company": "联通数科",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "北京",
+        "北京 南京 西安 成都 济南",
+        "北京 南京 西安 深圳 成都 济南",
+        "北京南京 西安 成都济南",
+        "北京市",
+        "南京市",
+        "成都市",
+        "济南市"
+      ],
+      "officialDomain": "cudt.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_82c81ef7c733755ed3",
+      "company": "先导智能",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "无锡",
+        "无锡 珠海 海外",
+        "无锡市",
+        "海外",
+        "珠海",
+        "珠海市"
+      ],
+      "officialDomain": "leadchina.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_60c62cdbb850fbced0",
+      "company": "大众汽车集团(中国)",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "北京",
+        "北京 河北",
+        "北京市",
+        "北京河北",
+        "合肥",
+        "合肥市"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_9648fd641105febe03",
+      "company": "奥马冰箱",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "中山",
+        "广东",
+        "广东中山"
+      ],
+      "officialDomain": "homa-hr.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_b2ae713cdcb5ffb9a7",
+      "company": "无忧传媒",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "北京",
+        "北京市",
+        "合肥",
+        "哈尔滨",
+        "哈尔滨市",
+        "广州"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_03432371be3d2f106a",
+      "company": "虹软科技",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "南京",
+        "台北",
+        "杭州",
+        "杭州 上海 南京",
+        "杭州 上海 南京 深圳 台北 硅谷 东京 东柏林",
+        "杭州上海南京深圳台北硅谷东京东柏林",
+        "深圳"
+      ],
+      "officialDomain": "arcsoft.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_3382785b3a1f335c63",
+      "company": "兴业银行",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "北京 长城 长沙 大连 福州 杭州 合肥 呼和浩特 兰州 南昌 南京 南宁 宁波 三明 上海 深圳 石家庄市 天津 乌鲁木齐 武汉 厦门 漳州 郑州 重庆等",
+        "北京长城长沙大连福州杭州合肥呼和浩特兰州南昌南京南宁宁波三明上海深圳石家庄市天津乌鲁木齐厦门漳州江苏......",
+        "天津",
+        "安庆",
+        "滁州",
+        "潮州",
+        "福建",
+        "芜湖"
+      ],
+      "officialDomain": "job.cib.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_ab64d3d81e15f29cc5",
+      "company": "英特尔中国",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "北京 上海 深圳",
+        "北京 成都 上海 深圳",
+        "成都",
+        "深圳"
+      ],
+      "officialDomain": "chinacampus.jobs.intel.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_bf383be4643da22212",
+      "company": "中国航信",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "乌海",
+        "全国各地",
+        "北京",
+        "北京福州南宁兰州太原广州杭州海口泉州百门青岛嘉兴-沈阳 无锡昆明新疆",
+        "南京",
+        "南宁",
+        "厦门"
+      ],
+      "officialDomain": "travelsky.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 1,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_8a41f57655380b817b",
+      "company": "歌尔股份",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "东莞",
+        "东莞市",
+        "北京",
+        "北京 青岛 潍坊",
+        "南京",
+        "威海"
+      ],
+      "officialDomain": "wecruit.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_bd3f4d53d7191bfe24",
+      "company": "虹科",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "台湾",
+        "广州",
+        "广州 上海 苏州 北京 西安 成都",
+        "成都",
+        "海外"
+      ],
+      "officialDomain": "hkaco.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 5,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_e2dfddb217c51dd668",
+      "company": "上海人工智能实验室",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市"
+      ],
+      "officialDomain": "shlab.org.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_d47f66291fcec41f67",
+      "company": "奥比中光",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "佛山",
+        "海外",
+        "深圳",
+        "西安"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_d1b4a99c3aeda8c9f0",
+      "company": "拼多多集团-PDD",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "乌鲁木齐",
+        "全国各地",
+        "南京",
+        "广州",
+        "成都",
+        "昆明"
+      ],
+      "officialDomain": "careers.pddglobalhr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_0765497f3a2a9c122e",
+      "company": "泰康人寿",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "全国各地",
+        "北京",
+        "北京 全国"
+      ],
+      "officialDomain": "jobtaikang.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_855ac380d7f1fc7cb8",
+      "company": "舜宇集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "中山",
+        "余姚",
+        "宁波",
+        "杭州"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_58ab60d0f4d7f4a080",
+      "company": "英科医疗",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "九江",
+        "九江市",
+        "六安市",
+        "北京市",
+        "安庆",
+        "安庆市"
+      ],
+      "officialDomain": "global-intco.jobs.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c2324f73bd3976d207",
+      "company": "金斯瑞",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "全国各地",
+        "南京",
+        "南京 镇江",
+        "南京镇江",
+        "镇江"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_feb329171d47309a06",
+      "company": "ZURU",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "深圳"
+      ],
+      "officialDomain": "zuru.gllue.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_8ebe4b8b03523b4691",
+      "company": "上海国资国企",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "温州"
+      ],
+      "officialDomain": "shgzwzp.fsg.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_202b499fe34aab659a",
+      "company": "中国大地保险",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "上海 天津 成都",
+        "上海天津成都",
+        "全国各地"
+      ],
+      "officialDomain": "webapp.zhaopin.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_93bcd23e59e527cccc",
+      "company": "中国电科27所",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "郑州",
+        "郑州市"
+      ],
+      "officialDomain": "job.91boshuo.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_0054de3ab520b7e545",
+      "company": "中汇",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "南京",
+        "合肥",
+        "宁波",
+        "广州",
+        "成都"
+      ],
+      "officialDomain": "zhcpa.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_dd84b77277c44b3b34",
+      "company": "京东方",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "东莞市",
+        "义乌市",
+        "全国各地",
+        "北京",
+        "北京市",
+        "南京",
+        "南京市",
+        "合肥"
+      ],
+      "officialDomain": "campus.boe.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_e4484f856d6865513e",
+      "company": "北京国望光学",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "北京"
+      ],
+      "officialDomain": "wecruit.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_3e015f6616f7947769",
+      "company": "北京城建集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "全国各地",
+        "北京",
+        "合肥",
+        "太原",
+        "成都",
+        "昆明",
+        "香港"
+      ],
+      "officialDomain": "xyzp.51job.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c2c26596e3e925f76f",
+      "company": "国泰汉帛",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "张家港",
+        "苏州"
+      ],
+      "officialDomain": "mp.weixin.qq.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_bd7982bb6de53bc01a",
+      "company": "杰瑞股份",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "中东",
+        "全国各地",
+        "北京",
+        "北京市",
+        "天津",
+        "天津市",
+        "成都",
+        "成都市"
+      ],
+      "officialDomain": "jereh.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4a0e9bf4ab411a8cb2",
+      "company": "联想集团",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "五大连池",
+        "全国各地",
+        "北京",
+        "南京",
+        "南宁",
+        "厦门",
+        "合肥"
+      ],
+      "officialDomain": "talent.lenovo.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_a0673bd729bf4408dd",
+      "company": "德赛西威",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "南京",
+        "惠州",
+        "惠州 成都 上海 南京 深圳",
+        "惠州 成都上海南京 深圳",
+        "成都",
+        "深圳"
+      ],
+      "officialDomain": "yesv-desaysv.jobs.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_72c527883f24389408",
+      "company": "本源量子",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "北京",
+        "北京市",
+        "合肥",
+        "天津市",
+        "成都",
+        "郑州"
+      ],
+      "officialDomain": "mobile.originqc.com.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_bcf6e701bd13075d3e",
+      "company": "游卡",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "杭州",
+        "杭州 上海 广州 成都",
+        "杭州上海广州成都"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_fa80d50d6418f75021",
+      "company": "顺丰科技",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 5,
+      "rawJobs": 5,
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "成都",
+        "武汉",
+        "深圳",
+        "深圳 武汉 上海 成都等"
+      ],
+      "officialDomain": "campus.sf-express.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_4c6737b9f54cad3f05",
+      "company": "华为",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "上海",
+        "东莞",
+        "全国各地",
+        "北京",
+        "南京",
+        "杭州",
+        "深圳",
+        "深圳 东莞 北京 上海 深圳 南京 西安 武汉 成都 苏州 全国其他"
+      ],
+      "officialDomain": "career.huawei.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_f5185db0d6b0878143",
+      "company": "牧原",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "全国各地",
+        "南阳",
+        "周口",
+        "河南南阳 全国"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_c7a0c469bdb74555b2",
+      "company": "网易有道",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "南京",
+        "合肥",
+        "广州",
+        "成都",
+        "新乡",
+        "杭州"
+      ],
+      "officialDomain": "campus.163.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_009cfd37d9b2fac4e4",
+      "company": "迪卡侬",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "上海",
+        "上海 北京",
+        "全国主要城市",
+        "全国各地",
+        "深圳"
+      ],
+      "officialDomain": "wecruit.hotjob.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 4,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_e39c020bfd45ffacc2",
+      "company": "名创优品",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "10",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "全国各地",
+        "国内多城市及海外地区(具体以招聘官网实时更新为准",
+        "广州(总部)",
+        "海外"
+      ],
+      "officialDomain": "minisogroup.feishu.cn",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_1d221db699cfda60f4",
+      "company": "普华永道",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "中国澳门特别行政区",
+        "中国香港特别行政区",
+        "全国各地",
+        "北京",
+        "北京 上海 深圳 广州 苏州 成都 天津 杭州 珠海 大连 厦门 南京 武汉 青岛 香港 澳门",
+        "北京市"
+      ],
+      "officialDomain": "app.mokahr.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 3,
+      "proposedTier": "B"
+    },
+    {
+      "companyKey": "co_3181f59eee0278bbe6",
+      "company": "青岛啤酒",
+      "primaryReason": "2",
+      "primaryReasonLabel": "有招聘记录和地区，但没有可公开独立岗位",
+      "crossReasons": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "11",
+        "12"
+      ],
+      "currentPublicJobs": 0,
+      "rawActiveJobs": 4,
+      "rawJobs": 4,
+      "recruitmentRegions": [
+        "上海",
+        "保定",
+        "兰州",
+        "南京",
+        "厦门",
+        "吉林",
+        "哈尔滨",
+        "天津"
+      ],
+      "officialDomain": "tsingtao.zhiye.com",
+      "sourceStatus": "link_candidate",
+      "evidenceCount": 2,
+      "proposedTier": "B"
+    }
+  ],
+  "publicAnomalies": [
+    {
+      "companyKey": "co_008d1d46f97be26b8a",
+      "company": "佛山市顺德区容桂兴华初级中学",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_00c6d326e0178cd89e",
+      "company": "世纪证券",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0122f1e445ae9f8e38",
+      "company": "泽恒医药",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 7,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0132a11ed665ee4cb8",
+      "company": "朗道科技-留学生招聘",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 7,
+      "officialDomain": "jobs.langdaotech.com"
+    },
+    {
+      "companyKey": "co_018f1a0421375e29a4",
+      "company": "科泰电源",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_02692da441b89cace3",
+      "company": "四川世纪爱华教育科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_02c4a451d0168b3fe6",
+      "company": "兴耀房产集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_02f623d97773f72b78",
+      "company": "江苏龙蟠科技集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 13,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_02f712867ed2a68ee3",
+      "company": "里隽建筑设计",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 11,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_03775519cbc311c77c",
+      "company": "通惠康养旅股份公司",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_041a046158dcde3c28",
+      "company": "宝姿",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "ports2026.zhaopin.com"
+    },
+    {
+      "companyKey": "co_05ab693c8adaf2ee68",
+      "company": "安费诺医疗科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_07040829fdb33cae97",
+      "company": "中微",
+      "reasons": [
+        "name_too_short_review",
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 17,
+      "officialDomain": "👈文中扫码投递"
+    },
+    {
+      "companyKey": "co_0754439aaf98ec7ed3",
+      "company": "青岛和瑞祥农业科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_076dfe5b72615d67f2",
+      "company": "聚铭(Juminc)",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0840dacae7cac3554d",
+      "company": "北森",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 15,
+      "officialDomain": "beisen.zhiye.com"
+    },
+    {
+      "companyKey": "co_0882a349497b7fb2f0",
+      "company": "先飞智慧物流(ES GROUP)",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末电话联系"
+    },
+    {
+      "companyKey": "co_0959954134526dcf87",
+      "company": "朴朴",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "jobs.pupumall.net"
+    },
+    {
+      "companyKey": "co_09a0b352e98d088a8b",
+      "company": "九华华源药业",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 15,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0a2cb33ec38e775a2b",
+      "company": "惠普",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "apply.hp.com"
+    },
+    {
+      "companyKey": "co_0aa0cd0593d67c1745",
+      "company": "中通服软件",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0b069562f7e76e17e0",
+      "company": "玫瑰岛家居",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0b28c5ee7f115754f0",
+      "company": "南京箭穿石工贸",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文中查看投递方式"
+    },
+    {
+      "companyKey": "co_0c317d65ad305d9a47",
+      "company": "快手",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "campus.kuaishou.cn"
+    },
+    {
+      "companyKey": "co_0c8964d4827fd2d6df",
+      "company": "上海玄信资产管理中心",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0c918adf9ed90fdf9e",
+      "company": "轩田科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 9,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0e479dedd4ed5b21c8",
+      "company": "保利上海城市剧院",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0f608137d9e6fe9d5a",
+      "company": "上海怡星机电",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "邮箱邮箱投递"
+    },
+    {
+      "companyKey": "co_0fdebbfcff01796dba",
+      "company": "澳森特钢集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_0fe0a9d8bc71eec7d7",
+      "company": "青莲食品",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_10703e4825c9eb9889",
+      "company": "溢达集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 20,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_1226b864f2ad32f532",
+      "company": "九米设计",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_127aaec814935b009f",
+      "company": "绵阳大葱科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1464828ace72c17172",
+      "company": "安永",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "wecruit.hotjob.cn"
+    },
+    {
+      "companyKey": "co_14ea640eddcc1b8eec",
+      "company": "IQVIA 艾昆纬",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_16a82f65202f1887c7",
+      "company": "潮宏基集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_17798ef08967d1ade3",
+      "company": "扬帆半导体集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 12,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1818fa13e81f577303",
+      "company": "新大陆软件",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 9,
+      "officialDomain": "👈文中邮箱投递"
+    },
+    {
+      "companyKey": "co_18ca209c74a7b34791",
+      "company": "北京升宇科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_197b2df185145a00d4",
+      "company": "中迅农科",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_198ded5915e7496ac8",
+      "company": "瑞恩电气",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1998ca84414359fa58",
+      "company": "中国电科第四十七研究所",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "👈文中邮箱投递"
+    },
+    {
+      "companyKey": "co_1a080497e4c760bac3",
+      "company": "兴牛资本",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1a3c35e71e0ee091d6",
+      "company": "深台帏翔",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 4,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1b3ec461b0cf0308de",
+      "company": "《中华商标》",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1b9595c942243a9ee0",
+      "company": "科华集团-研发类岗位专场",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 7,
+      "officialDomain": "app.mokahr.com"
+    },
+    {
+      "companyKey": "co_1c4b66f9a9502269fb",
+      "company": "航空工业惠阳",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1cbb6de008cf5471d1",
+      "company": "华硕",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "asustek.zhiye.com"
+    },
+    {
+      "companyKey": "co_1cbd91bbede712b4b3",
+      "company": "广州白云山中一、奇星药业",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_1d0b380325afa7e916",
+      "company": "武重集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 10,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1d294245d25dc26d83",
+      "company": "现代出版社招聘财务部",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "mp.weixin.qq.com"
+    },
+    {
+      "companyKey": "co_1d29b29e846e3570b5",
+      "company": "百迈客生物科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1d8e973f2f110b9ee6",
+      "company": "明世伙伴基金",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1d973af407bd26ee4d",
+      "company": "倍漾量化",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 17,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1d9bbcb1c5b58f840c",
+      "company": "兆芯",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "campus.51job.com"
+    },
+    {
+      "companyKey": "co_1db7b476891254920e",
+      "company": "合富辉煌集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1dd2676dbb9fca9536",
+      "company": "百胜-沈阳",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_1deb5f23a25cace8aa",
+      "company": "世贸通",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 8,
+      "officialDomain": "文中扫码投递"
+    },
+    {
+      "companyKey": "co_1e672677e04ca68a4c",
+      "company": "信丰金信诺",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1e71795e03e787e73a",
+      "company": "中联物产",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_1f5ea266a6f4a691e8",
+      "company": "龙兴钛业",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 4,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_1fc728bb6ff29c0fa5",
+      "company": "驭鉴数字科技",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_21a8e41cf6b5b2e4aa",
+      "company": "抖音",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "jobs.bytedance.com"
+    },
+    {
+      "companyKey": "co_21b109c8304e814334",
+      "company": "爱尔眼科",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 8,
+      "officialDomain": "文末查看投递方式"
+    },
+    {
+      "companyKey": "co_22582edf78df246d81",
+      "company": "大疆",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "account.dji.com"
+    },
+    {
+      "companyKey": "co_22cd701d78d4e14fcb",
+      "company": "吉利",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "app.mokahr.com"
+    },
+    {
+      "companyKey": "co_22d01d98a2f4ee7242",
+      "company": "嘉立创集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_22fd289f366187f454",
+      "company": "我乐家居",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末查看投递方式"
+    },
+    {
+      "companyKey": "co_23222ce570613ba549",
+      "company": "太原师范学院附属中学",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_237eb5f10de06e49a7",
+      "company": "中国启源工程设计研究院",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 13,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2389a841f58fb545e6",
+      "company": "铁骑力士食品",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_245098407a85ad4715",
+      "company": "中宠股份",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2488421e23bdc8cf23",
+      "company": "奥浦迈/OPM",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 7,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_25142bac52a3c69209",
+      "company": "丽彩医药集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 15,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_254698d636c002d9e6",
+      "company": "钛虎机器人",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末查看投递方式"
+    },
+    {
+      "companyKey": "co_256375d0789d54b15c",
+      "company": "恒玄科技-剩余岗位",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "bestechnic.zhiye.com"
+    },
+    {
+      "companyKey": "co_25b7de6bb6882c81ff",
+      "company": "铂韬新材",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 4,
+      "officialDomain": "文中查看投递方式"
+    },
+    {
+      "companyKey": "co_264baa885ab636a15e",
+      "company": "安泰电子",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_267367e784b0fb4315",
+      "company": "积成电子-电力系统研发类岗位专项",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "ieslab.zhaopin.com"
+    },
+    {
+      "companyKey": "co_26e947928be59957d9",
+      "company": "中国电科33所",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 24,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_27e9574cdefed6fb70",
+      "company": "湖南机场集团",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_283504b89e8ccd5e10",
+      "company": "诺瓦星云营销深圳校招专题",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "novastar.zhiye.com"
+    },
+    {
+      "companyKey": "co_28849e438b2e1092fa",
+      "company": "坚米智能",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 8,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2984be4904bfd9e265",
+      "company": "维塔士",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_29a2be9d046ba2f739",
+      "company": "视客眼镜APP",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_2a1f2046114893a43c",
+      "company": "劲牌",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 6,
+      "officialDomain": "jingpai.com"
+    },
+    {
+      "companyKey": "co_2a7b09838258f95496",
+      "company": "中国电子科技集团公司第八研究所",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 7,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2ba31060eaf4fba72d",
+      "company": "顺德区容桂瑞英小学",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2bc8d213bbaf9977b5",
+      "company": "苏州中材非金属矿工业设计研究院",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 8,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2bf832a77e39862044",
+      "company": "阿科思迈",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "文末扫码投递"
+    },
+    {
+      "companyKey": "co_2c7e48402fcf60d4b9",
+      "company": "拼多多集团(星澄计划)岗位急招!",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "careers.pddglobalhr.com"
+    },
+    {
+      "companyKey": "co_2cfb7da43616f59576",
+      "company": "ComeFor",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 2,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2d0c1cc3c08744187f",
+      "company": "湖南师大附中双语实验学校",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 4,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2d37540225af7ff366",
+      "company": "佛山市南海区狮山镇联表小学",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 1,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2d5bcc2bbfce44eb60",
+      "company": "泉州市西隅中心小学",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2d8fea0f75926735e8",
+      "company": "瑞银",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "mp.weixin.qq.com"
+    },
+    {
+      "companyKey": "co_2ed978251b94270467",
+      "company": "寅成智能",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "文末邮箱投递"
+    },
+    {
+      "companyKey": "co_2f5b7d8c327b9b439d",
+      "company": "九阳",
+      "reasons": [
+        "name_too_short_review"
+      ],
+      "activeJobCount": 3,
+      "officialDomain": "zhaopin.joyoung.com"
+    },
+    {
+      "companyKey": "co_2fd8619215b654c3d6",
+      "company": "正浩EcoFlow(校招&社招)",
+      "reasons": [
+        "recruitment_label_in_company_name"
+      ],
+      "activeJobCount": 9,
+      "officialDomain": "jobs.ecoflow.com"
+    },
+    {
+      "companyKey": "co_30c7bb9e27711cf9a7",
+      "company": "索迪龙",
+      "reasons": [
+        "non_domain_official_domain"
+      ],
+      "activeJobCount": 5,
+      "officialDomain": "文末扫码投递"
+    }
+  ],
+  "currentCompanyOrdering": [
+    "canonical_name ASC",
+    "employer_id ASC"
+  ],
+  "currentCompanyTop50": [
+    {
+      "companyKey": "co_57a9ae473457619809",
+      "company": "21世纪数字传媒",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京",
+        "广州",
+        "武汉市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:59+08:00"
+    },
+    {
+      "companyKey": "co_4846cc3264994814c3",
+      "company": "21世纪经济报道",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_d1dcf27af2cf98c5d1",
+      "company": "3M中国",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:57+08:00"
+    },
+    {
+      "companyKey": "co_6411fc27c01d6b70d6",
+      "company": "3Rivers Trading",
+      "activeJobCount": 7,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "香港"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_ab51391eb1a574e6fb",
+      "company": "4399游戏",
+      "activeJobCount": 16,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京市",
+        "厦门",
+        "厦门市",
+        "广州",
+        "广州市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:02+08:00"
+    },
+    {
+      "companyKey": "co_c8e0ceb31107e57505",
+      "company": "58同城",
+      "activeJobCount": 6,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "北京"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_34e644d05256c6f418",
+      "company": "ABB中国",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "乌鲁木齐市",
+        "北京",
+        "北京 上海 厦门 深圳 新会",
+        "北京上海厦门深圳新会",
+        "北京市",
+        "南京"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:57+08:00"
+    },
+    {
+      "companyKey": "co_87342b590046583078",
+      "company": "ABeam Recruitment(德硕管理咨询)",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "大连",
+        "深圳",
+        "西安"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:58+08:00"
+    },
+    {
+      "companyKey": "co_0ffed0ec58c2ccd44b",
+      "company": "ALDI奥乐齐",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海苏州 南京 无锡全国",
+        "南京及周边城市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:59+08:00"
+    },
+    {
+      "companyKey": "co_ea39fe8586c3ded42e",
+      "company": "ALL GAMERS",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "成都"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:03+08:00"
+    },
+    {
+      "companyKey": "co_96e8ad26f382d2a496",
+      "company": "ASIL阿斯麦光刻",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京上海 合肥"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_990cd4cd397de8c1d6",
+      "company": "ASML 阿斯麦",
+      "activeJobCount": 4,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海市",
+        "北京 上海 合肥",
+        "北京市",
+        "合肥市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:57+08:00"
+    },
+    {
+      "companyKey": "co_be725607861b0df171",
+      "company": "ASML阿斯麦光刻",
+      "activeJobCount": 4,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "合肥",
+        "成都",
+        "杭州",
+        "武汉",
+        "深圳"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_c4765147f53aeb8122",
+      "company": "ASTER星图国际集团",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "广东"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_d9bf51672142d78926",
+      "company": "AUMOVIO欧席威",
+      "activeJobCount": 6,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "南京",
+        "重庆",
+        "长春"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_94c53273a411d7653c",
+      "company": "AUMOVIO欧摩威",
+      "activeJobCount": 17,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "南京",
+        "芜湖",
+        "重庆",
+        "长春"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_cba3189261dce1453c",
+      "company": "AUMOVIO欧摩威中国",
+      "activeJobCount": 6,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "芜湖",
+        "重庆",
+        "长春"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:59+08:00"
+    },
+    {
+      "companyKey": "co_4e616478e877a5d248",
+      "company": "AXEB(中国)",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "南京"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:02+08:00"
+    },
+    {
+      "companyKey": "co_9aaaadb73792f6122c",
+      "company": "AlphaGrep",
+      "activeJobCount": 5,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_2ce14817df6d21fa4f",
+      "company": "AlphaSights",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "海外",
+        "香港"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:01+08:00"
+    },
+    {
+      "companyKey": "co_d044d1cebad5c85330",
+      "company": "AlphaSights 奥法赛",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "上海市",
+        "纽约",
+        "香港"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_f4696b9873aad8a93e",
+      "company": "Appian",
+      "activeJobCount": 154,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "Amsterdam",
+        "Appian Corporation - EMEA",
+        "Appian Corporation - India",
+        "Appian Corporation - US",
+        "Atlanta",
+        "Austin",
+        "Australia",
+        "Baltimore"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T23:02:16+08:00"
+    },
+    {
+      "companyKey": "co_2fa950562687de88a5",
+      "company": "Artefact",
+      "activeJobCount": 3,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:01+08:00"
+    },
+    {
+      "companyKey": "co_9b99a291b8f28dec08",
+      "company": "Ashby",
+      "activeJobCount": 58,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "Atlanta",
+        "Austin",
+        "Australia",
+        "Austria",
+        "Barcelona",
+        "Belgium",
+        "Birmingham",
+        "Boston"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T23:02:18+08:00"
+    },
+    {
+      "companyKey": "co_c5771b8a5cb290fca3",
+      "company": "BAC中国",
+      "activeJobCount": 3,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "全国各地",
+        "北京",
+        "大连"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_87642c462385a45539",
+      "company": "BASSETTI巴施帝集团",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海市",
+        "广州市"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:57+08:00"
+    },
+    {
+      "companyKey": "co_a784b7531396541ef3",
+      "company": "BCG中国区",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京 上海 深圳 香港 台北"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:55+08:00"
+    },
+    {
+      "companyKey": "co_c7a7afd4984fd9ae48",
+      "company": "BCG波士顿咨询",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "深圳"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_995d64970f38fed513",
+      "company": "BHI 星空投资",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京",
+        "天津",
+        "无锡",
+        "杭州",
+        "深圳",
+        "苏州",
+        "赣州"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_a127732fcda5f01489",
+      "company": "BHS博凯机械",
+      "activeJobCount": 9,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:04+08:00"
+    },
+    {
+      "companyKey": "co_e0b556dcf8c78d0929",
+      "company": "BottleDream",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_8bc19525407ed3f3f2",
+      "company": "BraneMatrix",
+      "activeJobCount": 5,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_aa3e4c791d51ffbdc6",
+      "company": "BraneMatrix(布兰矩阵)",
+      "activeJobCount": 4,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海 远程"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_854bd0b41a5b8cce38",
+      "company": "Branellatrix(布兰矩阵)",
+      "activeJobCount": 4,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "全国各地",
+        "海外"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_d91647f9d315e75aa3",
+      "company": "Bright Valley",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_4acec17e2984bd7101",
+      "company": "CARIAD",
+      "activeJobCount": 3,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "北京 上海 合肥"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:56+08:00"
+    },
+    {
+      "companyKey": "co_41f3d1e4ed76f139a0",
+      "company": "CASETiFY",
+      "activeJobCount": 3,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:03+08:00"
+    },
+    {
+      "companyKey": "co_70e58345bae0e0be9e",
+      "company": "CCD郑中设计",
+      "activeJobCount": 17,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "北京",
+        "海外",
+        "深圳",
+        "香港"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:03+08:00"
+    },
+    {
+      "companyKey": "co_8ff06c9caecc82abe1",
+      "company": "CIC灼识咨询",
+      "activeJobCount": 5,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "上海 北京",
+        "上海北京",
+        "北京",
+        "北京 上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_f381e52cbc95fe93a6",
+      "company": "CSA集团",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "昆山"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:03+08:00"
+    },
+    {
+      "companyKey": "co_0d1815876fca23c3a1",
+      "company": "CVTE",
+      "activeJobCount": 5,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "全国各地",
+        "北京",
+        "合肥",
+        "广州",
+        "广州 西安 重庆 合肥 苏州",
+        "海外",
+        "苏州",
+        "西安"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:01+08:00"
+    },
+    {
+      "companyKey": "co_9f82bbdc6e2e6baf51",
+      "company": "CVTE-人力资源",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "广州 西安 重庆 苏州 合肥"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:55+08:00"
+    },
+    {
+      "companyKey": "co_f5d9adfdedd690392a",
+      "company": "CVTE视源",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "全国各地",
+        "合肥",
+        "广州",
+        "海外",
+        "苏州",
+        "西安",
+        "重庆"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_4a5cee9138b987794a",
+      "company": "CVTE视源股份",
+      "activeJobCount": 7,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "合肥",
+        "广州",
+        "苏州",
+        "西安",
+        "重庆"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:01+08:00"
+    },
+    {
+      "companyKey": "co_3bf49a3a645abb82b5",
+      "company": "CWHI",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:01+08:00"
+    },
+    {
+      "companyKey": "co_5c2a3bdd5dbec33b72",
+      "company": "CWHI施璐德文",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:14:58+08:00"
+    },
+    {
+      "companyKey": "co_58fe73ac67cf177f6d",
+      "company": "Canonical",
+      "activeJobCount": 286,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "Beijing Shi",
+        "Canada",
+        "China",
+        "England",
+        "Greater London",
+        "Home Based - Americas",
+        "Home Based - APAC",
+        "Home Based - Asia Pacific"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T23:05:25+08:00"
+    },
+    {
+      "companyKey": "co_ef298e0a2acd309d16",
+      "company": "Chili's奇利斯",
+      "activeJobCount": 1,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海",
+        "苏州"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    },
+    {
+      "companyKey": "co_ede0273e4bbaa1c426",
+      "company": "Coinbase",
+      "activeJobCount": 144,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "Alberta",
+        "Australia",
+        "Australian Capital Territory",
+        "Brazil",
+        "Canada",
+        "Charlotte",
+        "Dublin",
+        "Hybrid - Bangalore"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T23:02:16+08:00"
+    },
+    {
+      "companyKey": "co_2cfb7da43616f59576",
+      "company": "ComeFor",
+      "activeJobCount": 2,
+      "companyLocation": "",
+      "recruitmentRegions": [
+        "上海"
+      ],
+      "summarySource": "verified_catalog_facts",
+      "lastUpdated": "2026-07-24T16:15:00+08:00"
+    }
+  ],
+  "currentJobOrdering": [
+    "information_completeness DESC",
+    "verified opening first",
+    "last_change_at DESC",
+    "direct apply link first",
+    "job_id ASC"
+  ],
+  "currentJobTop50": [
+    {
+      "jobId": "j_b4d244e564ac38baa02dc0adf6556e8628e51393",
+      "company": "上海易质谱科技有限公司",
+      "position": "销售助理",
+      "location": "上海市浦东新区",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:06:54+08:00"
+    },
+    {
+      "jobId": "j_120846e75da1efb3dfd4f883ca5085495471ac5d",
+      "company": "北京凯明信达科技有限公司",
+      "position": "前台",
+      "location": "北京市朝阳区",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:06:52+08:00"
+    },
+    {
+      "jobId": "j_4d541198c628eee721058ffe622c6c109d5bb4ee",
+      "company": "北京凯明信达科技有限公司",
+      "position": "行政秘书",
+      "location": "北京市朝阳区",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:06:52+08:00"
+    },
+    {
+      "jobId": "j_028665865c84b65418d118255c3b2d399931c4f2",
+      "company": "Shield AI",
+      "position": "Senior Staff Software Engineer, C++ Software Integration (R4018)",
+      "location": "Washington, DC",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_0b93142faa59e75a12a1b57cdec4bafd65922da7",
+      "company": "Shield AI",
+      "position": "Structural Test Stand Design Engineer (R4413)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_158e35e0b88a6e72ff5a6599f0783c99cead5417",
+      "company": "Shield AI",
+      "position": "Staff Aerostructures Design Engineer (R5160)",
+      "location": "Dallas, Texas、San Diego, California",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_1a3470a919877b40d2850fd71413ee25dc790f52",
+      "company": "Shield AI",
+      "position": "Staff Technical Program Manager, Propulsion (R4727)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_1c7b9b459f2c8693d6d9b2e68ceacfbab60393b2",
+      "company": "Shield AI",
+      "position": "Sustainment Project Manager (R5302)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_210442264a9324cc53b9e470d9cb1fbc4f329918",
+      "company": "Shield AI",
+      "position": "Senior Staff Technical Program Manager (R5215)",
+      "location": "San Diego, California",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_247b360e81dcc06fdb43944e0203905635dc6e87",
+      "company": "Shield AI",
+      "position": "Senior Quality Technical Program Manager (R4957)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_2ea1a0a60fcac97c3b06e556b2a0ca8f8c3e5161",
+      "company": "Shield AI",
+      "position": "Staff Hardware Recruiter",
+      "location": "Remote、Boston, MA、Dallas, Texas、San Diego, California、San Francisco, California、Washington, DC",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_369f8a4c875fe63ea966d8fef50dd62a69e3bb52",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, Autonomous Pilot Integration – Emerging Domains (R5401)",
+      "location": "Washington, DC、San Diego, California、Boston, MA、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_3ca1b576ad34c9d1164526eee85191df39efc483",
+      "company": "Shield AI",
+      "position": "Software Engineer II, Autonomy Behaviors (R5202)",
+      "location": "Boston, MA、Washington, DC、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_3cf95313fa8aaa4404a4a486700a848fad173f46",
+      "company": "Shield AI",
+      "position": "Senior Staff Field Solutions Engineer (R5321)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_52caefe7c6363b517893eec55eec4912b665d8bf",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomous Pilot Integration – Weapons (R5427)",
+      "location": "Washington, DC、San Diego, California、Boston, MA、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_5560ec62eb83166af827efb6c6a86e468ce2b5f0",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Hardware Test (R4978)",
+      "location": "Dallas, Texas、Boston, MA",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_5b1841b06f20c71872f91cb5e46baaf59c8404f7",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, Autonomous Pilot Integration (R5208)",
+      "location": "Washington, DC、San Diego, California、Boston, MA",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_62529a8130a0d581d1d7e1be8c80ac75dd29dff1",
+      "company": "Shield AI",
+      "position": "V-BAT Internal Training Instructor (R5023)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_7219354e9bcecd9f10234f7983f302789b834703",
+      "company": "Shield AI",
+      "position": "Senior Staff Solutions Engineer (R5320)",
+      "location": "New Delhi",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_72e12a3f660e98269d6e91d932d71b1f6a5f01cc",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, Autonomous Pilot Integration – Weapons (R5400)",
+      "location": "Washington, DC、San Diego, California、Boston, MA、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_73e72bc14fbdc3ae5ad206cd79a7b3bcd846cd9b",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomous Pilot Integration (R5200)",
+      "location": "Washington, DC、San Diego, California、Boston, MA",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_74df789c019ea7210aac5bbc5e630f03b8960b62",
+      "company": "Shield AI",
+      "position": "Senior Staff Cybersecurity Engineer, Platform Security (R5219)",
+      "location": "San Diego, California",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_7ddfe2b2b992cd71d4bd04ce51f2583fda622d9b",
+      "company": "Shield AI",
+      "position": "Technical Program Manager, Mission Autonomy (R5052)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_8756beb87ff48c6f6954972cac5f510fd4410b44",
+      "company": "Shield AI",
+      "position": "X-BAT Business Development Director, Middle East (R4949)",
+      "location": "Abu Dhabi",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_897dbdae7a4d67fe540c6e4e7ea55a5bbae4b52e",
+      "company": "Shield AI",
+      "position": "Senior Staff Software Engineer, Autonomous Pilot Integration – Weapons (R5398)",
+      "location": "Washington, DC、San Diego, California、Boston, MA、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_8a2a187c3bc2381a412570565fc3a99a317c11eb",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomous Pilot Integration – Emerging Domains (R5423)",
+      "location": "Washington, DC、Boston, MA、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_8a4b74240b2e88ccea0c24d235b34f853379a265",
+      "company": "Shield AI",
+      "position": "Staff BD Account Executive, Autonomy Specialist - Australia (R5135)",
+      "location": "Canberra、Melbourne",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_97b45cf135c8da8990000a3514f6ba3305c1b66b",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomy Applications Engineering",
+      "location": "New Delhi",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_a0002780b09d9d75b3d4103254bdf1c4732d27d3",
+      "company": "Shield AI",
+      "position": "Senior Staff Software Engineer, Autonomous Pilot Integration – Expeditionary (R5193)",
+      "location": "Washington, DC、Boston, MA、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_a0cba4b9cb79e39e4225b96a7267ef2c9f0001de",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, GCS - Full Stack (R5192)",
+      "location": "United States、San Diego, California、Dallas, Texas、Washington, DC、Boston, MA",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_a6132de0bea94585ad30cd8e12010f5557d2b095",
+      "company": "Shield AI",
+      "position": "Senior Program Manager (R5370)",
+      "location": "London",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_beacd92f032054390024dd93d91c0705714c5c80",
+      "company": "Shield AI",
+      "position": "Sr. Staff BD Account Executive - Autonomy Specialist, Japan (R5096)",
+      "location": "Tokyo",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_c30f93fd692a65c3ae43cf918c54e547997ad6ae",
+      "company": "Shield AI",
+      "position": "Staff Field Solutions Engineer (R5343)",
+      "location": "Washington, DC、Remote",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_d04415957ca0ff42be03422b5bda9bc2da5e1e51",
+      "company": "Shield AI",
+      "position": "Senior Staff BD Account Executive - Autonomy Specialist (R5001)",
+      "location": "Abu Dhabi",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_d920632a95b956b89fe6171b7937e2a8b774a65a",
+      "company": "Shield AI",
+      "position": "Staff International Security Specialist (R5221)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_deedfc93ec074a46761abdf752743ca2ca9fd841",
+      "company": "Shield AI",
+      "position": "Senior Staff BD Account Executive, Autonomy Specialist (R5123)",
+      "location": "Seoul",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_e0395b141f5cfd22e10e5fcaa7c63876a67424c2",
+      "company": "Shield AI",
+      "position": "Senior Propulsion Design Engineer (R4642)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_e7942d440959f5c707ee454974da96327007a6ca",
+      "company": "Shield AI",
+      "position": "Senior Product Designer (R4854)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_ed560e86056e3855cf0e0ea87e35c5b8d5db6f38",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomous Pilot Integration – Expeditionary (R5208)",
+      "location": "Washington, DC、Boston, MA、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_ed66d8eda9a1e31a1e0d6a1ada8663e6f511d9e0",
+      "company": "Shield AI",
+      "position": "Senior Staff Aerostructures Design Engineer (R5072)",
+      "location": "United States、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_f4a709c9de72edbc8fb82485eba9d0aa87064e0b",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, Autonomy Behaviors (R4588)",
+      "location": "Boston, MA、Washington, DC、San Diego, California",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_f844d5ee1dfcc176525cc554e2b9d21cf1b950ad",
+      "company": "Shield AI",
+      "position": "Staff Software Engineer, Autonomous Pilot Integration – Expeditionary (R5208)",
+      "location": "Washington, DC、Boston, MA、San Diego, California、Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_f854caa016ece05a828bdb642250c6ff825b63a1",
+      "company": "Shield AI",
+      "position": "Technical Program Manager, Manufacturing (R4741)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_f8b1c863592b18ace2262918925c58cd84322469",
+      "company": "Shield AI",
+      "position": "Sr. Staff BD Account Executive - Autonomy Specialist, Taiwan (R5097)",
+      "location": "Taipei",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_fc23459ecb3438cf2b24c3f00bfe5f6e348004e2",
+      "company": "Shield AI",
+      "position": "Senior Software Engineer, Autonomy Behaviors (R4588)",
+      "location": "Boston, MA、Washington, DC、San Diego, California",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_fe65efccd950405ccedd004343f3b5a0648c4c36",
+      "company": "Shield AI",
+      "position": "Sr. Program Manager - People Experience (R5452)",
+      "location": "Washington, DC",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:28+08:00"
+    },
+    {
+      "jobId": "j_062806b9bcd884c35b7bf347cf74fe45a1594d97",
+      "company": "Shield AI",
+      "position": "Business Development Lead, Central Europe (DACH, Czech Republic, Slovakia) (R5054)",
+      "location": "Munich",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:27+08:00"
+    },
+    {
+      "jobId": "j_080a9e370765031bb0a8a7c1a28c0b1ad4441167",
+      "company": "Shield AI",
+      "position": "Head of Business Development, Middle East (R5057)",
+      "location": "Abu Dhabi",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:27+08:00"
+    },
+    {
+      "jobId": "j_1042a069133d5b37d08e08119a91cf9d1ea41c63",
+      "company": "Shield AI",
+      "position": "Project Manager, Fleet Asset Management (R5118)",
+      "location": "Dallas, Texas",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:27+08:00"
+    },
+    {
+      "jobId": "j_10d64c9d40976f15bad160868e9adcbad557942c",
+      "company": "Shield AI",
+      "position": "Senior Business Development Lead - Hivemind - UK",
+      "location": "London",
+      "deadlineStatus": "UNKNOWN",
+      "informationCompleteness": 100,
+      "sourceReliability": "verified_source",
+      "directApplyAvailable": true,
+      "openingQuality": "verified_record",
+      "lastChangedAt": "2026-07-24T23:05:27+08:00"
+    }
+  ],
+  "queryTotals": {
+    "company": 3084,
+    "job": 16656
+  }
+}
