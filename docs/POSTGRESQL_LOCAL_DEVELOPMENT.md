@@ -93,13 +93,17 @@ With the local database running:
 
 ```bash
 export TEST_POSTGRES_DATABASE_URL="$DATABASE_URL"
+export TEST_POSTGRES_EXPECTED_HOST="127.0.0.1"
+export TEST_POSTGRES_EXPECTED_PORT="<isolated-clone-port>"
+export TEST_POSTGRES_EXPECTED_DATABASE="<isolated-test-database>"
+export TEST_POSTGRES_ALLOW_WRITES="1"
 python3 tests/test_postgresql_integration.py
 python3 tests/test_local_sync_visibility_e2e.py
 python3 tests/test_multi_client_sync_e2e.py
 python3 tests/test_postgresql_snapshot_api.py
 ```
 
-The last test is intended for a disposable clone of a fully migrated snapshot because it creates an invited test user. All PostgreSQL test database names must contain `test`; the tests refuse any other name. Without `TEST_POSTGRES_DATABASE_URL`, PostgreSQL-only tests print an explicit skip.
+The last test is intended for a disposable clone of a fully migrated snapshot because it creates an invited test user. Both PostgreSQL tests require an explicit URL, expected host/port/database identity, and `TEST_POSTGRES_ALLOW_WRITES=1`. They verify the connected database and server port before migrations or fixtures and fail when any identity input is absent or mismatched. They never fall back to the default PostgreSQL port or to `baseline_jobs.json`.
 
 ## Application startup
 

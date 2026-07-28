@@ -7,24 +7,24 @@ import os
 import sys
 import tempfile
 import uuid
-from urllib.parse import urlsplit
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 sys.path.insert(0, APP)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+from postgres_test_guard import (
+    PostgreSQLTestGuardError, load_target, verify_connection)
 
 
 def _configure():
-    url = str(os.environ.get("TEST_POSTGRES_DATABASE_URL") or "").strip()
-    if not url:
-        print("postgresql integration tests: SKIP (TEST_POSTGRES_DATABASE_URL is not set)")
-        raise SystemExit(0)
-    database = urlsplit(url).path.rsplit("/", 1)[-1].lower()
-    if "test" not in database:
-        raise SystemExit("refusing PostgreSQL integration test: database name must contain 'test'")
+    try:
+        target = load_target(require_writes=True)
+    except PostgreSQLTestGuardError as exc:
+        raise SystemExit(f"postgresql integration tests: FAIL ({exc})") from exc
     os.environ["DATABASE_BACKEND"] = "postgresql"
-    os.environ["DATABASE_URL"] = url
+    os.environ["DATABASE_URL"] = target.url
     os.environ.setdefault("DB_POOL_MIN_SIZE", "1")
     os.environ.setdefault("DB_POOL_MAX_SIZE", "12")
     os.environ.setdefault("DB_CONNECT_TIMEOUT", "10")
@@ -38,9 +38,10 @@ def _configure():
     os.environ.setdefault("JOBRADAR_ACCEPTANCE_USER_PASSWORD", "pg-user-" + uuid.uuid4().hex)
     os.environ.setdefault("JOBRADAR_ACCEPTANCE_VIP_PASSWORD", "pg-vip-" + uuid.uuid4().hex)
     os.environ.setdefault("JOBRADAR_ACCEPTANCE_SUPERADMIN_PASSWORD", "pg-admin-" + uuid.uuid4().hex)
+    return target
 
 
-_configure()
+TARGET = _configure()
 
 import data_fusion
 import db
@@ -138,6 +139,11 @@ def identity_under_source_lock(source_id, job):
 
 
 def main():
+    identity_connection = store.conn()
+    try:
+        verify_connection(identity_connection, TARGET)
+    finally:
+        identity_connection.close()
     store.init_db()
     first_provision = provision_test_accounts.provision_accounts()
     second_provision = provision_test_accounts.provision_accounts()
@@ -148,7 +154,8 @@ def main():
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009", "0010", "0011", "0012"]
+        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009",
+        "0010", "0011", "0012", "0013", "0014", "0015"]
     # v0011/v0012 are additive and expose the same contract columns as SQLite.
     connection.execute(
         "SELECT company_location,company_location_type,recruitment_regions "

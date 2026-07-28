@@ -12,7 +12,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from urllib.parse import urlsplit
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +42,10 @@ TOKEN = uuid.uuid4().hex[:12]
 EMAIL = f"pg-snapshot-{TOKEN}@example.test"
 PASSWORD = "Postgres-Snapshot-2026!"
 sys.path.insert(0, APP)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+from postgres_test_guard import (
+    PostgreSQLTestGuardError, load_target, verify_connection)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -105,16 +108,14 @@ def stop_server(process):
 
 
 def main():
-    url = str(os.environ.get("TEST_POSTGRES_DATABASE_URL") or "").strip()
-    if not url:
-        print("postgresql snapshot API test: SKIP (TEST_POSTGRES_DATABASE_URL is not set)")
-        return 0
-    if "test" not in urlsplit(url).path.rsplit("/", 1)[-1].lower():
-        raise SystemExit("refusing PostgreSQL API test: database name must contain 'test'")
+    try:
+        target = load_target(require_writes=True)
+    except PostgreSQLTestGuardError as exc:
+        raise SystemExit(f"postgresql snapshot API test: FAIL ({exc})") from exc
     environment = dict(os.environ)
     environment.update({
         "DATABASE_BACKEND": "postgresql",
-        "DATABASE_URL": url,
+        "DATABASE_URL": target.url,
         "SESSION_SECRET": "pg-snapshot-session-secret-2026",
         "SIGN_SECRET": "pg-snapshot-sign-secret-2026",
         "CSRF_SECRET": "pg-snapshot-csrf-secret-2026",
@@ -137,6 +138,11 @@ def main():
     import company_public_quality
     import store
 
+    identity_connection = store.conn()
+    try:
+        verify_connection(identity_connection, target)
+    finally:
+        identity_connection.close()
     store.init_db()
     quality_connection = store.conn()
     quality_result = company_public_quality.backfill(
