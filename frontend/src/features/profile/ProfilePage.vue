@@ -91,9 +91,16 @@ const cohortYear = computed(() => {
   const effective = form.actual_graduation_date || form.expected_graduation_date
   return effective ? effective.slice(0, 4) : form.grad_year
 })
+const expectedGraduationMonth = computed({
+  get: () => form.expected_graduation_date.slice(0, 7),
+  set: value => {
+    const preservedDay = form.expected_graduation_date.slice(7) || '-01'
+    form.expected_graduation_date = value ? `${value}${preservedDay}` : ''
+  },
+})
 const graduationSummary = computed(() => {
   if (form.graduation_status === 'graduated' && form.actual_graduation_date) return `实际于 ${form.actual_graduation_date} 毕业，当前按 ${cohortYear.value} 届匹配`
-  if (form.graduation_status === 'studying' && form.expected_graduation_date) return `预计于 ${form.expected_graduation_date} 毕业，当前按 ${cohortYear.value} 届匹配`
+  if (form.graduation_status === 'studying' && expectedGraduationMonth.value) return `预计 ${expectedGraduationMonth.value.replace('-', ' 年 ')} 月毕业，当前按 ${cohortYear.value} 届匹配`
   return '暂未填写毕业日期，相关资格匹配保持未知'
 })
 const requiredFacts = computed(() => [cohortYear.value, form.degree, form.school_ug, form.major_ug, form.school_grad, form.major_grad,
@@ -103,7 +110,7 @@ const completion = computed(() => Math.round(completed.value / requiredFacts.val
 const profile = computed(() => profileQuery.data.value?.profile)
 const insights = computed(() => profileQuery.data.value?.insights)
 const displayedCompletion = computed(() => insights.value?.completion ?? completion.value)
-const readinessLabel = computed(() => ({ ready: '可以精细匹配', improvable: '可用，仍可加强', insufficient: '信息不足' }[insights.value?.readiness || 'insufficient']))
+const readinessLabel = computed(() => ({ ready: '已可开始推荐', improvable: '已可开始推荐，补充届别或目标可提升精度', exploring: '可先进行低置信度探索', insufficient: '补充学校和专业后可开始推荐' }[insights.value?.readiness || 'insufficient']))
 const updatedAt = computed(() => profile.value?.updated_at ? profile.value.updated_at.replace('T', ' ').slice(0, 16) : '尚未保存')
 const analysisStatus = computed(() => profileQuery.data.value?.analysisStatus)
 let analysisTimer: number | undefined
@@ -132,8 +139,8 @@ const focusField = (field: string) => {
     <ErrorState v-else-if="profileQuery.isError.value" :error="profileQuery.error.value" @retry="profileQuery.refetch()" />
     <div v-else class="profile-layout">
       <aside class="profile-summary">
-        <div class="completion-head"><span>决策画像成熟度</span><strong>{{ displayedCompletion }}%</strong></div>
-        <div class="progress" aria-label="决策画像成熟度"><i :style="{ width: `${displayedCompletion}%` }" /></div>
+        <div class="completion-head"><span>AI 对你的了解程度</span><strong>{{ displayedCompletion }}%</strong></div>
+        <div class="progress" aria-label="AI 对你的了解程度"><i :style="{ width: `${displayedCompletion}%` }" /></div>
         <div :class="['readiness', insights?.readiness || 'insufficient']"><i />{{ readinessLabel }}</div>
         <p>{{ insights?.headline || '继续补充经历与目标，系统会形成你的求职决策画像。' }}</p>
         <RouterLink class="summary-recommend" to="/jobs-next/recommendations"><MessageCircle :size="16" />{{ isVip ? '用 AI 对话调整画像' : '了解 VIP 智能分析' }}</RouterLink>
@@ -200,7 +207,7 @@ const focusField = (field: string) => {
           <div class="form-grid">
             <label>当前毕业状态<select v-model="form.graduation_status" data-profile-field="graduation_status" class="field"><option value="unknown">暂未填写</option><option value="studying">目前在读</option><option value="graduated">已经毕业</option></select></label>
             <label v-if="form.graduation_status === 'graduated'">实际毕业日期<input v-model="form.actual_graduation_date" data-profile-field="actual_graduation_date" class="field" type="date"></label>
-            <label v-if="form.graduation_status === 'studying'">预计毕业日期<input v-model="form.expected_graduation_date" data-profile-field="expected_graduation_date" class="field" type="date"></label>
+            <label v-if="form.graduation_status === 'studying'">预计毕业月份<input v-model="expectedGraduationMonth" data-profile-field="expected_graduation_date" class="field" type="month"></label>
             <label v-if="form.graduation_status === 'graduated'">原预计毕业日期（可选）<input v-model="form.expected_graduation_date" class="field" type="date"></label>
             <div class="cohort-result"><GraduationCap :size="18" /><span><strong>{{ cohortYear ? `${cohortYear} 届` : '届别未知' }}</strong><small>{{ graduationSummary }}</small></span></div>
             <label>最高学历<select v-model="form.degree" class="field"><option value="">请选择</option><option>本科</option><option>硕士</option><option>博士</option></select></label>

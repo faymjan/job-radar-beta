@@ -38,7 +38,8 @@ def main():
         store.upsert_profile(uid, {
             "grad_year": 2027,
             "degree": "硕士",
-            "major_ug": "信息管理",
+            "school_ug": "北京交通大学", "major_ug": "信息管理",
+            "school_grad": "KTH",
             "major_grad": "人工智能",
             "experiences": ["AI 产品需求分析", "海外用户研究"],
             "languages": {"英语": "雅思 7.0"},
@@ -154,9 +155,8 @@ def main():
               and all(skill in [item["name"] for item in enriched_match.get("knowledge_plan") or []]
                       for skill in ("英语", "沟通表达", "数据分析", "逻辑分析", "PPT", "Excel", "时间管理")),
               "官网补全后的英文 JD 真正进入 VIP 置信度和中文知识清单")
-        check("销售管培生" not in positions and "会计" not in positions
-              and not any("产品工程师" in position for position in positions),
-              "画像排除岗位、低相关岗位和相邻但不同的岗位族不会混入 VIP 精选")
+        check("销售管培生" not in positions and "会计" not in positions,
+              "只有画像明确排除的岗位会从 VIP 推荐中过滤")
         top_match = ranked[0]["match"]
         check(bool(top_match.get("decision_summary")) and len(top_match.get("next_actions") or []) >= 1,
               "VIP 结果不仅给分，还返回岗位决策结论和行动顺序")

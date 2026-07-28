@@ -229,7 +229,7 @@ DEEPSEEK_MODEL_QUALITY = os.environ.get("DEEPSEEK_MODEL_QUALITY", "deepseek-v4-p
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", DEEPSEEK_MODEL_FAST)
 
 # 评分模型版本(变更触发全量重评)
-MODEL_VERSION = "score-v4.3-profile-decision"
+MODEL_VERSION = "score-v4.4-exploration-readiness"
 
 # 测试模式(仅单元测试/本地闭环验证时置 1)。生产环境必须为 0/未设置,
 # 此时服务端拒绝任何携带 demo 标记的快照数据进入生产库(验收 #六)。
