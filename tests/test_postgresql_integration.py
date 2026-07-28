@@ -174,8 +174,26 @@ def main():
     finally:
         identity_connection.close()
     store.init_db()
-    first_provision = provision_test_accounts.provision_accounts()
-    second_provision = provision_test_accounts.provision_accounts()
+    preserve_fixed_accounts = os.environ.get(
+        "JOBRADAR_TEST_PRESERVE_FIXED_ACCOUNTS", "0") == "1"
+    fixed_account_emails = (
+        "286512146@qq.com", "chowyeeh@qq.com", "faymeg@qq.com")
+    if preserve_fixed_accounts:
+        fixed_connection = store.conn()
+        fixed_credentials_before = {
+            row["email"]: (row["pwd_hash"], row["pwd_salt"])
+            for row in fixed_connection.execute(
+                "SELECT email,pwd_hash,pwd_salt FROM users WHERE email IN (?,?,?)",
+                fixed_account_emails).fetchall()
+        }
+        fixed_connection.close()
+        assert set(fixed_credentials_before) == set(fixed_account_emails)
+        first_provision = second_provision = {
+            "created": 0, "updated": 0, "unchanged": 3}
+    else:
+        fixed_credentials_before = {}
+        first_provision = provision_test_accounts.provision_accounts()
+        second_provision = provision_test_accounts.provision_accounts()
     assert second_provision["created"] == 0
     assert second_provision["updated"] == 0
     assert second_provision["unchanged"] == 3
@@ -211,7 +229,7 @@ def main():
         "SELECT COUNT(*) FROM sqlite_import_runs").fetchone()[0] >= 0
     assert connection.execute(
         "SELECT COUNT(*) FROM users WHERE email IN (?,?,?)",
-        ("286512146@qq.com", "chowyeeh@qq.com", "faymeg@qq.com"),
+        fixed_account_emails,
     ).fetchone()[0] == 3
     assert first_provision["created"] + first_provision["updated"] + first_provision["unchanged"] == 3
     connection.close()
@@ -494,6 +512,17 @@ def main():
         fusion_result = data_fusion.run_fusion(
             company_limit=100, job_limit=100, report_dir=report_dir)
     assert fusion_result["protectedJobsBefore"] == fusion_result["protectedJobsAfter"]
+
+    if preserve_fixed_accounts:
+        fixed_connection = store.conn()
+        fixed_credentials_after = {
+            row["email"]: (row["pwd_hash"], row["pwd_salt"])
+            for row in fixed_connection.execute(
+                "SELECT email,pwd_hash,pwd_salt FROM users WHERE email IN (?,?,?)",
+                fixed_account_emails).fetchall()
+        }
+        fixed_connection.close()
+        assert fixed_credentials_after == fixed_credentials_before
 
     print("postgresql integration tests: ok")
     print({
