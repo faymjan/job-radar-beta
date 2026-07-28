@@ -91,7 +91,7 @@ describe('router', () => {
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/sources')
     await router.push('/jobs-next/admin/company-governance')
     expect(router.currentRoute.value.path).toBe('/jobs-next/admin/company-governance')
-    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/account')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/admin/company-governance')
     session.role = 'user'
   })
 
