@@ -13,6 +13,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 TMP = tempfile.mkdtemp(prefix="jrb-recommendation-mode-api-")
+DB_PATH = os.path.join(TMP, "recommendation_mode_api_test.db")
 PORT = 38122
 BASE = f"http://127.0.0.1:{PORT}"
 os.environ.update({
@@ -20,6 +21,7 @@ os.environ.update({
     "SESSION_SECRET": "x" * 24, "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24, "SYNC_SECRET": "s" * 24,
     "JOBRADAR_DATA_DIR": TMP, "JOBRADAR_PORT": str(PORT),
+    "SQLITE_DATABASE_PATH": DB_PATH,
     "JOBRADAR_BIND": "127.0.0.1", "SECURE_COOKIE": "0",
     "JOBRADAR_ENVIRONMENT": "development",
     "JOBRADAR_RECONCILE_MODE": "0",
@@ -89,8 +91,69 @@ def main():
         cookie = headers.get("Set-Cookie", "").split(";", 1)[0]
         csrf = login["csrf_token"]
 
+        confirmed_preferences = {
+            "communication_preference": "高频沟通",
+            "work_style_preference": "跨部门协调",
+            "value_priorities": ["成长", "收入", "自由", "稳定"],
+            "risk_appetite": "平衡",
+        }
+        status, payload, _ = request("PUT", "/api/v2/profile",
+                                     confirmed_preferences, cookie, csrf)
+        assert status == 200 and all(
+            payload["profile"].get(key) == value
+            for key, value in confirmed_preferences.items()), payload
+
+        status, payload, _ = request("PUT", "/api/v2/profile",
+                                     {"risk_appetite": "随缘"}, cookie, csrf)
+        assert status == 400 and payload["error"]["code"] == "invalid_profile_preference"
+        status, payload, _ = request("PUT", "/api/v2/profile", {
+            "value_priorities": ["成长", "成长", "自由", "稳定"],
+        }, cookie, csrf)
+        assert status == 400 and payload["error"]["code"] == "invalid_value_priorities"
+
+        status, payload, _ = request("PUT", "/api/v2/profile", {
+            "communication_preference": None,
+            "work_style_preference": None,
+            "value_priorities": None,
+            "risk_appetite": None,
+        }, cookie, csrf)
+        assert status == 200 and all(
+            payload["profile"].get(key) is None for key in confirmed_preferences)
+
+        status, proposal, _ = request("POST", "/api/v2/recommendation-chat", {
+            "message": "我喜欢高频沟通和跨部门协调，价值排序成长>收入>自由>稳定，风险平衡偏进取",
+        }, cookie, csrf)
+        assert status == 200 and proposal["confirmationRequired"] is True
+        assert proposal["proposal"]["profilePatch"]["risk_appetite"] == "进取"
+        assert all(item["source"] == "ai_inferred" and item["requiresConfirmation"]
+                   for item in proposal["proposal"]["changes"])
+        status, profile_before_confirmation, _ = request(
+            "GET", "/api/v2/profile", cookie=cookie)
+        assert status == 200 and all(
+            profile_before_confirmation["profile"].get(key) is None
+            for key in confirmed_preferences)
+
         status, payload, _ = request("GET", "/api/v2/notification-candidates", cookie=cookie)
         assert status == 200 and payload["items"] == [] and payload["strategyConfirmed"] is False
+        assert "进取" not in json.dumps(payload, ensure_ascii=False)
+
+        status, payload, _ = request("POST", "/api/v2/recommendation-chat",
+                                     {"action": "confirm"}, cookie, csrf)
+        assert status == 200 and payload["confirmed"] is True
+        status, confirmed_profile, _ = request("GET", "/api/v2/profile", cookie=cookie)
+        assert status == 200 and confirmed_profile["profile"]["risk_appetite"] == "进取"
+        assert confirmed_profile["profile"]["communication_preference"] == "高频沟通"
+        assert confirmed_profile["profile"]["work_style_preference"] == "跨部门协调"
+        assert confirmed_profile["profile"]["value_priorities"] == ["成长", "收入", "自由", "稳定"]
+
+        status, _, _ = request("POST", "/api/v2/recommendation-chat",
+                               {"message": "风险偏好保守"}, cookie, csrf)
+        assert status == 200
+        status, payload, _ = request("POST", "/api/v2/recommendation-chat",
+                                     {"action": "reject"}, cookie, csrf)
+        assert status == 200 and payload["confirmed"] is False
+        status, rejected_profile, _ = request("GET", "/api/v2/profile", cookie=cookie)
+        assert status == 200 and rejected_profile["profile"]["risk_appetite"] == "进取"
 
         status, payload, _ = request("PUT", "/api/v2/recommendation-mode",
                                      {"mode": "AI_DISCOVERY"}, cookie, csrf)

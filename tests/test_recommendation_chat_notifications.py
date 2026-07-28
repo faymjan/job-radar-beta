@@ -9,6 +9,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "app")
 TMP = tempfile.mkdtemp(prefix="jrb_recommendation_alerts_")
+DB_PATH = os.path.join(TMP, "recommendation_alerts_test.db")
 os.environ.update({
     "DATABASE_BACKEND": "sqlite",
     "DATABASE_URL": "",
@@ -17,6 +18,7 @@ os.environ.update({
     "CSRF_SECRET": "z" * 24,
     "SYNC_SECRET": "s" * 24,
     "JOBRADAR_DATA_DIR": TMP,
+    "SQLITE_DATABASE_PATH": DB_PATH,
 })
 sys.path.insert(0, APP)
 

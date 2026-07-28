@@ -8,8 +8,10 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="jrb-recommendation-discovery-")
+DB_PATH = os.path.join(TMP, "recommendation_discovery_test.db")
 os.environ.update({
     "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "", "JOBRADAR_DATA_DIR": TMP,
+    "SQLITE_DATABASE_PATH": DB_PATH,
     "SESSION_SECRET": "x" * 24, "SIGN_SECRET": "y" * 24,
     "CSRF_SECRET": "z" * 24, "SYNC_SECRET": "s" * 24,
 })
@@ -72,8 +74,12 @@ def main():
         check(len(labels) >= 4 and ranked[0]["match"]["career_direction"] != ranked[1]["match"]["career_direction"],
               "真实岗位按多个探索方向交替排序")
         check(all(set(item["match"]["decision_dimensions"]) == {
-            "careerSuitability", "userIntent", "feasibility", "jobMatch", "informationConfidence"}
+            "careerSuitability", "userIntent", "feasibility", "jobMatch", "confidence"}
             for item in ranked), "每个岗位输出五个可解释维度")
+        directions = scoring.build_career_exploration(profile, ranked)
+        check(3 <= len(directions) <= 6
+              and [item["priority"] for item in directions] == list(range(1, len(directions) + 1)),
+              "职业探索方向限制为 3—6 个并输出明确优先级")
         check(store.get_profile(uid)["intent_positions"] == [], "探索方向没有写入正式意向岗位")
 
         no_date_uid = store.create_user("no-date@example.test", "缺日期测试", password_hash, salt,

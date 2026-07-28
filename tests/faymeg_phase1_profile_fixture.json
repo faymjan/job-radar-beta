@@ -1,0 +1,43 @@
+{
+  "email": "faymeg@qq.com",
+  "profileSource": "user-confirmed regression snapshot from phase-one acceptance request",
+  "profile": {
+    "grad_year": 2027,
+    "graduation_status": "CURRENT_STUDENT",
+    "degree": "硕士",
+    "school_ug": "本科院校（现有画像未在本轮复述）",
+    "major_ug": "计算机科学与技术",
+    "school_grad": "南京农业大学",
+    "major_grad": "农业工程与信息技术",
+    "experiences": [
+      "JobRadar 项目：面向真实招聘信息的采集、质量治理、推荐与求职工作流",
+      "水稻智慧种植智能体项目：结合农业场景、智能体与信息技术解决实际问题"
+    ],
+    "languages": {
+      "英语": "当前较弱，属于现实限制和提升项"
+    },
+    "intent_positions": [],
+    "intent_industries": [],
+    "intent_cities": [],
+    "accept_sales": null,
+    "accept_travel": 1,
+    "accept_onsite": 1,
+    "accept_shift": null,
+    "excluded_positions": [
+      "长期重复机械劳动",
+      "恶劣户外环境"
+    ],
+    "career_direction": "人与技术结合、国际化机会",
+    "self_intro": "硕士在读，2027 届；计算机本科与农业工程信息技术硕士背景。偏好高成长、高收入、较高自由度和国际化机会，接受频繁出差与海外机会；不偏好长期重复机械劳动和恶劣户外环境。英语当前较弱，需要持续提升。",
+    "communication_preference": null,
+    "work_style_preference": null,
+    "value_priorities": [
+      "成长",
+      "收入",
+      "自由",
+      "稳定"
+    ],
+    "risk_appetite": null
+  },
+  "pendingCandidateText": "风险偏好平衡偏进取"
+}
