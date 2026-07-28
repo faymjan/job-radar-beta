@@ -1864,7 +1864,16 @@ REQUIRED_PROFILE_FIELDS = [
     "work_experience_months","current_employment_status",
     "accepts_internship","accepts_public_sector","accepts_enterprise_roles",
     "accepts_fixed_term_programs",
+    "communication_preference","work_style_preference","value_priorities",
+    "risk_appetite",
 ]
+
+PROFILE_PREFERENCE_OPTIONS = {
+    "communication_preference": {"高频沟通", "适度沟通", "偏独立"},
+    "work_style_preference": {"独立推进", "团队协作", "跨部门协调", "混合"},
+    "risk_appetite": {"保守", "平衡", "进取"},
+}
+PROFILE_VALUE_PRIORITIES = ("收入", "成长", "自由", "稳定")
 
 PROFILE_GRADUATION_STATUSES = {
     "studying": "CURRENT_STUDENT",
@@ -1883,6 +1892,40 @@ class ProfileValidationError(ValueError):
         self.code = code
         self.message = message
         self.field = field
+
+
+def normalize_profile_preferences(fields, current=None):
+    """Validate confirmed phase-one preferences without inventing defaults."""
+    result = dict(fields or {})
+    for field, options in PROFILE_PREFERENCE_OPTIONS.items():
+        if field not in result:
+            continue
+        value = result.get(field)
+        if value is None or not str(value).strip():
+            result[field] = None
+            continue
+        value = str(value).strip()
+        if value not in options:
+            raise ProfileValidationError(
+                "invalid_profile_preference", f"{field} 的选项无效", field)
+        result[field] = value
+    if "value_priorities" in result:
+        values = result.get("value_priorities")
+        if values is None or values == "":
+            result["value_priorities"] = None
+        else:
+            if isinstance(values, str):
+                values = [item.strip() for item in re.split(r"[,，、/]+", values) if item.strip()]
+            elif isinstance(values, (list, tuple)):
+                values = [str(item).strip() for item in values]
+            if (not isinstance(values, (list, tuple)) or len(values) != 4
+                    or len(set(values)) != 4 or set(values) != set(PROFILE_VALUE_PRIORITIES)):
+                raise ProfileValidationError(
+                    "invalid_value_priorities",
+                    "价值优先级必须完整排序收入、成长、自由、稳定，且不能重复",
+                    "value_priorities")
+            result["value_priorities"] = list(values)
+    return result
 
 
 def _profile_date(value, field):
@@ -2030,6 +2073,7 @@ def upsert_profile(uid, fields):
         fields = dict(fields)
         fields["languages"] = extract_languages_from_text(fields["self_intro"])
     cur = c.execute("SELECT * FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
+    fields = normalize_profile_preferences(fields, current=dict(cur) if cur else None)
     fields = normalize_profile_graduation(
         fields, current=dict(cur) if cur else None, strict=False)
     if cur is None:
@@ -2076,6 +2120,7 @@ def get_profile(uid):
             d[key] = value.date().isoformat() if isinstance(value, datetime.datetime) else value.isoformat()
     for jk in ("experiences","languages","intent_positions","intent_industries","intent_cities","excluded_positions"):
         d[jk] = json.loads(d[jk] or "[]")
+    d["value_priorities"] = json.loads(d.get("value_priorities") or "null")
     d["pref_weights"] = json.loads(d["pref_weights"] or "{}")
     return d
 
@@ -3345,10 +3390,16 @@ def profile_to_scoring(uid):
         "intent_positions": p["intent_positions"], "intent_industries": p["intent_industries"],
         "intent_cities": p["intent_cities"], "salary_floor": p["salary_floor"],
         "tech_tolerance": p["tech_tolerance"],
-        "accept_sales": p["accept_sales"], "accept_travel": p["accept_travel"],
-        "accept_onsite": p["accept_onsite"], "accept_shift": p["accept_shift"],
+        "accept_sales": None if p["accept_sales"] is None else bool(p["accept_sales"]),
+        "accept_travel": None if p["accept_travel"] is None else bool(p["accept_travel"]),
+        "accept_onsite": None if p["accept_onsite"] is None else bool(p["accept_onsite"]),
+        "accept_shift": None if p["accept_shift"] is None else bool(p["accept_shift"]),
         "excluded_positions": p["excluded_positions"], "career_direction": p["career_direction"],
         "self_intro": p["self_intro"],
+        "communication_preference": p.get("communication_preference"),
+        "work_style_preference": p.get("work_style_preference"),
+        "value_priorities": p.get("value_priorities"),
+        "risk_appetite": p.get("risk_appetite"),
         "weights": p["pref_weights"] or {},
     }
 

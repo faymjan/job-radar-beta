@@ -19,6 +19,8 @@ ALLOWED_KEYS = {
     "salary_hint", "salary_floor", "travel_willing", "overseas_willing",
     "outdoor_willing", "growth_priority", "income_priority", "languages", "degree",
     "graduation_status", "actual_graduation_date", "expected_graduation_date",
+    "communication_preference", "work_style_preference", "value_priorities",
+    "risk_appetite",
 }
 LIST_KEYS = {"positions", "companies", "locations", "industries", "company_natures",
              "exclude_positions", "exclude_company_natures", "exclude_keywords", "skills"}
@@ -67,6 +69,18 @@ def validate(payload):
         elif key in ("salary_hint", "degree", "graduation_status",
                      "actual_graduation_date", "expected_graduation_date") and value:
             result[key] = str(value)[:40]
+        elif key in ("communication_preference", "work_style_preference", "risk_appetite"):
+            allowed = {
+                "communication_preference": {"高频沟通", "适度沟通", "偏独立"},
+                "work_style_preference": {"独立推进", "团队协作", "跨部门协调", "混合"},
+                "risk_appetite": {"保守", "平衡", "进取"},
+            }[key]
+            if str(value or "").strip() in allowed:
+                result[key] = str(value).strip()
+        elif key == "value_priorities" and isinstance(value, list):
+            values = [str(item).strip() for item in value]
+            if len(values) == 4 and len(set(values)) == 4 and set(values) == {"收入", "成长", "自由", "稳定"}:
+                result[key] = values
         elif key == "languages" and isinstance(value, dict):
             result[key] = {str(name)[:20]: str(level)[:80]
                            for name, level in list(value.items())[:8] if str(name).strip()}
@@ -84,6 +98,7 @@ def rule_parse(text):
         ("worklife_priority", True, r"少加班|不加班|工作生活平衡|生活平衡|wlb|轻松一些"),
         ("benefits_priority", True, r"福利|待遇好|年假|补贴|六险|公积金"),
         ("avoid_overtime", True, r"少加班|不加班|拒绝加班|加班少|不卷"),
+        ("avoid_overtime", False, r"接受(?:加班|高压|快节奏)|可以(?:加班|承受压力)"),
         ("remote_preference", True, r"远程|居家办公|混合办公"),
         ("travel_willing", False, r"不(?:能|愿|接受).{0,3}出差"),
         ("travel_willing", True, r"愿意出差|接受出差|可以出差"),
@@ -120,6 +135,46 @@ def rule_parse(text):
     language = re.search(r"(英语|日语|法语|德语|西班牙语)\s*(一般|熟练|流利|母语|基础)", text)
     if language:
         result["languages"] = {language.group(1): language.group(2) + "（用户自述）"}
+    communication_patterns = (
+        ("高频沟通", r"高频沟通|喜欢.{0,4}(?:沟通|交流)|人与技术结合"),
+        ("适度沟通", r"适度沟通|沟通.{0,3}适中"),
+        ("偏独立", r"偏独立|独立工作|减少沟通|不喜欢.{0,3}沟通"),
+    )
+    for value, pattern in communication_patterns:
+        if re.search(pattern, text, re.I):
+            result["communication_preference"] = value
+            break
+    work_style_patterns = (
+        ("混合", r"独立.{0,6}(?:团队|协作)|团队.{0,6}独立|混合工作方式"),
+        ("跨部门协调", r"跨部门|多方协调|协调资源"),
+        ("团队协作", r"团队协作|团队合作|喜欢团队"),
+        ("独立推进", r"独立推进|独立负责|独立完成"),
+    )
+    for value, pattern in work_style_patterns:
+        if re.search(pattern, text, re.I):
+            result["work_style_preference"] = value
+            break
+    ordered_values = re.search(
+        r"(?:价值|优先级|最看重|排序)[^。；;]{0,12}(收入|成长|自由|稳定)\s*[>＞、,，/]\s*"
+        r"(收入|成长|自由|稳定)\s*[>＞、,，/]\s*(收入|成长|自由|稳定)\s*[>＞、,，/]\s*"
+        r"(收入|成长|自由|稳定)", text)
+    if ordered_values and len(set(ordered_values.groups())) == 4:
+        result["value_priorities"] = list(ordered_values.groups())
+    elif (re.search(r"高成长|重视成长|成长优先", text)
+          and re.search(r"高收入|重视收入|收入优先", text)
+          and re.search(r"自由|灵活", text)):
+        growth_index = min((text.find(token) for token in ("高成长", "重视成长", "成长优先")
+                            if token in text), default=len(text))
+        income_index = min((text.find(token) for token in ("高收入", "重视收入", "收入优先")
+                            if token in text), default=len(text))
+        leading = ["成长", "收入"] if growth_index <= income_index else ["收入", "成长"]
+        result["value_priorities"] = leading + ["自由", "稳定"]
+    if re.search(r"平衡偏进取|稳中求进|可以承担.{0,4}风险", text):
+        result["risk_appetite"] = "进取"
+    elif re.search(r"风险偏好.{0,4}保守|不愿冒险|求稳", text):
+        result["risk_appetite"] = "保守"
+    elif re.search(r"风险偏好.{0,4}平衡|风险与机会.{0,4}平衡", text):
+        result["risk_appetite"] = "平衡"
     degree = re.search(r"(博士|硕士|本科|大专)(?:学历|毕业)?", text)
     if degree:
         result["degree"] = degree.group(1)
@@ -146,6 +201,9 @@ def _model_parse(text):
                 "worklife_priority,benefits_priority,avoid_overtime,remote_preference,salary_hint,salary_floor,"
                 "travel_willing,overseas_willing,outdoor_willing,growth_priority,income_priority,languages,degree,"
                 "graduation_status,actual_graduation_date,expected_graduation_date。数组只复制用户明确表达的词；布尔值必须有明确证据。"
+                "可选人格字段 communication_preference(高频沟通/适度沟通/偏独立),"
+                "work_style_preference(独立推进/团队协作/跨部门协调/混合),"
+                "value_priorities(收入/成长/自由/稳定的完整无重复排序),risk_appetite(保守/平衡/进取)。"
                 "不要推断敏感信息，不要输出解释。"
             )},
             {"role": "user", "content": str(text or "")[:3000]},
@@ -208,6 +266,10 @@ def parse(text, previous=None):
                "graduation_status": "graduation_status",
                "actual_graduation_date": "actual_graduation_date",
                "expected_graduation_date": "expected_graduation_date"}
+    mapping.update({"communication_preference": "communication_preference",
+                    "work_style_preference": "work_style_preference",
+                    "value_priorities": "value_priorities",
+                    "risk_appetite": "risk_appetite"})
     for source, target in mapping.items():
         if source in parsed:
             profile_patch[target] = parsed[source]
@@ -216,8 +278,16 @@ def parse(text, previous=None):
               "salary_floor": "月薪底线", "accept_travel": "出差意愿",
               "languages": "语言能力", "degree": "学历", "graduation_status": "毕业状态",
               "actual_graduation_date": "实际毕业日期", "expected_graduation_date": "预计毕业日期"}
+    labels.update({"communication_preference": "沟通偏好",
+                   "work_style_preference": "工作方式偏好",
+                   "value_priorities": "价值优先级",
+                   "risk_appetite": "风险偏好"})
     changes = [{"field": key, "label": labels.get(key, key), "value": value,
-                "source": "user_explicit", "confidence": 1.0, "requiresConfirmation": True}
+                "source": ("ai_inferred" if key in {"communication_preference", "work_style_preference",
+                                                      "value_priorities", "risk_appetite"} else "user_explicit"),
+                "confidence": (0.8 if key in {"communication_preference", "work_style_preference",
+                                               "value_priorities", "risk_appetite"} else 1.0),
+                "requiresConfirmation": True}
                for key, value in profile_patch.items()]
     assistant = ("我理解为：" + "、".join(signals[:8]) + "。") if signals else "我提取到了一些偏好，请先检查准备调整的字段。"
     assistant += " 请确认下面的调整；确认前不会覆盖画像或改变推荐。"

@@ -342,8 +342,10 @@ def _validated_profile_fields(payload, current=None):
     if forbidden.intersection(payload or {}):
         raise store.ProfileValidationError(
             "protected_profile_field", "画像接口不能修改账号角色、会员或权限")
+    preferences = store.normalize_profile_preferences(
+        dict(payload or {}), current=current)
     return store.normalize_profile_graduation(
-        dict(payload or {}), current=current, strict=True)
+        preferences, current=current, strict=True)
 
 def _send_html(h, html, code=200):
     body = html.encode("utf-8")
@@ -459,7 +461,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _norm_profile_fields(self, fields):
         """把画像表单字段规整为 DB 存储形态(列表/字典/布尔)。"""
-        for jk in ("intent_positions","intent_industries","intent_cities","excluded_positions"):
+        for jk in ("intent_positions","intent_industries","intent_cities","excluded_positions",
+                   "value_priorities"):
             v = fields.get(jk)
             if isinstance(v, str):
                 fields[jk] = [x.strip() for x in v.split(",") if x.strip()]
@@ -1082,7 +1085,11 @@ class Handler(BaseHTTPRequestHandler):
                     if hybrid_enabled:
                         job = hybrid_jobs.overlay_rows([job])[0][0]
                     profile = store.profile_to_scoring(uid) if is_vip else None
-                    target_match = scoring.score_vip_target(job, profile, store.get_primary_resume_text(uid)) if profile else None
+                    preferences = store.get_recommendation_preferences(uid).get("structured") or {}
+                    target_match = scoring.score_vip_target(
+                        job, profile, store.get_primary_resume_text(uid),
+                        preferences.get("recommendation_mode") or "HYBRID",
+                        confirmed_preferences=preferences) if profile else None
                     match = _match_public(target_match or store.get_user_match(uid, job_id)) if is_vip else None
                     app = store.get_application(uid, job_id)
                     return _send_json(self, 200, {"job":_job_public(job, include_internal=is_admin),"match":match,
@@ -1809,8 +1816,11 @@ class Handler(BaseHTTPRequestHandler):
                     profile_patch = proposal.get("profilePatch") or {}
                     if profile_patch:
                         try:
+                            current_profile = store.get_profile(uid)
+                            confirmed = store.normalize_profile_preferences(
+                                profile_patch, current=current_profile)
                             confirmed = store.normalize_profile_graduation(
-                                profile_patch, current=store.get_profile(uid), strict=True)
+                                confirmed, current=current_profile, strict=True)
                         except store.ProfileValidationError as exc:
                             return _send_json(self, 400, {"error":{"code":exc.code,
                                 "message":exc.message,"field":exc.field}})
