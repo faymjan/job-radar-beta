@@ -11,11 +11,13 @@ const summary = computed(() => displayStatusInfo(props.job))
 </script>
 
 <template>
-  <div v-if="summary" class="visibility-badges" aria-label="岗位信息状态">
-    <span :class="summary.tone">{{ summary.text }}</span>
+  <div v-if="summary || job.information_completeness != null || job.source_reliability" class="visibility-badges" aria-label="岗位信息状态">
+    <span v-if="summary" :class="summary.tone">{{ summary.text }}</span>
+    <span v-if="job.information_completeness != null" class="completeness">信息完整度 {{ job.information_completeness }}%</span>
+    <span v-if="job.source_reliability" class="source-reliability">{{ job.source_reliability === 'verified_source' ? '来源已核验' : '来源可追溯' }}</span>
   </div>
 </template>
 
 <style scoped>
-.visibility-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.visibility-badges span{display:inline-flex;min-height:22px;align-items:center;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:760;line-height:1.2}.needs-information{background:var(--orange-soft);color:var(--orange)}.qualification-unknown{background:var(--violet-soft);color:var(--violet)}.status-unknown{background:var(--surface-subtle);color:var(--text-secondary)}.closing-soon{background:var(--warning-soft,var(--orange-soft));color:var(--warning,var(--orange))}.expired{background:var(--danger-soft,var(--surface-subtle));color:var(--danger,var(--text-secondary))}.closed{background:var(--surface-subtle);color:var(--text-muted)}
+.visibility-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.visibility-badges span{display:inline-flex;min-height:22px;align-items:center;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:760;line-height:1.2}.needs-information{background:var(--orange-soft);color:var(--orange)}.qualification-unknown{background:var(--violet-soft);color:var(--violet)}.status-unknown{background:var(--surface-subtle);color:var(--text-secondary)}.closing-soon{background:var(--warning-soft,var(--orange-soft));color:var(--warning,var(--orange))}.expired{background:var(--danger-soft,var(--surface-subtle));color:var(--danger,var(--text-secondary))}.closed{background:var(--surface-subtle);color:var(--text-muted)}.completeness{background:var(--teal-soft);color:var(--teal)}.source-reliability{background:var(--primary-soft);color:var(--primary)}
 </style>

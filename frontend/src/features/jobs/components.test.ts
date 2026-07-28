@@ -59,7 +59,7 @@ describe('job components', () => {
       options: { industries: ['互联网'], companyNatures: ['央国企'], batches: ['秋招'], recruitmentTargets: [2027], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
       isVip: true,
     } })
-    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '招聘对象', '薪资关键词', '学历要求', '用工类型', '截止时间', '投递状态']) {
+    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '招聘对象', '求职阶段', '远程方式', '薪资信息', '学历要求', '经验要求', '用工类型', '更新时间', '截止时间', '投递状态']) {
       expect(wrapper.text()).toContain(label)
     }
     expect(wrapper.text()).not.toContain('多岗位合集')

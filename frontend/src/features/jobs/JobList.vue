@@ -14,13 +14,13 @@ const emit = defineEmits<{
 
 const deadline = (status?: string) => ({
   ROLLING: '长期有效',
-  UNKNOWN: '待确认',
+  UNKNOWN: '招聘截止时间未公开',
   OPEN: '开放中',
   CLOSING_SOON: '即将截止',
   DUE_TODAY: '今日截止',
   EXPIRED: '已截止',
   OFFICIAL_CLOSED: '已关闭',
-}[status || ''] || status || '待确认')
+}[status || ''] || status || '招聘截止时间未公开')
 
 const targetYears = (job: Job) => displayCohorts(job) || job.experience_text || ''
 const updateLabel = (job: Job) => (job.date_posted || job.last_change_at || '').slice(0, 10)

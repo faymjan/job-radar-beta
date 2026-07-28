@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { List, Table2, X } from 'lucide-vue-next'
+import { List, RotateCcw, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ApplicationStatus, Job, JobFilters, JobsResponse } from '../../types'
@@ -9,6 +9,7 @@ import { useUiStore } from '../../stores/ui'
 import GlobalSearch from './GlobalSearch.vue'
 import MobileFilterSheet from './MobileFilterSheet.vue'
 import ActiveFilterChips from './ActiveFilterChips.vue'
+import LocationMultiSelect from './LocationMultiSelect.vue'
 import SortSelect from './SortSelect.vue'
 import JobList from './JobList.vue'
 import JobBrowseList from './JobBrowseList.vue'
@@ -44,6 +45,10 @@ const filtersFromRoute = (): JobFilters => ({
   salary: String(route.query.salary || ''),
   education: String(route.query.education || ''),
   employment_type: String(route.query.employment_type || ''),
+  experience: String(route.query.experience || ''),
+  remote: String(route.query.remote || ''),
+  audience: String(route.query.audience || ''),
+  updated: String(route.query.updated || ''),
   deadline_status: String(route.query.deadline_status || ''),
   app_status: String(route.query.app_status || ''),
   scope: 'opportunities',
@@ -63,7 +68,7 @@ const keyword = computed({
   get: () => filters.value.keyword || '',
   set: value => { navigate({ ...filters.value, keyword: value, page: 1 }, false) },
 })
-const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','deadline_status','app_status']
+const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','experience','remote','audience','updated','deadline_status','app_status','source']
   .filter(key => filters.value[key as keyof JobFilters]).length)
 const selectedId = computed(() => filters.value.selected || '')
 const clean = (value: JobFilters) => Object.fromEntries(
@@ -184,6 +189,7 @@ const saveNote = async (note: string) => {
   ui.toast('备注已保存')
 }
 const setFilters = (value: JobFilters) => { navigate({ ...value, page: 1 }) }
+const setQuickFilter = (key: keyof JobFilters, value: string) => navigate({ ...filters.value, [key]: value, page: 1 })
 const remove = (key: keyof JobFilters) => { navigate({ ...filters.value, [key]: '', page: 1 }) }
 const clear = () => { navigate(clearFilters(filters.value)) }
 const onPage = (page: number) => {
@@ -241,6 +247,16 @@ onBeforeUnmount(() => {
       <h1 class="sr-only">岗位库</h1>
       <GlobalSearch v-model="keyword" :active-count="activeFilterCount" @filter="ui.filterOpen = true" />
     </header>
+
+    <section class="quick-filters" aria-label="岗位快捷筛选">
+      <LocationMultiSelect class="quick-location" :model-value="filters.location" @update:model-value="setQuickFilter('location', $event)" />
+      <label>岗位类别<select class="field" :value="filters.industry" @change="setQuickFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
+      <label>求职阶段<select class="field" :value="filters.audience" @change="setQuickFilter('audience', ($event.target as HTMLSelectElement).value)"><option value="">不限阶段</option><option value="student">在校生</option><option value="fresh">应届生</option><option value="previous">往届生</option></select></label>
+      <label>更新时间<select class="field" :value="filters.updated" @change="setQuickFilter('updated', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="1">24 小时内</option><option value="7">7 天内</option><option value="30">30 天内</option></select></label>
+      <label class="remote-toggle"><input type="checkbox" :checked="filters.remote === 'true'" @change="setQuickFilter('remote', ($event.target as HTMLInputElement).checked ? 'true' : '')">远程</label>
+      <button type="button" class="more-filters" @click="ui.filterOpen = true"><SlidersHorizontal :size="16" />更多筛选</button>
+      <button type="button" class="reset-filters" :disabled="!activeFilterCount" @click="clear"><RotateCcw :size="16" /><span>重置</span></button>
+    </section>
 
     <div class="workspace">
       <section id="job-results" class="results" :aria-busy="jobsQuery.isFetching.value">
@@ -359,6 +375,13 @@ onBeforeUnmount(() => {
 .page { max-width: 1520px; margin: auto; padding: 10px 24px 24px; }
 .command-bar { min-height: 54px; margin-bottom: 8px; }
 .command-bar :deep(.search) { width: 100%; }
+.quick-filters { position: sticky; z-index: 18; top: 67px; display: grid; grid-template-columns: minmax(330px, 1.4fr) minmax(140px, .7fr) minmax(120px, .55fr) minmax(105px, .5fr) auto auto 44px; gap: 7px; align-items: end; margin-bottom: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow-sm); backdrop-filter: blur(12px); }
+.quick-filters>label:not(.remote-toggle) { display: grid; gap: 4px; color: var(--text-muted); font-size: 9px; }
+.quick-filters .field { height: 42px; padding: 0 8px; }
+.remote-toggle { min-height: 42px; display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 10px; font-weight: 750; }
+.remote-toggle input { width: 17px; height: 17px; accent-color: var(--primary); }
+.more-filters,.reset-filters { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-size: 10px; font-weight: 780; white-space: nowrap; }
+.reset-filters { width: 42px; padding: 0; color: var(--text-muted); }.reset-filters span{display:none}.reset-filters:disabled{opacity:.45}
 .workspace { display: block; }
 .results { min-width: 0; }
 .browse-loading,.page-load-error{margin:7px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
@@ -402,4 +425,6 @@ onBeforeUnmount(() => {
   .view-toggle { display: none; }
   .drawer-layer { display: none; }
 }
+@media (max-width: 1100px) { .quick-filters { position: static; grid-template-columns: minmax(300px,1fr) repeat(3,minmax(105px,.4fr)) auto auto; }.reset-filters{display:none} }
+@media (max-width: 768px) { .quick-filters { grid-template-columns:1fr 1fr; padding:8px; }.quick-location{grid-column:1/-1}.quick-filters>label:not(.remote-toggle):nth-of-type(n+3){display:none}.more-filters{grid-column:auto}.reset-filters{display:inline-flex;width:auto;padding:0 9px}.reset-filters span{display:inline}.remote-toggle{justify-content:center} }
 </style>

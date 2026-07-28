@@ -35,7 +35,7 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
         </label>
         <label>截止状态
           <select class="field" :value="modelValue.deadline_status" @change="set('deadline_status', ($event.target as HTMLSelectElement).value)">
-            <option value="">全部状态</option><option value="OPEN">开放中</option><option value="CLOSING_SOON">即将截止</option><option value="DUE_TODAY">今日截止</option><option value="ROLLING">长期有效</option><option value="UNKNOWN">待确认</option>
+            <option value="">全部状态</option><option value="OPEN">开放中</option><option value="CLOSING_SOON">即将截止</option><option value="DUE_TODAY">今日截止</option><option value="ROLLING">长期有效</option><option value="UNKNOWN">截止时间未公开</option>
           </select>
         </label>
         <label class="wide">投递进度
