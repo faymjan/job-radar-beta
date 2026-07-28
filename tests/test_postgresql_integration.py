@@ -50,6 +50,7 @@ import company_public_quality
 import config
 import graduate_eligibility
 import hybrid_jobs
+import opening_normalization
 import provision_test_accounts
 import scoring
 import store
@@ -102,6 +103,34 @@ def insert_raw_and_fusion(connection, job_id, canonical_id, employer_id,
         (source_record_id, raw_id, ident("fusion_source"), canonical_id,
          title, hashlib.sha256(title.encode()).hexdigest(), match_type,
          0.99 if match_type == "EXACT_MATCH" else 0.65, "{}", now, now),
+    )
+
+
+def insert_confirmed_duplicate_membership(connection, job, canonical_id):
+    now = store.now_iso()
+    source_id = job["sources"][0]
+    batch_id = job["_import_batch_id"]
+    row_number = job["_source_row_number"]
+    raw_id = ident("raw_confirmed_duplicate")
+    source_record_id = ident("fsr_confirmed_duplicate")
+    content_hash = hashlib.sha256(raw_id.encode()).hexdigest()
+    connection.execute(
+        """INSERT INTO raw_job_source_record(
+             raw_record_id,source_id,batch_id,row_number,raw_company_name,
+             raw_job_title,raw_payload,import_time,content_hash)
+           VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(raw_record_id) DO NOTHING""",
+        (raw_id, source_id, batch_id, row_number, job["company"],
+         job["position"], "{}", now, content_hash),
+    )
+    connection.execute(
+        """INSERT INTO fusion_source_job_record(
+             source_record_id,raw_record_id,source_id,canonical_job_id,
+             raw_title,content_hash,match_type,match_confidence,
+             match_evidence,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,'EXACT_MATCH',0.99,'{}',?,?)
+           ON CONFLICT(source_record_id) DO NOTHING""",
+        (source_record_id, raw_id, source_id, canonical_id,
+         job["position"], content_hash, now, now),
     )
 
 
@@ -235,6 +264,16 @@ def main():
         company_connection, execute=True, now=store.now_iso())
     company_connection.close()
 
+    expected_openings = {}
+    for parent_id, job in ((complete_id, complete), (incomplete_id, incomplete)):
+        store.generate_opening_candidates(parent_job_id=parent_id)
+        opening_id = opening_normalization.opening_id(
+            parent_id, opening_normalization.normalize_position(job["position"]))
+        review_status, opening = store.review_opening(
+            opening_id, user_a, "verified")
+        assert review_status == "ok" and opening["review_status"] == "verified"
+        expected_openings[parent_id] = opening_id
+
     store.upsert_profile(user_a, {
         "grad_year": 2027,
         "degree": "硕士",
@@ -244,15 +283,27 @@ def main():
     scoring.rescore_user(user_a)
     matched_targets = {
         row["job_id"] for row in store.search_matches(
-            user_a, filters={"tab": "all"}, page=1, page_size=20,
+            user_a, filters={"tab": "all", "company": TOKEN}, page=1, page_size=20,
             hybrid=True)[0]
     }
     legacy_targets = {
         row["job_id"] for row in store.get_user_matches(
             user_a, tab="all", page_size=20, hybrid=True)
     }
-    assert {complete_id, incomplete_id}.issubset(matched_targets)
-    assert {complete_id, incomplete_id}.issubset(legacy_targets)
+    expected_opening_ids = set(expected_openings.values())
+    split_parent_ids = set(expected_openings)
+    assert expected_opening_ids.issubset(matched_targets)
+    assert expected_opening_ids.issubset(legacy_targets)
+    assert all(opening_id.startswith("op_") for opening_id in expected_opening_ids)
+    assert split_parent_ids.isdisjoint(matched_targets)
+    assert split_parent_ids.isdisjoint(legacy_targets)
+    for parent_id, opening_id in expected_openings.items():
+        target = store.get_opening_target(opening_id)
+        assert target and target["parent_job_id"] == parent_id
+        assert target["recommendation_target"] == "opening"
+        assert target["opening_quality"] == "verified"
+        assert store.is_public_opportunity_target(opening_id, hybrid=True)
+        assert not store.is_public_opportunity_target(parent_id, hybrid=True)
 
     source_connection = store.conn()
     assert source_connection.execute(
@@ -267,9 +318,11 @@ def main():
     assert legacy_total >= 2 and {complete_id, incomplete_id}.issubset(
         {row["job_id"] for row in legacy_rows})
     visible_rows, visible_total, _, _ = store.search_job_opportunities(
-        {"company": TOKEN}, 1, 20)
+        {"company": TOKEN}, 1, 20, hybrid=True)
     visible_ids = {row["job_id"] for row in visible_rows}
-    assert complete_id in visible_ids and incomplete_id in visible_ids
+    assert expected_opening_ids.issubset(visible_ids)
+    assert split_parent_ids.isdisjoint(visible_ids)
+    assert all(row["recommendation_target"] == "opening" for row in visible_rows)
     assert visible_total >= 2
 
     companies, company_total, _, _ = store.list_companies(
@@ -290,9 +343,9 @@ def main():
     connection.close()
     overlaid, metadata = hybrid_jobs.overlay_rows(visible_rows)
     by_id = {row["job_id"]: row for row in overlaid}
-    assert by_id[complete_id]["position"] == "规范化产品经理"
-    assert by_id[complete_id]["hybrid_source"] == "canonical_overlay"
-    assert by_id[incomplete_id]["hybrid_source"] == "legacy"
+    assert by_id[expected_openings[complete_id]]["position"] == "规范化产品经理"
+    assert by_id[expected_openings[complete_id]]["hybrid_source"] == "canonical_overlay"
+    assert by_id[expected_openings[incomplete_id]]["hybrid_source"] == "legacy"
     assert metadata["overlayCount"] >= 1
 
     manual_id = ident("manual")
@@ -317,9 +370,9 @@ def main():
         "jiebie_years": [],
     })
     assert unknown_result["audience_type"] == "UNCERTAIN"
-    assert incomplete_id in {
+    assert expected_openings[incomplete_id] in {
         row["job_id"] for row in store.search_job_opportunities(
-            {"company": TOKEN}, 1, 50)[0]
+            {"company": TOKEN}, 1, 50, hybrid=True)[0]
     }
 
     client_a = ident("client_a")
@@ -366,8 +419,11 @@ def main():
 
     concurrent_job_id = ident("concurrent_job")
     concurrent_job = dict(
-        base_job, job_id=concurrent_job_id, position="并发测试工程师",
-        sources=[source_id], source_record_key=ident("stable_record"))
+        base_job, job_id=concurrent_job_id,
+        company=f"{base_job['company']}重复记录", position="产品经理",
+        apply_url=f"https://example.test/{TOKEN}/duplicate",
+        sources=[source_id], source_record_key=ident("stable_record"),
+        _import_batch_id=ident("duplicate_batch"), _source_row_number=1)
     with ThreadPoolExecutor(max_workers=2) as executor:
         list(executor.map(
             lambda _: upsert_under_source_lock(source_id, concurrent_job), range(2)))
@@ -388,6 +444,18 @@ def main():
              WHERE source_id=? AND source_record_key=?""",
         (source_id, store.stable_source_record_key(source_id, concurrent_job)),
     ).fetchone()[0] == 1
+    insert_confirmed_duplicate_membership(
+        connection, concurrent_job, canonical_id)
+    connection.commit()
+    assert store.is_public_opportunity_target(concurrent_job_id, hybrid=False)
+    assert not store.is_public_opportunity_target(concurrent_job_id, hybrid=True)
+    hybrid_rows = store.search_job_opportunities(
+        {"company": TOKEN}, 1, 50, hybrid=True)[0]
+    assert concurrent_job_id not in {row["job_id"] for row in hybrid_rows}
+    store.add_application(user_a, concurrent_job_id, status="intended")
+    assert concurrent_job_id not in {
+        row["job_id"] for row in store.get_applications(user_a, hybrid=True)
+    }
 
     rollback_key = ident("rollback")
     try:
