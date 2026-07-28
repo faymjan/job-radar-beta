@@ -1,0 +1,24 @@
+登录后URL: http://127.0.0.1:5175/jobs-next
+=== 根路径 / ===
+最终URL: http://127.0.0.1:5175/jobs-next | 标题: 所向有信｜全网岗位工作台
+应用已挂载: true | 英文base提示: false | PASS
+文本预览: 向 岗位库 公司库 为我精选 VIP 求职画像 VIP 简历中心 VIP 个人中心 Acceptance Superadmin VIP 岗位库 搜索公司、岗位、行业或技能 筛选 16,656 个独立岗位 13,995 个由合集逐岗拆分 · 覆盖 3,084 家公司 另有 57 条明确招聘范围正在细分，仍可浏览 排序 信
+
+=== 岗位库 /jobs-next ===
+最终URL: http://127.0.0.1:5175/jobs-next | 标题: 所向有信｜全网岗位工作台
+应用已挂载: true | 英文base提示: false | PASS
+文本预览: 向 岗位库 公司库 为我精选 VIP 求职画像 VIP 简历中心 VIP 个人中心 Acceptance Superadmin VIP 岗位库 搜索公司、岗位、行业或技能 筛选 16,656 个独立岗位 13,995 个由合集逐岗拆分 · 覆盖 3,084 家公司 另有 57 条明确招聘范围正在细分，仍可浏览 排序 信
+
+=== 公司库 /jobs-next/companies ===
+最终URL: http://127.0.0.1:5175/jobs-next/companies | 标题: 所向有信｜全网岗位工作台
+应用已挂载: true | 英文base提示: false | PASS
+文本预览: 向 岗位库 公司库 为我精选 VIP 求职画像 VIP 简历中心 VIP 个人中心 Acceptance Superadmin VIP COMPANY RADAR 浏览全部用人单位 同一公司的岗位集中在一个主页，关注后持续查看新增、变更和临近截止岗位。 打开我的监控 3,084 家公开用人单位 搜索公司 全部公司 当前
+
+=== 治理后台 /jobs-next/admin/company-governance ===
+最终URL: http://127.0.0.1:5175/jobs-next/admin/company-governance | 标题: 所向有信｜全网岗位工作台
+应用已挂载: true | 英文base提示: false | PASS
+文本预览: 向 岗位库 公司库 为我精选 VIP 求职画像 VIP 简历中心 VIP 个人中心 Acceptance Superadmin VIP ADMIN · COMPANY GOVERNANCE 公司公开质量治理 全量 canonical 实体与普通公司目录严格分离；治理状态不会出现在求职者页面。 9,771 canonic
+
+Console错误数: 0
+页面异常数: 0
+结果: 全部 PASS

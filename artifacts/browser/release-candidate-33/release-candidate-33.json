@@ -1,7 +1,7 @@
 {
   "suite": "JobRadar equivalent 33-item release candidate acceptance",
-  "baseUrl": "http://127.0.0.1:38092",
-  "generatedAt": "2026-07-28T08:50:04.221Z",
+  "baseUrl": "http://127.0.0.1:38081",
+  "generatedAt": "2026-07-28T17:35:02.416Z",
   "total": 33,
   "passed": 33,
   "failed": 0,
@@ -12,76 +12,76 @@
       "name": "首页入口",
       "status": "PASS",
       "detail": "public entry is reachable",
-      "durationMs": 85
+      "durationMs": 123
     },
     {
       "number": 2,
       "name": "登录页",
       "status": "PASS",
       "detail": "",
-      "durationMs": 20
+      "durationMs": 25
     },
     {
       "number": 3,
       "name": "普通用户登录",
       "status": "PASS",
       "detail": "",
-      "durationMs": 219
+      "durationMs": 183
     },
     {
       "number": 4,
       "name": "VIP 登录",
       "status": "PASS",
       "detail": "",
-      "durationMs": 180
+      "durationMs": 153
     },
     {
       "number": 5,
       "name": "超管登录",
       "status": "PASS",
       "detail": "",
-      "durationMs": 220
+      "durationMs": 178
     },
     {
       "number": 6,
       "name": "错误密码",
       "status": "PASS",
       "detail": "",
-      "durationMs": 462
+      "durationMs": 444
     },
     {
       "number": 7,
       "name": "错误后正确密码",
       "status": "PASS",
       "detail": "",
-      "durationMs": 132
+      "durationMs": 112
     },
     {
       "number": 8,
       "name": "刷新保持登录",
       "status": "PASS",
       "detail": "",
-      "durationMs": 953
+      "durationMs": 1419
     },
     {
       "number": 9,
       "name": "退出会话失效",
       "status": "PASS",
       "detail": "",
-      "durationMs": 127
+      "durationMs": 133
     },
     {
       "number": 10,
       "name": "岗位列表",
       "status": "PASS",
       "detail": "",
-      "durationMs": 95
+      "durationMs": 441
     },
     {
       "number": 11,
       "name": "岗位 total",
       "status": "PASS",
-      "detail": "total=1112",
+      "detail": "total=16656",
       "durationMs": 5
     },
     {
@@ -89,133 +89,133 @@
       "name": "岗位关键词搜索",
       "status": "PASS",
       "detail": "",
-      "durationMs": 372
+      "durationMs": 391
     },
     {
       "number": 13,
       "name": "岗位地点多选",
       "status": "PASS",
       "detail": "",
-      "durationMs": 118
+      "durationMs": 117
     },
     {
       "number": 14,
       "name": "岗位筛选重置",
       "status": "PASS",
       "detail": "",
-      "durationMs": 46
+      "durationMs": 33
     },
     {
       "number": 15,
       "name": "岗位分页",
       "status": "PASS",
       "detail": "",
-      "durationMs": 57
+      "durationMs": 53
     },
     {
       "number": 16,
       "name": "岗位详情",
       "status": "PASS",
       "detail": "",
-      "durationMs": 185
+      "durationMs": 844
     },
     {
       "number": 17,
       "name": "岗位收藏",
       "status": "PASS",
       "detail": "",
-      "durationMs": 147
+      "durationMs": 218
     },
     {
       "number": 18,
       "name": "公司列表",
       "status": "PASS",
       "detail": "",
-      "durationMs": 822
+      "durationMs": 318
     },
     {
       "number": 19,
       "name": "公司 total",
       "status": "PASS",
       "detail": "",
-      "durationMs": 6
+      "durationMs": 2
     },
     {
       "number": 20,
       "name": "公司搜索",
       "status": "PASS",
       "detail": "",
-      "durationMs": 340
+      "durationMs": 311
     },
     {
       "number": 21,
       "name": "公司地点多选",
       "status": "PASS",
       "detail": "",
-      "durationMs": 115
+      "durationMs": 102
     },
     {
       "number": 22,
       "name": "公司筛选重置",
       "status": "PASS",
       "detail": "",
-      "durationMs": 37
+      "durationMs": 38
     },
     {
       "number": 23,
       "name": "公司详情",
       "status": "PASS",
       "detail": "",
-      "durationMs": 123
+      "durationMs": 814
     },
     {
       "number": 24,
       "name": "公司岗位",
       "status": "PASS",
       "detail": "",
-      "durationMs": 1
+      "durationMs": 4
     },
     {
       "number": 25,
       "name": "人物画像读取",
       "status": "PASS",
       "detail": "",
-      "durationMs": 38
+      "durationMs": 53
     },
     {
       "number": 26,
       "name": "毕业日期保存",
       "status": "PASS",
       "detail": "",
-      "durationMs": 2513
+      "durationMs": 38
     },
     {
       "number": 27,
       "name": "届别计算",
       "status": "PASS",
       "detail": "",
-      "durationMs": 564
+      "durationMs": 561
     },
     {
       "number": 28,
       "name": "AI 推荐入口",
       "status": "PASS",
       "detail": "",
-      "durationMs": 66
+      "durationMs": 500
     },
     {
       "number": 29,
       "name": "普通用户治理后台拒绝",
       "status": "PASS",
       "detail": "",
-      "durationMs": 293
+      "durationMs": 28
     },
     {
       "number": 30,
       "name": "VIP 治理后台拒绝",
       "status": "PASS",
       "detail": "",
-      "durationMs": 198
+      "durationMs": 33
     },
     {
       "number": 31,
@@ -229,7 +229,7 @@
       "name": "普通页面无内部 ID 和 reason code",
       "status": "PASS",
       "detail": "",
-      "durationMs": 713
+      "durationMs": 532
     },
     {
       "number": 33,

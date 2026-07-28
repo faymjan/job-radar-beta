@@ -1,2 +1,2 @@
 ﻿原岗位数量,合并后数量,合并比例,主要重复来源,误匹配风险,融合来源记录数,可能匹配数
-16,16,0.0,pgi_manual_source_4b3ad80ebf5d:1；pgi_concurrent_source_4b3ad80ebf5d:1；pgi_source_a_4e07ef7cab92:1；pgi_fusion_source_4b3ad80ebf5d:1；pgi_fusion_source_51862d586eb9:1,低,20,0
+100,1863,-1763.0,xiaolin:577；ats:lever:shieldai:431；ats:greenhouse:canonical:302；ats:greenhouse:coreweave:286；ats:greenhouse:appian:185,需要审核,2550,229

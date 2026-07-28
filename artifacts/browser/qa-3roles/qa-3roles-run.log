@@ -1,0 +1,77 @@
+[normal/desktop] 10/10 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sidebar-visible  — desktop filter sidebar assumed present
+   PASS  pagination
+   PASS  watch-unwatch  — watched false -> true (persisted) -> false
+   PASS  no-leak:companies  — clean
+   PASS  governance  — non-superadmin redirected away from governance (ok)
+[normal/mobile] 13/13 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sheet
+   PASS  pagination
+   PASS  watch-unwatch  — watched false -> true (persisted) -> false
+   PASS  no-leak:companies  — clean
+   PASS  detail-nav-back
+   PASS  detail-browser-back-forward
+   PASS  detail-refresh
+   PASS  governance  — non-superadmin redirected away from governance (ok)
+[vip/desktop] 10/10 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sidebar-visible  — desktop filter sidebar assumed present
+   PASS  pagination
+   PASS  watch-unwatch  — watched true -> false (persisted) -> true
+   PASS  no-leak:companies  — clean
+   PASS  governance  — non-superadmin redirected away from governance (ok)
+[vip/mobile] 13/13 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sheet
+   PASS  pagination
+   PASS  watch-unwatch  — watched true -> false (persisted) -> true
+   PASS  no-leak:companies  — clean
+   PASS  detail-nav-back
+   PASS  detail-browser-back-forward
+   PASS  detail-refresh
+   PASS  governance  — non-superadmin redirected away from governance (ok)
+[superadmin/desktop] 10/10 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sidebar-visible  — desktop filter sidebar assumed present
+   PASS  pagination
+   PASS  watch-unwatch  — watched false -> true (persisted) -> false
+   PASS  no-leak:companies  — clean
+   PASS  governance  — superadmin reached governance page
+[superadmin/mobile] 13/13 checks passed
+   PASS  no-leak:jobs  — clean
+   PASS  search  — count 16,656 -> 5,092
+   PASS  no-leak:after-search  — clean
+   PASS  empty-state
+   PASS  clear-search
+   PASS  filter-sheet
+   PASS  pagination
+   PASS  watch-unwatch  — watched false -> true (persisted) -> false
+   PASS  no-leak:companies  — clean
+   PASS  detail-nav-back
+   PASS  detail-browser-back-forward
+   PASS  detail-refresh
+   PASS  governance  — superadmin reached governance page
+
+TOTAL: 69/69 checks passed; passed=true

@@ -1,0 +1,360 @@
+{
+  "appUrl": "http://127.0.0.1:38081",
+  "loginUrl": "http://127.0.0.1:38081/login",
+  "total": 69,
+  "totalPass": 69,
+  "passed": true,
+  "allResults": [
+    {
+      "account": "normal",
+      "viewport": "desktop",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sidebar-visible",
+          "passed": true,
+          "detail": "desktop filter sidebar assumed present"
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched false -> true (persisted) -> false"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "non-superadmin redirected away from governance (ok)"
+        }
+      ]
+    },
+    {
+      "account": "normal",
+      "viewport": "mobile",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sheet",
+          "passed": true
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched false -> true (persisted) -> false"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "detail-nav-back",
+          "passed": true
+        },
+        {
+          "name": "detail-browser-back-forward",
+          "passed": true
+        },
+        {
+          "name": "detail-refresh",
+          "passed": true
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "non-superadmin redirected away from governance (ok)"
+        }
+      ]
+    },
+    {
+      "account": "vip",
+      "viewport": "desktop",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sidebar-visible",
+          "passed": true,
+          "detail": "desktop filter sidebar assumed present"
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched true -> false (persisted) -> true"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "non-superadmin redirected away from governance (ok)"
+        }
+      ]
+    },
+    {
+      "account": "vip",
+      "viewport": "mobile",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sheet",
+          "passed": true
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched true -> false (persisted) -> true"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "detail-nav-back",
+          "passed": true
+        },
+        {
+          "name": "detail-browser-back-forward",
+          "passed": true
+        },
+        {
+          "name": "detail-refresh",
+          "passed": true
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "non-superadmin redirected away from governance (ok)"
+        }
+      ]
+    },
+    {
+      "account": "superadmin",
+      "viewport": "desktop",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sidebar-visible",
+          "passed": true,
+          "detail": "desktop filter sidebar assumed present"
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched false -> true (persisted) -> false"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "superadmin reached governance page"
+        }
+      ]
+    },
+    {
+      "account": "superadmin",
+      "viewport": "mobile",
+      "results": [
+        {
+          "name": "no-leak:jobs",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "search",
+          "passed": true,
+          "detail": "count 16,656 -> 5,092"
+        },
+        {
+          "name": "no-leak:after-search",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "empty-state",
+          "passed": true
+        },
+        {
+          "name": "clear-search",
+          "passed": true
+        },
+        {
+          "name": "filter-sheet",
+          "passed": true
+        },
+        {
+          "name": "pagination",
+          "passed": true
+        },
+        {
+          "name": "watch-unwatch",
+          "passed": true,
+          "detail": "watched false -> true (persisted) -> false"
+        },
+        {
+          "name": "no-leak:companies",
+          "passed": true,
+          "detail": "clean"
+        },
+        {
+          "name": "detail-nav-back",
+          "passed": true
+        },
+        {
+          "name": "detail-browser-back-forward",
+          "passed": true
+        },
+        {
+          "name": "detail-refresh",
+          "passed": true
+        },
+        {
+          "name": "governance",
+          "passed": true,
+          "detail": "superadmin reached governance page"
+        }
+      ]
+    }
+  ]
+}

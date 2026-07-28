@@ -1,0 +1,156 @@
+{
+  "backend": "postgresql",
+  "generatedAt": "2026-07-28T10:16:27Z",
+  "counts": {
+    "jobs": 15397,
+    "jobOpenings": 16662,
+    "sourceRecords": 17099,
+    "sourceOccurrences": 17099,
+    "employerEntities": 9771,
+    "canonicalJobs": 1861,
+    "possibleMatches": 229,
+    "unknownEligibility": 1366,
+    "incompleteJobs": 520,
+    "sourceRecordsPendingEnrichment": 15669,
+    "manualVerifiedOverrides": 7,
+    "sourceRecordsLinked": 17099,
+    "sourceCoverageRate": 100.0,
+    "catalog": {
+      "visibleRows": 16901,
+      "legacyVisibleRows": 16901,
+      "activeVisibleRows": 16891,
+      "recruitmentRecords": 15397,
+      "directJobs": 2719,
+      "splitJobs": 14122,
+      "pendingSplitRows": 60,
+      "verifiedSplitJobs": 890,
+      "structuredSplitJobs": 13232,
+      "confirmedDuplicateReduction": 0,
+      "unpublishedRows": 9891,
+      "sourceRecords": 17099,
+      "sourceOccurrences": 17099,
+      "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层"
+    },
+    "hybrid": {
+      "legacyTotal": 16901,
+      "hybridTotal": 16656,
+      "canonicalOverlayCount": 265,
+      "legacyPassthroughCount": 16391,
+      "possibleDuplicateCount": 229,
+      "unknownEligibilityCount": 1366,
+      "incompleteCount": 520,
+      "coverageRate": 100.0
+    }
+  },
+  "performance": {
+    "jobListFirstPage": {
+      "iterations": 3,
+      "minMs": 160.401,
+      "medianMs": 163.366,
+      "maxMs": 165.121,
+      "returned": 16901
+    },
+    "jobListFiltered": {
+      "iterations": 3,
+      "minMs": 108.12,
+      "medianMs": 111.731,
+      "maxMs": 122.876,
+      "returned": 8877
+    },
+    "jobDetail": {
+      "iterations": 3,
+      "minMs": 1.067,
+      "medianMs": 1.292,
+      "maxMs": 5.268,
+      "returned": 93
+    },
+    "companyList": {
+      "iterations": 3,
+      "minMs": 83.815,
+      "medianMs": 86.027,
+      "maxMs": 109.46,
+      "returned": 3084
+    },
+    "companyDetail": {
+      "iterations": 3,
+      "minMs": 118.997,
+      "medianMs": 126.087,
+      "maxMs": 126.164,
+      "returned": 6
+    },
+    "recommendationRead": {
+      "iterations": 3,
+      "minMs": 1.01,
+      "medianMs": 1.724,
+      "maxMs": 4.747,
+      "returned": 0
+    },
+    "sourceManagement": {
+      "iterations": 3,
+      "minMs": 61.67,
+      "medianMs": 61.831,
+      "maxMs": 68.305,
+      "returned": 20
+    },
+    "batchSyncDedupLookup": {
+      "iterations": 3,
+      "minMs": 8.087,
+      "medianMs": 15.842,
+      "maxMs": 16.099,
+      "returned": 1000
+    },
+    "canonicalAssociation": {
+      "iterations": 3,
+      "minMs": 1.874,
+      "medianMs": 2.206,
+      "maxMs": 6.123,
+      "returned": 100
+    }
+  },
+  "plans": {
+    "jobDetail": [
+      {
+        "node": "Index Scan",
+        "relation": "jobs",
+        "index": "jobs_pkey",
+        "planRows": 1
+      }
+    ],
+    "sourceRecordUpsertLookup": [
+      {
+        "node": "Index Scan",
+        "relation": "job_source_records",
+        "index": "job_source_records_pkey",
+        "planRows": 1
+      }
+    ],
+    "canonicalAssociation": [
+      {
+        "node": "Index Scan",
+        "relation": "canonical_job_source_links",
+        "index": "idx_canonical_source_links_record",
+        "planRows": 1
+      }
+    ],
+    "jobListOrdering": [
+      {
+        "node": "Limit",
+        "relation": null,
+        "index": null,
+        "planRows": 20
+      },
+      {
+        "node": "Sort",
+        "relation": null,
+        "index": null,
+        "planRows": 15357
+      },
+      {
+        "node": "Seq Scan",
+        "relation": "jobs",
+        "index": null,
+        "planRows": 15357
+      }
+    ]
+  }
+}
