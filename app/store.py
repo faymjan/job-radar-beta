@@ -5796,7 +5796,7 @@ def _employer_catalog_cte(hybrid=False):
         SELECT company_key(company) AS employer_id,
                COUNT(*) AS visible_job_count,
                SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
-                              NOT IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS active_job_count,
+                              IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 1 ELSE 0 END) AS active_job_count,
                SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
                               IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS historical_job_count,
                SUM(CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
@@ -6066,21 +6066,32 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         LEFT JOIN company_brand_priorities bp ON bp.company_key=e.employer_id"""
     c = conn()
     cte = _employer_catalog_cte(hybrid=hybrid)
+    last_verified_sql = (
+        "COALESCE(CAST(s.last_verified_at AS TEXT),"
+        "CAST(e.company_location_verified_at AS TEXT),"
+        "CAST(e.public_tier_updated_at AS TEXT),"
+        "CAST(e.public_quality_updated_at AS TEXT),"
+        "CAST(e.updated_at AS TEXT),'')"
+    )
+    # Active recruitment outranks brand recognition.  The active count is
+    # derived only from current public opportunities with an explicit opening
+    # status; UNKNOWN records remain visible but never promote a company.
+    quality_order = (
+        "CASE WHEN COALESCE(jobs.active_job_count,0)>0 THEN 1 ELSE 0 END DESC,"
+        "COALESCE(bp.priority,0) DESC,"
+        "COALESCE(e.profile_completeness_score,0) DESC,"
+        "COALESCE(jobs.active_job_count,0) DESC,"
+        "COALESCE(e.source_reliability_score,0) DESC,"
+        + last_verified_sql + " DESC,"
+        "company,company_key"
+    )
     order_sql = {
-        "quality": "COALESCE(bp.priority,0) DESC,e.source_reliability_score DESC,"
-                   "e.profile_completeness_score DESC,active_job_count DESC,"
-                   "CASE WHEN TRIM(COALESCE(last_updated,''))<>'' THEN 0 ELSE 1 END,"
-                   "last_updated DESC,COALESCE(e.public_tier_updated_at,e.public_quality_updated_at,e.updated_at,'') DESC,"
-                   "company,company_key",
+        "quality": quality_order,
         "updated": "last_updated DESC,active_job_count DESC,company,company_key",
         "name": "company,company_key",
-        "watched": "is_watched DESC,active_job_count DESC,company,company_key",
+        "watched": "is_watched DESC," + quality_order,
         "jobs": "active_job_count DESC,last_updated DESC,company,company_key",
-    }.get(sort, "COALESCE(bp.priority,0) DESC,e.source_reliability_score DESC,"
-                "e.profile_completeness_score DESC,active_job_count DESC,"
-                "CASE WHEN TRIM(COALESCE(last_updated,''))<>'' THEN 0 ELSE 1 END,"
-                "last_updated DESC,COALESCE(e.public_tier_updated_at,e.public_quality_updated_at,e.updated_at,'') DESC,"
-                "company,company_key")
+    }.get(sort, quality_order)
     rows = c.execute(cte + """ SELECT e.employer_id AS company_key,
         e.canonical_name AS company,""" + effective_industry + """ AS industry,
         """ + effective_nature + """ AS company_nature,
@@ -6093,6 +6104,14 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         e.public_quality_status,e.public_quality_reasons,e.public_quality_evidence,
         e.company_location,e.company_location_type,e.company_location_source,
         e.company_location_verified_at,e.recruitment_regions,
+        CASE WHEN COALESCE(jobs.active_job_count,0)>0 THEN 1 ELSE 0 END
+          AS has_verified_active_openings,
+        COALESCE(bp.priority,0) AS brand_priority,
+        bp.rationale AS brand_priority_rationale,bp.source AS brand_priority_source,
+        COALESCE(e.profile_completeness_score,0) AS company_quality_score,
+        COALESCE(jobs.active_job_count,0) AS active_opening_count,
+        COALESCE(e.source_reliability_score,0) AS official_source_reliability,
+        """ + last_verified_sql + """ AS last_verified_at,
         s.summary_text,s.summary_source,s.source_url AS summary_source_url,
         s.source_record AS summary_source_record,s.generated_at AS summary_generated_at,
         s.confidence AS summary_confidence,s.generated_by_ai AS summary_generated_by_ai,
@@ -6138,6 +6157,16 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
             item["summary_generated_by_ai"] = False
         else:
             item["summary_generated_by_ai"] = bool(item.get("summary_generated_by_ai"))
+        item["has_verified_active_openings"] = bool(
+            item.get("has_verified_active_openings"))
+        item["final_sort_reason"] = (
+            "verified active Hybrid public openings first; "
+            f"brand_priority={int(item.get('brand_priority') or 0)}; "
+            f"company_quality_score={float(item.get('company_quality_score') or 0):g}; "
+            f"active_opening_count={int(item.get('active_opening_count') or 0)}; "
+            f"official_source_reliability={float(item.get('official_source_reliability') or 0):g}; "
+            f"last_verified_at={item.get('last_verified_at') or 'unknown'}"
+        )
         item["reputation"] = reputation_map.get(item["company_key"])
         items.append(item)
     return items, total, page, page_size

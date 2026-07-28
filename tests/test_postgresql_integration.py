@@ -253,7 +253,8 @@ def main():
         "jiebie_years": [2027],
         "requirements": "应届毕业生，熟悉 SQL",
         "apply_url": f"https://example.test/{TOKEN}/apply",
-        "deadline_status": "UNKNOWN",
+        "deadline_status": "OPEN",
+        "deadline_at": "2027-12-31",
     }
     complete = dict(base_job, job_id=complete_id, position="产品经理",
                     sources=[ident("source_a")])

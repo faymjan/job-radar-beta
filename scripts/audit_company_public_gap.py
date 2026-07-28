@@ -107,7 +107,15 @@ def _compact_company(row):
     return {
         "companyKey": row.get("company_key"),
         "company": row.get("company"),
-        "activeJobCount": int(row.get("active_job_count") or 0),
+        "hasVerifiedActiveOpenings": bool(row.get("has_verified_active_openings")),
+        "brandPriority": int(row.get("brand_priority") or 0),
+        "brandPrioritySource": row.get("brand_priority_source") or "unconfigured",
+        "activeOpeningCount": int(row.get("active_opening_count") or 0),
+        "companyQualityScore": float(row.get("company_quality_score") or 0),
+        "officialSourceReliability": float(
+            row.get("official_source_reliability") or 0),
+        "lastVerifiedAt": str(row.get("last_verified_at") or ""),
+        "finalSortReason": row.get("final_sort_reason") or "",
         "companyLocation": row.get("company_location") or "",
         "recruitmentRegions": row.get("recruitment_regions") or [],
         "summarySource": row.get("summary_source") or "",
@@ -479,16 +487,29 @@ def _render_markdown(report):
         )
     lines += [
         "",
-        "## Current company top 50",
+        "## Company top 50 comparison",
         "",
-        "Current default basis: canonical company name ascending, then company key. This is deterministic but not product-quality ordering.",
+        "Before: canonical company name ascending, then company key. After: current verified Hybrid public recruitment always outranks brand recognition; brand priority comes only from the maintained audit table.",
         "",
-        "| # | Company | Active jobs | Location |",
-        "|---:|---|---:|---|",
+        "### Before",
+        "",
+        "| # | Company | Brand | Verified active | Quality | Final reason |",
+        "|---:|---|---:|---:|---:|---|",
     ]
-    for index, row in enumerate(report["currentCompanyTop50"], 1):
+    for index, row in enumerate(report["companyTop50Before"], 1):
         lines.append(
-            f"| {index} | {row['company']} | {row['activeJobCount']} | {row['companyLocation'] or 'unverified'} |"
+            f"| {index} | {row['company']} | {row['brandPriority']} | {row['activeOpeningCount']} | {row['companyQualityScore']:g} | name ASC (previous rule) |"
+        )
+    lines += [
+        "",
+        "### After",
+        "",
+        "| # | Company | Brand | Verified active | Quality | Source reliability | Final reason |",
+        "|---:|---|---:|---:|---:|---:|---|",
+    ]
+    for index, row in enumerate(report["companyTop50After"], 1):
+        lines.append(
+            f"| {index} | {row['company']} | {row['brandPriority']} | {row['activeOpeningCount']} | {row['companyQualityScore']:g} | {row['officialSourceReliability']:g} | {row['finalSortReason']} |"
         )
     lines += [
         "",
@@ -583,9 +604,15 @@ def main():
         ),
     )
 
-    company_top, company_total, _, _ = store.list_companies(
+    company_top_before, company_total, _, _ = store.list_companies(
         "", page=1, page_size=50, sort="name", hybrid=True
     )
+    company_top_after, company_total_after, _, _ = store.list_companies(
+        "", page=1, page_size=50, sort="quality", hybrid=True
+    )
+    if company_total_after != company_total:
+        raise RuntimeError(
+            f"company sorting changed total: before={company_total} after={company_total_after}")
     job_top, job_total, _, _ = store.search_job_opportunities(
         {}, page=1, page_size=50, hybrid=True
     )
@@ -633,10 +660,21 @@ def main():
         "proposedTiers": dict(sorted(tier_counts.items())),
         "hiddenTop100": [_sample(row, assessment) for row, assessment in hidden_ranked[:100]],
         "publicAnomalies": _public_anomalies(public),
-        "currentCompanyOrdering": [
+        "companyOrderingBefore": [
             "canonical_name ASC", "employer_id ASC"
         ],
-        "currentCompanyTop50": [_compact_company(row) for row in company_top],
+        "companyOrderingAfter": [
+            "has_verified_active_openings DESC",
+            "brand_priority DESC",
+            "company_quality_score DESC",
+            "active_opening_count DESC",
+            "official_source_reliability DESC",
+            "last_verified_at DESC",
+        ],
+        "companyTop50Before": [
+            _compact_company(row) for row in company_top_before],
+        "companyTop50After": [
+            _compact_company(row) for row in company_top_after],
         "currentJobOrdering": [
             "information_completeness DESC",
             "verified opening first",

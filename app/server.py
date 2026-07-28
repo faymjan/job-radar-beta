@@ -150,7 +150,11 @@ def _company_public(company):
                 "public_quality_updated_at", "public_tier", "public_tier_reasons",
                 "public_tier_evidence", "public_tier_rule_version",
                 "public_tier_updated_at", "profile_completeness_score",
-                "source_reliability_score", "brand_priority", "mapping_status",
+                "source_reliability_score", "brand_priority", "brand_priority_rationale",
+                "brand_priority_source", "company_quality_score",
+                "has_verified_active_openings", "active_opening_count",
+                "official_source_reliability", "last_verified_at", "final_sort_reason",
+                "mapping_status",
                 "employer_status"):
         out.pop(key, None)
     # Keep the historical fields for existing clients, while exposing one

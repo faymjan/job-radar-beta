@@ -37,6 +37,7 @@ def job(job_id, company, source):
         "requirements": "负责产品规划；本科及以上学历",
         "apply_url": "https://example.test/apply/" + job_id,
         "deadline_status": "OPEN",
+        "deadline_at": "2027-12-31",
         "sources": [source],
     }
 
@@ -139,8 +140,12 @@ def main():
         connection = store.conn()
         connection.execute("""INSERT INTO company_brand_priorities(
             company_key,priority,rationale,source,verified_by,verified_at,created_at,updated_at)
-            VALUES(?,100,'test priority','test fixture','test',?,?,?)""",
+            VALUES(?,80,'active known brand','maintained test fixture','test',?,?,?)""",
             (tier_b_id, now, now, now))
+        connection.execute("""INSERT INTO company_brand_priorities(
+            company_key,priority,rationale,source,verified_by,verified_at,created_at,updated_at)
+            VALUES(?,100,'inactive known brand','maintained test fixture','test',?,?,?)""",
+            (tier_c_id, now, now, now))
         connection.execute("""UPDATE employer_entities
             SET source_reliability_score=99,profile_completeness_score=99
             WHERE employer_id=?""", (tier_c_id,))
@@ -149,7 +154,22 @@ def main():
 
         items, total, _, _ = store.list_companies("tier-user", page=1, page_size=20)
         assert total == 3
-        assert items[0]["company_key"] == tier_b_id
+        assert [item["company_key"] for item in items] == [
+            tier_b_id, tier_a_id, tier_c_id]
+        assert [item["has_verified_active_openings"] for item in items] == [
+            True, True, False]
+        assert items[0]["brand_priority"] == 80
+        assert items[2]["brand_priority"] == 100
+        assert items[2]["active_opening_count"] == 0
+        assert "verified active Hybrid public openings first" in items[0]["final_sort_reason"]
+        active_items, active_total, _, _ = store.list_companies(
+            "tier-user", status="active", page=1, page_size=20, hybrid=True)
+        assert active_total == 2
+        assert [item["company_key"] for item in active_items] == [tier_b_id, tier_a_id]
+        inactive_items, inactive_total, _, _ = store.list_companies(
+            "tier-user", status="inactive", page=1, page_size=20, hybrid=True)
+        assert inactive_total == 1
+        assert [item["company_key"] for item in inactive_items] == [tier_c_id]
         assert {item["company_key"] for item in items} == {
             tier_a_id, tier_b_id, tier_c_id}
         assert store.get_public_company_total() == total
@@ -163,11 +183,22 @@ def main():
             "public_tier_rule_version": quality.TIER_RULE_VERSION,
             "profile_completeness_score": 50,
             "source_reliability_score": 60,
+            "has_verified_active_openings": True,
+            "brand_priority": 80,
+            "brand_priority_source": "maintained test fixture",
+            "company_quality_score": 50,
+            "active_opening_count": 1,
+            "official_source_reliability": 60,
+            "last_verified_at": now,
+            "final_sort_reason": "internal",
         })
         assert not any(key in public_shape for key in (
             "public_tier", "public_tier_reasons", "public_tier_evidence",
             "public_tier_rule_version", "profile_completeness_score",
-            "source_reliability_score"))
+            "source_reliability_score", "has_verified_active_openings",
+            "brand_priority", "brand_priority_source", "company_quality_score",
+            "active_opening_count", "official_source_reliability",
+            "last_verified_at", "final_sort_reason"))
 
         connection = store.conn()
         rolled_back = quality.rollback_public_tiers(connection, execute=True, now=now)
