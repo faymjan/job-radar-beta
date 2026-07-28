@@ -302,4 +302,13 @@ const valueOptionDisabled = (value: string, index: number) => !!value && form.va
 .upgrade-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--violet);color:#fff}
 .profile-upgrade span{color:var(--violet);font-size:10px;font-weight:850;letter-spacing:.08em}.profile-upgrade h2{margin:2px 0 4px;font-size:17px}.profile-upgrade p{max-width:760px;margin:0;color:var(--text-secondary);font-size:11px;line-height:1.6}.profile-upgrade .button{white-space:nowrap}
 @media(max-width:900px){.profile-upgrade{grid-template-columns:44px minmax(0,1fr)}.profile-upgrade .button{grid-column:1/-1}}
+
+/* Launch readability pass. */
+.profile-summary,.intelligence-card,.profile-form,.profile-upgrade{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.intelligence-card,.profile-upgrade{background:var(--surface)}
+.completion-head span,.profile-summary>p,.profile-summary dt,.profile-summary dd,.summary-recommend,.summary-resume,label{font-size:15px}.privacy small,.updated{font-size:13px}
+.readiness,.intelligence-head>small{font-size:13px}.intelligence-head h2,.profile-form section>header h2,.profile-upgrade h2{font-size:20px}.intelligence-head p,.profile-form section>header p,.profile-upgrade p{font-size:14px;line-height:1.6}.persona-line strong{font-size:18px}.persona-line span{font-size:14px}
+.dimension-grid span,.dimension-grid strong{font-size:14px}.dimension-grid>div{padding:13px;background:var(--surface-subtle)}.diagnosis-grid h3,.strength-panel strong,.gap-panel button strong{font-size:16px}.strength-panel p,.gap-panel button small,.no-gaps,.vip-preview span,.vip-preview em,.vip-preview a{font-size:13px;line-height:1.55}
+.value-priorities legend,.analysis-status small,.analysis-status li,.cohort-result small,.save-bar span{font-size:13px}.preference-grid label{font-size:15px}.save-bar{background:var(--surface)}
+@media(max-width:600px){.profile-page{padding-inline:12px}.profile-summary,.intelligence-card,.profile-form{border-radius:8px}.profile-form section>header h2{font-size:19px}}
 </style>

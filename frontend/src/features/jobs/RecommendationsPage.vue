@@ -506,4 +506,17 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
   .command-strip nav button { width: 100%; padding-inline: 2px; font-size: 12px; }
   .profile-basis > span { display: none; }.profile-basis { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* Launch readability pass: dense, high-contrast product surfaces. */
+.ai-concierge,.career-discovery,.command-strip,.profile-basis,.recommend-list{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.ai-concierge{border-color:var(--border);background:var(--surface)}
+.bot-mark{border-radius:8px;background:var(--primary)}
+.ai-concierge header strong,.job-core button{font-size:16px}.ai-concierge header small,.chat-history p,.proposal-review header small,.proposal-review p{font-size:14px;line-height:1.6}
+.ai-concierge header button,.chat-composer button,.proposal-review footer button,.preference-suggestions button{font-size:15px}
+.career-discovery{padding:20px;border:1px solid var(--border)}.career-discovery header span{font-size:13px}.career-discovery h2,.results-head h2{font-size:20px}.career-discovery p,.direction-list p{font-size:15px;line-height:1.6}.career-discovery header small,.direction-list small{font-size:13px;line-height:1.55}
+.direction-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.direction-list article{padding:16px;border:1px solid var(--border);border-top:4px solid var(--primary);border-left-width:1px;background:var(--surface)}.direction-list h3{font-size:17px}.direction-list h3 span{width:28px;height:28px;border-radius:50%;font-size:14px}
+.career-discovery footer button{min-height:44px;font-size:15px}.career-discovery footer button.active{border-color:var(--primary);background:var(--primary);color:var(--on-primary);box-shadow:var(--shadow-sm)}
+.command-strip button,.command-strip a,.daily-toggle,.profile-basis,.profile-basis strong,.profile-basis small,.profile-basis a{font-size:14px}.command-strip nav button{font-size:15px}.command-strip nav button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.recommend-row{background:var(--surface)}.score strong{font-size:21px}.score span,.score em,.company-line,.job-meta,.evidence-line,.probability-summary,.deadline,.row-actions button{font-size:13px}.evidence-line b{font-size:14px}.decision-dimensions span{padding:4px 7px;font-size:13px}.results-head p{font-size:14px}.list-labels{font-size:13px}
+@media(max-width:900px){.direction-list{grid-template-columns:1fr}.recommend-row{border-radius:8px}.career-discovery{padding:16px}.command-strip nav button{font-size:14px}}
 </style>
