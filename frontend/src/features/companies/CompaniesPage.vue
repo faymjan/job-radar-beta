@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, RotateCcw, Search, Sparkles } from 'lucide-vue-next'
+import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
 import { getCompanies, getCompanyFilters, setCompanyWatch } from '../../api/jobs'
@@ -10,6 +10,7 @@ import Pagination from '../jobs/Pagination.vue'
 import { useUiStore } from '../../stores/ui'
 import type { CompaniesResponse, CompanySummary } from '../../types'
 import LocationMultiSelect from '../jobs/LocationMultiSelect.vue'
+import { splitLocations } from '../jobs/locations'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -45,6 +46,7 @@ const industry = ref(initial.industry)
 const companyNature = ref(initial.companyNature)
 const companyLocation = ref(initial.companyLocation)
 const recruitmentRegion = ref(initial.recruitmentRegion)
+const moreOpen = ref(false)
 const page = ref(initial.page)
 const pageSize = ref(initial.pageSize)
 const pageError = ref<unknown>()
@@ -114,6 +116,28 @@ const updateStatus = (value: CompanyStatus) => navigate({ ...currentState(), sta
 const updateSort = (value: string) => navigate({ ...currentState(), sort: value, page: 1 })
 const updateFilter = (key: 'industry'|'companyNature'|'companyLocation'|'recruitmentRegion', value: string) => navigate({ ...currentState(), [key]: value, page: 1 })
 const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'quality', industry: '', companyNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
+type CompanyFilterKey = 'keyword'|'status'|'industry'|'companyNature'|'companyLocation'|'recruitmentRegion'
+const companyFilterChips = computed(() => {
+  const chips: Array<{ id:string; key:CompanyFilterKey; value?:string; label:string }> = []
+  if (keyword.value) chips.push({ id: 'keyword', key: 'keyword', label: `搜索：${keyword.value}` })
+  if (status.value !== 'all') chips.push({ id: 'status', key: 'status', label: companyStatuses.find(item => item.value === status.value)?.label || status.value })
+  if (industry.value) chips.push({ id: 'industry', key: 'industry', label: `行业：${industry.value}` })
+  if (companyNature.value) chips.push({ id: 'companyNature', key: 'companyNature', label: `企业类型：${companyNature.value}` })
+  splitLocations(companyLocation.value).forEach(value => chips.push({ id: `companyLocation:${value}`, key: 'companyLocation', value, label: `公司所在地：${value}` }))
+  splitLocations(recruitmentRegion.value).forEach(value => chips.push({ id: `recruitmentRegion:${value}`, key: 'recruitmentRegion', value, label: `招聘地区：${value}` }))
+  return chips
+})
+const removeCompanyFilter = (key: CompanyFilterKey, value?: string) => {
+  const next = currentState()
+  if (key === 'keyword') {
+    keywordDraft.value = ''
+    navigate({ ...next, keyword: '', page: 1 })
+  } else if (key === 'status') navigate({ ...next, status: 'all', page: 1 })
+  else if ((key === 'companyLocation' || key === 'recruitmentRegion') && value) {
+    const remaining = splitLocations(next[key]).filter(item => item !== value).join(',')
+    navigate({ ...next, [key]: remaining, page: 1 })
+  } else navigate({ ...next, [key]: '', page: 1 })
+}
 const updatePage = (value: number) => {
   if (query.isFetching.value) return
   pageError.value = undefined
@@ -190,10 +214,23 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
     <section class="company-filters" aria-label="公司筛选">
       <label>行业<select class="field" :value="industry" @change="updateFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
       <label>企业类型<select class="field" :value="companyNature" @change="updateFilter('companyNature', ($event.target as HTMLSelectElement).value)"><option value="">全部类型</option><option v-for="item in filterOptionsQuery.data.value?.companyNatures || []" :key="item" :value="item">{{ item }}</option></select></label>
-      <LocationMultiSelect label="公司所在地" :model-value="companyLocation" @update:model-value="updateFilter('companyLocation', $event)" />
-      <LocationMultiSelect label="招聘地区" :model-value="recruitmentRegion" @update:model-value="updateFilter('recruitmentRegion', $event)" />
+      <LocationMultiSelect label="公司所在地" hint="企业自身已核验的所在地" :model-value="companyLocation" @update:model-value="updateFilter('companyLocation', $event)" />
+      <LocationMultiSelect label="招聘地区" hint="当前岗位工作地点，不作为公司所在地" :model-value="recruitmentRegion" @update:model-value="updateFilter('recruitmentRegion', $event)" />
+      <div class="more-company-wrap">
+        <button type="button" class="more-company-filters" :aria-expanded="moreOpen" aria-controls="company-filter-note" @click="moreOpen = !moreOpen"><SlidersHorizontal :size="16" />更多筛选</button>
+        <div v-if="moreOpen" id="company-filter-note" class="filter-note" role="note">
+          <strong>地点口径</strong>
+          <p>公司所在地仅使用已核验的企业地点；招聘地区来自当前岗位工作地点，两者不会混用。</p>
+        </div>
+      </div>
       <button type="button" class="reset-company-filters" @click="resetFilters"><RotateCcw :size="16" />一键重置</button>
     </section>
+
+    <div v-if="companyFilterChips.length" class="company-filter-chips" aria-label="已选筛选条件">
+      <span>已选条件</span>
+      <button v-for="chip in companyFilterChips" :key="chip.id" type="button" :aria-label="`移除${chip.label}`" @click="removeCompanyFilter(chip.key, chip.value)">{{ chip.label }}<X :size="14" /></button>
+      <button type="button" class="clear" @click="resetFilters">清除全部</button>
+    </div>
 
     <div v-if="query.isFetching.value && displayData" class="browse-loading" role="status">正在加载第 {{ page }} 页，公司卡片会在请求完成后更新</div>
     <div v-if="pageError && displayData" class="page-load-error" role="alert">目标页加载失败，已保留第 {{ displayData.page }} 页。<button type="button" @click="retryPage">重试</button></div>
@@ -245,10 +282,10 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 <style scoped>
 .companies-page{width:min(1400px,100%);margin:auto;padding:18px 24px 90px}.company-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:18px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 82%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--violet-soft) 74%,var(--surface)) 76%,var(--orange-soft));box-shadow:var(--shadow)}.company-hero>div>span{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:0}.company-hero h1{margin:5px 0 6px;font-size:28px;letter-spacing:0}.company-hero p{margin:0;color:var(--text-secondary)}.hero-actions{display:flex;align-items:center;gap:10px}.watch-link{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 11px;border:1px solid color-mix(in srgb,var(--violet) 26%,var(--border));border-radius:9px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.hero-stat{min-width:158px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:15px 17px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg-strong);box-shadow:var(--glass-shadow);color:var(--primary)}.hero-stat svg{grid-row:1/3}.hero-stat strong{font-size:27px;line-height:1}.hero-stat small{color:var(--text-muted)}.company-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto 170px;gap:9px;margin:14px 0}.company-toolbar label{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text-muted)}.company-toolbar input{width:100%;border:0;background:transparent;color:var(--text-primary)}.company-toolbar button,.company-toolbar select{min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-secondary);font-weight:750}.company-toolbar button{display:flex;align-items:center;gap:6px}.company-toolbar button.active{border-color:color-mix(in srgb,var(--violet) 30%,var(--border));background:var(--violet-soft);color:var(--violet)}.company-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-grid article{display:flex;min-width:0;min-height:258px;flex-direction:column;padding:18px 18px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);transition:transform var(--motion-fast),box-shadow var(--motion),border-color var(--motion-fast)}.company-grid article:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 30%,var(--border));box-shadow:var(--shadow)}article header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px}.company-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:900}.company-mark.tone-1{background:var(--teal-soft);color:var(--teal)}.company-mark.tone-2{background:var(--violet-soft);color:var(--violet)}.company-mark.tone-3{background:var(--orange-soft);color:var(--orange)}.company-mark.tone-4{background:var(--success-soft);color:var(--success)}article h2{overflow:hidden;margin:0;font-size:17px;text-overflow:ellipsis;white-space:nowrap}article header p{overflow:hidden;margin:2px 0 0;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}article header button{width:44px;height:44px;border:0;border-radius:10px;background:var(--surface-subtle);color:var(--violet)}.company-count{display:flex;align-items:baseline;gap:6px;margin:18px 0 10px}.company-count strong{color:var(--primary);font-size:28px}.company-count span{color:var(--text-secondary);font-size:12px}.company-count em{margin-left:auto;padding:3px 6px;border-radius:5px;background:var(--danger-soft);color:var(--danger);font-size:9px;font-style:normal;font-weight:800}.company-location,.locations{display:flex;align-items:flex-start;gap:5px;margin-top:6px;overflow:hidden;color:var(--text-muted);font-size:10px}.company-location svg,.locations svg{flex:0 0 auto;margin-top:3px}.company-location strong,.locations strong{flex:0 0 auto;color:var(--text-secondary);font-size:9px}.company-location span,.locations span{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:var(--surface-subtle);font-size:10px}.reputation{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;padding:5px 7px;border-radius:6px;background:var(--violet-soft);color:var(--violet);font-size:10px}.company-grid footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:auto -4px 0;padding-top:12px;border-top:1px solid var(--border)}footer small{color:var(--text-muted);font-size:9px}footer a{min-height:44px;display:flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.empty{min-height:320px;display:grid;place-content:center;justify-items:center;color:var(--text-muted)}.empty svg{color:var(--violet)}.empty strong{margin-top:10px;color:var(--text-primary);font-size:17px}.empty p{margin:4px}
 .status-tabs{display:flex;min-width:0;gap:5px;overflow:auto;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface-subtle)}.status-tabs button{display:flex;min-height:40px;align-items:center;justify-content:center;flex:1;gap:5px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:750;white-space:nowrap}.status-tabs button.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}.company-toolbar{grid-template-columns:minmax(260px,1fr) minmax(0,2fr) 170px}
-.company-filters{position:sticky;z-index:17;top:67px;display:grid;grid-template-columns:150px 150px minmax(300px,1fr) minmax(300px,1fr) auto;gap:8px;align-items:end;margin:-5px 0 12px;padding:9px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:var(--shadow-sm);backdrop-filter:blur(12px)}.company-filters>label{display:grid;gap:4px;color:var(--text-muted);font-size:9px}.company-filters .field{height:42px;padding:0 8px}.reset-company-filters{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:10px;font-weight:780;white-space:nowrap}.company-summary{display:-webkit-box;overflow:hidden;min-height:3em;margin:12px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.company-grid article{border-radius:8px}.company-mark{border-radius:8px}
+.company-filters{position:sticky;z-index:17;top:67px;display:grid;grid-template-columns:150px 150px minmax(230px,1fr) minmax(230px,1fr) auto auto;gap:8px;align-items:start;margin:-5px 0 12px;padding:10px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:var(--shadow-sm);backdrop-filter:blur(12px)}.company-filters>label{display:grid;gap:5px;color:var(--text-secondary);font-size:15px;font-weight:650}.company-filters .field{height:44px;padding:0 9px;font-size:15px}.reset-company-filters,.more-company-filters{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:15px;font-weight:780;white-space:nowrap}.more-company-wrap{position:relative}.filter-note{position:absolute;z-index:35;top:73px;right:0;width:300px;padding:12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-raised);box-shadow:var(--shadow-lg)}.filter-note strong{font-size:15px}.filter-note p{margin:5px 0 0;color:var(--text-secondary);font-size:14px;line-height:1.55}.company-filter-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-2px 0 12px}.company-filter-chips>span{color:var(--text-secondary);font-size:14px;font-weight:750}.company-filter-chips button{min-height:36px;display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--primary) 34%,var(--border));border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:14px;font-weight:700}.company-filter-chips .clear{border-color:transparent;background:transparent;color:var(--text-muted)}.company-summary{display:-webkit-box;overflow:hidden;min-height:3em;margin:12px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.company-grid article{border-radius:8px}.company-mark{border-radius:8px}
 .browse-loading,.page-load-error{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .location-verified{margin-left:2px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
-@media(max-width:1200px){.company-filters{position:static;grid-template-columns:1fr 1fr}.company-filters>:nth-child(n+3){grid-column:span 1}.reset-company-filters{grid-column:1/-1}}@media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{display:grid;grid-row:2;grid-template-columns:1fr 1fr;overflow:visible}.company-filters{grid-template-columns:1fr}.company-filters>*{grid-column:1!important}.company-grid{grid-template-columns:1fr}}
+@media(max-width:1200px){.company-filters{position:static;grid-template-columns:1fr 1fr}.company-filters>:nth-child(n+3){grid-column:span 1}.more-company-filters,.reset-company-filters{width:100%;margin-top:0}.filter-note{top:50px;right:auto;left:0}}@media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{display:grid;grid-row:2;grid-template-columns:1fr 1fr;overflow:visible}.company-filters{grid-template-columns:1fr}.company-filters>*{grid-column:1!important}.filter-note{position:static;width:auto;margin-top:6px}.company-filter-chips>span{flex:1 0 100%}.company-grid{grid-template-columns:1fr}}
 
 /* Launch readability pass. */
 .company-hero{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}.company-hero>div>span{font-size:13px}.company-hero h1{font-size:28px}.company-hero p{font-size:15px;line-height:1.6}.watch-link,.hero-stat small{font-size:14px}.hero-stat{border:1px solid var(--border);border-radius:8px;background:var(--surface-subtle);box-shadow:none}

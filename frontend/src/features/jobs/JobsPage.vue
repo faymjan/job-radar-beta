@@ -190,7 +190,14 @@ const saveNote = async (note: string) => {
 }
 const setFilters = (value: JobFilters) => { navigate({ ...value, page: 1 }) }
 const setQuickFilter = (key: keyof JobFilters, value: string) => navigate({ ...filters.value, [key]: value, page: 1 })
-const remove = (key: keyof JobFilters) => { navigate({ ...filters.value, [key]: '', page: 1 }) }
+const remove = (key: keyof JobFilters, value?: string) => {
+  if (key === 'location' && value) {
+    const locations = String(filters.value.location || '').split(',').filter(item => item && item !== value)
+    navigate({ ...filters.value, location: locations.join(','), page: 1 })
+    return
+  }
+  navigate({ ...filters.value, [key]: '', page: 1 })
+}
 const clear = () => { navigate(clearFilters(filters.value)) }
 const onPage = (page: number) => {
   if (jobsQuery.isFetching.value) return
@@ -249,11 +256,17 @@ onBeforeUnmount(() => {
     </header>
 
     <section class="quick-filters" aria-label="岗位快捷筛选">
-      <LocationMultiSelect class="quick-location" :model-value="filters.location" @update:model-value="setQuickFilter('location', $event)" />
-      <label>岗位类别<select class="field" :value="filters.industry" @change="setQuickFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
-      <label>求职阶段<select class="field" :value="filters.audience" @change="setQuickFilter('audience', ($event.target as HTMLSelectElement).value)"><option value="">不限阶段</option><option value="student">在校生</option><option value="fresh">应届生</option><option value="previous">往届生</option></select></label>
+      <LocationMultiSelect
+        class="quick-location"
+        :model-value="filters.location"
+        :remote-selected="filters.remote === 'true'"
+        allow-nationwide
+        allow-remote
+        @update:model-value="setQuickFilter('location', $event)"
+        @update:remote="setQuickFilter('remote', $event ? 'true' : '')"
+      />
+      <label>招聘对象/届别<select class="field" :value="filters.audience" @change="setQuickFilter('audience', ($event.target as HTMLSelectElement).value)"><option value="">不限对象</option><option value="student">在校生</option><option value="fresh">应届生</option><option value="previous">往届生</option></select></label>
       <label>更新时间<select class="field" :value="filters.updated" @change="setQuickFilter('updated', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="1">24 小时内</option><option value="7">7 天内</option><option value="30">30 天内</option></select></label>
-      <label class="remote-toggle"><input type="checkbox" :checked="filters.remote === 'true'" @change="setQuickFilter('remote', ($event.target as HTMLInputElement).checked ? 'true' : '')">远程</label>
       <button type="button" class="more-filters" @click="ui.filterOpen = true"><SlidersHorizontal :size="16" />更多筛选</button>
       <button type="button" class="reset-filters" :disabled="!activeFilterCount" @click="clear"><RotateCcw :size="16" /><span>重置</span></button>
     </section>
@@ -375,11 +388,9 @@ onBeforeUnmount(() => {
 .page { max-width: 1520px; margin: auto; padding: 10px 24px 24px; }
 .command-bar { min-height: 54px; margin-bottom: 8px; }
 .command-bar :deep(.search) { width: 100%; }
-.quick-filters { position: sticky; z-index: 18; top: 67px; display: grid; grid-template-columns: minmax(330px, 1.4fr) minmax(140px, .7fr) minmax(120px, .55fr) minmax(105px, .5fr) auto auto 44px; gap: 7px; align-items: end; margin-bottom: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow-sm); backdrop-filter: blur(12px); }
+.quick-filters { position: sticky; z-index: 18; top: 67px; display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(150px, .65fr) minmax(130px, .55fr) auto 44px; gap: 8px; align-items: end; margin-bottom: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow-sm); backdrop-filter: blur(12px); }
 .quick-filters>label:not(.remote-toggle) { display: grid; gap: 4px; color: var(--text-muted); font-size: 9px; }
 .quick-filters .field { height: 42px; padding: 0 8px; }
-.remote-toggle { min-height: 42px; display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-size: 10px; font-weight: 750; }
-.remote-toggle input { width: 17px; height: 17px; accent-color: var(--primary); }
 .more-filters,.reset-filters { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-size: 10px; font-weight: 780; white-space: nowrap; }
 .reset-filters { width: 42px; padding: 0; color: var(--text-muted); }.reset-filters span{display:none}.reset-filters:disabled{opacity:.45}
 .workspace { display: block; }
@@ -425,12 +436,12 @@ onBeforeUnmount(() => {
   .view-toggle { display: none; }
   .drawer-layer { display: none; }
 }
-@media (max-width: 1100px) { .quick-filters { position: static; grid-template-columns: minmax(300px,1fr) repeat(3,minmax(105px,.4fr)) auto auto; }.reset-filters{display:none} }
-@media (max-width: 768px) { .quick-filters { grid-template-columns:1fr 1fr; padding:8px; }.quick-location{grid-column:1/-1}.quick-filters>label:not(.remote-toggle):nth-of-type(n+3){display:none}.more-filters{grid-column:auto}.reset-filters{display:inline-flex;width:auto;padding:0 9px}.reset-filters span{display:inline}.remote-toggle{justify-content:center} }
+@media (max-width: 1100px) { .quick-filters { position: static; grid-template-columns: minmax(280px,1fr) repeat(2,minmax(130px,.45fr)) auto auto; } }
+@media (max-width: 768px) { .quick-filters { grid-template-columns:1fr 1fr; padding:9px; }.quick-location{grid-column:1/-1}.quick-filters>label:nth-of-type(n+2){display:none}.more-filters{grid-column:auto}.reset-filters{display:inline-flex;width:auto;padding:0 9px}.reset-filters span{display:inline} }
 
 /* Launch readability pass. */
 .command-bar,.quick-filters,.control-strip{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
-.command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters,.remote-toggle{font-size:15px}
+.command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters{font-size:15px}
 .result-count strong{font-size:24px}.result-count span,.result-count small,.pending-note{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .browse-layout{gap:14px}.drawer{background:var(--surface)}
 @media(max-width:768px){.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.quick-filters{background:var(--surface)}}
