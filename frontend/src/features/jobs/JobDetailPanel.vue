@@ -4,6 +4,8 @@ import type { ApplicationStatus, JobDetailResponse } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
+import ForeignEnterpriseAccessNotice from '../../components/ui/ForeignEnterpriseAccessNotice.vue'
+import { isForeignEnterpriseLocked } from './access'
 import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
@@ -85,7 +87,8 @@ const descriptionText = computed(() => {
   if (!job) return ''
   return !showOriginalRequirements.value && job.requirements_zh ? job.requirements_zh : job.requirements
 })
-const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value))
+const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value || undefined))
+const foreignEnterpriseLocked = computed(() => isForeignEnterpriseLocked(props.detail?.job))
 </script>
 
 <template>
@@ -132,19 +135,23 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
           </div>
           <p>候选名称仅用于阅读拆分；只有人工核验后才会计为独立岗位。</p>
         </div>
-        <div v-if="detail.job.skills?.length" class="skill-list" aria-label="岗位技能">
+        <p v-if="detail.job.basic_summary" class="basic-summary">{{ detail.job.basic_summary }}</p>
+        <div v-if="!foreignEnterpriseLocked && detail.job.skills?.length" class="skill-list" aria-label="岗位技能">
           <span v-for="skill in detail.job.skills.slice(0, 8)" :key="skill">{{ skill }}</span>
         </div>
-        <ApplyActionBar
-          :url="detail.job.apply_url"
+        <ApplyActionBar v-if="!foreignEnterpriseLocked"
+          :url="detail.job.apply_url || undefined"
           :can-intend="detail.job.opening_quality !== 'unpublished'"
           @intend="$emit('intend')"
           @external="$emit('external')"
         />
-        <RouterLink v-if="isVip && detail.job.opening_quality !== 'unpublished'" class="resume-optimize" :to="{ path: '/jobs-next/resumes', query: { jobId: detail.job.job_id } }">
+        <RouterLink v-if="!foreignEnterpriseLocked && isVip && detail.job.opening_quality !== 'unpublished'" class="resume-optimize" :to="{ path: '/jobs-next/resumes', query: { jobId: detail.job.job_id } }">
           用我的简历匹配并优化这个岗位 →
         </RouterLink>
       </header>
+
+      <ForeignEnterpriseAccessNotice v-if="foreignEnterpriseLocked" />
+      <template v-else>
 
       <section v-if="detail.verifiedOpenings?.length" class="verified-openings">
         <div class="section-title">
@@ -324,6 +331,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
         <strong>等待具体岗位公开后再记录投递</strong>
         <p>这条招聘信息没有被删除；系统会继续核查并在获得可验证的岗位名称后拆分成独立岗位。</p>
       </section>
+      </template>
 
     </article>
   </aside>
@@ -384,6 +392,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .headline-meta .violet { border-color: color-mix(in srgb, var(--violet) 25%, var(--border)); background: var(--violet-soft); color: var(--violet); }
 .headline-meta .orange { border-color: color-mix(in srgb, var(--orange) 25%, var(--border)); background: var(--orange-soft); color: var(--orange); }
 .skill-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.basic-summary{margin:12px 0 0;padding:10px 12px;border-left:3px solid var(--jr-radar);background:var(--jr-radar-soft);color:var(--text-secondary);font-size:12px;line-height:1.6}
 .skill-list span { padding: 3px 7px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
 .collection-scope { margin-top: 12px; padding: 12px; border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border)); border-radius: 8px; background: var(--warning-soft); }
 .collection-scope > strong { display: block; color: var(--warning); font-size: 12px; }

@@ -3,6 +3,8 @@ import { ArrowUpRight, BriefcaseBusiness, GraduationCap, MapPin, UsersRound } fr
 import type { ApplicationStatus, Job } from '../../types'
 import { displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 import { splitLocations } from './locations'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
+import { isForeignEnterpriseLocked } from './access'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
 defineEmits<{
@@ -34,6 +36,9 @@ const locationLabel = (job: Job) => {
   const values = locations(job)
   return `${values.slice(0, 3).join(' · ')}${values.length > 3 ? ` · 等 ${values.length - 3} 地` : ''}`
 }
+const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
+  ? '查看 VIP 权益'
+  : score(job) !== null ? '查看 AI 分析' : '查看详情'
 </script>
 
 <template>
@@ -50,6 +55,7 @@ const locationLabel = (job: Job) => {
             <h2>{{ displayPositionTitle(job) }}</h2>
             <span v-if="job.record_kind === 'collection'" class="collection-label">招聘方向合集</span>
             <small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small>
+            <JobVisibilityBadges :job="job" />
           </div>
           <div class="headline-side">
             <strong v-if="job.salary_text" class="salary">{{ job.salary_text }}</strong>
@@ -78,10 +84,11 @@ const locationLabel = (job: Job) => {
           <span v-if="coreTags(job).length > 3" class="tag-more">+{{ coreTags(job).length - 3 }}</span>
         </div>
         <p v-if="aiReason(job)" class="ai-reason">{{ aiReason(job) }}</p>
+        <p v-if="job.basic_summary" class="basic-summary">{{ job.basic_summary }}</p>
       </button>
       <footer>
         <div><small v-if="updatedAt(job)">更新于 {{ updatedAt(job) }}</small><span :class="{ urgent: ['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '') }">{{ deadline(job) }}</span><span v-if="sourceLabel(job)">{{ sourceLabel(job) }}</span></div>
-        <button type="button" @click="$emit('select', job)">{{ score(job) !== null ? '查看 AI 分析' : '查看详情' }} <ArrowUpRight :size="15" /></button>
+        <button type="button" @click="$emit('select', job)">{{ detailLabel(job) }} <ArrowUpRight :size="15" /></button>
       </footer>
     </article>
   </section>
@@ -133,6 +140,7 @@ const locationLabel = (job: Job) => {
 .company-copy .company-translation{color:var(--primary)}
 .company-meta{min-width:0;margin-left:auto;overflow:hidden;color:var(--text-muted);font-size:var(--font-caption);text-overflow:ellipsis;white-space:nowrap}
 .ai-reason{overflow:hidden;margin:9px 0 0;color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.basic-summary{display:-webkit-box;overflow:hidden;margin:9px 0 0;color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .company-tags { display: flex; min-width: 0; margin-left: auto; gap: 6px; overflow: hidden; }
 .company-tags b { overflow: hidden; max-width: 132px; padding: 3px 7px; border-radius: 6px; background: var(--teal-soft); color: var(--teal); font-size: 10px; font-weight: 730; text-overflow: ellipsis; white-space: nowrap; }
 .company-tags b:last-child { background: var(--violet-soft); color: var(--violet); }

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { ArrowUpRight, BriefcaseBusiness, CalendarClock, CircleAlert, GraduationCap, MapPin } from 'lucide-vue-next'
 import type { Job } from '../../types'
 import { displayCohorts, displayPositionSummary, displayPositionTitle, displayStatusInfo } from '../jobs/presentation'
+import JobVisibilityBadges from '../jobs/JobVisibilityBadges.vue'
 
 const props = defineProps<{ job: Job }>()
 
@@ -45,6 +46,8 @@ const applicationLabel = computed(() => applicationLabels[props.job.applicationS
       <div>
         <h3>{{ displayPositionTitle(job) }}</h3>
         <p v-if="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</p>
+        <p v-if="job.basic_summary" class="basic-summary">{{ job.basic_summary }}</p>
+        <JobVisibilityBadges :job="job" />
       </div>
       <span v-if="deadlineLabel" class="deadline" :class="job.deadline_status?.toLowerCase()">{{ deadlineLabel }}</span>
     </div>

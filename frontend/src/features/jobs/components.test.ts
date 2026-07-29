@@ -85,6 +85,80 @@ describe('job components', () => {
     expect(wrapper.find('.score-board').exists()).toBe(false)
   })
 
+  it('keeps an ordinary job fully readable for a free account', () => {
+    const wrapper = mount(JobDetailPanel, { props: {
+      loading: false,
+      isVip: false,
+      detail: { job: { job_id: 'public', company: '本地科技', position: '产品经理', requirements: '岗位职责：负责公开产品规划', apply_url: 'https://public.example/apply' } },
+    } })
+    expect(wrapper.text()).toContain('负责公开产品规划')
+    expect(wrapper.find('a[href="https://public.example/apply"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('外企岗位 · VIP 专享')
+  })
+
+  it('keeps a locked foreign job visible in the list with its public summary', () => {
+    const wrapper = mount(JobBrowseList, { props: { jobs: [{
+      job_id: 'foreign-summary', company: 'Verified Company', position: 'Engineer', location: '上海',
+      last_change_at: '2026-07-29T10:00:00Z', basic_summary: '负责公开产品方向与跨团队协作。',
+      enterprise_nature: 'FOREIGN_ENTERPRISE',
+      content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: false, reason: 'foreign_enterprise_vip_required' },
+    }] } })
+    for (const text of ['Engineer', 'Verified Company', '上海', '更新于 2026-07-29', '负责公开产品方向与跨团队协作。', '外企', 'VIP 专享']) {
+      expect(wrapper.text()).toContain(text)
+    }
+    expect(wrapper.text()).toContain('查看 VIP 权益')
+  })
+
+  it('renders one restrained access boundary and no protected detail content', () => {
+    const wrapper = mount(JobDetailPanel, { props: {
+      loading: false,
+      isVip: false,
+      detail: { job: {
+        job_id: 'foreign-locked', company: 'Verified Company', position: 'Engineer', location: '北京', basic_summary: '公开摘要',
+        enterprise_nature: 'FOREIGN_ENTERPRISE',
+        content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: false, reason: 'foreign_enterprise_vip_required' },
+        requirements: 'PROTECTED_DUTIES', apply_url: 'https://protected.example/apply', skills: ['PROTECTED_SKILL'],
+      }, match: { decision_summary: 'PROTECTED_AI' } },
+    } })
+    expect(wrapper.text()).toContain('公开摘要')
+    expect(wrapper.text()).toContain('外企岗位 · VIP 专享')
+    expect(wrapper.findAll('.vip-access')).toHaveLength(1)
+    expect(wrapper.html()).not.toContain('PROTECTED_')
+    expect(wrapper.html()).not.toContain('protected.example')
+  })
+
+  it.each(['vip', 'admin', 'superadmin'])('shows complete foreign content for an entitled %s response', () => {
+    const wrapper = mount(JobDetailPanel, { props: {
+      loading: false,
+      isVip: true,
+      detail: { job: {
+        job_id: 'foreign-full', company: 'Verified Company', position: 'Engineer',
+        enterprise_nature: 'FOREIGN_ENTERPRISE',
+        content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: true },
+        requirements: '岗位职责：负责完整产品交付', apply_url: 'https://official.example/apply',
+      }, match: { overall_score: 91, decision_summary: '完整 AI 分析' } },
+    } })
+    expect(wrapper.text()).toContain('负责完整产品交付')
+    expect(wrapper.text()).toContain('完整 AI 分析')
+    expect(wrapper.find('a[href="https://official.example/apply"]').exists()).toBe(true)
+    expect(wrapper.find('.vip-access').exists()).toBe(false)
+  })
+
+  it.each([
+    ['UNKNOWN', 'International 海外集团', '新加坡', '出海业务'],
+    [undefined, 'Global Example', 'London', '国际化产品'],
+    ['PRIVATE_ENTERPRISE', '国际科技有限公司', '纽约', '海外运营'],
+  ])('does not infer foreign access from names, locations, or directions', (enterpriseNature, company, location, direction) => {
+    const wrapper = mount(JobDetailPanel, { props: { loading: false, detail: { job: {
+      job_id: 'not-foreign', company, position: 'Engineer', location, direction, requirements: '公开职责',
+      enterprise_nature: enterpriseNature,
+      content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: false, reason: 'foreign_enterprise_vip_required' },
+    } } } })
+    expect(wrapper.text()).toContain('公开职责')
+    expect(wrapper.find('.vip-access').exists()).toBe(false)
+    expect(wrapper.find('.foreign').exists()).toBe(false)
+  })
+
   it('renders matching analysis for a VIP account when the API supplies it', () => {
     const wrapper = mount(JobDetailPanel, {
       props: {
