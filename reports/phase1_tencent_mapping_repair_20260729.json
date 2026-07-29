@@ -1,18 +1,197 @@
 {
-  "status": "P0_BLOCKED_MISSING_RAW_CLIENT_PAYLOAD",
-  "source": "Tencent document client_sync export",
+  "status": "P0_PARTIALLY_REPAIRED_EIGHT_CAPTURE_PAYLOADS_QUARANTINED",
+  "source": "Tencent document client_sync fresh export",
+  "evidenceRelease": "phase1-release-20260729-fresh",
+  "evidenceMethod": "csv.reader(delimiter=\\t) plus collectors.parse_company_leads",
   "mappingRuleVersion": "tencent-header-map-v1",
+  "summary": {
+    "sheetCount": 9,
+    "companyLeadSheets": 1,
+    "companyLeadRowsBeforeDedup": 3605,
+    "companyLeadRowsAfterDedup": 3603,
+    "companyLeadDuplicateRows": 2,
+    "companyLeadInvalidNonEmptyRows": 0,
+    "dataFileDamagedSheets": 8,
+    "mappingErrorSheets": 0,
+    "atomicJobsPublished": 0
+  },
+  "postgresqlValidation": {
+    "database": "jobradar_phase1_release_data_test",
+    "host": "127.0.0.1",
+    "port": 55441,
+    "mode": "transactional import with rollback after assertions",
+    "firstImport": {
+      "new": 3603,
+      "changed": 0
+    },
+    "secondImport": {
+      "new": 0,
+      "changed": 0
+    },
+    "jobsBeforeAfter": [34945, 34945],
+    "canonicalJobsBeforeAfter": [14166, 14166],
+    "activeJobOccurrencesBeforeAfter": [0, 0],
+    "activeCompanyLeadsBeforeAfterInsideTransaction": [2703, 3603],
+    "persistentDatabaseMutation": false
+  },
   "sheets": [
-    {"documentId":"td_spring26","sheetId":"BB08J2","rawRows":7099,"errorReason":"job-bearing sheet has no structured cells in stored export; raw client payload required","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td_spring26","sheetId":"697ld1","rawRows":232,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td_spring26","sheetId":"7ygb35","rawRows":9389,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td27_delivery","sheetId":"kh2o4d","rawRows":201,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td27_delivery","sheetId":"BB08J2","rawRows":3787,"errorReason":"3608 non-empty physical rows but no company+position mapping persisted","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td27_delivery","sheetId":"5zaxmq","rawRows":199,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td_niuma_delivery","sheetId":"BB08J2","rawRows":1256,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td_niuma_delivery","sheetId":"8izlxh","rawRows":248,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
-    {"documentId":"td_niuma_delivery","sheetId":"rg50mb","rawRows":673,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"}
+    {
+      "sourceId": "td_spring26",
+      "documentId": "DQUZ5RUdFd2hveXJm",
+      "sheetId": "BB08J2",
+      "sourceSheetKey": "tencent_docs:DQUZ5RUdFd2hveXJm:BB08J2",
+      "rawRows": 7099,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 7,099 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td_spring26",
+      "documentId": "DQUZ5RUdFd2hveXJm",
+      "sheetId": "697ld1",
+      "sourceSheetKey": "tencent_docs:DQUZ5RUdFd2hveXJm:697ld1",
+      "rawRows": 232,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 232 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td_spring26",
+      "documentId": "DQUZ5RUdFd2hveXJm",
+      "sheetId": "7ygb35",
+      "sourceSheetKey": "tencent_docs:DQUZ5RUdFd2hveXJm:7ygb35",
+      "rawRows": 9389,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 9,389 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td27_delivery",
+      "documentId": "DSk5mSGV0Z1BEcklw",
+      "sheetId": "kh2o4d",
+      "sourceSheetKey": "tencent_docs:DSk5mSGV0Z1BEcklw:kh2o4d",
+      "rawRows": 201,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 201 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td27_delivery",
+      "documentId": "DSk5mSGV0Z1BEcklw",
+      "sheetId": "BB08J2",
+      "sourceSheetKey": "tencent_docs:DSk5mSGV0Z1BEcklw:BB08J2",
+      "rawRows": 3787,
+      "nonEmptyRows": 3608,
+      "classification": "COMPANY_LEVEL_LEADS",
+      "errorCode": null,
+      "errorReason": "header maps company, industry, company nature, cohort, batch and application URL but contains no job-title field; treating rows as atomic jobs would invent unsupported positions",
+      "headerRow": 6,
+      "header": [
+        "更新时间",
+        "行业",
+        "企业名称",
+        "企业性质",
+        "届次",
+        "内推码",
+        "批次",
+        "网申地址",
+        "备注"
+      ],
+      "parsedRowsBeforeDedup": 3605,
+      "duplicateRows": 2,
+      "duplicateGroups": 2,
+      "duplicateEvidence": [
+        {
+          "physicalRows": [2579, 2651],
+          "company": "新华通讯社",
+          "difference": "更新时间 only",
+          "stableLeadKey": "td27_delivery:lead:192f1e4dfd4cecfbd4ec"
+        },
+        {
+          "physicalRows": [3388, 3539],
+          "company": "阿里云",
+          "difference": "更新时间 only",
+          "stableLeadKey": "td27_delivery:lead:54b5fbf2f0d213de9a7a"
+        }
+      ],
+      "invalidNonEmptyRows": 0,
+      "repairedRows": 3603,
+      "lkgState": "job LKG preserved; company leads imported independently with stable lead_key",
+      "publicImpact": "3,603 company-level evidence rows; 0 fake atomic jobs; canonical and public job totals unchanged"
+    },
+    {
+      "sourceId": "td27_delivery",
+      "documentId": "DSk5mSGV0Z1BEcklw",
+      "sheetId": "5zaxmq",
+      "sourceSheetKey": "tencent_docs:DSk5mSGV0Z1BEcklw:5zaxmq",
+      "rawRows": 199,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 199 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td_niuma_delivery",
+      "documentId": "DSm5KSWxoYUNvcnJu",
+      "sheetId": "BB08J2",
+      "sourceSheetKey": "tencent_docs:DSm5KSWxoYUNvcnJu:BB08J2",
+      "rawRows": 1256,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 1,256 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td_niuma_delivery",
+      "documentId": "DSm5KSWxoYUNvcnJu",
+      "sheetId": "8izlxh",
+      "sourceSheetKey": "tencent_docs:DSm5KSWxoYUNvcnJu:8izlxh",
+      "rawRows": 248,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 248 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    },
+    {
+      "sourceId": "td_niuma_delivery",
+      "documentId": "DSm5KSWxoYUNvcnJu",
+      "sheetId": "rg50mb",
+      "sourceSheetKey": "tencent_docs:DSm5KSWxoYUNvcnJu:rg50mb",
+      "rawRows": 673,
+      "nonEmptyRows": 0,
+      "classification": "DATA_FILE_DAMAGED",
+      "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+      "errorReason": "TSV has 673 physical rows but every cell is empty; this is an unusable capture artifact, not a successful empty sheet or a header mapping error",
+      "repairedRows": 0,
+      "lkgState": "preserved; quarantined; not absence-eligible",
+      "publicImpact": "not published; no old records cleared or deactivated"
+    }
   ],
-  "requiredNextInput":"signed Mac client_sync snapshot containing provider-native cell payloads and schema",
-  "successCriteria":"repairedRows > 0 with stable provider IDs, schema hash, content hash, and published snapshot ID"
+  "requiredNextInput": "new signed Mac client_sync captures for the eight CAPTURE_PAYLOAD_EMPTY sheets, including provider-native cells, schema hash, content hash and snapshot ID",
+  "successCriteria": "all eight damaged sheets recaptured and validated without reducing LKG; the company-level sheet remains outside atomic-job publication"
 }
