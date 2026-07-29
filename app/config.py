@@ -294,6 +294,7 @@ SOURCES = [
     {"id": "wps_foreign_july", "name": "WPS·校招外企岗位7月指南", "requires_login": True, "kind": "wps_sheet"},
     {"id": "fs27_early", "name": "飞书·27届秋招提前批招聘信息汇总表", "requires_login": True, "kind": "feishu"},
     {"id": "td27_delivery", "name": "腾讯文档·2027校招投递表", "requires_login": False, "kind": "tencent_doc"},
+    {"id": "td_niuma_delivery", "name": "腾讯文档·牛马学姐2027校招投递表正式版", "requires_login": True, "kind": "tencent_doc"},
 ]
 
 # 权威公开岗位来源候选清单。状态只表示适配器进度，不把“计划接入”

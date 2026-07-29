@@ -201,26 +201,28 @@ def backfill_raw_repository(c, limit=0):
 
 
 def _pilot_job_ids(c, company_limit=100, job_limit=5000):
-    company_rows = c.execute(
-        """SELECT company_key(j.company) employer_id,COUNT(DISTINCT j.job_id) job_count
+    company_sql = """SELECT company_key(j.company) employer_id,COUNT(DISTINCT j.job_id) job_count
              FROM job_source_records r JOIN jobs j ON j.job_id=r.job_id
             WHERE TRIM(COALESCE(j.company,''))<>''
             GROUP BY company_key(j.company)
-            ORDER BY job_count DESC,employer_id
-            LIMIT ?""",
-        (max(1, int(company_limit)),),
-    ).fetchall()
+            ORDER BY job_count DESC,employer_id"""
+    company_params = ()
+    if company_limit is not None and int(company_limit) > 0:
+        company_sql += " LIMIT ?"
+        company_params = (int(company_limit),)
+    company_rows = c.execute(company_sql, company_params).fetchall()
     employer_ids = {row["employer_id"] for row in company_rows}
     if not employer_ids:
         return employer_ids, []
     placeholders = ",".join("?" for _ in employer_ids)
-    rows = c.execute(
-        f"""SELECT j.job_id FROM jobs j
+    job_sql = f"""SELECT j.job_id FROM jobs j
              WHERE company_key(j.company) IN ({placeholders})
-             ORDER BY COALESCE(j.last_change_at,j.first_seen_at) DESC,j.job_id
-             LIMIT ?""",
-        (*sorted(employer_ids), max(1, int(job_limit))),
-    ).fetchall()
+             ORDER BY COALESCE(j.last_change_at,j.first_seen_at) DESC,j.job_id"""
+    job_params = tuple(sorted(employer_ids))
+    if job_limit is not None and int(job_limit) > 0:
+        job_sql += " LIMIT ?"
+        job_params += (int(job_limit),)
+    rows = c.execute(job_sql, job_params).fetchall()
     return employer_ids, [row["job_id"] for row in rows]
 
 
@@ -487,7 +489,11 @@ def _upsert_canonical(c, canonical_id, employer_id, records, now, official_ids):
 
 
 def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
-    """Run raw backfill and a bounded canonical fusion pilot."""
+    """Run raw backfill and canonical fusion.
+
+    Positive limits retain the bounded pilot behavior. A limit of zero or
+    ``None`` is explicitly unbounded for controlled refresh jobs.
+    """
     store.init_db()
     c = store.conn()
     before_jobs = c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]

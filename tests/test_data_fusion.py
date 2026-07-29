@@ -81,6 +81,44 @@ def main():
         assert c.execute("SELECT COUNT(*) FROM raw_job_source_record").fetchone()[0] == 2
         assert c.execute("SELECT COUNT(*) FROM fusion_canonical_jobs").fetchone()[0] == 1
         c.close()
+
+        # Zero limits are the explicit full-refresh mode used by phase1. They
+        # must never collapse back to the historical max(1, limit) behavior.
+        second_company = "全量刷新边界测试"
+        second_employer_id = store.company_key(second_company)
+        c = store.conn()
+        c.execute(
+            """INSERT INTO employer_entities(
+                 employer_id,canonical_name,entity_type,created_at,updated_at)
+               VALUES(?,?,?,?,?)""",
+            (second_employer_id, second_company, "PRIVATE_COMPANY",
+             store.now_iso(), store.now_iso()),
+        )
+        c.commit()
+        c.close()
+        second_job = {
+            "job_id": "job-full-refresh", "company": second_company,
+            "position": "数据工程师", "location": "北京",
+            "apply_url": "https://example.com/jobs/full-refresh",
+            "sources": ["sheet-full-refresh"],
+        }
+        store.upsert_job(
+            second_job, source_records={"sheet-full-refresh": second_job})
+        c = store.conn()
+        employer_ids, job_ids = data_fusion._pilot_job_ids(c, 0, 0)
+        assert employer_ids == {employer_id, second_employer_id}, employer_ids
+        assert set(job_ids) == {"job-a", "job-b", "job-full-refresh"}, job_ids
+        bounded_employers, bounded_jobs = data_fusion._pilot_job_ids(c, 1, 1)
+        assert len(bounded_employers) == 1
+        assert len(bounded_jobs) == 1
+        canonical_columns = {
+            row[1] for row in c.execute(
+                "PRAGMA table_info(fusion_canonical_jobs)").fetchall()
+        }
+        assert {"canonical_job_id", "canonical_employer_id", "canonical_title"} \
+            <= canonical_columns
+        assert "job_id" not in canonical_columns
+        c.close()
         print("data fusion tests: ok")
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

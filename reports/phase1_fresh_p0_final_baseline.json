@@ -1,0 +1,930 @@
+{
+  "generatedAt": "2026-07-29T16:19:04+08:00",
+  "database": {
+    "database": "jobradar_phase1_release_data_test",
+    "port": 55441
+  },
+  "tableCounts": {
+    "jobs": 34945,
+    "job_source_records": 34278,
+    "job_source_occurrences": 36724,
+    "raw_job_source_record": 37503,
+    "fusion_source_job_record": 26462,
+    "fusion_canonical_jobs": 14166,
+    "employer_entities": 9771,
+    "company_public_summaries": 9621,
+    "company_public_tier_audit": 16374,
+    "company_field_evidence": 8024,
+    "source_import_batches": 26
+  },
+  "deadlineStatus": [
+    {
+      "deadline_status": "CLOSING_SOON",
+      "count": 145
+    },
+    {
+      "deadline_status": "DUE_TODAY",
+      "count": 8
+    },
+    {
+      "deadline_status": "EXPIRED",
+      "count": 1302
+    },
+    {
+      "deadline_status": "OFFICIAL_CLOSED",
+      "count": 1
+    },
+    {
+      "deadline_status": "OPEN",
+      "count": 861
+    },
+    {
+      "deadline_status": "ROLLING",
+      "count": 16557
+    },
+    {
+      "deadline_status": "UNKNOWN",
+      "count": 16071
+    }
+  ],
+  "sourceRecords": [
+    {
+      "source_id": "ats:ashby:ashby",
+      "records": 58,
+      "unique_jobs": 58
+    },
+    {
+      "source_id": "ats:ashby:linear",
+      "records": 25,
+      "unique_jobs": 25
+    },
+    {
+      "source_id": "ats:greenhouse:appian",
+      "records": 185,
+      "unique_jobs": 185
+    },
+    {
+      "source_id": "ats:greenhouse:canonical",
+      "records": 302,
+      "unique_jobs": 302
+    },
+    {
+      "source_id": "ats:greenhouse:coinbase",
+      "records": 152,
+      "unique_jobs": 152
+    },
+    {
+      "source_id": "ats:greenhouse:coreweave",
+      "records": 286,
+      "unique_jobs": 286
+    },
+    {
+      "source_id": "ats:greenhouse:dropbox",
+      "records": 32,
+      "unique_jobs": 32
+    },
+    {
+      "source_id": "ats:greenhouse:figma",
+      "records": 173,
+      "unique_jobs": 173
+    },
+    {
+      "source_id": "ats:lever:shieldai",
+      "records": 431,
+      "unique_jobs": 431
+    },
+    {
+      "source_id": "fs24",
+      "records": 3304,
+      "unique_jobs": 3304
+    },
+    {
+      "source_id": "ncss",
+      "records": 20,
+      "unique_jobs": 20
+    },
+    {
+      "source_id": "td1",
+      "records": 5038,
+      "unique_jobs": 5038
+    },
+    {
+      "source_id": "td4",
+      "records": 1171,
+      "unique_jobs": 1171
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "records": 543,
+      "unique_jobs": 543
+    },
+    {
+      "source_id": "td_spring26",
+      "records": 3536,
+      "unique_jobs": 3536
+    },
+    {
+      "source_id": "wps_foreign_july",
+      "records": 1,
+      "unique_jobs": 1
+    },
+    {
+      "source_id": "wps_foreign_june",
+      "records": 1,
+      "unique_jobs": 1
+    },
+    {
+      "source_id": "xiaolin",
+      "records": 19020,
+      "unique_jobs": 19020
+    }
+  ],
+  "sourceStatus": [
+    {
+      "source_id": "ats:ashby:ashby",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 60,
+      "last_success_at": "2026-07-25T04:47:50+08:00",
+      "last_attempt_at": "2026-07-25T04:47:50+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:50+08:00",
+      "snapshot_tag": "snap_5cd6c560b97d57c7ba749567",
+      "updated_at": "2026-07-25T04:47:50+08:00"
+    },
+    {
+      "source_id": "ats:ashby:linear",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 25,
+      "last_success_at": "2026-07-25T04:47:53+08:00",
+      "last_attempt_at": "2026-07-25T04:47:53+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:53+08:00",
+      "snapshot_tag": "snap_f48c14a71d2eb7e964035e7f",
+      "updated_at": "2026-07-25T04:47:53+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:alphagrepsecurities",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 22,
+      "last_success_at": "2026-07-25T04:47:54+08:00",
+      "last_attempt_at": "2026-07-25T04:47:54+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:54+08:00",
+      "snapshot_tag": "snap_e63a0cf641df0a80741bf210",
+      "updated_at": "2026-07-25T04:47:54+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:appian",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 186,
+      "last_success_at": "2026-07-25T04:47:51+08:00",
+      "last_attempt_at": "2026-07-25T04:47:51+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:51+08:00",
+      "snapshot_tag": "snap_81abc3f775962965c8d2d4f3",
+      "updated_at": "2026-07-25T04:47:51+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:axq",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 21,
+      "last_success_at": "2026-07-25T04:47:56+08:00",
+      "last_attempt_at": "2026-07-25T04:47:56+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:56+08:00",
+      "snapshot_tag": "snap_3d1c454000f053b17415a13e",
+      "updated_at": "2026-07-25T04:47:56+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:canonical",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 302,
+      "last_success_at": "2026-07-25T04:47:51+08:00",
+      "last_attempt_at": "2026-07-25T04:47:51+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:51+08:00",
+      "snapshot_tag": "snap_5c6e9459e00fa469575dcc5c",
+      "updated_at": "2026-07-25T04:47:51+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:coinbase",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 157,
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "last_attempt_at": "2026-07-25T04:47:52+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00",
+      "snapshot_tag": "snap_5e0363d8ef682fb994fdfafb",
+      "updated_at": "2026-07-25T04:47:52+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:coreweave",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 288,
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "last_attempt_at": "2026-07-25T04:47:52+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00",
+      "snapshot_tag": "snap_55122fefdffc2ec605045508",
+      "updated_at": "2026-07-25T04:47:52+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:dropbox",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 30,
+      "last_success_at": "2026-07-25T04:47:52+08:00",
+      "last_attempt_at": "2026-07-25T04:47:52+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:52+08:00",
+      "snapshot_tag": "snap_ce969e2a9a695097811b6c4a",
+      "updated_at": "2026-07-25T04:47:52+08:00"
+    },
+    {
+      "source_id": "ats:greenhouse:figma",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 174,
+      "last_success_at": "2026-07-25T04:47:53+08:00",
+      "last_attempt_at": "2026-07-25T04:47:53+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:53+08:00",
+      "snapshot_tag": "snap_ccf1b4f5ed5ac2094d05e930",
+      "updated_at": "2026-07-25T04:47:53+08:00"
+    },
+    {
+      "source_id": "ats:lever:shieldai",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 432,
+      "last_success_at": "2026-07-25T04:47:55+08:00",
+      "last_attempt_at": "2026-07-25T04:47:55+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:47:55+08:00",
+      "snapshot_tag": "snap_79e664cb2d3be768abeab3e5",
+      "updated_at": "2026-07-25T04:47:55+08:00"
+    },
+    {
+      "source_id": "ats:workable:rystad-energy",
+      "state": "live_ok",
+      "capability": "public_ats_api",
+      "consecutive_failures": 0,
+      "job_count": 6,
+      "last_success_at": "2026-07-25T04:48:07+08:00",
+      "last_attempt_at": "2026-07-25T04:48:07+08:00",
+      "last_successful_snapshot_at": "2026-07-25T04:48:07+08:00",
+      "snapshot_tag": "snap_515bacef4a19d9df732ed8c7",
+      "updated_at": "2026-07-25T04:48:07+08:00"
+    },
+    {
+      "source_id": "ats:workday:herbertsmithfreehills",
+      "state": "error",
+      "capability": "public_ats_api",
+      "consecutive_failures": 4,
+      "job_count": 0,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-25T04:48:19+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": null,
+      "updated_at": "2026-07-25T04:48:19+08:00"
+    },
+    {
+      "source_id": "ats:workday:marvell",
+      "state": "error",
+      "capability": "public_ats_api",
+      "consecutive_failures": 4,
+      "job_count": 0,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-25T04:48:06+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": null,
+      "updated_at": "2026-07-25T04:48:06+08:00"
+    },
+    {
+      "source_id": "ats:workday:nvidia",
+      "state": "error",
+      "capability": "public_ats_api",
+      "consecutive_failures": 4,
+      "job_count": 0,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-25T04:48:06+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": null,
+      "updated_at": "2026-07-25T04:48:06+08:00"
+    },
+    {
+      "source_id": "ats:workday:shell",
+      "state": "error",
+      "capability": "public_ats_api",
+      "consecutive_failures": 4,
+      "job_count": 0,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-25T04:48:07+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": null,
+      "updated_at": "2026-07-25T04:48:07+08:00"
+    },
+    {
+      "source_id": "fs24",
+      "state": "baseline_loaded",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 3304,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-24T16:15:07+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": "baseline",
+      "updated_at": "2026-07-24T16:15:07+08:00"
+    },
+    {
+      "source_id": "ncss",
+      "state": "live_ok",
+      "capability": "direct",
+      "consecutive_failures": 0,
+      "job_count": 20,
+      "last_success_at": "2026-07-24T23:08:01+08:00",
+      "last_attempt_at": "2026-07-24T23:08:01+08:00",
+      "last_successful_snapshot_at": "2026-07-24T23:08:01+08:00",
+      "snapshot_tag": null,
+      "updated_at": "2026-07-24T23:08:01+08:00"
+    },
+    {
+      "source_id": "td1",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 4283,
+      "last_success_at": "2026-07-29T04:58:46+08:00",
+      "last_attempt_at": "2026-07-29T04:58:46+08:00",
+      "last_successful_snapshot_at": "2026-07-29T04:58:46+08:00",
+      "snapshot_tag": "phase1_fresh_batch_idemp_20260729T045833697330",
+      "updated_at": "2026-07-29T04:58:46+08:00"
+    },
+    {
+      "source_id": "td27_delivery",
+      "state": "live_ok",
+      "capability": "public_browser",
+      "consecutive_failures": 0,
+      "job_count": 0,
+      "last_success_at": "2026-07-25T01:10:46+08:00",
+      "last_attempt_at": "2026-07-25T01:10:46+08:00",
+      "last_successful_snapshot_at": "2026-07-25T01:10:46+08:00",
+      "snapshot_tag": "public_browser_20260725T011046",
+      "updated_at": "2026-07-25T01:10:46+08:00"
+    },
+    {
+      "source_id": "td4",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 917,
+      "last_success_at": "2026-07-29T04:59:25+08:00",
+      "last_attempt_at": "2026-07-29T04:59:25+08:00",
+      "last_successful_snapshot_at": "2026-07-29T04:59:25+08:00",
+      "snapshot_tag": "phase1_fresh_batch_idemp_20260729T045920502185",
+      "updated_at": "2026-07-29T04:59:25+08:00"
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 543,
+      "last_success_at": "2026-07-29T05:00:25+08:00",
+      "last_attempt_at": "2026-07-29T05:00:25+08:00",
+      "last_successful_snapshot_at": "2026-07-29T05:00:25+08:00",
+      "snapshot_tag": "phase1_fresh_batch_idemp_20260729T050011686953",
+      "updated_at": "2026-07-29T05:00:25+08:00"
+    },
+    {
+      "source_id": "td_spring26",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 3536,
+      "last_success_at": "2026-07-29T05:01:12+08:00",
+      "last_attempt_at": "2026-07-29T05:01:12+08:00",
+      "last_successful_snapshot_at": "2026-07-29T05:01:12+08:00",
+      "snapshot_tag": "phase1_fresh_batch_idemp_20260729T050100962935",
+      "updated_at": "2026-07-29T05:01:12+08:00"
+    },
+    {
+      "source_id": "wps_foreign_july",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 1,
+      "last_success_at": "2026-07-24T18:25:13+08:00",
+      "last_attempt_at": "2026-07-24T18:25:13+08:00",
+      "last_successful_snapshot_at": "2026-07-24T18:25:13+08:00",
+      "snapshot_tag": "cloud_browser_20260724T182513",
+      "updated_at": "2026-07-24T18:25:13+08:00"
+    },
+    {
+      "source_id": "wps_foreign_june",
+      "state": "live_ok",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 1,
+      "last_success_at": "2026-07-24T18:25:26+08:00",
+      "last_attempt_at": "2026-07-24T18:25:26+08:00",
+      "last_successful_snapshot_at": "2026-07-24T18:25:26+08:00",
+      "snapshot_tag": "cloud_browser_20260724T182526",
+      "updated_at": "2026-07-24T18:25:26+08:00"
+    },
+    {
+      "source_id": "wps_summary",
+      "state": "baseline_loaded",
+      "capability": "client_sync",
+      "consecutive_failures": 0,
+      "job_count": 0,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-24T16:15:06+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": "baseline",
+      "updated_at": "2026-07-24T16:15:06+08:00"
+    },
+    {
+      "source_id": "xiaolin",
+      "state": "quarantine",
+      "capability": "client_sync",
+      "consecutive_failures": 1,
+      "job_count": 13904,
+      "last_success_at": null,
+      "last_attempt_at": "2026-07-29T04:57:56+08:00",
+      "last_successful_snapshot_at": null,
+      "snapshot_tag": "phase1_fresh_batch_20260729T045517606685",
+      "updated_at": "2026-07-29T04:57:56+08:00"
+    }
+  ],
+  "summarySources": [
+    {
+      "summary_source": "verified_catalog_facts",
+      "verification_status": "SOURCE_BACKED",
+      "count": 9621
+    }
+  ],
+  "publicTiers": [
+    {
+      "public_tier": "B",
+      "public_tier_rule_version": "company-tier-v1",
+      "count": 8689
+    },
+    {
+      "public_tier": "C",
+      "public_tier_rule_version": "company-tier-v1",
+      "count": 932
+    },
+    {
+      "public_tier": "Q",
+      "public_tier_rule_version": "company-tier-v1",
+      "count": 150
+    }
+  ],
+  "hybrid": {
+    "confirmedProductionJobs": 6238,
+    "possibleMatches": 2751,
+    "incomplete": 12916,
+    "unknownEligibility": 1366,
+    "closed": 1303
+  },
+  "integrity": {
+    "jobSourceOrphans": 0,
+    "fusionSourceOrphans": 0,
+    "sourceRecordKeyDuplicateGroups": 0
+  },
+  "restrictedSourceProtection": [
+    {
+      "source_id": "fs24",
+      "state": "baseline_loaded",
+      "job_count": 3304,
+      "stored_records": 3304
+    },
+    {
+      "source_id": "wps_foreign_july",
+      "state": "live_ok",
+      "job_count": 1,
+      "stored_records": 1
+    },
+    {
+      "source_id": "wps_foreign_june",
+      "state": "live_ok",
+      "job_count": 1,
+      "stored_records": 1
+    },
+    {
+      "source_id": "wps_summary",
+      "state": "baseline_loaded",
+      "job_count": 0,
+      "stored_records": 0
+    }
+  ],
+  "migrations": [
+    {
+      "version": "0001",
+      "name": "initial_jobradar_schema",
+      "checksum": "70764596abca97a6065436e80901ba6c387f3781206a3491f4368d58b055b25a",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0002",
+      "name": "runtime_sql_compatibility",
+      "checksum": "26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0003",
+      "name": "sqlite_snapshot_import_ledger",
+      "checksum": "3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0004",
+      "name": "long_text_unique_key_compatibility",
+      "checksum": "ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0005",
+      "name": "position_classifier_python_parity",
+      "checksum": "30761ea8bbd82e8d66f74749dc8b2b09ddd14773b466e7e4dd16ae35b37927cd",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0006",
+      "name": "source_record_current_identity",
+      "checksum": "557ac56ab816e6e6b1dd17ca2134f1ed4642cd120c29f6b597ae2a978e698d52",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0007",
+      "name": "company_key_unicode_parity",
+      "checksum": "d8f05f86936c3431736a1aaa29f7f90df80d36e843ca23b70b53503f2d847f69",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0009",
+      "name": "position_classification_cache",
+      "checksum": "2a69505232901076e3fc7b801908e8926cc37199537c7bcb906de3c04dffa33c",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0010",
+      "name": "company_public_quality",
+      "checksum": "6ab2bf6fdec94be529186585aebb051788ffa33004c1672597e4bc8db96c2121",
+      "applied_at": "2026-07-27 07:52:26.613491+08"
+    },
+    {
+      "version": "0011",
+      "name": "beta_readiness_contract",
+      "checksum": "c8b06e6e5c532933fdb6eefc7c7cdaa52f22115c153813c0cf2f670c49d8a123",
+      "applied_at": "2026-07-27 23:43:54.96126+08"
+    },
+    {
+      "version": "0012",
+      "name": "graduate_eligibility_v2",
+      "checksum": "4451644296345e3a77468a7abf02258c29a18f1db98e5870c96541ad972afeef",
+      "applied_at": "2026-07-27 23:43:54.96126+08"
+    },
+    {
+      "version": "0013",
+      "name": "profile_productization",
+      "checksum": "965781942ae138cdc7098d9bee1073c94779e90d76de3ed74334c619ea07ebe9",
+      "applied_at": "2026-07-28 18:16:15.265959+08"
+    },
+    {
+      "version": "0014",
+      "name": "recommendation_workflow",
+      "checksum": "e02cf2d028c136dd3120e0475ce0b702791b5835f189dc07e1b9a1702d2defdc",
+      "applied_at": "2026-07-28 18:16:15.265959+08"
+    },
+    {
+      "version": "0015",
+      "name": "company_public_summaries",
+      "checksum": "35ce05256f4e12f31b1eb2d4e60f4f44e7bc79861f0fb76c2e514b21d6d32fc0",
+      "applied_at": "2026-07-28 18:16:15.265959+08"
+    },
+    {
+      "version": "0016",
+      "name": "recommendation_personality_phase1",
+      "checksum": "ffb393f5070163df6c9813555bc3b95eb5e75eaa5bb7dba3291881f23ee5d0c9",
+      "applied_at": "2026-07-29 01:21:43.735612+08"
+    },
+    {
+      "version": "0017",
+      "name": "company_public_tiers",
+      "checksum": "5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b",
+      "applied_at": "2026-07-29 16:11:16.109411+08"
+    }
+  ],
+  "companyRankingSample": [
+    {
+      "canonical_name": "Appian",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Ashby",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Canonical",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Coinbase",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "CoreWeave",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Dropbox",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Figma",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Linear",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Shield AI",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "英国史密夫斐尔律师事务所",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "AlphaGrep",
+      "public_tier": "B",
+      "profile_completeness_score": "50",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "Marvell中国",
+      "public_tier": "B",
+      "profile_completeness_score": "50",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "NVIDIA",
+      "public_tier": "B",
+      "profile_completeness_score": "50",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "壳牌中国",
+      "public_tier": "B",
+      "profile_completeness_score": "50",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "睿咨得能源",
+      "public_tier": "B",
+      "profile_completeness_score": "50",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "安贤投资",
+      "public_tier": "B",
+      "profile_completeness_score": "40",
+      "source_reliability_score": "100"
+    },
+    {
+      "canonical_name": "3M",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "3Rivers Trading(三河资本)",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "ABeam Recruitment(德硕管理咨询)",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "AMD",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "ASIL阿斯麦光刻",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "AUMOVIO欧摩威中国",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "AlphaSights 奥法赛",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "Ampace新能安",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "Artefact",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BASSETTI巴施帝集团",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BCG中国区",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BCG中国区欧洲院校",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BD0立信",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BDO立信",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BEST Day百思特",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BHI 星空投资",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BIW集团-管培生项目",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "Benoy贝诺",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BottleDream",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BraneMatrix",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "BraneMatrix(布兰矩阵)",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "Bright Valley",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CARIAD",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CARIAD中国",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CHARLES & KEITH GROUP",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CNOOD施璐德",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "COSMAX科丝美诗",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CVTE视源股份",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CVTE青源计划",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "CWHI施璐德文",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "C咖",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "DENSO电装中国",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "Dexmal原力灵机",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    },
+    {
+      "canonical_name": "DolphinDB智臾科技",
+      "public_tier": "B",
+      "profile_completeness_score": "60",
+      "source_reliability_score": "80"
+    }
+  ]
+}

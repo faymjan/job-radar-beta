@@ -1,0 +1,236 @@
+{
+  "beforeExactOpen": 1043,
+  "afterExactOpen": 861,
+  "netDelta": -182,
+  "grossSetChange": {
+    "removedFromExactOpen": 388,
+    "addedToExactOpen": 206,
+    "newFreshJobsAddedToExactOpen": 199,
+    "existingJobsReclassifiedToExactOpen": 7
+  },
+  "categoryCounts": {
+    "explicitly_closed": {
+      "removed": 0,
+      "added": 0,
+      "netContribution": 0,
+      "samples": []
+    },
+    "reasonable_deadline_expiry": {
+      "removed": 2,
+      "added": 0,
+      "netContribution": -2,
+      "samples": [
+        {
+          "jobId": "j_78cf881f2992aba10651ee241c76b11dd4790afc",
+          "company": "中国水产科学研究院（第三批）",
+          "position": "渔业资源大数据挖掘与应用、海洋生物声学、海水虾类生态适应性机制解析、渔业生态系统修复与智能化管控、渔业水域污染物防控与生态修复研究、水产种质遗传与资源保育 统计学、计算机科学与技术、软件工程等",
+          "status": "EXPIRED",
+          "deadlineAt": "2026-07-28T23:59:00+08:00",
+          "deadlineRaw": "7.28",
+          "sources": [
+            "fs24"
+          ]
+        },
+        {
+          "jobId": "j_bf559eef6d30267840ce8973d32f16f30c110c67",
+          "company": "中国水产科学研究院-第三批",
+          "position": "渔业资源大数据挖掘与应用、海洋生物声学、海水虾类生态适应性机制解析、渔业生态系统修复与智能化管控、渔业水域污染物防控与生态修复研究、水产种质遗传与资源保育\\\\统计学、计算机科学与技术、软件工程、电子信......",
+          "status": "EXPIRED",
+          "deadlineAt": "2026-07-28T23:59:00+08:00",
+          "deadlineRaw": "2026/7/28",
+          "sources": [
+            "xiaolin"
+          ]
+        }
+      ]
+    },
+    "status_parse_error": {
+      "removed": 315,
+      "added": 0,
+      "netContribution": -315,
+      "samples": [
+        {
+          "jobId": "j_01e641aba971b26addeaa31221200792c4f90ac8",
+          "company": "中建材（山西）勘测设计研究院有限公司",
+          "position": "地质勘查技术岗（地质工程、水文地质与工程地质、矿产地质勘查、地质找矿、矿山地质等相关专业） 测绘技术岗（测绘工程、地理空间信息工程、遥感科学与技术、空间规划等相关专业）",
+          "status": "UNKNOWN",
+          "deadlineAt": "12.31",
+          "deadlineRaw": "12.31",
+          "sources": [
+            "xiaolin"
+          ]
+        },
+        {
+          "jobId": "j_01fbe2f3499d905e222e8be952996d541dfa14ca",
+          "company": "深圳大学附属中学",
+          "position": "中学语文教师 中学数学教师 中学物理教师 中学生物教师",
+          "status": "UNKNOWN",
+          "deadlineAt": "11.14",
+          "deadlineRaw": "11.14",
+          "sources": [
+            "xiaolin"
+          ]
+        },
+        {
+          "jobId": "j_02bd0115a8c9c9eaa848d3d7963774f31ec3901b",
+          "company": "上海数据集团",
+          "position": "管理培训生（计算机类、数据类、统计类、数学类及管理类专业）",
+          "status": "UNKNOWN",
+          "deadlineAt": "12.31",
+          "deadlineRaw": "12.31",
+          "sources": [
+            "xiaolin"
+          ]
+        },
+        {
+          "jobId": "j_02e2dd255e24e20cd8471263bdf7c8f7a03a6bbb",
+          "company": "辽宁机场集团",
+          "position": "会计核算助理（会计学、财务管理相关专业） 信息化建设助理（计算机科学与技术、网络工程计算机信息安全、电子与计算机工程相关专业） 航空事务助理（民航交通运输相关专业） 企业管理助理（工商管理、市场营销相关专业） 沈阳机场净空巡视员（生物学、生态学、农学、林学、地理学、环境科学相关专业）",
+          "status": "UNKNOWN",
+          "deadlineAt": "12.31",
+          "deadlineRaw": "12.31",
+          "sources": [
+            "xiaolin"
+          ]
+        },
+        {
+          "jobId": "j_0526d2e6b1faa4c5827b6dda7b24bb54a0333bc2",
+          "company": "甘肃农信",
+          "position": "管培生",
+          "status": "UNKNOWN",
+          "deadlineAt": "10.25",
+          "deadlineRaw": "10.25",
+          "sources": [
+            "xiaolin"
+          ]
+        }
+      ]
+    },
+    "source_restricted": {
+      "removed": 0,
+      "added": 0,
+      "netContribution": 0,
+      "samples": []
+    },
+    "other": {
+      "removed": 71,
+      "added": 206,
+      "netContribution": 135,
+      "samples": [
+        {
+          "jobId": "j_023ada964d1dd6ea68633681490a1065fffdffb4",
+          "company": "迪沙药业集团",
+          "position": "合成 / 制剂 / 中药工艺研究员、分析研究员、管理储备干部、财务管培生、营销岗位（电话销售方向）",
+          "status": "CLOSING_SOON",
+          "deadlineAt": "2026-07-31T23:59:00+08:00",
+          "deadlineRaw": "7.31",
+          "sources": [
+            "fs24"
+          ]
+        },
+        {
+          "jobId": "j_0667e7863f56bcf1bfd74d784b061e6071f2332c",
+          "company": "航天科工集团科技保障中心",
+          "position": "预先研究岗,档案编研岗,产品设计岗,专区运营岗,技术运维岗,政策研究岗,招标代理岗,科技保障部信息化管理岗,集采事业部市场运营岗,集采事业部安全运维岗,供应链事业部招标代理岗（相关专业：人工智能、档案......",
+          "status": "CLOSING_SOON",
+          "deadlineAt": "2026-07-31T23:59:00+08:00",
+          "deadlineRaw": "2026/7/31",
+          "sources": [
+            "xiaolin"
+          ]
+        },
+        {
+          "jobId": "j_074bc2a5f6636b1729ec25b4fd547d7385e182ec",
+          "company": "中国煤炭科工集团",
+          "position": "机械设计结构、数字孪生结构应用、标准化工、智能制造工艺、自动控制工艺、机械制造工艺、自动控制工程（液压）、自动控制工程（电控）、人工智能工程（算法）、人工智能工程（计算机视觉）、金属材料工程、产品质量检验",
+          "status": "CLOSING_SOON",
+          "deadlineAt": "2026-07-31T23:59:00+08:00",
+          "deadlineRaw": "7.31",
+          "sources": [
+            "fs24"
+          ]
+        },
+        {
+          "jobId": "j_091a2cbdc109b2e7a0a68d5b2f83767b919b90af",
+          "company": "宁夏紫光天化蛋氨酸有限责任公司",
+          "position": "技术员",
+          "status": "CLOSING_SOON",
+          "deadlineAt": "2026-07-31T23:59:00+08:00",
+          "deadlineRaw": "7.31",
+          "sources": [
+            "fs24"
+          ]
+        },
+        {
+          "jobId": "j_0ae1110ca92555a13dc67d8f9042fd192e0cf6d1",
+          "company": "飞鱼科技",
+          "position": "系统策划岗，数值策划岗，战斗策划岗，角色原画岗，场景原画岗，场景建模岗，动作设计岗，海外游戏运营岗，客户端开发岗，服务端开发岗，游戏测试岗，AIGC 实习生岗，UI 实习生岗，视频实习生岗",
+          "status": "CLOSING_SOON",
+          "deadlineAt": "2026-07-31T23:59:00+08:00",
+          "deadlineRaw": "7.31",
+          "sources": [
+            "fs24"
+          ]
+        }
+      ]
+    }
+  },
+  "addedSamples": [
+    {
+      "jobId": "j_020be752c4f9c44c7f677703b479ad5546ea3dad",
+      "company": "得物",
+      "position": "校园大使",
+      "status": "OPEN",
+      "deadlineAt": "2026/8/7",
+      "deadlineRaw": "2026/8/7",
+      "sources": [
+        "xiaolin"
+      ]
+    },
+    {
+      "jobId": "j_04e4bcf1fb8bca95134f9de37fdb479db9ddf3e2",
+      "company": "MOVA",
+      "position": "研产类全球营销类设计类职能类制造供应类",
+      "status": "OPEN",
+      "deadlineAt": "2026/11/30",
+      "deadlineRaw": "2026/11/30",
+      "sources": [
+        "xiaolin"
+      ]
+    },
+    {
+      "jobId": "j_04f4934f040f42e55158cd46a6eda6415b4cfa1f",
+      "company": "百度-管理培训生计划",
+      "position": "产品运营财务战略HR",
+      "status": "OPEN",
+      "deadlineAt": "2026/8/14",
+      "deadlineRaw": "2026/8/14",
+      "sources": [
+        "xiaolin"
+      ]
+    },
+    {
+      "jobId": "j_0676bd82cc7832e5b7213dbcd6094d4aa72e0ff0",
+      "company": "衡阳市农商银行系统",
+      "position": "综合柜员岗,专业柜员岗、经济和管理学大类、工学大类、法学大类、文史哲大类、理学大类、农学大类",
+      "status": "OPEN",
+      "deadlineAt": "2026/8/9",
+      "deadlineRaw": "2026/8/9",
+      "sources": [
+        "xiaolin"
+      ]
+    },
+    {
+      "jobId": "j_0afaa3ac4fd84ff3da057cb0947a0340637d32f3",
+      "company": "衡阳市农商银行系统",
+      "position": "综合柜员岗,专业柜员岗、经济和管理学大类、工学大类、法学大类、文史哲大类、理学大类、农学大类",
+      "status": "OPEN",
+      "deadlineAt": "2026/8/9",
+      "deadlineRaw": "2026/8/9",
+      "sources": [
+        "xiaolin"
+      ]
+    }
+  ],
+  "interpretation": "Exact OPEN is one deadline bucket, not the full active/public set. CLOSING_SOON and DUE_TODAY remain active but leave this exact bucket."
+}
