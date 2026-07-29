@@ -196,6 +196,7 @@ async function publishState(session) {
     errors: session.errors.slice(-20),
     run: session.run || null,
     discoveryQueue: session.discoveryQueue || null,
+    credential_data_persisted: false,
   };
   await chrome.storage.session.set({ [storageKey(session.tabId)]: safeState });
 }
@@ -612,16 +613,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await attachAndReload(message.tabId, tab.url);
         session = sessions.get(message.tabId);
       }
-      runSampleQueue(session).catch(async (error) => {
+      try {
+        await runSampleQueue(session);
+      } catch (error) {
         session.run = {
           ...(session.run || {}),
           status: "failed",
+          passed: false,
           error: safeError(error),
           completedAt: new Date().toISOString(),
         };
         await publishState(session);
+      }
+      sendResponse({
+        completed: true,
+        passed: Boolean(session.run?.passed),
+        tabId: message.tabId,
       });
-      sendResponse({ started: true, tabId: message.tabId });
       return;
     }
     if (message.type === "status") {

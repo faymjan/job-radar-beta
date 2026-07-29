@@ -41,6 +41,9 @@ assert.equal(typeof listeners.runtimeMessage, "function");
 assert.equal(typeof context.JobRadarCaptureCore.extractLinks, "function");
 
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "utf8"));
-assert.equal(manifest.version, "0.3.0");
+assert.equal(manifest.version, "0.3.1");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
+const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
+assert.match(workerSource, /await runSampleQueue\(session\)/);
+assert.doesNotMatch(workerSource, /runSampleQueue\(session\)\.catch/);
 console.log("service-worker registration and permission gates passed");
