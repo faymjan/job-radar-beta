@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-29T16:19:04+08:00",
+  "generatedAt": "2026-07-29T17:24:56+08:00",
   "database": {
     "database": "jobradar_phase1_release_data_test",
     "port": 55441
@@ -14,8 +14,16 @@
     "employer_entities": 9771,
     "company_public_summaries": 9621,
     "company_public_tier_audit": 16374,
+    "company_public_profile_evidence": 0,
     "company_field_evidence": 8024,
-    "source_import_batches": 26
+    "source_import_batches": 26,
+    "source_documents": 0,
+    "source_sheets": 0,
+    "source_monitor_runs": 0,
+    "source_sheet_runs": 0,
+    "source_sheet_snapshots": 0,
+    "source_sheet_snapshot_records": 0,
+    "source_monitor_alerts": 0
   },
   "deadlineStatus": [
     {
@@ -623,6 +631,18 @@
       "name": "company_public_tiers",
       "checksum": "5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b",
       "applied_at": "2026-07-29 16:11:16.109411+08"
+    },
+    {
+      "version": "0018",
+      "name": "source_monitoring_pipeline",
+      "checksum": "d2bf4312d0ef7f0aedf70e3818a7bfd6846ee61a47178d0af103fbdf479bf630",
+      "applied_at": "2026-07-29 16:45:17.93045+08"
+    },
+    {
+      "version": "0019",
+      "name": "company_profile_evidence",
+      "checksum": "53bc420272e243f62d25594ce0e34d005df748deb60abce9d527e6fa5a8d0e6f",
+      "applied_at": "2026-07-29 17:17:49.894656+08"
     }
   ],
   "companyRankingSample": [

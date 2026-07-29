@@ -188,7 +188,7 @@ def init_db():
         try:
             apply_migrations(postgres_connection)
             postgres_connection.execute(
-                """INSERT INTO system_meta(key,value) VALUES('schema_version','13')
+                """INSERT INTO system_meta(key,value) VALUES('schema_version','19')
                    ON CONFLICT(key) DO UPDATE SET value=excluded.value""")
             postgres_connection.execute(
                 """INSERT INTO system_meta(key,value) VALUES('deploy_kind',?)
@@ -349,6 +349,25 @@ def init_db():
     )""")
     c.execute("""CREATE INDEX IF NOT EXISTS idx_company_public_summaries_source
                  ON company_public_summaries(summary_source,generated_at DESC,company_key)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS company_public_profile_evidence (
+      profile_id TEXT PRIMARY KEY,
+      company_key TEXT NOT NULL,
+      summary_text TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      source_record TEXT NOT NULL DEFAULT '{}',
+      fetched_at TEXT NOT NULL,
+      confidence REAL NOT NULL DEFAULT 0,
+      verification_status TEXT NOT NULL DEFAULT 'PENDING',
+      published_at TEXT,
+      published_by TEXT,
+      content_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(company_key,source_url,content_hash),
+      FOREIGN KEY(company_key) REFERENCES employer_entities(employer_id)
+    )""")
+    c.execute("""CREATE INDEX IF NOT EXISTS idx_company_profile_evidence_company
+                 ON company_public_profile_evidence(company_key,fetched_at DESC)""")
     for col, ctype in (("deadline_raw", "TEXT"), ("deadline_evidence", "TEXT"),
                        ("recruit_status", "TEXT"), ("job_collection", "INTEGER DEFAULT 0"),
                        ("record_kind", "TEXT DEFAULT 'unresolved'"),
@@ -702,7 +721,7 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_openings_duplicate_key ON job_openings(duplicate_key)")
     except Exception:
         pass
-    c.execute("""INSERT INTO system_meta(key,value) VALUES('schema_version','13')
+    c.execute("""INSERT INTO system_meta(key,value) VALUES('schema_version','19')
                  ON CONFLICT(key) DO UPDATE SET value=excluded.value""")
     c.execute("""INSERT INTO system_meta(key,value) VALUES('deploy_kind',?)
                  ON CONFLICT(key) DO NOTHING""", (config.DEPLOY_KIND,))
@@ -5243,10 +5262,32 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     if filters.get("_uid"):
         match_join = " LEFT JOIN user_job_matches um ON um.user_id=? AND um.job_id=opp.root_job_id"
         from_params.append(filters["_uid"])
+    # Every enrichment relation is logically one row per public job, but old
+    # imports can contain historical duplicates.  Collapse each relation at
+    # the SQL boundary so a one-to-many JOIN can never inflate company detail
+    # pages, API totals, or pagination.
     from_sql = """ FROM opportunities opp
-        LEFT JOIN job_enrichments e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
-        LEFT JOIN job_translations t ON t.job_id=opp.job_id
-        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
+        LEFT JOIN (
+          SELECT * FROM (
+            SELECT e0.*,ROW_NUMBER() OVER
+              (PARTITION BY e0.job_id ORDER BY e0.fetched_at DESC,e0.job_id) AS __rn
+            FROM job_enrichments e0
+          ) e1 WHERE e1.__rn=1
+        ) e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
+        LEFT JOIN (
+          SELECT * FROM (
+            SELECT t0.*,ROW_NUMBER() OVER
+              (PARTITION BY t0.job_id ORDER BY t0.updated_at DESC,t0.job_id) AS __rn
+            FROM job_translations t0
+          ) t1 WHERE t1.__rn=1
+        ) t ON t.job_id=opp.job_id
+        LEFT JOIN (
+          SELECT * FROM (
+            SELECT g0.*,ROW_NUMBER() OVER
+              (PARTITION BY g0.job_id ORDER BY g0.updated_at DESC,g0.job_id) AS __rn
+            FROM job_graduate_eligibility g0
+          ) g1 WHERE g1.__rn=1
+        ) g ON g.job_id=opp.root_job_id
         LEFT JOIN employer_entities job_company
           ON job_company.employer_id=company_key(opp.company)""" + match_join
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -6137,7 +6178,8 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
                 value = value.strip()
                 if value and value not in locations:
                     locations.append(value)
-        item["recruitment_regions"] = (stored_regions or locations)[:8]
+        item["recruitment_regions"] = public_contracts.normalize_regions(
+            stored_regions or locations)[:8]
         item["job_locations"] = list(item["recruitment_regions"])
         # Compatibility alias for existing clients. New public UI must use the
         # explicitly named recruitment_regions field.

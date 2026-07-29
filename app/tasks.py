@@ -181,7 +181,8 @@ def parse_authorized_source_export(source_id, raw_bytes, filename=""):
 
 def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="cloud",
                                   normalize_openings=True, source_filename="",
-                                  raw_record_count=None, source_metadata=None):
+                                  raw_record_count=None, source_metadata=None,
+                                  absence_eligible=False):
     """Import normalized jobs from one authorized source through the durable pipeline."""
     if source_id not in ALLOWED_SOURCES:
         raise ValueError("unknown_source")
@@ -220,11 +221,16 @@ def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="c
             new_n += 1
         elif result == "changed":
             changed_n += 1
-        key = source_job_key(source_id, job["job_id"])
+        stable_key = str(job.get("source_record_key") or "").strip()
+        key = (f"{source_id}:{stable_key}" if stable_key
+               else source_job_key(source_id, job["job_id"]))
         store.upsert_source_occurrence(source_id, key, job["job_id"], snapshot_at=snapshot_tag)
         seen_keys.add(key)
     state = _finalize_ok_source(source_id, len(jobs), seen_keys, snapshot_tag,
-                                suppress_deactivate=False, state_on_ok="live_ok")
+                                suppress_deactivate=False, state_on_ok="live_ok",
+                                absence_eligible=absence_eligible,
+                                absence_reasons=(() if absence_eligible else
+                                                 ("monitor_lkg_protection",)))
     store.flag_web_clue_jobs()
     store.recompute_deadlines()
     openings = (
@@ -302,14 +308,10 @@ def import_authorized_source_export(source_id, raw_bytes, filename="", actor_use
     into the same durable incremental monitoring pipeline.
     """
     jobs = parse_authorized_source_export(source_id, raw_bytes, filename)
-    return import_authorized_source_jobs(
-        source_id, jobs, actor_user_id=actor_user_id, origin="manual_export",
-        source_filename=filename or f"{source_id}-manual-export",
-        source_metadata={
-            "sourceFileHash": hashlib.sha256(raw_bytes).hexdigest(),
-            "rawFileReference": filename or f"{source_id}-manual-export",
-            "importerVersion": "authorized-export-v1",
-        })
+    import source_monitor
+    return source_monitor.monitor_manual_jobs(
+        source_id, jobs, filename or f"{source_id}-manual-export",
+        hashlib.sha256(raw_bytes).hexdigest(), actor_user_id=actor_user_id)
 
 def collect(snapshot_tag=None):
     """每日采集监控: 读取全部登记来源 → 差异 → 全量重评 → shadow 推送。

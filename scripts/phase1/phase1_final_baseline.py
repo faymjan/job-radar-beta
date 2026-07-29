@@ -68,7 +68,11 @@ def main():
             "raw_job_source_record", "fusion_source_job_record",
             "fusion_canonical_jobs", "employer_entities",
             "company_public_summaries", "company_public_tier_audit",
+            "company_public_profile_evidence",
             "company_field_evidence", "source_import_batches",
+            "source_documents", "source_sheets", "source_monitor_runs",
+            "source_sheet_runs", "source_sheet_snapshots",
+            "source_sheet_snapshot_records", "source_monitor_alerts",
         ):
             table_counts[table] = int(scalar(
                 connection, f"SELECT COUNT(*) FROM {table}") or 0)

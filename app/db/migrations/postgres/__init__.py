@@ -17,4 +17,6 @@ MIGRATIONS = (
     "v0015_company_public_summaries",
     "v0016_recommendation_personality_phase1",
     "v0017_company_public_tiers",
+    "v0018_source_monitoring_pipeline",
+    "v0019_company_profile_evidence",
 )

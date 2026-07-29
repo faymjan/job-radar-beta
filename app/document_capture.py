@@ -334,7 +334,7 @@ def decode_tencent_response(payload, expected_sheet_id=""):
     grouped = {}
     for sheet_key, rows in blocks:
         grouped.setdefault(sheet_key, []).extend(rows)
-    return [{"rows": rows, "name": sheet_key}
+    return [{"rows": rows, "name": sheet_key, "sheetId": sheet_key}
             for sheet_key, rows in grouped.items() if rows]
 
 
@@ -492,6 +492,34 @@ def extract_tabular_payload(payloads):
     return {"sheets": sheets}
 
 
+def discover_sheet_descriptors(payloads):
+    """Find provider-native Sheet/table identifiers without a fixed registry."""
+    descriptors = {}
+    stack = list(payloads or [])
+    visited = 0
+    while stack and visited < MAX_NODES:
+        node = stack.pop()
+        visited += 1
+        if isinstance(node, dict):
+            identifier = (
+                node.get("sheetId") or node.get("sheet_id")
+                or node.get("tableId") or node.get("table_id"))
+            if identifier:
+                identifier = str(identifier).strip()
+                name = str(
+                    node.get("sheetName") or node.get("sheet_name")
+                    or node.get("tableName") or node.get("table_name")
+                    or node.get("title") or node.get("name") or identifier
+                ).strip()
+                descriptors.setdefault(identifier, {
+                    "sheetId": identifier, "name": name,
+                })
+            stack.extend(list(node.values())[:500])
+        elif isinstance(node, list):
+            stack.extend(node[:3000])
+    return list(descriptors.values())
+
+
 def _capture_response_allowed(provider, url, content_type):
     lower_url = str(url or "").lower()
     host = urllib.parse.urlparse(lower_url).hostname or ""
@@ -528,6 +556,49 @@ async def _rendered_rows(page):
     }""")
 
 
+async def _rendered_sheet_descriptors(page):
+    return await page.evaluate("""() => {
+      const clean = value => String(value || '').replace(/\\s+/g, ' ').trim();
+      const found = new Map();
+      const candidates = document.querySelectorAll(
+        '[data-sheet-id],[data-tab-id],[data-table-id],[role="tab"],a[href*="tab="]'
+      );
+      for (const node of Array.from(candidates).slice(0, 1000)) {
+        let id = node.getAttribute('data-sheet-id') ||
+          node.getAttribute('data-tab-id') || node.getAttribute('data-table-id') || '';
+        if (!id && node.href) {
+          try { id = new URL(node.href, location.href).searchParams.get('tab') || ''; }
+          catch (_) { id = ''; }
+        }
+        const name = clean(node.innerText || node.textContent || node.getAttribute('aria-label'));
+        if (id) found.set(String(id), {sheetId: String(id), name: name || String(id)});
+      }
+      return Array.from(found.values());
+    }""")
+
+
+async def _activate_sheet(page, sheet_id):
+    """Activate a discovered provider tab by its native identifier."""
+    return await page.evaluate("""(targetId) => {
+      const candidates = document.querySelectorAll(
+        '[data-sheet-id],[data-tab-id],[data-table-id],[role="tab"],a[href*="tab="]'
+      );
+      for (const node of Array.from(candidates).slice(0, 1000)) {
+        let id = node.getAttribute('data-sheet-id') ||
+          node.getAttribute('data-tab-id') || node.getAttribute('data-table-id') || '';
+        if (!id && node.href) {
+          try { id = new URL(node.href, location.href).searchParams.get('tab') || ''; }
+          catch (_) { id = ''; }
+        }
+        if (String(id) === String(targetId)) {
+          node.click();
+          return true;
+        }
+      }
+      return false;
+    }""", str(sheet_id))
+
+
 async def capture_authorized_table(page, source, access_checker):
     """Navigate, observe provider responses, scroll virtual rows and parse a table envelope."""
     provider = source["provider"]
@@ -542,9 +613,10 @@ async def capture_authorized_table(page, source, access_checker):
     payload_fingerprints = set()
     pending = set()
     captured_bytes = 0
+    capture_truncated = False
 
     async def capture_response(response):
-        nonlocal captured_bytes
+        nonlocal captured_bytes, capture_truncated
         try:
             headers = await response.all_headers()
             content_type = headers.get("content-type", "")
@@ -552,8 +624,10 @@ async def capture_authorized_table(page, source, access_checker):
                 return
             body = await response.body()
             if not body or len(body) > MAX_RESPONSE_BYTES:
+                capture_truncated = capture_truncated or bool(body)
                 return
             if captured_bytes + len(body) > MAX_CAPTURE_BYTES:
+                capture_truncated = True
                 return
             text = body.decode("utf-8", "replace")
             payload = _json_from_text(text)
@@ -567,8 +641,7 @@ async def capture_authorized_table(page, source, access_checker):
                 # The response wrapper is JSON, but the actual grid is a
                 # compressed protobuf in ``related_sheet``.  Keep only the
                 # decoded rows in memory; never persist the response body.
-                tencent_sheets.extend(decode_tencent_response(
-                    payload, expected_sheet_id=expected_tencent_sheet))
+                tencent_sheets.extend(decode_tencent_response(payload))
             captured_bytes += len(body)
             payloads.append(payload)
         except Exception:
@@ -587,14 +660,18 @@ async def capture_authorized_table(page, source, access_checker):
         return {"accessible": False, "payload": None, "diagnostic": "login_required"}
 
     rendered_tables = []
+    rendered_sheets = []
+    rendered_identified_sheets = []
     try:
         rendered_tables.extend(await _rendered_rows(page))
+        rendered_sheets.extend(await _rendered_sheet_descriptors(page))
     except Exception:
         pass
 
     viewport = page.viewport_size or {"width": 1280, "height": 800}
     await page.mouse.move(int(viewport["width"] * 0.62), int(viewport["height"] * 0.62))
     quiet_rounds = 0
+    quiet_complete = False
     previous_payload_count = len(payloads)
     for index in range(140):
         await page.mouse.wheel(0, 1500)
@@ -602,18 +679,85 @@ async def capture_authorized_table(page, source, access_checker):
         if index % 8 == 7:
             try:
                 rendered_tables.extend(await _rendered_rows(page))
+                rendered_sheets.extend(await _rendered_sheet_descriptors(page))
             except Exception:
                 pass
             current_count = len(payloads)
             quiet_rounds = quiet_rounds + 1 if current_count == previous_payload_count else 0
             previous_payload_count = current_count
             if quiet_rounds >= 5 and index >= 47:
+                quiet_complete = True
                 break
     if pending:
         await asyncio.gather(*list(pending), return_exceptions=True)
+    descriptor_queue = discover_sheet_descriptors(payloads) + rendered_sheets
+    descriptors = {}
+    fetched_sheet_ids = set()
+    all_sheet_fetches_complete = True
+    queue_index = 0
+    while queue_index < len(descriptor_queue) and len(descriptors) < 1000:
+        descriptor = descriptor_queue[queue_index]
+        queue_index += 1
+        identifier = str(descriptor.get("sheetId") or "").strip()
+        if not identifier or identifier in descriptors:
+            continue
+        descriptors[identifier] = descriptor
+        try:
+            activated = await _activate_sheet(page, identifier)
+        except Exception:
+            activated = False
+        if not activated:
+            all_sheet_fetches_complete = False
+            continue
+        fetched_sheet_ids.add(identifier)
+        await page.wait_for_timeout(1000)
+        sheet_quiet_rounds = 0
+        previous_sheet_payload_count = len(payloads)
+        sheet_complete = False
+        for sheet_index in range(80):
+            await page.mouse.wheel(0, 1500)
+            await page.wait_for_timeout(120)
+            if sheet_index % 8 == 7:
+                try:
+                    for rows in await _rendered_rows(page):
+                        if _looks_like_rows(rows):
+                            rendered_identified_sheets.append({
+                                "sheetId": identifier,
+                                "name": descriptor.get("name") or identifier,
+                                "rows": rows,
+                            })
+                    newly_rendered = await _rendered_sheet_descriptors(page)
+                    descriptor_queue.extend(newly_rendered)
+                except Exception:
+                    pass
+                current_count = len(payloads)
+                sheet_quiet_rounds = (
+                    sheet_quiet_rounds + 1
+                    if current_count == previous_sheet_payload_count else 0)
+                previous_sheet_payload_count = current_count
+                if sheet_quiet_rounds >= 3 and sheet_index >= 31:
+                    sheet_complete = True
+                    break
+        all_sheet_fetches_complete = all_sheet_fetches_complete and sheet_complete
+        if pending:
+            await asyncio.gather(*list(pending), return_exceptions=True)
+        descriptor_queue.extend(discover_sheet_descriptors(payloads))
     payloads.extend({"rows": rows} for rows in rendered_tables if _looks_like_rows(rows))
-    payloads.extend(tencent_sheets)
     envelope = extract_tabular_payload(payloads)
+    identified_sheets = tencent_sheets + rendered_identified_sheets
+    if identified_sheets:
+        generic = envelope.get("sheets") or []
+        envelope["sheets"] = identified_sheets + generic
+    discovered = dict(descriptors)
+    for descriptor in discover_sheet_descriptors(payloads) + rendered_sheets:
+        identifier = str(descriptor.get("sheetId") or "").strip()
+        if identifier:
+            discovered.setdefault(identifier, descriptor)
+    for sheet in identified_sheets:
+        identifier = str(sheet.get("sheetId") or "").strip()
+        if identifier:
+            discovered.setdefault(identifier, {
+                "sheetId": identifier, "name": sheet.get("name") or identifier})
     return {
         "accessible": True,
         "payload": envelope,
@@ -621,5 +765,13 @@ async def capture_authorized_table(page, source, access_checker):
             "responses": len(payloads),
             "capturedBytes": captured_bytes,
             "tableChunks": len(envelope.get("sheets") or []),
+            "captureComplete": bool(
+                quiet_complete and all_sheet_fetches_complete
+                and not capture_truncated),
+            "discoveryComplete": bool(
+                quiet_complete and all_sheet_fetches_complete
+                and not capture_truncated and discovered
+                and set(discovered).issubset(fetched_sheet_ids)),
+            "discoveredSheets": list(discovered.values()),
         },
     }

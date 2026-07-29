@@ -27,6 +27,15 @@ _MISSING = frozenset((
     "null", "none", "unknown", "全国", "远程", "remote", "全国/远程",
 ))
 
+_LOCATION_ALIASES = {
+    "北京市": "北京", "北京": "北京", "北京地区": "北京",
+    "上海市": "上海", "上海": "上海", "上海地区": "上海",
+    "广州市": "广州", "广州": "广州", "深圳市": "深圳", "深圳": "深圳",
+    "杭州市": "杭州", "杭州": "杭州", "成都市": "成都", "成都": "成都",
+    "全国各地": "全国", "全国地区": "全国", "全国": "全国",
+    "全国/远程": "全国", "远程": "远程", "remote": "远程",
+}
+
 
 def normalize_text(value: object) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize(
@@ -63,8 +72,28 @@ def normalize_regions(value: object) -> list[str]:
             part = normalize_text(part)
             if not part or part.casefold() in _MISSING:
                 continue
-            result.add(part)
+            # Some spreadsheet cells concatenate cities with spaces.  Split
+            # only on whitespace here; punctuation remains handled above.
+            pieces = [piece for piece in re.split(r"\s+", part) if piece] or [part]
+            for piece in pieces:
+                alias = normalize_location_alias(piece)
+                if alias:
+                    result.add(alias)
     return sorted(result, key=lambda item: (item.casefold(), item))
+
+
+def normalize_location_alias(value: object) -> str:
+    """Collapse common city/nation aliases without merging unrelated regions."""
+    text = normalize_text(value)
+    if not text:
+        return ""
+    return _LOCATION_ALIASES.get(text, _LOCATION_ALIASES.get(text.casefold(), text))
+
+
+def normalize_location_list(value: object) -> list[str]:
+    """Return a stable, de-duplicated list using the public location vocabulary."""
+    return sorted({alias for alias in (normalize_location_alias(item) for item in _values(value)) if alias},
+                  key=lambda item: (item.casefold(), item))
 
 
 def verified_company_location(evidence: object) -> tuple[str, str, str]:

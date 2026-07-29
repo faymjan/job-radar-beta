@@ -1,0 +1,188 @@
+{
+  "status": "PASS",
+  "database": {
+    "configuredHost": "127.0.0.1",
+    "serverHost": "127.0.0.1/32",
+    "port": 55441,
+    "database": "jobradar_phase1_release_data_test"
+  },
+  "migration": {
+    "appliedNow": [],
+    "latest": {
+      "version": "0019",
+      "name": "company_profile_evidence",
+      "checksum": "53bc420272e243f62d25594ce0e34d005df748deb60abce9d527e6fa5a8d0e6f",
+      "state": "APPLIED",
+      "applied_at": "2026-07-29 17:17:49.894656+08",
+      "destructive": false
+    }
+  },
+  "checks": {
+    "idempotentRetry": true,
+    "rowReorderStable": true,
+    "newSheetDiscovered": true,
+    "partialPreservesServing": true,
+    "failurePreservesLkg": true,
+    "authAlert": true,
+    "schemaQuarantined": true,
+    "monitorForeignKeyOrphans": true,
+    "snapshotBusinessKeyDuplicates": true,
+    "servingBusinessKeyDuplicates": true,
+    "jobSourceOrphans": true,
+    "fs24LkgPreserved": true,
+    "wpsRestrictedPreserved": true
+  },
+  "runs": {
+    "initial": {
+      "runId": "smr_7820553cc23f44099c5a7db8730bcd1a",
+      "status": "COMPLETED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 1,
+      "publishedSheets": 1,
+      "quarantinedSheets": 0,
+      "alerts": 0,
+      "publishResults": [
+        {
+          "rows": 2,
+          "absenceEligible": true
+        }
+      ]
+    },
+    "retry": {
+      "runId": "smr_41d4d7dd95f9401ab4126bfdcce5247a",
+      "status": "IDEMPOTENT_NOOP",
+      "duplicateOfRunId": "smr_7820553cc23f44099c5a7db8730bcd1a",
+      "publishedSheets": 0
+    },
+    "reordered": {
+      "runId": "smr_61b4a98e5c2740eb9619951df5ffbab6",
+      "status": "COMPLETED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 1,
+      "publishedSheets": 1,
+      "quarantinedSheets": 0,
+      "alerts": 0,
+      "publishResults": [
+        {
+          "rows": 2,
+          "absenceEligible": true
+        }
+      ]
+    },
+    "expanded": {
+      "runId": "smr_3fced4a4090b429da65e68320a4ed0ee",
+      "status": "COMPLETED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 2,
+      "publishedSheets": 2,
+      "quarantinedSheets": 0,
+      "alerts": 0,
+      "publishResults": [
+        {
+          "rows": 3,
+          "absenceEligible": true
+        }
+      ]
+    },
+    "partial": {
+      "runId": "smr_6671850b469a41afaaa0f58599b8c3c6",
+      "status": "DEGRADED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 2,
+      "publishedSheets": 1,
+      "quarantinedSheets": 1,
+      "alerts": 1,
+      "publishResults": [
+        {
+          "rows": 1,
+          "absenceEligible": false
+        }
+      ]
+    },
+    "authorizationLost": {
+      "runId": "smr_38fb35dba81a44b2ac3c42dcc900b2ab",
+      "status": "DEGRADED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 2,
+      "publishedSheets": 0,
+      "quarantinedSheets": 2,
+      "alerts": 2,
+      "publishResults": []
+    },
+    "schemaDrift": {
+      "runId": "smr_00e71b61d34f427bb8fc73c01025ff70",
+      "status": "DEGRADED",
+      "pipeline": [
+        "DISCOVER",
+        "FETCH",
+        "VALIDATE",
+        "DIFF",
+        "QUARANTINE",
+        "RECONCILE",
+        "PUBLISH"
+      ],
+      "documents": 1,
+      "sheets": 2,
+      "publishedSheets": 1,
+      "quarantinedSheets": 1,
+      "alerts": 1,
+      "publishResults": [
+        {
+          "rows": 1,
+          "absenceEligible": false
+        }
+      ]
+    }
+  },
+  "restrictedSources": {
+    "fs24Before": 3304,
+    "fs24After": 3304,
+    "wpsBefore": 2,
+    "wpsAfter": 2
+  }
+}

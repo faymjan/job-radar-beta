@@ -40,16 +40,18 @@ with tempfile.TemporaryDirectory() as temp_dir:
     try:
         store.init_db()
         rows = store.get_source_management_rows()
-        protected = [row for row in rows if row["requiresLogin"]]
+        document_rows = [row for row in rows
+                         if row["capability"] == "client_sync" and row.get("sourceUrl")]
+        protected = [row for row in document_rows if row["requiresLogin"]]
         public_browser = [row for row in rows if row.get("publicBrowserCapture")]
         expect(
-            len([row for row in rows if row["capability"] == "client_sync"]) == 10
-            and len(protected) == 9 and len(public_browser) == 1,
-            "超级管理员来源中心完整登记 10 张表：9 张需授权、1 张公开采集",
+            document_rows and len(protected) == len(document_rows) - 1
+            and len(public_browser) == 1,
+            "超级管理员来源中心按当前注册表动态列出授权与公开文档",
         )
         expect(
             {row["provider"] for row in protected} == {"wps", "tencent_docs", "feishu"},
-            "9 张登录型表格按 WPS、腾讯文档、飞书三个授权域分组",
+            "登录型文档按 WPS、腾讯文档、飞书三个授权域分组",
         )
         td1_url = next(row["sourceUrl"] for row in protected if row["sourceId"] == "td1")
         duplicate_status, _ = store.update_source_override(

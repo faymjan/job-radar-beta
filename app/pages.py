@@ -55,7 +55,7 @@ def _watermark(user):
 
 def _layout(title, body, user=None, csrf="", current=""):
     uname = esc(user["display_name"]) if user else ""
-    is_admin = bool(user and user.get("role") == "admin")
+    is_admin = bool(user and user.get("role") in ("admin", "superadmin"))
     nav = ""
     if user:
         def nl(href, label, key):
@@ -461,9 +461,56 @@ def render_sources(user, sources, last_run=None):
     run_line = ""
     if last_run:
         run_line = f"<div class='summary'>最近采集: {esc(last_run.get('collected_at',''))} · 新增{esc(last_run.get('new_jobs',0))}/变更{esc(last_run.get('changed_jobs',0))} · 模式{esc(last_run.get('mode','rule'))}</div>"
-    body = f"""{_page_head('数据可靠性', '信息来源状态', '如实展示每个来源的能力、最近尝试与快照，不用合成数据填补暂时不可读的来源。', "<a class='btn ghost' href='/today'>查看今日变更</a>")}
+    body = f"""{_page_head('数据可靠性', '信息来源状态', '如实展示每个来源的能力、最近尝试与快照，不用合成数据填补暂时不可读的来源。', "<a class='btn ghost' href='/source-monitor'>Sheet 监控</a><a class='btn ghost' href='/today'>查看今日变更</a>")}
     <section class='notice'><b>登录型来源说明</b><p>腾讯文档、飞书等来源需要浏览器登录态。服务器不可直读时会明确标记 unavailable / client_sync，不因此自动关闭已有岗位。</p></section>
     {run_line}
     <section class='table-card'><div class='table-title'><div><p class='section-index'>SOURCES</p><h2>来源运行明细</h2></div><span>{len(sources or [])} 个来源</span></div><div class='table-scroll'><table class='tbl sources-table'><thead><tr><th>来源</th><th>状态</th><th>能力</th><th>说明</th><th>最近成功</th><th>最近尝试</th><th>最近成功快照</th><th>连续失败</th><th>条数</th></tr></thead><tbody>{rows}</tbody></table></div></section>
     """
     return _layout("来源状态", body, user=user, csrf=user.get("csrf_token",""))
+
+
+def render_source_monitor(user, dashboard):
+    summary = dashboard.get("summary") or {}
+    sheet_rows = ""
+    for row in dashboard.get("sheets") or []:
+        state = row.get("health_state") or "DISCOVERED"
+        cls = "tag-new" if state == "HEALTHY" else "tag-reopened"
+        delta = "+{}/~{}/-{}".format(
+            row.get("added_count") or 0, row.get("changed_count") or 0,
+            row.get("removed_count") or 0)
+        sheet_rows += f"""<tr>
+          <td>{esc(row.get('source_id',''))}</td>
+          <td>{esc(row.get('document_title',''))}</td>
+          <td>{esc(row.get('sheet_name') or row.get('provider_sheet_id',''))}</td>
+          <td><span class='tag {cls}'>{esc(state)}</span></td>
+          <td>{esc(row.get('validation_code') or '—')}</td>
+          <td>{esc(row.get('physical_row_count') or 0)} / {esc(row.get('structured_record_count') or 0)}</td>
+          <td>{esc(delta)}</td>
+          <td>{esc(row.get('last_run_at') or '—')}</td></tr>"""
+    if not sheet_rows:
+        sheet_rows = "<tr><td colspan='8' class='muted'>尚无 Sheet 监控运行。</td></tr>"
+    alert_rows = "".join(
+        f"<tr><td>{esc(row.get('severity',''))}</td><td>{esc(row.get('source_id') or '—')}</td>"
+        f"<td>{esc(row.get('sheet_name') or '—')}</td><td>{esc(row.get('alert_code',''))}</td>"
+        f"<td>{esc(row.get('detail',''))}</td><td>{esc(row.get('created_at',''))}</td></tr>"
+        for row in (dashboard.get("alerts") or [])
+    ) or "<tr><td colspan='6' class='muted'>当前没有开放告警。</td></tr>"
+    run_rows = "".join(
+        f"<tr><td>{esc(row.get('started_at',''))}</td><td>{esc(row.get('trigger_kind',''))}</td>"
+        f"<td>{esc(row.get('status',''))}</td><td>{esc(row.get('discovered_documents',0))}</td>"
+        f"<td>{esc(row.get('discovered_sheets',0))}</td><td>{esc(row.get('published_sheets',0))}</td>"
+        f"<td>{esc(row.get('quarantined_sheets',0))}</td></tr>"
+        for row in (dashboard.get("runs") or [])
+    ) or "<tr><td colspan='7' class='muted'>尚无运行记录。</td></tr>"
+    pipeline = " → ".join(dashboard.get("pipeline") or [])
+    body = f"""{_page_head('SOURCE MONITOR', '文档与 Sheet 健康状态', pipeline, "<a class='btn ghost' href='/sources'>返回来源状态</a>")}
+    <section class='metric-grid metric-grid-3' aria-label='监控摘要'>
+      <article class='metric'><span>动态文档</span><strong>{esc(summary.get('documents',0))}</strong><small>已发现</small></article>
+      <article class='metric metric-green'><span>健康 Sheet</span><strong>{esc(summary.get('healthySheets',0))}</strong><small>/ {esc(summary.get('sheets',0))}</small></article>
+      <article class='metric metric-orange'><span>开放告警</span><strong>{esc(summary.get('openAlerts',0))}</strong><small>需处理</small></article>
+    </section>
+    <section class='table-card'><div class='table-title'><div><p class='section-index'>SHEETS</p><h2>逐 Sheet 健康</h2></div></div><div class='table-scroll'><table class='tbl'><thead><tr><th>来源</th><th>文档</th><th>Sheet</th><th>健康</th><th>校验</th><th>物理/结构化</th><th>增/改/删</th><th>最近运行</th></tr></thead><tbody>{sheet_rows}</tbody></table></div></section>
+    <section class='table-card'><div class='table-title'><div><p class='section-index'>ALERTS</p><h2>授权、完整性与 schema 告警</h2></div></div><div class='table-scroll'><table class='tbl'><thead><tr><th>级别</th><th>来源</th><th>Sheet</th><th>代码</th><th>说明</th><th>时间</th></tr></thead><tbody>{alert_rows}</tbody></table></div></section>
+    <section class='table-card'><div class='table-title'><div><p class='section-index'>RUNS</p><h2>可审计运行记录</h2></div></div><div class='table-scroll'><table class='tbl'><thead><tr><th>开始</th><th>触发</th><th>状态</th><th>文档</th><th>Sheet</th><th>发布</th><th>隔离</th></tr></thead><tbody>{run_rows}</tbody></table></div></section>"""
+    return _layout("来源监控", body, user=user,
+                   csrf=user.get("csrf_token", ""))

@@ -1,0 +1,735 @@
+{
+  "generatedAt": "2026-07-29T17:21:11+08:00",
+  "database": {
+    "database": "jobradar_phase1_release_data_test",
+    "port": 55441
+  },
+  "rows": {
+    "jobs": 34945,
+    "jobOpenings": 16662,
+    "sourceRecords": 34278,
+    "sourceRecordsWithStableKey": 20394,
+    "fusionRecords": 26462
+  },
+  "duplicateGroups": {
+    "company_title_location_type_cohort": {
+      "groups": 903,
+      "rows": 1836,
+      "extraRows": 933
+    },
+    "company_title_location_apply": {
+      "groups": 4058,
+      "rows": 8144,
+      "extraRows": 4086
+    },
+    "complete_duplicate": {
+      "groups": 55,
+      "rows": 111,
+      "extraRows": 56
+    },
+    "source_record_key": {
+      "groups": 0,
+      "rows": 0,
+      "extraRows": 0
+    }
+  },
+  "affectedCompanyCount": 4041,
+  "confirmedCrossSourceDuplicateCount": 2321,
+  "possibleMatchCount": 2751,
+  "multiDirectionCollectionCount": 137,
+  "split": {
+    "beforeMultiScopeParents": 137,
+    "afterStructuredOpenings": 14122,
+    "parentsWithPublishedSplits": 2727
+  },
+  "canonicalProductionDuplicateGroups": [
+    {
+      "production_job_id": "j_31527ee59a2068f4b5b3fc332a4022bdce35bb62",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_c625ec15f555ec28081082c6ef4660269623a3f1",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_4ffbd3416e7e6a655e90a88460bb01044b6ffc46",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_610e2e36f6556d46c2ca6a63b813c27d740180b6",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_29ccc7482232000fc9115a317a55bda4faa0df39",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_bb71cdb45b978b5e2c1ca1604ff74358f44752ce",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_10a6e6facb3edaab0825861ff2ae30ab124851cf",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_208429d50f6e2d9c49981b3b03a597492e22986c",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_073986c368d2827e5bbe105acd4d70acba45e7a8",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_043723292ed1ca56d94e67dfa2badb0b7ef411d3",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_e42c4d04af26c3c1a5fd7a570f9e27bbdb45b313",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_10a824eae36d26f3294360c881f8cba6bf755a4b",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_4306e64a3c51913b9c65d025cbedad768ccce443",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_6f2faecd7e83e718b74b518ec2ac69610bf3f02c",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_175834e98c47eefd4316a32153d76ffb82ed64e9",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_3c04119ab20c616bb83017d956786a3bac49fb9b",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_2f0dd4c7108901624a7b23d407a297396038051f",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_9ae72af391f71daaddf4e6f52fbaf2aa2466bcf3",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_16183539b15c3efd374239c4df084f28493f4d57",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_1c095fd981b7e9f522df1b0a7d6e3bd0aa4d3f54",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_0a7518f99cde03358b76b6572c9c42f44a2502aa",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_8e32d5ed85679cc712794be8737acfe39a424639",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_696b3867e3a37a5bd7dc31afaf59bea0b45b59e0",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_c420e8787b8aca4006197dd532c7147897b8dde3",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_077bca5a728ca0edc64a6451fa2065a666750ecf",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_11104e5dd507d78b4466898c99e8754eb583bf23",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_080b6bd260087dc23b85c66953cf9339cb2f86c1",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_7c164d6277644f76874dff06a165dc4debaf4aec",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_353d6d639f97042b531480b8473622ec4c8bdde4",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_aea920974b6291c119e16ca9c02a68335d98ebc0",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_a9f856f6fb431a39eae8ffb238b8f08ee489abff",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_8917dfe9ea427af3f3ebc51a981f420382ac4f69",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_a65ad7d762744d06c87ef5e14132de667f80cc14",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_08285d61126e48305e0ad5b905a7ddbda39c7043",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_9ce4b1b5a0dbb9ad23abd328778c6a5979df9518",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_22b94388511ac5aca78ed4e7d0b4c0238a0575a1",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_7d9585a963ac70cb3e47258ff0e3e787a65d64de",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_d12de27acdd4f853bf06ef7000bcb97845abc7b0",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_24f0cd814d3d8b5ed66e003c0c6a414b6c02c7b5",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_7d7eb74a2ddc8c9131a8d68d5fdda36555d9c995",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_c18b00ad1bfb8fbc3f30f6cdf8a88a007d319404",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_445a57b9c7844c33406aa1eec74686c11ac9432c",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_513f8e4701929c722f3feaf0d775cbf3117d9f20",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_be5817f8c4ee9cd952f8a9608d570dd203e42750",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_14c226993c7bfb758804cb0efa360f1916548433",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_6fbe35ae2fd08561575377a373d787b32465a176",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_70d018043ef4e10ba18eab672e16eff4890ed4b9",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_5d35a76a4ef0903d732bcbd5d948c3555f308af5",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_951f0b0aef727bf4917ef827627bfad81d978ee6",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_63fa4c897c9c5f1a5dad91169bed3a0870362cd0",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_f753d6360b0d2e1d6df630b89d5d9a20aa81c79e",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_4c8922e95257c5e13c2f2d5a1e6801bb3617e648",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_700dcbf4f158c0cdb40f6705431630aa2407ebe1",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_90d608c21ea985c2e4558c504a6ca5f8e3d6060c",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_e96b49cfd163e7a1af53c047823e43167a42f954",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_0db84a8780b7275216bcfe27933edaeb1ead16cb",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_26e07554d8cf2d4eef595d4430fd214dcdacf998",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_ac3c61f5629925ae2d485b4c0547eada95c95e1b",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_fb7a6936079dc41aa17fc2647068bd3d092f34ab",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_21c3088aed7995975f0d86f214af2c6697b1f74b",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_5d7ca23b477a0675a5a292c9e8b54d038fb1885f",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_2aaf2d976d8573d5b6afdc9670a365f07a48eed9",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_12869987434c85f9842fa7fba9ddf284170afafd",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_040b457c11f28099c15bae0c997035f3bd60a0bc",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_385641c9930c273749dd46a4a70c8fa3f8191c1d",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_936760831939c5beadca08328113de766bf392f2",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_1e1126409af6105bc5db2b19fc3df9905a01aea8",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_9e6946224ddd1774e45358da2bdec4191c9d9c3f",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_e8bc46e4168bdcf7c91307bb6ace96abaa224550",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_0f0a9b63c635bfbd126c7d501120579957218c9e",
+      "n": 2
+    },
+    {
+      "production_job_id": "j_b394d00b2ade968e77c7f2fce33e63f80248e6a7",
+      "n": 2
+    }
+  ],
+  "publicUniqueJobs": {
+    "before": 18356,
+    "after": 16935,
+    "confirmedReduction": 1421
+  },
+  "catalogConsistency": {
+    "generatedAt": "2026-07-29T17:21:09+08:00",
+    "ok": true,
+    "checks": {
+      "jobCompanyActiveRows": {
+        "ok": true,
+        "jobCatalog": 18210,
+        "companyCatalog": 18209,
+        "withoutCompany": 1,
+        "difference": 0
+      },
+      "recruitmentRecords": {
+        "ok": true,
+        "recruitmentRecords": 34945,
+        "visibleRows": 18356,
+        "directJobs": 4097,
+        "pendingSplitRows": 137,
+        "splitJobs": 14122
+      },
+      "sourceOccurrences": {
+        "ok": true,
+        "sourceRecords": 34278,
+        "sourceOccurrences": 36724
+      },
+      "watchedCompanies": {
+        "ok": true,
+        "total": 2,
+        "active": 2
+      }
+    },
+    "catalog": {
+      "visibleRows": 18356,
+      "legacyVisibleRows": 18356,
+      "activeVisibleRows": 18210,
+      "recruitmentRecords": 34945,
+      "directJobs": 4097,
+      "splitJobs": 14122,
+      "pendingSplitRows": 137,
+      "verifiedSplitJobs": 890,
+      "structuredSplitJobs": 13232,
+      "confirmedDuplicateReduction": 0,
+      "unpublishedRows": 27984,
+      "sourceRecords": 34278,
+      "sourceOccurrences": 36724,
+      "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层"
+    },
+    "companyCatalog": {
+      "activeCompanies": 3377,
+      "activeJobRows": 18209,
+      "withoutCompanyRows": 1
+    },
+    "watch": {
+      "watchedRows": 2,
+      "watchedCompanies": 2,
+      "watchedActiveCompanies": 2
+    },
+    "sourceRegistry": {
+      "registeredSources": 16,
+      "verifiedSources": 16,
+      "recruitmentRecordsAcrossSources": 1644,
+      "independentJobsAcrossSources": 1703,
+      "activeRowsAcrossSources": 1643,
+      "health": {
+        "healthy": 12,
+        "error": 4
+      }
+    },
+    "definition": "岗位库与公司库均按当前在招的直接单岗位+已结构化拆分岗位计数；来源注册表为来源维度审计，重复上报不合并进岗位库总数。"
+  },
+  "companyDetailUniqueness": {
+    "companiesChecked": 3369,
+    "duplicateCompanies": 0,
+    "duplicateRows": 0,
+    "companyJobCountEqualsUniquePublicJobs": true
+  },
+  "samples": {
+    "company_title_location_type_cohort": [
+      {
+        "key": [
+          "co_1a080497e4c760bac3",
+          "行业研究岗(人工智能/机器人/商业航天方向)",
+          "上海",
+          "atomic",
+          "2027"
+        ],
+        "jobIds": [
+          "j_000a485b2719d488daf08372c158faf4c7547dfd",
+          "j_9cad743dceb1eb2d4238d28556d4ddf61b8b045a"
+        ],
+        "companies": [
+          "兴牛资本"
+        ]
+      },
+      {
+        "key": [
+          "co_56a4b1cd8701d14166",
+          "文案策划岗 编剧导演岗 视频剪辑岗 新媒体运营编辑岗 产品设计岗;",
+          "湖南长沙",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_000f00c094bd14ac6ddab0a0435bc0ab62d02687",
+          "j_72c88a320f96138bebbdbd59db8a5dd19c231142"
+        ],
+        "companies": [
+          "金鹰卡通卫视平台运营中心"
+        ]
+      },
+      {
+        "key": [
+          "co_4754ed94744bffe395",
+          "基础行政岗 秘书工作岗 办公室(对外合作岗)产业孵化与转化岗 科研管理岗(含期刊管理) 国际事务岗 财务助理 国际传播岗 政策研究/协调岗 人事/人才培养岗;",
+          "厦门",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_0010d24973b032f4030a733896533f897add0ddc",
+          "j_8f8b09fd9e0736b19fc03e17d0f69d2633ad39a9"
+        ],
+        "companies": [
+          "金砖创新基地（中俄）数字经济研究中心"
+        ]
+      },
+      {
+        "key": [
+          "co_472bb036bb221e2fe1",
+          "小红书ace顶尖实习生计划,研究方向:搜索/推荐/广告 基座大模型 智能语音互动、 ai agent、ai infra、aent infra、ai coding、ai codec&媒体处理、ai safety;",
+          "上海 北京 杭州 深圳",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_00605b21c5463dcadca82194e7bc89f7f8b50222",
+          "j_00e9b1c7ff159742633cfba3adc25fdc1c9db9b4"
+        ],
+        "companies": [
+          "小红书Ace顶尖实习生计划"
+        ]
+      },
+      {
+        "key": [
+          "co_9c5ce0df3eaeff35be",
+          "药事(ra)、供应商品质管理(sq)、消费者洞察(cmi)、电商运营(ec sales)",
+          "上海",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_006410e3b31a548cf4ee3864f2f931e7864fe193",
+          "j_d40607068bd4c8fccbc70089729488371953d243"
+        ],
+        "companies": [
+          "菲婷丝"
+        ]
+      },
+      {
+        "key": [
+          "co_5d1cdc976ce3ff576c",
+          "汇丰强积金部门 信贷风险管理营运部 企业客户及账户服务部 证券服务部;",
+          "佛山",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_00739853c09be50b9351be97008a1645a80d155b",
+          "j_09e53fe1c03c968fae0c38fe8a37ec193fcf2ad5"
+        ],
+        "companies": [
+          "汇丰环球"
+        ]
+      },
+      {
+        "key": [
+          "co_bd35e3aeea24006f8d",
+          "暑期志愿实习生,文化志愿者(历史、文博、教育、设计)",
+          "潮州",
+          "unresolved",
+          "2027,2028"
+        ],
+        "jobIds": [
+          "j_007ddb610e06ccbaa1f8b64f825d1030d471190e",
+          "j_2bf61ddf9e57c75302fc01150f49672d8e2b0e41"
+        ],
+        "companies": [
+          "潮州市博物馆"
+        ]
+      },
+      {
+        "key": [
+          "co_addb00b25c466728a6",
+          "视频运营实习生",
+          "北京",
+          "atomic",
+          "2027"
+        ],
+        "jobIds": [
+          "j_00a2087d030b0d437fcf490369becdffaff99273",
+          "j_41f23ad45cf658eac3c7424c7df84b6ebe32cfb1"
+        ],
+        "companies": [
+          "北京欢乐谷"
+        ]
+      },
+      {
+        "key": [
+          "co_80f556cd9d6e0f9bdf",
+          "工业设计师实习生",
+          "深圳",
+          "collection",
+          "2027"
+        ],
+        "jobIds": [
+          "j_00de432ea174c7cb3b7a4adb5bb3488253111f46",
+          "j_9d052aeed686e723d354c0cffb956a4577dc6143",
+          "j_eb8f82fc3ae4d5f6d67fc2bfa9436244949479df"
+        ],
+        "companies": [
+          "创维集团-工业设计部"
+        ]
+      },
+      {
+        "key": [
+          "co_ba9f8cd60013563a33",
+          "城乡规划、十地规划、十地管理、城市设计、交通规划、市政工程等相关专业",
+          "无锡",
+          "unresolved",
+          "2027"
+        ],
+        "jobIds": [
+          "j_00f0ab68121a28a81f8c43a37d5060ae7718dec7",
+          "j_71b81c3d810d072a9eb2a3fbd814e2bac151090b"
+        ],
+        "companies": [
+          "无锡市规划设计研究院"
+        ]
+      }
+    ],
+    "company_title_location_apply": [
+      {
+        "key": [
+          "co_9e1da6faf58eacf4c8",
+          "少儿国际素养教学岗",
+          "上海,北京",
+          "https://v.wjx.cn/vm/tvlonds.aspx?sessionid="
+        ],
+        "jobIds": [
+          "j_003235e17fe473c066c703ae025cee90b0234590",
+          "j_1cdedc4e264e6019370eef9e48c5bc5f2f690b31"
+        ],
+        "companies": [
+          "好未来-国际素养专场"
+        ]
+      },
+      {
+        "key": [
+          "co_1103ab8dc95e8e7395",
+          "独立执业律师,授薪律师,知识产权方向主办律师,实习律师,律师助理,在校实习生,新媒体运营助理(专业要求:法学、法律)",
+          "深圳",
+          "https://mp.weixin.qq.com/s?__biz=mza5nzu5odqyma%3d%3d&mid=2651963133&idx=1&sn=ea5c1f115086afeff215530589f3c2f6&chksm=8b7b7046bc0cf950f87eabd84bb4acfda6fae26561ec1613654922e463bef7b55b81e564e81d"
+        ],
+        "jobIds": [
+          "j_00329ba443e3239ff95fd3f7d71fc677f67ad475",
+          "j_d6045c7844849f47e247b68fe0c911f086a8d250"
+        ],
+        "companies": [
+          "卓建律师事务所"
+        ]
+      },
+      {
+        "key": [
+          "co_faec602f541b8db2c6",
+          "燃气运营类综合能源类(电力方向)安全管理类 工程管理类信息技术类财务管理类投资经济类",
+          "深圳",
+          "https://szgas2.zhiye.com/intern/detail?jobadid=f84bd47b-a2bc-4c40-9364-dea8933dc8f9"
+        ],
+        "jobIds": [
+          "j_0032d5d5713578dc8c534aa01f40782feaf5c0d5",
+          "j_7dea92ae492234077202e8ecb9a6334234b5e874"
+        ],
+        "companies": [
+          "深圳燃气"
+        ]
+      },
+      {
+        "key": [
+          "co_0c6bca295dfbc99852",
+          "药品知识产权专员人力资源管理专员综合管理专员国际注册专员综合审计专员研究员医学专员信息专员技术员qa/qc验证专员财务专员战略推广经理器械招商经理产品经理零售代表/0tc代表软件开发工程师 运营专员",
+          "北京,安徽,沧州,浙江,通州",
+          "https://mp.weixin.qq.com/s/ohccz4vzyrwqsl1pwauxmg"
+        ],
+        "jobIds": [
+          "j_00456f4cbfbaabfe037a119685e21b7f06995f92",
+          "j_a5b5db32184b4ef6bc52afc9d58aade876b4b562"
+        ],
+        "companies": [
+          "福元医药"
+        ]
+      },
+      {
+        "key": [
+          "co_e5ee8ab5abbb93e4ac",
+          "总公司管理培训生,分公司管理培训生(保险、金融、营销、经济、管理、信息科技、工程、运输、医疗健康)",
+          "上海,北京,太原,广州,成都,昆明,深圳,石家庄,西安,长沙",
+          "https://xyzp.51job.com/huataicaixian2026"
+        ],
+        "jobIds": [
+          "j_004c1d2af449d5e9f88bd6aeb33d7e331b3a7d93",
+          "j_c785953bbf26dbfc73dbf65fbca57859daadcb34"
+        ],
+        "companies": [
+          "华泰财险"
+        ]
+      },
+      {
+        "key": [
+          "co_e2d4445b36c0ffc1c4",
+          "未明确招聘岗位(航空宇航类、力学类、材料类、化学类、控制类、计算机类、安全工程类、电子信息类、机械类、物理学类、数学类、人工智能类)",
+          "呼和浩特,宜昌,西安",
+          "https://casic.m.zhiye.com/joblist.html?jc=2&ky=&pi=1&ps=10&c1=&c2=3_35&c="
+        ],
+        "jobIds": [
+          "j_004ea04c6e5bc1999f7cb758c31a36779b24c479",
+          "j_629f8713f6dca9b6dbcc9f720cd52201229b59bc"
+        ],
+        "companies": [
+          "中国航天科工六院"
+        ]
+      },
+      {
+        "key": [
+          "co_e5bd27a51037d466f2",
+          "数据运营实习生 机器人开发者技术支持实习生 韩语销售岗 开源生态实习生 产品经理实习生 vlm算法实习生",
+          "深圳",
+          "https://dx3a2bminsq.jobs.feishu.cn/934647/position/list"
+        ],
+        "jobIds": [
+          "j_005ec0a16ddc68298f624b40ce58b44833667f42",
+          "j_ef938fef4b5b0e09be862f6858ab95a9a2a09d6b"
+        ],
+        "companies": [
+          "众擎机器"
+        ]
+      },
+      {
+        "key": [
+          "co_01bc587b67db2c35ca",
+          "整车研发芯片研发设计 供应链与智能制造销售与服务算法与软件产品项目管理 职能与综合管理 充电网络",
+          "上海,北京,常州,杭州,深圳",
+          "https://lixiang.com/employ/campus/list.html?fromjob=1"
+        ],
+        "jobIds": [
+          "j_006f7419b32eb390089cd3220c9df49cc10be031",
+          "j_38d9a9e671debe6e8010b28f2879c66c5375d038"
+        ],
+        "companies": [
+          "理想汽车"
+        ]
+      },
+      {
+        "key": [
+          "co_d18074c339672bd053",
+          "自动化测试工程师 产品研发光学工程师(有源器件) 产品研发光学工程师(无源器件) 热应力分析工程师 软件开发工程师(数字化) 质量管理工程师 技术管培生(信号完整)",
+          "深圳,珠海",
+          "https://campus.51job.com/koch2026"
+        ],
+        "jobIds": [
+          "j_007185cd53556f28079a6edbba72acc6a8331d9b",
+          "j_bb223ba99000aeee54d6282b3665dc726f76239f"
+        ],
+        "companies": [
+          "科氏集团"
+        ]
+      },
+      {
+        "key": [
+          "co_7547d1106fa097f4e9",
+          "见习航空工程师 见习维修工程师 签派助理飞行培训生算法类专业培训生产品类专业培训生信息化安全专员客舱专业培训生客舱乘务员市场管理类培训生地服部培训生旅客服务员机坪保障部培训生财务管理类培训生",
+          "上海,扬州",
+          "https://wecruit.hotjob.cn/su6311b6cf0dcad4076d054b89/pb/school.html"
+        ],
+        "jobIds": [
+          "j_0076eea27d1804924922d3100f1f8a8167002ec5",
+          "j_2817527324094cff9804c66ccda9f3f2b0322d33"
+        ],
+        "companies": [
+          "春秋航空"
+        ]
+      }
+    ]
+  },
+  "classification": {
+    "complete_duplicate": "same company/title/location/type/cohort/apply key; retain one public row",
+    "confirmed_cross_source": "same canonical job with >=2 source IDs and confirmed match",
+    "possible_match": "review queue only; never force merge",
+    "multi_direction_collection": "direction list or collection without independent evidence; retain as collection",
+    "split": "only structured/verified openings are public children"
+  }
+}

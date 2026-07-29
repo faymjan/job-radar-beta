@@ -59,14 +59,13 @@
       "capability": "client_sync"
     },
     {
-      "id": "fs27_early",
-      "provider": "feishu",
-      "title": "27 届秋招（提前批）招聘信息汇总表",
-      "url": "https://tcnslz9nf0no.feishu.cn/wiki/NrtAw5tHMiUnmikVYh5cf6t2nOh?table=tblyOvvoidZbt6UU&view=vewDcn9i00",
+      "id": "td_niuma_delivery",
+      "provider": "tencent_docs",
+      "title": "牛马学姐2027校招投递表正式版",
+      "url": "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu",
       "capability": "client_sync",
       "requiresLogin": true,
-      "browserObservedRecords": 2252,
-      "browserObservedAt": "2026-07-24T23:40:00+08:00"
+      "providerDocumentId": "DSm5KSWxoYUNvcnJu"
     },
     {
       "id": "td27_delivery",

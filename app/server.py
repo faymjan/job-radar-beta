@@ -578,6 +578,12 @@ class Handler(BaseHTTPRequestHandler):
                                      "hybridRead": config.ENABLE_HYBRID_JOB_READ},
                         "csrfToken": s.get("csrf_token", ""),
                     })
+                if u.path == "/api/v2/admin/source-monitor":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error":{"code":"admin_required",
+                            "message":"仅管理员可查看来源监控"}})
+                    import source_monitor
+                    return _send_json(self, 200, source_monitor.dashboard())
                 if u.path == "/api/v2/admin/sources":
                     if not is_superadmin:
                         return _send_json(self, 403, {"error":{"code":"superadmin_required",
@@ -1202,6 +1208,11 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/applications":
                     return _send_json(self, 200, {"applications": store.get_applications(
                         uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
+                if u.path == "/api/source-monitor":
+                    if not is_admin:
+                        return _send_json(self, 403, {"error": "admin_required"})
+                    import source_monitor
+                    return _send_json(self, 200, source_monitor.dashboard())
                 if u.path == "/api/sources":
                     if not is_admin:
                         return _send_json(self, 403, {"error": "admin_required"})
@@ -1321,6 +1332,15 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_html(self, pages.render_applications(
                     user, store.get_applications(
                         user["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)))
+            if u.path == "/source-monitor":
+                if user.get("role") not in ("admin", "superadmin"):
+                    return _send_html(self, pages._layout(
+                        "无权访问", "<section class='empty-state'><h1>无权访问</h1>"
+                        "<p>该页面仅对管理员开放。</p></section>",
+                        user=user, csrf=csrf), code=403)
+                import source_monitor
+                return _send_html(
+                    self, pages.render_source_monitor(user, source_monitor.dashboard()))
             if u.path == "/sources":
                 if user.get("role") not in ("admin", "superadmin"):
                     return _send_html(self, pages._layout("无权访问", "<section class='empty-state'><h1>无权访问</h1><p>该页面仅对管理员开放。</p><a class='btn' href='/jobs-next'>返回招聘信息库</a></section>", user=user, csrf=csrf), code=403)

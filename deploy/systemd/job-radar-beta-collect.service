@@ -5,9 +5,8 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-# 公开 ATS 与国家就业平台由服务器直接监控；登录型表格先验证云端授权，
-# 再处理客户端/授权采集器签名上传的新快照。任何失败都不批量关岗。
+# 公开 ATS 与国家就业平台由服务器直接监控；所有已登记文档及动态 Sheet
+# 统一走 staging-first 七阶段流水线。任何失败都不批量关岗。
 ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-ats --limit 50
 ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-ncss --pages 2 --detail-limit 40
-ExecStart=-/usr/bin/docker exec job-radar-beta-app python job_radar.py cloud-source-monitor
-ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py sync-cron
+ExecStart=-/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-document-sources

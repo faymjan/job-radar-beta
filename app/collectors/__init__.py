@@ -352,7 +352,6 @@ def parse_tencent_grid(records, source_id):
         fields = r.get("fields", {}) or {}
         if not isinstance(fields, dict):
             continue
-        ri = r.get("row_index")
         sid = r.get("sheet_id", "_")
         vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements",
                                  "apply_url","deadline","jiebie","batch","notice_url","recruit_status")}
@@ -383,7 +382,14 @@ def parse_tencent_grid(records, source_id):
             if yi < 100: yi += 2000
             if 2020 <= yi <= 2032: jb.append(yi)
         deadline_raw = _clean_deadline(vals["deadline"])
-        sk = f"{source_id}:{sid}:{ri}" if ri is not None else f"{source_id}:{hashlib.sha1((company+position).encode()).hexdigest()[:12]}"
+        # Row order is only an audit coordinate and must not define identity.
+        # Tencent does not expose a permanent row ID in this grid shape, so
+        # use a Sheet-scoped business fingerprint that survives row reordering.
+        identity = "\0".join((
+            str(sid), company, position, vals["location"], apply_url,
+            vals["batch"],
+        ))
+        sk = f"{source_id}:{sid}:biz:{hashlib.sha256(identity.encode()).hexdigest()[:32]}"
         jobs.append(_to_v4_job(company, position, vals["location"], vals["industry"],
                                vals["requirements"], apply_url, deadline_raw,
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,

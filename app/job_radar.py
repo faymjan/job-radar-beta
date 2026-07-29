@@ -22,8 +22,11 @@
   python job_radar.py translate-jobs           # 建立英文岗位中文检索缓存
   python job_radar.py cloud-source-monitor      # 验证 WPS/腾讯文档/飞书云端授权
   python job_radar.py monitor-public-documents  # 采集无需登录的公开文档表格
+  python job_radar.py monitor-document-sources  # 七阶段监控已登记文档及动态 Sheet
   python job_radar.py data-fusion [--companies N] [--jobs N]  # 旁路融合岗位资产试运行
   python job_radar.py data-fusion-report  # 生成来源重叠、公司合并、岗位去重报告
+  python job_radar.py duplicate-audit    # 全库重复、拆分与公开唯一岗位审计
+  python job_radar.py publish-company-profiles --registry PATH  # 受控发布官方公司简介
   python job_radar.py beta-audit          # 生成 Beta 数量、可见性和混合读取审计
   python job_radar.py beta-readiness-backfill [--dry-run]  # 回填公开契约派生字段
   python job_radar.py provision-acceptance-accounts  # 幂等创建/更新三组固定验收账号
@@ -130,6 +133,12 @@ def main():
     p_public_documents.add_argument(
         "--source", action="append", default=[],
         help="仅采集指定 source_id，可重复传入；缺省采集全部公开文档")
+    p_document_monitor = sub.add_parser(
+        "monitor-document-sources",
+        help="DISCOVER/FETCH/VALIDATE/DIFF/QUARANTINE/RECONCILE/PUBLISH")
+    p_document_monitor.add_argument(
+        "--manifest", default="",
+        help="可选：运行已获取的动态文档/Sheet manifest")
     p_fusion = sub.add_parser(
         "data-fusion", help="把保留来源写入原始仓库并运行 bounded canonical job 融合")
     p_fusion.add_argument("--companies", type=int, default=100,
@@ -141,6 +150,14 @@ def main():
     p_fusion_report = sub.add_parser(
         "data-fusion-report", help="生成多来源重叠、公司合并和岗位去重报告")
     p_fusion_report.add_argument("--report-dir", default=None)
+    p_duplicate = sub.add_parser(
+        "duplicate-audit", help="全库重复、拆分与公开唯一岗位审计")
+    p_duplicate.add_argument("--output", default=os.path.join(config.PROJECT_DIR,
+                         "reports", "job_duplicate_audit.json"))
+    p_profiles = sub.add_parser(
+        "publish-company-profiles", help="通过证据校验发布官方公司简介")
+    p_profiles.add_argument("--registry", required=True)
+    p_profiles.add_argument("--actor", default="company_profile_batch")
     p_beta = sub.add_parser(
         "beta-audit", help="生成岗位数量、来源覆盖、未展示岗位和混合读取审计")
     p_beta.add_argument("--report-dir", default=None)
@@ -417,6 +434,25 @@ def main():
         print(_json.dumps(result, ensure_ascii=False, indent=2))
         return
 
+    if cmd == "monitor-document-sources":
+        config.require_secrets()
+        store.init_db()
+        import json as _json
+        if args.manifest:
+            with open(args.manifest, "r", encoding="utf-8") as handle:
+                manifest = _json.load(handle)
+            import source_monitor
+            result = source_monitor.run_manifest(
+                manifest, trigger_kind="scheduled_manifest")
+        else:
+            import source_authorization
+            result = {
+                "authorized": source_authorization.verify_all(),
+                "public": source_authorization.capture_public_sources(),
+            }
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
     if cmd == "data-fusion":
         config.require_secrets()
         store.init_db()
@@ -441,6 +477,28 @@ def main():
         store.init_db()
         import data_fusion, json as _json
         result = data_fusion.generate_reports(report_dir=args.report_dir)
+        print(_json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "duplicate-audit":
+        config.require_secrets()
+        store.init_db()
+        import job_duplicate_audit
+        print(__import__("json").dumps(
+            job_duplicate_audit.write_report(args.output), ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "publish-company-profiles":
+        config.require_secrets()
+        store.init_db()
+        import company_profiles, json as _json
+        with open(args.registry, encoding="utf-8") as handle:
+            payload = _json.load(handle)
+        profiles = payload.get("profiles", payload) if isinstance(payload, dict) else payload
+        result = company_profiles.publish_official_profiles(profiles, actor=args.actor)
+        store.audit(None, "system", "official_company_profile_publish",
+                    detail=_json.dumps({key: result.get(key) for key in
+                                        ("accepted", "rejected", "published")}, ensure_ascii=False))
         print(_json.dumps(result, ensure_ascii=False, indent=2))
         return
 

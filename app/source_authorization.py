@@ -694,12 +694,14 @@ async def _authorization_worker(session_id):
 
 def _sources_for_provider(provider):
     return [source for source in store.get_source_management_rows()
-            if source["provider"] == provider and source["requiresLogin"] and source["enabled"]]
+            if source["provider"] == provider and source["requiresLogin"]
+            and source["enabled"] and source.get("sourceUrl")]
 
 
 async def _verify_provider_async(provider):
     from playwright.async_api import async_playwright
     import document_capture
+    import source_monitor
     import tasks
 
     state, profile_dir = restore_browser_profile(provider)
@@ -740,19 +742,21 @@ async def _verify_provider_async(provider):
                     if not captured.get("accessible"):
                         failed.append(source["sourceId"])
                         access_error = "login_required"
+                        source_monitor.monitor_failure(
+                            source, "login_required", "login_required",
+                            trigger_kind="authorized_browser")
                     else:
                         store.set_source_access_check(source["sourceId"], True)
                         try:
-                            result = tasks.import_authorized_source_payload(
-                                source["sourceId"], captured.get("payload") or {},
-                                actor_user_id=None, origin="cloud_browser",
-                                normalize_openings=False)
+                            result = source_monitor.monitor_capture(
+                                source, captured, actor_user_id=None,
+                                trigger_kind="authorized_browser")
                             imported.append({
                                 "sourceId": source["sourceId"],
-                                "rows": result["rows"],
-                                "new": result["new"],
-                                "changed": result["changed"],
-                                "state": result["state"],
+                                "monitorRunId": result["runId"],
+                                "publishedSheets": result["publishedSheets"],
+                                "quarantinedSheets": result["quarantinedSheets"],
+                                "state": result["status"],
                             })
                         except Exception as exc:
                             snapshot_failed.append(source["sourceId"])
@@ -867,6 +871,7 @@ def public_capture_runtime_status():
 async def _capture_public_sources_async(source_ids=None):
     from playwright.async_api import async_playwright
     import document_capture
+    import source_monitor
     import tasks
 
     sources = _public_browser_sources(source_ids)
@@ -907,22 +912,24 @@ async def _capture_public_sources_async(source_ids=None):
                         store.set_source_access_check(
                             source["sourceId"], False,
                             captured.get("diagnostic") or "public_page_unavailable")
+                        source_monitor.monitor_failure(
+                            source, "unavailable", "public_page_unavailable",
+                            trigger_kind="public_browser")
                         report["failed"].append({
                             "sourceId": source["sourceId"],
                             "error": "public_page_unavailable",
                         })
                         continue
                     store.set_source_access_check(source["sourceId"], True)
-                    result = tasks.import_authorized_source_payload(
-                        source["sourceId"], captured.get("payload") or {},
-                        actor_user_id=None, origin="public_browser",
-                        normalize_openings=False)
+                    result = source_monitor.monitor_capture(
+                        source, captured, actor_user_id=None,
+                        trigger_kind="public_browser")
                     report["imported"].append({
                         "sourceId": source["sourceId"],
-                        "rows": result["rows"],
-                        "new": result["new"],
-                        "changed": result["changed"],
-                        "state": result["state"],
+                        "monitorRunId": result["runId"],
+                        "publishedSheets": result["publishedSheets"],
+                        "quarantinedSheets": result["quarantinedSheets"],
+                        "state": result["status"],
                         "diagnostic": captured.get("diagnostic") or {},
                     })
                 except Exception as exc:
