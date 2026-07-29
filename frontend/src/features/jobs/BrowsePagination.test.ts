@@ -70,7 +70,7 @@ const mountPage = async (component: typeof CompaniesPage | typeof JobsPage, path
         MobileFilterSheet: true,
         ActiveFilterChips: true,
         SortSelect: true,
-        JobList: { props: ['jobs'], template: '<div class="job-list-test">{{ jobs[0]?.job_id }}</div>' },
+        JobList: { props: ['jobs'], template: '<div class="job-list-test"><span v-for="job in jobs" :key="job.job_id">{{ job.job_id }}</span></div>' },
         JobBrowseList: true,
         JobDetailPanel: true,
         SkeletonList: { template: '<div>initial loading</div>' },
@@ -98,6 +98,27 @@ beforeEach(() => {
 })
 
 describe('browse page pagination', () => {
+  it('keeps locked foreign jobs in the catalog and preserves API totals', async () => {
+    api.getJobs.mockResolvedValue({
+      items: [
+        { job_id: 'public-job', company: '公开公司', position: '分析师' },
+        {
+          job_id: 'locked-foreign-job', company: 'Verified Company', position: 'Engineer',
+          enterprise_nature: 'FOREIGN_ENTERPRISE',
+          content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: false, reason: 'foreign_enterprise_vip_required' },
+        },
+      ],
+      page: 1, pageSize: 40, total: 81, totalPages: 3,
+    })
+    api.getCompanies.mockResolvedValue(companyResponse(1))
+    const { wrapper } = await mountPage(JobsPage, '/jobs-next?view=table')
+    await flushPromises()
+    expect(wrapper.text()).toContain('public-job')
+    expect(wrapper.text()).toContain('locked-foreign-job')
+    expect(wrapper.get('.result-count').text()).toContain('81')
+    expect(wrapper.text()).toContain('1 / 3')
+  })
+
   it('keeps company cards, exposes loading, blocks duplicate clicks, and restores history', async () => {
     const second = deferred<ReturnType<typeof companyResponse>>()
     api.getCompanies.mockImplementation((params: { page: number }) => (

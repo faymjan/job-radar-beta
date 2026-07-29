@@ -2,6 +2,8 @@
 import { ArrowUpRight, Clock3, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
 import { displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import JobVisibilityBadges from './JobVisibilityBadges.vue'
+import { isForeignEnterpriseLocked } from './access'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
 defineEmits<{
@@ -26,6 +28,9 @@ const statusLabel = (job: Job) => {
 }
 const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '') ? 'urgent' : 'neutral'
 const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').slice(0, 10)
+const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
+  ? '查看 VIP 权益'
+  : score(job) !== null ? '查看 AI 分析' : '查看详情'
 </script>
 
 <template>
@@ -41,6 +46,7 @@ const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').sl
           <div class="translated-title">
             <h2>{{ displayPositionTitle(job) }}</h2>
             <small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small>
+            <JobVisibilityBadges :job="job" />
           </div>
           <div class="headline-side">
             <strong v-if="job.salary_text" class="salary">{{ job.salary_text }}</strong>
@@ -74,7 +80,7 @@ const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').sl
       </button>
       <footer>
         <small v-if="updatedAt(job)">更新于 {{ updatedAt(job) }}</small>
-        <button type="button" @click="$emit('select', job)">查看详情 <ArrowUpRight :size="16" /></button>
+        <button type="button" @click="$emit('select', job)">{{ detailLabel(job) }} <ArrowUpRight :size="16" /></button>
       </footer>
     </article>
   </section>

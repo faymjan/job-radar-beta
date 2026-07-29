@@ -319,7 +319,14 @@ onBeforeUnmount(() => {
               @prefetch="prefetch"
               @status="(job, status) => statusMutation.mutate({ id: job.job_id, status })"
             />
+            <ErrorState
+              v-if="detailQuery.isError.value"
+              class="browse-detail"
+              :error="detailQuery.error.value"
+              @retry="detailQuery.refetch()"
+            />
             <JobDetailPanel
+              v-else
               class="browse-detail"
               :detail="detailQuery.data.value"
               :loading="detailQuery.isFetching.value"
@@ -371,7 +378,14 @@ onBeforeUnmount(() => {
           <button class="drawer-close" type="button" aria-label="关闭岗位详情" @click="closeDetail">
             <X :size="20" />
           </button>
+          <ErrorState
+            v-if="detailQuery.isError.value"
+            class="drawer-panel"
+            :error="detailQuery.error.value"
+            @retry="detailQuery.refetch()"
+          />
           <JobDetailPanel
+            v-else
             class="drawer-panel"
             :detail="detailQuery.data.value"
             :loading="detailQuery.isFetching.value"

@@ -96,6 +96,7 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
                 <strong>{{ displayPositionTitle(job) }}</strong>
                 <span v-if="job.position_zh && job.position_zh !== job.position" class="role-translation">{{ job.position_zh }}</span>
                 <span v-if="displayPositionSummary(job)" class="role-direction" :title="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</span>
+                <span v-if="job.basic_summary" class="role-summary">{{ job.basic_summary }}</span>
                 <JobVisibilityBadges :job="job" />
               </button>
             </td>
@@ -173,7 +174,7 @@ td > small { display: block; margin-top: 3px; color: var(--text-muted); font-siz
 .role-button { width: 100%; min-height: 50px; padding: 0 3px; border: 0; background: transparent; color: inherit; text-align: left; }
 .role-button strong { display: -webkit-box; overflow: hidden; color: var(--text-primary); font-size: 14px; font-weight: 780; line-height: 1.32; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .role-translation { display:block; overflow:hidden; margin-top:3px; color:var(--primary); font-size:11px; font-weight:760; text-overflow:ellipsis; white-space:nowrap; }
-.role-direction { display:block; overflow:hidden; margin-top:3px; color:var(--text-secondary); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.role-direction,.role-summary { display:block; overflow:hidden; margin-top:3px; color:var(--text-secondary); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
 .pay-cell strong { color: var(--success); }
 .company-cell { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; }
 .company-cell > span { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border)); border-radius: 7px; background: var(--primary-soft); color: var(--primary); font-size: 10px; font-weight: 850; }

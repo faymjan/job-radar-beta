@@ -30,11 +30,27 @@ describe('api client', () => {
     expect(isVipSession()).toBe(true)
   })
 
-  it('redirects a 401 and exposes a readable error', async () => {
+  it.each(['admin', 'superadmin'])('treats an active %s as entitled independently of membership tier', async role => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      csrfToken: 'csrf', user: { role, membershipTier: 'free' },
+    }), { status: 200 })))
+    await bootstrapSession()
+    expect(isVipSession()).toBe(true)
+  })
+
+  it('redirects an unauthenticated 401 without mislabeling it as an expired session', async () => {
     const redirect = vi.fn()
     setLoginRedirectForTest(redirect)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'no_session' }), { status: 401 })))
-    await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'session_invalid' })
+    await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'authentication_required' })
+    expect(redirect).toHaveBeenCalledOnce()
+  })
+
+  it('preserves an explicit session_invalid response', async () => {
+    const redirect = vi.fn()
+    setLoginRedirectForTest(redirect)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'session_invalid', message: '会话已失效' } }), { status: 401 })))
+    await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'session_invalid', message: '会话已失效' })
     expect(redirect).toHaveBeenCalledOnce()
     expect(redirect).toHaveBeenCalledWith('/login')
   })
@@ -45,6 +61,19 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'admin_required', message: '仅管理员可访问' } }), { status: 403 })))
     await expect(api('/api/sources')).rejects.toMatchObject({ status: 403, code: 'admin_required', message: '仅管理员可访问' })
     expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it('preserves the foreign-enterprise VIP lock without redirecting', async () => {
+    const redirect = vi.fn()
+    setLoginRedirectForTest(redirect)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'foreign_enterprise_vip_required', message: 'VIP required' } }), { status: 403 })))
+    await expect(api('/api/v2/jobs/foreign-1')).rejects.toMatchObject({ status: 403, code: 'foreign_enterprise_vip_required' })
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it('keeps network failures separate from HTTP authorization errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network failed')))
+    await expect(api('/api/v2/jobs')).rejects.toMatchObject({ message: 'network failed' })
   })
 
   it('preserves structured server errors', async () => {

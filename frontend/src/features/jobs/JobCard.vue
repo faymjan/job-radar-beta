@@ -67,6 +67,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
             <span v-if="job.salary_text" class="salary">{{ job.salary_text }}</span>
           </div>
           <JobVisibilityBadges :job="job" />
+          <p v-if="job.basic_summary" class="basic-summary">{{ job.basic_summary }}</p>
           <p v-if="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</p>
         </div>
 

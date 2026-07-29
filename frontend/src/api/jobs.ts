@@ -1,13 +1,14 @@
 import {api,toQuery} from './client'; import type{JobsResponse,JobDetailResponse,JobFilters,JobFilterOptions,JobCatalogStats,Application,ApplicationStatus,RecommendationFilters,RecommendationsResponse,CompaniesResponse,CompanyJobsResponse,RecommendationChatResponse,NotificationPreferences}from'../types';
-export const getJobs=(filters:JobFilters,signal?:AbortSignal)=>api<JobsResponse>(`/api/v2/jobs?${toQuery({...filters,scope:'opportunities',includeCatalogStats:0,includeVisibilityLedger:0})}`,{signal});
+import {sanitizeCompanyJobsResponse,sanitizeJobDetailResponse,sanitizeJobsResponse,sanitizeRecommendationsResponse} from '../features/jobs/access';
+export const getJobs=async(filters:JobFilters,signal?:AbortSignal)=>sanitizeJobsResponse(await api<JobsResponse>(`/api/v2/jobs?${toQuery({...filters,scope:'opportunities',includeCatalogStats:0,includeVisibilityLedger:0})}`,{signal}));
 export const getJobCatalogStats=(signal?:AbortSignal)=>api<{catalogStats:JobCatalogStats}>(`/api/v2/job-catalog-stats?${toQuery({includeLedger:0})}`,{signal});
 export const getJobFilters=(signal?:AbortSignal)=>api<JobFilterOptions>('/api/v2/job-filters',{signal});
-export const getJob=(id:string,signal?:AbortSignal)=>api<JobDetailResponse>(`/api/v2/jobs/${encodeURIComponent(id)}`,{signal});
-export const getRecommendations=(filters:RecommendationFilters,signal?:AbortSignal)=>api<RecommendationsResponse>(`/api/v2/recommendations?${toQuery({...filters})}`,{signal});
+export const getJob=async(id:string,signal?:AbortSignal)=>sanitizeJobDetailResponse(await api<JobDetailResponse>(`/api/v2/jobs/${encodeURIComponent(id)}`,{signal}));
+export const getRecommendations=async(filters:RecommendationFilters,signal?:AbortSignal)=>sanitizeRecommendationsResponse(await api<RecommendationsResponse>(`/api/v2/recommendations?${toQuery({...filters})}`,{signal}));
 export const updateRecommendationMode=(mode:'AI_DISCOVERY'|'HYBRID'|'USER_INTENT')=>api<{recommendationStrategy:{mode:'AI_DISCOVERY'|'HYBRID'|'USER_INTENT';confirmed:boolean}}>('/api/v2/recommendation-mode',{method:'PUT',body:JSON.stringify({mode})});
 export const getCompanies=(params:Record<string,unknown>,signal?:AbortSignal)=>api<CompaniesResponse>(`/api/v2/companies?${toQuery({...params,includeSummary:0})}`,{signal});
 export const getCompanyFilters=(signal?:AbortSignal)=>api<{industries:string[];companyNatures:string[]}>('/api/v2/company-filters',{signal});
-export const getCompany=(companyKey:string,params:Record<string,unknown>={},signal?:AbortSignal)=>api<CompanyJobsResponse>(`/api/v2/companies/${encodeURIComponent(companyKey)}?${toQuery(params)}`,{signal});
+export const getCompany=async(companyKey:string,params:Record<string,unknown>={},signal?:AbortSignal)=>sanitizeCompanyJobsResponse(await api<CompanyJobsResponse>(`/api/v2/companies/${encodeURIComponent(companyKey)}?${toQuery(params)}`,{signal}));
 export const setCompanyWatch=(companyKey:string,enabled:boolean,emailEnabled=true)=>api<{ok:boolean;watched:boolean}>(`/api/v2/companies/${encodeURIComponent(companyKey)}/watch`,{method:'PUT',body:JSON.stringify({enabled,emailEnabled})});
 export const getRecommendationChat=(signal?:AbortSignal)=>api<RecommendationChatResponse>('/api/v2/recommendation-chat',{signal});
 export const sendRecommendationMessage=(message:string)=>api<RecommendationChatResponse>('/api/v2/recommendation-chat',{method:'POST',body:JSON.stringify({message})});
