@@ -13,7 +13,7 @@
 import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import config, store, auth, scoring, pages, job_translation, public_contracts
+import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
 _PROFILE_ANALYSIS_LOCK = threading.RLock()
@@ -46,7 +46,7 @@ def _infer_job_direction(job):
             return label, True
     return "综合岗位", True
 
-def _job_public(job, include_internal=False):
+def _job_public(job, include_internal=False, full_content_access=False):
     """Stable v2 representation; never includes user data from another account."""
     if not job: return None
     out = dict(job)
@@ -116,6 +116,8 @@ def _job_public(job, include_internal=False):
     else:
         out["record_kind"] = store.classify_record_kind(out.get("position"), out.get("company"))
     out.pop("job_collection", None)
+    out = enterprise_access.redact_job(
+        out, entitled=bool(full_content_access or include_internal))
     if not include_internal:
         # 来源标识、合并键和内部推断标记仅限管理员。
         # 这里在 API 边界删除，不依赖前端隐藏。
@@ -125,10 +127,19 @@ def _job_public(job, include_internal=False):
                     "company_nature_basis", "industry_basis", "root_job_id",
                     "hybrid_canonical_job_id", "company_quality_rank"):
             out.pop(key, None)
+        for key in ("enterprise_nature_evidence_type",
+                    "enterprise_nature_evidence_url",
+                    "enterprise_nature_evidence_detail",
+                    "enterprise_nature_evidence_captured_at",
+                    "enterprise_nature_evidence_confidence",
+                    "enterprise_nature_rule_version"):
+            out.pop(key, None)
     return out
 
-def _jobs_public(items, include_internal=False):
-    return [_job_public(item, include_internal=include_internal) for item in (items or [])]
+def _jobs_public(items, include_internal=False, full_content_access=False):
+    return [_job_public(item, include_internal=include_internal,
+                        full_content_access=full_content_access)
+            for item in (items or [])]
 
 def _public_job_target_visible(actor, is_superadmin, job_id):
     """Apply the same Hybrid public target scope to direct job-id actions."""
@@ -863,7 +874,9 @@ class Handler(BaseHTTPRequestHandler):
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in payload["items"]]) if is_vip else {}
                     public_jobs = []
                     for row in payload["items"]:
-                        item = _job_public(row, include_internal=False)
+                        item = _job_public(
+                            row, include_internal=False,
+                            full_content_access=is_vip)
                         item["applicationStatus"] = app_map.get(row["job_id"], "")
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         public_jobs.append(item)
@@ -980,7 +993,10 @@ class Handler(BaseHTTPRequestHandler):
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in jobs]) if is_vip else {}
                     items = []
                     for row in jobs:
-                        item = _job_public(row, include_internal=is_admin); item["applicationStatus"] = app_map.get(row["job_id"], "")
+                        item = _job_public(
+                            row, include_internal=is_admin,
+                            full_content_access=is_vip)
+                        item["applicationStatus"] = app_map.get(row["job_id"], "")
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         items.append(item)
                     payload = {"items":items,"page":page,"pageSize":page_size,"total":total,
@@ -1052,7 +1068,9 @@ class Handler(BaseHTTPRequestHandler):
                     for target in matches:
                         job = dict(target["job"])
                         application_status = job.pop("app_status", "")
-                        item = _job_public(job, include_internal=is_admin)
+                        item = _job_public(
+                            job, include_internal=is_admin,
+                            full_content_access=is_vip)
                         item["applicationStatus"] = application_status
                         item["match"] = _match_public(target["match"])
                         items.append(item)
@@ -1086,7 +1104,9 @@ class Handler(BaseHTTPRequestHandler):
                         uid, filters={"group":"today_new"}, page=1, page_size=40)
                     items = []
                     for target in matches:
-                        item = _job_public(target["job"], include_internal=False)
+                        item = _job_public(
+                            target["job"], include_internal=False,
+                            full_content_access=is_vip)
                         item["match"] = _match_public(target["match"])
                         items.append(item)
                     return _send_json(self, 200, {"enabled":True,"date":store.today_str(),
@@ -1143,8 +1163,15 @@ class Handler(BaseHTTPRequestHandler):
                         confirmed_preferences=preferences) if profile else None
                     match = _match_public(target_match or store.get_user_match(uid, job_id)) if is_vip else None
                     app = store.get_application(uid, job_id)
-                    return _send_json(self, 200, {"job":_job_public(job, include_internal=is_admin),"match":match,
-                        "application":app,"verifiedOpenings":[] if is_opening else store.get_verified_openings(job_id)})
+                    public_job = _job_public(
+                        job, include_internal=is_admin,
+                        full_content_access=is_vip)
+                    verified_openings = []
+                    if (not is_opening
+                            and public_job["content_access"]["fullContent"]):
+                        verified_openings = store.get_verified_openings(job_id)
+                    return _send_json(self, 200, {"job":public_job,"match":match,
+                        "application":app,"verifiedOpenings":verified_openings})
                 if u.path == "/api/v2/applications":
                     return _send_json(self, 200, {"items":store.get_applications(
                         uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
@@ -1173,7 +1200,9 @@ class Handler(BaseHTTPRequestHandler):
                     matches, total, page, page_size = store.search_matches(
                         uid, filters=filters, page=page, page_size=page_size,
                         hybrid=config.ENABLE_HYBRID_JOB_READ)
-                    return _send_json(self, 200, {"jobs": _jobs_public(matches, include_internal=is_admin), "tab": tab,
+                    return _send_json(self, 200, {"jobs": _jobs_public(
+                        matches, include_internal=is_admin,
+                        full_content_access=is_vip), "tab": tab,
                                                   "page": page, "page_size": page_size, "total": total})
                 if u.path == "/api/today":
                     ok, retry = self._rate("api_today", uid)
@@ -1246,7 +1275,9 @@ class Handler(BaseHTTPRequestHandler):
                     if config.ENABLE_HYBRID_JOB_READ:
                         import hybrid_jobs
                         j = hybrid_jobs.overlay_rows([j])[0][0]
-                    return _send_json(self, 200, {"job": _job_public(j, include_internal=is_admin)})
+                    return _send_json(self, 200, {"job": _job_public(
+                        j, include_internal=is_admin,
+                        full_content_access=is_vip)})
                 if u.path == "/api/recommend":
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"个性化匹配为 VIP 功能；全部招聘信息、筛选和投递跟进仍可使用"}})
@@ -1256,7 +1287,9 @@ class Handler(BaseHTTPRequestHandler):
                     matches = store.get_user_matches(
                         uid, tab="for_me", page_size=10,
                         hybrid=config.ENABLE_HYBRID_JOB_READ)
-                    return _send_json(self, 200, {"matches": _jobs_public(matches, include_internal=is_admin)})
+                    return _send_json(self, 200, {"matches": _jobs_public(
+                        matches, include_internal=is_admin,
+                        full_content_access=is_vip)})
                 return _send_json(self, 404, {"error": "not_found"})
             # ---- 页面(受保护页未登录跳转 /login) ----
             if u.path in ("/", "/index.html"):

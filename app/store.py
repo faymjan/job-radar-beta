@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 import config
 import company_public_quality
+import enterprise_access
 import public_contracts
 import db
 import opening_ai
@@ -381,7 +382,14 @@ def init_db():
                        ("position_is_single", "INTEGER"),
                        ("position_is_multi_scope", "INTEGER"),
                        ("position_classification_version", "TEXT"),
-                       ("position_classified_at", "TEXT")):
+                       ("position_classified_at", "TEXT"),
+                       ("enterprise_nature", "TEXT NOT NULL DEFAULT 'UNKNOWN'"),
+                       ("enterprise_nature_evidence_type", "TEXT"),
+                       ("enterprise_nature_evidence_url", "TEXT"),
+                       ("enterprise_nature_evidence_detail", "TEXT"),
+                       ("enterprise_nature_evidence_captured_at", "TEXT"),
+                       ("enterprise_nature_evidence_confidence", "REAL NOT NULL DEFAULT 0"),
+                       ("enterprise_nature_rule_version", "TEXT NOT NULL DEFAULT 'enterprise-nature-v1'")):
         try:
             c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ctype}")
         except Exception:
@@ -4529,8 +4537,13 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                         apply_url,apply_instruction,notice_url,deadline_status,days_left,deadline_at,deadline_raw,deadline_evidence,
                         sources,recruit_status,job_collection,record_kind,source_job_id,requisition_id,
                         canonical_url,company_domain,normalized_position,normalized_location,body_fingerprint,
-                        discovery_sources,verification_sources FROM jobs WHERE job_id=?""",  (j["job_id"],)).fetchone()
+                        discovery_sources,verification_sources,enterprise_nature,
+                        enterprise_nature_evidence_type,enterprise_nature_evidence_url,
+                        enterprise_nature_evidence_detail,enterprise_nature_evidence_captured_at,
+                        enterprise_nature_evidence_confidence,enterprise_nature_rule_version
+                        FROM jobs WHERE job_id=?""",  (j["job_id"],)).fetchone()
     if cur is None:
+        enterprise_fields = enterprise_access.normalize_storage_fields(j)
         jv = 1
         merged_sources = sorted(set(incoming_sources))
         c.execute("""INSERT INTO jobs(job_id,job_key,company,position,location,industry,industry_basis,
@@ -4554,6 +4567,16 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                    f_normalized_position, f_normalized_location, f_body_fingerprint,
                    json.dumps(sorted(set(incoming_discovery)), ensure_ascii=False),
                    json.dumps(sorted(set(incoming_verification)), ensure_ascii=False)))
+        c.execute("""UPDATE jobs SET enterprise_nature=?,enterprise_nature_evidence_type=?,
+                     enterprise_nature_evidence_url=?,enterprise_nature_evidence_detail=?,
+                     enterprise_nature_evidence_captured_at=?,enterprise_nature_evidence_confidence=?,
+                     enterprise_nature_rule_version=? WHERE job_id=?""",
+                  tuple(enterprise_fields[key] for key in (
+                      "enterprise_nature", "enterprise_nature_evidence_type",
+                      "enterprise_nature_evidence_url", "enterprise_nature_evidence_detail",
+                      "enterprise_nature_evidence_captured_at",
+                      "enterprise_nature_evidence_confidence",
+                      "enterprise_nature_rule_version")) + (j["job_id"],))
         _persist_position_classification(c, j["job_id"], f_position, ts)
         refresh_job_user_display_status(c, j["job_id"], ts)
         _upsert_source_record(c, j["job_id"], incoming_sources, j, ts, source_records=source_records)
@@ -4651,6 +4674,7 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
         return {str(item).strip() for item in (value or []) if str(item).strip()}
     merged_discovery = sorted(_json_set(cur["discovery_sources"]) | set(incoming_discovery))
     merged_verification = sorted(_json_set(cur["verification_sources"]) | set(incoming_verification))
+    enterprise_fields = enterprise_access.normalize_storage_fields(j, dict(cur))
     identity_changed = any((
         _norm_ws(cur["source_job_id"] or "") != _norm_ws(f_source_job_id),
         _norm_ws(cur["requisition_id"] or "") != _norm_ws(f_requisition_id),
@@ -4664,7 +4688,10 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
     ))
     # 全字段变化检测(文本字段去空白归一化; 记录 old+new)
     _txt = ("company", "position", "location", "requirements", "industry", "industry_basis",
-            "company_nature", "company_nature_basis", "batch")
+            "company_nature", "company_nature_basis", "batch", "enterprise_nature",
+            "enterprise_nature_evidence_type", "enterprise_nature_evidence_url",
+            "enterprise_nature_evidence_detail", "enterprise_nature_evidence_captured_at",
+            "enterprise_nature_rule_version")
     incoming = {"company": f_company, "position": f_position, "location": f_location,
                 "industry": f_industry, "industry_basis": f_industry_basis,
                 "company_nature": f_company_nature, "company_nature_basis": f_company_nature_basis,
@@ -4677,7 +4704,8 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                 "normalized_position": f_normalized_position, "normalized_location": f_normalized_location,
                 "body_fingerprint": f_body_fingerprint,
                 "discovery_sources": json.dumps(merged_discovery, ensure_ascii=False),
-                "verification_sources": json.dumps(merged_verification, ensure_ascii=False)}
+                "verification_sources": json.dumps(merged_verification, ensure_ascii=False),
+                **enterprise_fields}
     cur_map = {"company": cur["company"] or "", "position": cur["position"] or "", "location": cur["location"] or "",
                "industry": cur["industry"] or "", "industry_basis": cur["industry_basis"] or "",
                "company_nature": cur["company_nature"] or "", "company_nature_basis": cur["company_nature_basis"] or "",
@@ -4690,7 +4718,14 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                "normalized_position": cur["normalized_position"] or "", "normalized_location": cur["normalized_location"] or "",
                "body_fingerprint": cur["body_fingerprint"] or "",
                "discovery_sources": cur["discovery_sources"] or "[]",
-               "verification_sources": cur["verification_sources"] or "[]"}
+               "verification_sources": cur["verification_sources"] or "[]",
+               "enterprise_nature": cur["enterprise_nature"] or "UNKNOWN",
+               "enterprise_nature_evidence_type": cur["enterprise_nature_evidence_type"] or "",
+               "enterprise_nature_evidence_url": cur["enterprise_nature_evidence_url"] or "",
+               "enterprise_nature_evidence_detail": cur["enterprise_nature_evidence_detail"] or "",
+               "enterprise_nature_evidence_captured_at": cur["enterprise_nature_evidence_captured_at"] or "",
+               "enterprise_nature_evidence_confidence": cur["enterprise_nature_evidence_confidence"] or 0,
+               "enterprise_nature_rule_version": cur["enterprise_nature_rule_version"] or ""}
     diffs = {}
     for k, v in incoming.items():
         old = cur_map[k]
@@ -4738,6 +4773,16 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
                    f_canonical_url, f_company_domain, f_normalized_position, f_normalized_location,
                    f_body_fingerprint, json.dumps(merged_discovery, ensure_ascii=False),
                    json.dumps(merged_verification, ensure_ascii=False), j["job_id"]))
+        c.execute("""UPDATE jobs SET enterprise_nature=?,enterprise_nature_evidence_type=?,
+                     enterprise_nature_evidence_url=?,enterprise_nature_evidence_detail=?,
+                     enterprise_nature_evidence_captured_at=?,enterprise_nature_evidence_confidence=?,
+                     enterprise_nature_rule_version=? WHERE job_id=?""",
+                  tuple(enterprise_fields[key] for key in (
+                      "enterprise_nature", "enterprise_nature_evidence_type",
+                      "enterprise_nature_evidence_url", "enterprise_nature_evidence_detail",
+                      "enterprise_nature_evidence_captured_at",
+                      "enterprise_nature_evidence_confidence",
+                      "enterprise_nature_rule_version")) + (j["job_id"],))
         if record_diff:
             c.execute("INSERT INTO job_diff_log(job_id,change_type,changed_fields,at) VALUES(?,?,?,?)",
                       (j["job_id"], "changed", json.dumps(diffs, ensure_ascii=False), ts))
@@ -4994,6 +5039,10 @@ def _opportunity_cte(hybrid=False):
                                   is_explicit_multi_position_scope(jobs.position))=1 THEN 'collection' ELSE 'atomic' END AS record_kind,
                jobs.company_nature,
                jobs.industry_basis,jobs.company_nature_basis,
+               jobs.enterprise_nature,jobs.enterprise_nature_evidence_type,
+               jobs.enterprise_nature_evidence_url,jobs.enterprise_nature_evidence_detail,
+               jobs.enterprise_nature_evidence_captured_at,
+               jobs.enterprise_nature_evidence_confidence,jobs.enterprise_nature_rule_version,
                NULL AS parent_job_id,
                CASE WHEN COALESCE(jobs.position_is_multi_scope,
                                   is_explicit_multi_position_scope(jobs.position))=1 THEN 'scope' ELSE 'atomic' END AS recommendation_target,
@@ -5048,6 +5097,10 @@ def _opportunity_cte(hybrid=False):
                p.deadline_raw,p.deadline_evidence,p.job_version,p.first_seen_at,p.last_change_at,
                p.sources,NULL AS user_display_status,'已从招聘信息拆分为独立岗位' AS data_quality,p.recruit_status,
                0 AS job_collection,'atomic' AS record_kind,p.company_nature,p.industry_basis,p.company_nature_basis,
+               p.enterprise_nature,p.enterprise_nature_evidence_type,
+               p.enterprise_nature_evidence_url,p.enterprise_nature_evidence_detail,
+               p.enterprise_nature_evidence_captured_at,
+               p.enterprise_nature_evidence_confidence,p.enterprise_nature_rule_version,
                o.parent_job_id,'opening' AS recommendation_target,
                CASE WHEN o.review_status='verified' THEN 'verified' ELSE 'structured' END AS opening_quality,
                o.confidence AS opening_confidence,
@@ -6867,6 +6920,11 @@ def search_matches(uid, filters=None, page=1, page_size=30, hybrid=False):
                     {target}.industry,{target}.batch,{target}.jiebie_years,
                     {target}.requirements,{target}.apply_url,{target}.deadline_status,{target}.days_left,
                     {target}.deadline_at,{target}.recruit_status,{target}.record_kind,
+                    {target}.enterprise_nature,{target}.enterprise_nature_evidence_type,
+                    {target}.enterprise_nature_evidence_url,{target}.enterprise_nature_evidence_detail,
+                    {target}.enterprise_nature_evidence_captured_at,
+                    {target}.enterprise_nature_evidence_confidence,
+                    {target}.enterprise_nature_rule_version,
                     m.eligible,m.eligibility,m.eligibility_basis,m.overall_score,m.career_score,m.bg_score,
                     m.pref_score,m.capability_fit,m.capability_evidence,m.preference_fit,m.preference_evidence,
                     m.action_suggestion,m.info_confidence,m.rec_level,m.reasons,m.gaps,m.daily_tier,

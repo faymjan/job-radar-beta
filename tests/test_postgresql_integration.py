@@ -203,7 +203,7 @@ def main():
     assert [row["version"] for row in versions] == [
         "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009",
         "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017",
-        "0018"]
+        "0018", "0019", "0020"]
     # v0011/v0012 are additive and expose the same contract columns as SQLite.
     connection.execute(
         "SELECT company_location,company_location_type,recruitment_regions "
@@ -220,6 +220,10 @@ def main():
         "FROM source_sheets LIMIT 0").fetchall()
     connection.execute(
         "SELECT user_display_status FROM jobs LIMIT 0").fetchall()
+    connection.execute(
+        "SELECT enterprise_nature,enterprise_nature_evidence_type,"
+        "enterprise_nature_evidence_confidence,enterprise_nature_rule_version "
+        "FROM jobs LIMIT 0").fetchall()
     connection.execute(
         "SELECT eligibility_status,fresh_graduate_status,previous_graduate_status "
         "FROM job_graduate_eligibility LIMIT 0").fetchall()

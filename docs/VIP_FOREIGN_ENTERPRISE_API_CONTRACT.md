@@ -44,7 +44,7 @@ The auditable evidence fields are:
 
 `FOREIGN_ENTERPRISE` is proven for access control only when the evidence type
 is allowed, evidence detail is non-empty, confidence is at least `0.8`, and the
-rule version is present. `OFFICIAL_WEBSITE`, `OFFICIAL_CAREERS_SITE`, and
+capture time and rule version are present. `OFFICIAL_WEBSITE`, `OFFICIAL_CAREERS_SITE`, and
 `VERIFIED_REGISTRY` additionally require an HTTP(S) evidence URL. An explicit
 source field may omit a URL because its source record is already auditable.
 When any requirement is absent, the backend treats the access classification
@@ -104,4 +104,3 @@ General account data and existing free catalog browsing remain unchanged.
 | Free | yes | redacted for proven foreign jobs | redacted for proven foreign jobs | denied for proven foreign jobs | denied for proven foreign jobs |
 | VIP | yes | yes | yes | yes | yes |
 | Admin / superadmin | yes | yes | yes | yes | yes |
-

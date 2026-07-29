@@ -19,4 +19,5 @@ MIGRATIONS = (
     "v0017_company_public_tiers",
     "v0018_source_monitoring_pipeline",
     "v0019_company_profile_evidence",
+    "v0020_foreign_enterprise_vip_access",
 )
