@@ -3,6 +3,7 @@ let activeTabId = null;
 const source = document.querySelector("#source");
 const status = document.querySelector("#status");
 const attach = document.querySelector("#attach");
+const samples = document.querySelector("#samples");
 const detach = document.querySelector("#detach");
 
 function show(value) {
@@ -33,6 +34,19 @@ attach.addEventListener("click", async () => {
     show({ error: String(error?.message || error) });
   } finally {
     attach.disabled = false;
+  }
+});
+
+samples.addEventListener("click", async () => {
+  samples.disabled = true;
+  try {
+    const tab = await currentTab();
+    activeTabId = tab.id;
+    show(await chrome.runtime.sendMessage({ type: "run_samples", tabId: activeTabId }));
+    window.close();
+  } catch (error) {
+    show({ error: String(error?.message || error) });
+    samples.disabled = false;
   }
 });
 

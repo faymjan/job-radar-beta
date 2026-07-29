@@ -1,10 +1,41 @@
 const sessions = new Map();
 
+const SAMPLE_TARGETS = [
+  {
+    id: "tencent_td1_986nx3",
+    provider: "tencent",
+    label: "腾讯 27秋招",
+    url: "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK?tab=986nx3",
+    declaredRows: 2166,
+  },
+  {
+    id: "feishu_xiaolin_tbl9yRzedJi2IHX3",
+    provider: "feishu",
+    label: "飞书 xiaolin 26-27届校招",
+    url: "https://ycnynolbv7lx.feishu.cn/base/M7p6bYxFWa3GcXscQ1HcHaAWnod?table=tbl9yRzedJi2IHX3&view=vewXjLcyvq",
+    declaredRows: 80,
+  },
+  {
+    id: "wps_summary_cgwTrw5tEYiR",
+    provider: "wps",
+    label: "WPS 求职信息汇总表",
+    url: "https://www.kdocs.cn/l/cgwTrw5tEYiR",
+    declaredRows: null,
+  },
+];
+
+const SAMPLE_WAIT_MS = 18000;
+
 const SENSITIVE_KEY = /(?:auth|cookie|csrf|xsrf|token|session|account|user|member|tenant|trace|track|device|passport|header|nonce)/i;
 const BUSINESS_KEY = /^(?:record(?:s|map)?|rows?|values?|sheets?|tables?|views?|fields?|cells?|blocks?|content|meta|pagination|page(?:size|token)?|total|company|employer|position|location|education|major|experience|salary|headcount|deadline|status|apply_url|notice_url)$/i;
 
 function providerFor(rawUrl) {
-  const host = new URL(rawUrl).hostname;
+  let host;
+  try {
+    host = new URL(rawUrl).hostname;
+  } catch {
+    return null;
+  }
   if (host === "docs.qq.com") return "tencent";
   if (host.endsWith(".feishu.cn")) return "feishu";
   if (host === "www.kdocs.cn" || host.endsWith(".wps.cn") || host.endsWith(".wps.com")) return "wps";
@@ -29,24 +60,37 @@ function allowedSocket(rawUrl) {
     && !/(?:trace|track|collect|report|monitor|passport|account|log)/i.test(label);
 }
 
-function bodyBytes(body, base64Encoded) {
-  if (!base64Encoded) return new TextEncoder().encode(body).length;
-  const clean = body.replace(/\s+/g, "");
-  return Math.max(0, Math.floor(clean.length * 3 / 4) - (clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0));
+function decodeBody(bodyResult) {
+  if (!bodyResult.base64Encoded) return new TextEncoder().encode(bodyResult.body);
+  const binary = atob(bodyResult.body.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function safeShape(value) {
   const keyCounts = {};
   const arrayMax = {};
+  const numericSignals = {};
+  const booleanSignals = {};
+  const schemaPaths = [];
   let visited = 0;
   let rowEstimate = null;
-  const queue = [value];
+  const queue = [{ value, path: "$", depth: 0 }];
   while (queue.length && visited < 200000) {
-    const current = queue.shift();
+    const item = queue.shift();
+    const current = item.value;
     visited += 1;
     if (Array.isArray(current)) {
-      for (const item of current.slice(0, 20000)) {
-        if (item && typeof item === "object") queue.push(item);
+      for (const child of current.slice(0, 20000)) {
+        if (child && typeof child === "object") {
+          queue.push({ value: child, path: `${item.path}[]`, depth: item.depth + 1 });
+        }
       }
       continue;
     }
@@ -56,19 +100,52 @@ function safeShape(value) {
     }
     for (const [key, child] of Object.entries(current)) {
       if (SENSITIVE_KEY.test(key)) continue;
+      const path = `${item.path}.${key}`;
+      if (schemaPaths.length < 240 && item.depth < 8) {
+        schemaPaths.push({
+          path,
+          type: Array.isArray(child) ? "array" : typeof child,
+          size: Array.isArray(child) || typeof child === "string" ? child.length : undefined,
+        });
+      }
       if (BUSINESS_KEY.test(key)) {
         keyCounts[key] = (keyCounts[key] || 0) + 1;
         if (Array.isArray(child)) arrayMax[key] = Math.max(arrayMax[key] || 0, child.length);
       }
-      if (child && typeof child === "object") queue.push(child);
+      if (/^(?:total|count|rowcount|row_count|recordcount|record_count|maxrow|max_row|startrow|endrow|pagesize|page_size)$/i.test(key)
+          && Number.isFinite(child)) {
+        const values = numericSignals[key] || [];
+        if (!values.includes(child) && values.length < 20) values.push(child);
+        numericSignals[key] = values;
+      }
+      if (/^(?:hasmore|has_more|more)$/i.test(key) && typeof child === "boolean") {
+        booleanSignals[key] = child;
+      }
+      if (child && typeof child === "object") {
+        queue.push({ value: child, path, depth: item.depth + 1 });
+      } else if (typeof child === "string" && child.length > 1 && /^\s*[\[{]/.test(child)) {
+        try {
+          queue.push({ value: JSON.parse(child), path: `${path}<json>`, depth: item.depth + 1 });
+        } catch {}
+      }
     }
   }
-  return { keyCounts, arrayMax, rowEstimate, visitedNodes: visited };
+  return {
+    keyCounts,
+    arrayMax,
+    numericSignals,
+    booleanSignals,
+    rowEstimate,
+    schemaPaths,
+    visitedNodes: visited,
+  };
 }
 
-function summarizeBody(bodyResult, mimeType) {
+async function summarizeBody(bodyResult, mimeType) {
+  const bytes = decodeBody(bodyResult);
   const summary = {
-    bytes: bodyBytes(bodyResult.body, bodyResult.base64Encoded),
+    bytes: bytes.length,
+    sha256: await sha256Hex(bytes),
     base64Encoded: Boolean(bodyResult.base64Encoded),
     json: false,
   };
@@ -77,6 +154,11 @@ function summarizeBody(bodyResult, mimeType) {
       summary.shape = safeShape(JSON.parse(bodyResult.body));
       summary.json = true;
     } catch {}
+  }
+  if (!summary.json) {
+    summary.binary = {
+      firstBytesHex: Array.from(bytes.slice(0, 12), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+    };
   }
   return summary;
 }
@@ -99,6 +181,7 @@ async function publishState(session) {
     responses: session.responses.slice(-100),
     websocket: session.websocket,
     errors: session.errors.slice(-20),
+    run: session.run || null,
   };
   await chrome.storage.session.set({ [storageKey(session.tabId)]: safeState });
 }
@@ -133,20 +216,86 @@ async function attachAndReload(tabId, tabUrl) {
   return { attached: true, provider };
 }
 
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function navigateForCapture(session, target) {
+  session.provider = target.provider;
+  session.currentTarget = target.id;
+  session.responses = [];
+  session.websocket = { sockets: 0, frames: 0, bytes: 0, opcodes: {} };
+  session.socketIds.clear();
+  session.errors = [];
+  session.run.current = target.id;
+  session.run.status = "capturing";
+  await publishState(session);
+  await chrome.debugger.sendCommand({ tabId: session.tabId }, "Page.navigate", { url: target.url });
+  await delay(SAMPLE_WAIT_MS);
+  const responses = session.responses.filter((item) => item.targetId === target.id);
+  const result = {
+    id: target.id,
+    provider: target.provider,
+    label: target.label,
+    declaredRows: target.declaredRows,
+    responses,
+    websocket: { ...session.websocket },
+    errors: session.errors.slice(),
+    capturedAt: new Date().toISOString(),
+    responseBodyCaptured: responses.some((item) => item.bytes > 0 && item.sha256),
+  };
+  session.run.results.push(result);
+  await publishState(session);
+}
+
+async function runSampleQueue(session) {
+  session.run = {
+    kind: "three_provider_samples",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    current: null,
+    results: [],
+  };
+  for (const target of SAMPLE_TARGETS) {
+    try {
+      await navigateForCapture(session, target);
+    } catch (error) {
+      session.run.results.push({
+        id: target.id,
+        provider: target.provider,
+        label: target.label,
+        declaredRows: target.declaredRows,
+        responseBodyCaptured: false,
+        errors: [{ error: safeError(error) }],
+        capturedAt: new Date().toISOString(),
+      });
+    }
+  }
+  session.run.current = null;
+  session.run.status = "complete";
+  session.run.completedAt = new Date().toISOString();
+  await publishState(session);
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?tabId=${session.tabId}`), active: true });
+}
+
 chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source.tabId;
   const session = sessions.get(tabId);
   if (!session) return;
 
-  if (method === "Network.responseReceived" && allowedResponse(session.provider, params.response.url)) {
+  const responseProvider = method === "Network.responseReceived" ? providerFor(params.response.url) : null;
+  if (method === "Network.responseReceived" && responseProvider && allowedResponse(responseProvider, params.response.url)) {
     const path = new URL(params.response.url).pathname;
+    const eventTargetId = session.currentTarget || null;
     chrome.debugger.sendCommand(source, "Network.getResponseBody", { requestId: params.requestId })
-      .then((bodyResult) => {
+      .then(async (bodyResult) => {
         session.responses.push({
+          provider: responseProvider,
+          targetId: eventTargetId,
           path,
           status: params.response.status,
           mimeType: params.response.mimeType || "",
-          ...summarizeBody(bodyResult, params.response.mimeType),
+          ...await summarizeBody(bodyResult, params.response.mimeType),
         });
         return publishState(session);
       })
@@ -197,6 +346,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await publishState(session);
       }
       sendResponse({ detached: true });
+      return;
+    }
+    if (message.type === "run_samples") {
+      const tab = await chrome.tabs.get(message.tabId);
+      let session = sessions.get(message.tabId);
+      if (!session) {
+        await attachAndReload(message.tabId, tab.url);
+        session = sessions.get(message.tabId);
+      }
+      runSampleQueue(session).catch(async (error) => {
+        session.run = {
+          ...(session.run || {}),
+          status: "failed",
+          error: safeError(error),
+          completedAt: new Date().toISOString(),
+        };
+        await publishState(session);
+      });
+      sendResponse({ started: true, tabId: message.tabId });
       return;
     }
     if (message.type === "status") {
