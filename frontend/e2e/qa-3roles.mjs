@@ -9,9 +9,9 @@ const LOGIN_URL = process.env.JOBRADAR_QA_LOGIN_URL || 'http://127.0.0.1:38080/l
 const APP_URL = process.env.JOBRADAR_QA_APP_URL || 'http://127.0.0.1:5173'
 
 const accounts = [
-  { key: 'normal', email: process.env.QA_NORMAL_EMAIL, password: process.env.QA_NORMAL_PASSWORD, expectGovernance: false },
-  { key: 'vip', email: process.env.QA_VIP_EMAIL, password: process.env.QA_VIP_PASSWORD, expectGovernance: false },
-  { key: 'superadmin', email: process.env.QA_SUPER_EMAIL, password: process.env.QA_SUPER_PASSWORD, expectGovernance: true },
+  { key: 'normal', email: process.env.QA_NORMAL_EMAIL || process.env.JR_ACCEPTANCE_USER_EMAIL, password: process.env.QA_NORMAL_PASSWORD || process.env.JOBRADAR_ACCEPTANCE_USER_PASSWORD, expectGovernance: false },
+  { key: 'vip', email: process.env.QA_VIP_EMAIL || process.env.JR_ACCEPTANCE_VIP_EMAIL, password: process.env.QA_VIP_PASSWORD || process.env.JOBRADAR_ACCEPTANCE_VIP_PASSWORD, expectGovernance: false },
+  { key: 'superadmin', email: process.env.QA_SUPER_EMAIL || process.env.JR_ACCEPTANCE_SUPERADMIN_EMAIL, password: process.env.QA_SUPER_PASSWORD || process.env.JOBRADAR_ACCEPTANCE_SUPERADMIN_PASSWORD, expectGovernance: true },
 ]
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -44,7 +44,10 @@ async function login(page, account) {
 }
 
 async function waitForJobs(page) {
-  const sel = page.viewportSize().width > 1100 ? '.desktop-table tbody tr' : '.mobile-cards .card'
+  // Jobs page now defaults to browse mode: results render as .result-item on
+  // both desktop and mobile (the old .desktop-table/.mobile-cards only exist
+  // in the optional table view).
+  const sel = '.result-item'
   await page.locator('.result-count strong').waitFor({ timeout: 15000 })
   await page.waitForFunction(() => {
     const el = document.querySelector('.result-count strong')
@@ -112,7 +115,8 @@ async function runAccount(account) {
       // Filter (mobile sheet vs desktop sidebar)
       if (vp.name === 'mobile') {
         await step('filter-sheet', async () => {
-          await page.getByRole('button', { name: '打开筛选' }).click()
+          // Current UI label is 更多筛选 (was 打开筛选 in the old layout).
+          await page.getByRole('button', { name: /更多筛选|打开筛选/ }).click()
           const apply = page.getByRole('button', { name: /查看 \d+ 个岗位/ })
           await apply.waitFor({ state: 'visible', timeout: 8000 })
           await apply.click()
@@ -175,16 +179,17 @@ async function runAccount(account) {
         await page.goto(`${APP_URL}/jobs-next`, { waitUntil: 'domcontentloaded' })
         await waitForJobs(page)
         await step('detail-nav-back', async () => {
-          await page.locator('.mobile-cards .card .main').first().click()
+          await page.locator('.result-item').first().click()
           await page.waitForURL('**/jobs-next/job/**', { timeout: 10000 })
-          await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 8000 })
+          // h1 on the standalone detail page is sr-only (visually hidden)
+          await page.getByRole('heading', { level: 1 }).waitFor({ state: 'attached', timeout: 8000 })
           // back button inside detail
           await page.getByRole('button', { name: /返回岗位库/ }).click()
           await page.waitForURL('**/jobs-next', { timeout: 10000 })
           return {}
         })
         await step('detail-browser-back-forward', async () => {
-          await page.locator('.mobile-cards .card .main').first().click()
+          await page.locator('.result-item').first().click()
           await page.waitForURL('**/jobs-next/job/**', { timeout: 10000 })
           await page.goBack()
           await page.waitForURL('**/jobs-next', { timeout: 10000 })
@@ -196,7 +201,7 @@ async function runAccount(account) {
           const url = page.url()
           await page.reload({ waitUntil: 'networkidle' })
           if (page.url() !== url) throw new Error(`refresh lost detail: ${page.url()}`)
-          await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 8000 })
+          await page.getByRole('heading', { level: 1 }).waitFor({ state: 'attached', timeout: 8000 })
           return {}
         })
         await snap('detail')

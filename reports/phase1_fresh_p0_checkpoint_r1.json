@@ -1,0 +1,206 @@
+{
+  "status": "PHASE1_FRESH_DATA_P0_FIXED",
+  "database": {
+    "database": "jobradar_phase1_final_integration_20260730_test",
+    "port": 55441
+  },
+  "migrations": {
+    "appliedNow": [],
+    "latest": {
+      "version": "0021",
+      "name": "source_monitoring_integrity",
+      "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
+      "state": "APPLIED",
+      "applied_at": "2026-07-29 23:03:30.515049+08",
+      "destructive": false
+    },
+    "allApplied": true
+  },
+  "beforeFinalize": {
+    "jobs": 34945,
+    "sourceRecords": 34278,
+    "canonicalJobs": 14166,
+    "canonicalLinks": 26462,
+    "companySummaries": 9621,
+    "employers": 9771,
+    "exactOpen": 861
+  },
+  "afterFinalize": {
+    "jobs": 34945,
+    "sourceRecords": 34278,
+    "canonicalJobs": 14166,
+    "canonicalLinks": 26462,
+    "companySummaries": 9621,
+    "employers": 9771,
+    "exactOpen": 845
+  },
+  "canonical": {
+    "raw": {
+      "rows": 34278,
+      "inserted": 0,
+      "updated": 34278
+    },
+    "pilot": {
+      "companies": 13609,
+      "jobs": 34463,
+      "sourceRecords": 34270,
+      "canonicalJobs": 14142,
+      "matched": 0,
+      "possibleMatches": 0,
+      "newCanonical": 0,
+      "quality": {
+        "B": 1830,
+        "C": 10965,
+        "A": 1347
+      },
+      "mappingCandidates": 13802
+    },
+    "protectedJobsBefore": 34945,
+    "protectedJobsAfter": 34945
+  },
+  "deadlinesRecomputed": 34945,
+  "hybrid": {
+    "confirmedProductionJobs": 6238,
+    "possibleMatches": 2751,
+    "incomplete": 12916,
+    "unknownEligibility": 1366,
+    "closed": 1311
+  },
+  "initialCompanySummaries": {
+    "processed": 9621,
+    "changed": 0,
+    "source": "verified_catalog_facts",
+    "generatedByAi": false
+  },
+  "companySummaries": {
+    "processed": 9621,
+    "changed": 0,
+    "source": "verified_catalog_facts",
+    "generatedByAi": false
+  },
+  "companyQuality": {
+    "ruleVersion": "company-public-v2",
+    "executed": true,
+    "canonicalTotal": 9771,
+    "statusCounts": {
+      "IDENTITY_CONFLICT": 12,
+      "INVALID_PLACEHOLDER": 138,
+      "LOCATION_PENDING": 9621
+    },
+    "reasonCounts": {
+      "IDENTITY_CONFLICT": 12,
+      "LOCATION_EMPTY": 9771,
+      "LOCATION_UNVERIFIED": 9771,
+      "NAME_COHORT_PLACEHOLDER": 6,
+      "NAME_DOLLAR_PREFIX": 26,
+      "NAME_INTERNAL_ID": 29,
+      "NAME_PLACEHOLDER": 1,
+      "NAME_RECRUITMENT_LABEL": 32,
+      "NAME_ROW_INDEX_PREFIX": 9,
+      "NAME_STRAY_PREFIX": 35,
+      "NAME_URL": 29,
+      "NAME_UUID": 26
+    },
+    "nameReadyTotal": 9633,
+    "locationReadyTotal": 0,
+    "publicReadyTotal": 0,
+    "pendingTaskTotal": 9771,
+    "changedTotal": 0,
+    "repairedDollarPrefixTotal": 0
+  },
+  "initialCompanyTiers": {
+    "ruleVersion": "company-tier-v1",
+    "executed": true,
+    "canonicalTotal": 9771,
+    "publicTotal": 9621,
+    "highQualityTotal": 8688,
+    "tierCounts": {
+      "B": 8688,
+      "C": 933,
+      "Q": 150
+    },
+    "changedTotal": 3,
+    "deterministicFieldRepairTotal": 0
+  },
+  "companyTiers": {
+    "ruleVersion": "company-tier-v1",
+    "executed": true,
+    "canonicalTotal": 9771,
+    "publicTotal": 9621,
+    "highQualityTotal": 8688,
+    "tierCounts": {
+      "B": 8688,
+      "C": 933,
+      "Q": 150
+    },
+    "changedTotal": 0,
+    "deterministicFieldRepairTotal": 0
+  },
+  "companyTierSafeRerunChangedTotal": 0,
+  "ranking": {
+    "publicCompanyTotal": 9621,
+    "top50Count": 50,
+    "top50CompanyKeys": [
+      "co_729c87507a72a96b1e",
+      "co_b0922629ca466d9381",
+      "co_9b608c5b92d4286900",
+      "co_ade664fc0909e704f8",
+      "co_ff594893ceadef2ba5",
+      "co_edb9cbd14e2196ad36",
+      "co_22582edf78df246d81",
+      "co_5c78874646054a2661",
+      "co_c912e498d859b24c52",
+      "co_bff0099b0b68285085",
+      "co_1464828ace72c17172",
+      "co_a853317563b105f5e0",
+      "co_d2745c4c875839d41f",
+      "co_92910b46d57faf7fa7",
+      "co_d6b3a4409e73e87df4",
+      "co_b511a8089143c124b2",
+      "co_f3551c31b7aee582b6",
+      "co_675eff10d7932f10ae",
+      "co_a96448f1edf438f3d6",
+      "co_9cdc7878da3b9720fd",
+      "co_8abf9e1a63fbb290c3",
+      "co_4c57430a3b669e66a7",
+      "co_b0a6f5cfd69ef9a604",
+      "co_3979355d9dd8e49fdb",
+      "co_d22b3ff63c0cff8aa3",
+      "co_c19aec8e5975d36c6d",
+      "co_0cc416ebdbff77cc2b",
+      "co_1d0e9a658a2df4df95",
+      "co_c17618511cd3b59441",
+      "co_62c2ee54b0b8a7eb02",
+      "co_c11cc6626ce41a7f9d",
+      "co_5756842d07c20e7783",
+      "co_f532e0c23666201398",
+      "co_1166a4d08ef4ba245c",
+      "co_581d0b19d2defc2ca3",
+      "co_262079a2b34d927f21",
+      "co_e2e053e9a93202b2cb",
+      "co_237eb5f10de06e49a7",
+      "co_e7de1161fefb245f54",
+      "co_773a5c897613185c2e",
+      "co_4c979572f216bc8bde",
+      "co_efb31b8758973585f7",
+      "co_5f1064ab7607153624",
+      "co_ea1d838688ae8eb435",
+      "co_1d6e513788316596c0",
+      "co_f088155b45a0ab5f1e",
+      "co_2bbba3a4b0303dec8c",
+      "co_676983701e5bb982ee",
+      "co_621e49ace19813a5ec",
+      "co_41b4ba25e00edbec57"
+    ]
+  },
+  "restrictedSourceRecords": {
+    "fs24": 3304,
+    "wps_foreign_july": 1,
+    "wps_foreign_june": 1
+  },
+  "integrity": {
+    "jobSourceOrphans": 0,
+    "fusionSourceOrphans": 0,
+    "sourceRecordKeyDuplicateGroups": 0
+  }
+}

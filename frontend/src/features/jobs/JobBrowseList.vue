@@ -77,6 +77,7 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
             <small v-if="job.company_zh && job.company_zh !== job.company" class="company-translation">{{ job.company_zh }}</small>
           </span>
         </div>
+        <p v-if="job.basic_summary" class="basic-summary">{{ job.basic_summary }}</p>
       </button>
       <footer>
         <small v-if="updatedAt(job)">更新于 {{ updatedAt(job) }}</small>
@@ -143,6 +144,7 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
 .company-tags { display: flex; min-width: 0; margin-left: auto; gap: 6px; overflow: hidden; }
 .company-tags b { overflow: hidden; max-width: 132px; padding: 3px 7px; border-radius: 6px; background: var(--teal-soft); color: var(--teal); font-size: 10px; font-weight: 730; text-overflow: ellipsis; white-space: nowrap; }
 .company-tags b:last-child { background: var(--violet-soft); color: var(--violet); }
+.basic-summary { overflow: hidden; margin: 8px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 footer { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 14px; border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent); background: color-mix(in srgb, var(--surface-subtle) 48%, var(--surface)); }
 footer small { color: var(--text-muted); font-size: 13px; }
 footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--primary); font-size: 14px; font-weight: 800; }

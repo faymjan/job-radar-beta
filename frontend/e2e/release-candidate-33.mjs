@@ -74,13 +74,16 @@ async function waitForJobs(page) {
 }
 
 async function chooseCities(locationControl, selections) {
+  const details = locationControl.locator('details')
   for (const [province, city] of selections) {
-    await locationControl.locator('select').selectOption(province)
-    const details = locationControl.locator('details')
+    // The province <select> lives INSIDE the <details> panel, so open it first.
     if (await details.getAttribute('open') === null) await details.locator('summary').click()
-    const checkbox = details.locator('label').filter({ hasText: city }).getByRole('checkbox')
+    await locationControl.locator('select').selectOption(province)
+    const checkbox = details.locator('.city-options label').filter({ hasText: city }).getByRole('checkbox')
     await checkbox.check()
   }
+  // Collapse the panel so it does not cover subsequent click targets.
+  if (await details.getAttribute('open') !== null) await details.locator('summary').click()
 }
 
 let anonymous
@@ -162,9 +165,10 @@ try {
     await chooseCities(control, [['上海市', '上海'], ['浙江省', '杭州']])
     await ordinary.waitForFunction(() =>
       new URL(location.href).searchParams.get('location') === '上海,杭州')
-    const chips = await control.locator('.selected-locations button').allTextContents()
-    if (!chips.some(value => value.includes('上海')) || !chips.some(value => value.includes('杭州'))) {
-      throw new Error('selected cities are not both visible')
+    // Current design summarizes selections inside the picker <summary> (no chip list).
+    const summaryText = await control.locator('details summary').innerText()
+    if (!summaryText.includes('上海') || !summaryText.includes('杭州')) {
+      throw new Error(`selected cities are not both visible: ${summaryText}`)
     }
   })
   await check(14, '岗位筛选重置', async () => {
@@ -187,7 +191,9 @@ try {
     await waitForJobs(ordinary)
   })
   await check(16, '岗位详情', async () => {
-    await ordinary.goto(`${baseUrl}/jobs-next`, { waitUntil: 'domcontentloaded' })
+    // The jobs page now defaults to browse mode (.result-item + inline detail panel).
+    // The '岗位详情' dialog drawer only exists in table mode, so switch views first.
+    await ordinary.goto(`${baseUrl}/jobs-next?view=table`, { waitUntil: 'domcontentloaded' })
     await waitForJobs(ordinary)
     await ordinary.locator('.role-button').first().click()
     const drawer = ordinary.getByRole('dialog', { name: '岗位详情' })
