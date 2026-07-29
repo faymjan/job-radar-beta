@@ -1,13 +1,20 @@
+import { readonly, reactive } from 'vue'
+
 export class ApiError extends Error{constructor(public status:number,public code:string,message:string){super(message)}}
-let runtimeCsrf='';let runtimeRole='user';let runtimeMembershipTier:'free'|'vip'='free';let runtimeMembershipExpiresAt='';let runtimeDisplayName='';let runtimeEmail='';const csrf=()=>runtimeCsrf||document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content||'';
-let loginRedirect=()=>location.assign('/login');export const setLoginRedirectForTest=(fn:()=>void)=>{loginRedirect=fn};
-export async function api<T>(path:string,init:RequestInit={}):Promise<T>{const response=await fetch(path,{...init,credentials:'include',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf(),...init.headers}});const data=await response.json().catch(()=>({}));if(response.status===401){loginRedirect();throw new ApiError(401,'session_invalid','登录已失效')}if(response.status===403){const e=data.error||{};throw new ApiError(403,e.code||data.error||'forbidden',e.message||'当前账号没有权限执行此操作')}if(!response.ok){const e=data.error||{};throw new ApiError(response.status,e.code||data.error||'request_failed',e.message||'请求失败')}return data as T}
+const session=reactive({csrf:'',role:'user',membershipTier:'free' as 'free'|'vip',membershipExpiresAt:'',displayName:'',email:''});const csrf=()=>session.csrf||document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content||'';
+let loginRedirect=(path:string)=>location.replace(path);export const setLoginRedirectForTest=(fn:(path:string)=>void)=>{loginRedirect=fn};
+export async function api<T>(path:string,init:RequestInit={}):Promise<T>{const response=await fetch(path,{...init,credentials:'include',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf(),...init.headers}});const data=await response.json().catch(()=>({}));if(response.status===401){loginRedirect('/login');throw new ApiError(401,'session_invalid','登录已失效')}if(response.status===403){const e=data.error||{};throw new ApiError(403,e.code||data.error||'forbidden',e.message||'当前账号没有权限执行此操作')}if(!response.ok){const e=data.error||{};throw new ApiError(response.status,e.code||data.error||'request_failed',e.message||'请求失败')}return data as T}
 export const logout=()=>api<{ok:boolean}>('/api/logout',{method:'POST',body:'{}'});
-export async function bootstrapSession(){const data=await api<{csrfToken:string;user?:{role?:string;membershipTier?:'free'|'vip';membershipExpiresAt?:string|null;displayName?:string;email?:string}}>('/api/v2/session');runtimeCsrf=data.csrfToken;runtimeRole=data.user?.role||'user';runtimeMembershipTier=data.user?.membershipTier||(['admin','superadmin'].includes(runtimeRole)?'vip':'free');runtimeMembershipExpiresAt=data.user?.membershipExpiresAt||'';runtimeDisplayName=data.user?.displayName||'';runtimeEmail=data.user?.email||''}
-export const getSessionRole=()=>runtimeRole;
-export const getSessionMembershipTier=()=>runtimeMembershipTier;
-export const getSessionMembershipExpiresAt=()=>runtimeMembershipExpiresAt;
-export const getSessionDisplayName=()=>runtimeDisplayName;
-export const getSessionEmail=()=>runtimeEmail;
-export const isVipSession=()=>runtimeMembershipTier==='vip'||['admin','superadmin'].includes(runtimeRole);
+export const switchAccount=()=>api<{ok:boolean;redirect:string;accountHint?:{displayName?:string;email?:string}}>('/api/v2/account/switch',{method:'POST',body:'{}'});
+const clearSession=()=>{session.csrf='';session.role='user';session.membershipTier='free';session.membershipExpiresAt='';session.displayName='';session.email=''}
+export async function endSession(switching=false){let redirect='/login';if(switching){const result=await switchAccount();redirect=result.redirect||'/login?switch=1'}else{await logout()}clearSession();loginRedirect(redirect)}
+export async function bootstrapSession(){const data=await api<{csrfToken:string;user?:{role?:string;membershipTier?:'free'|'vip';membershipExpiresAt?:string|null;displayName?:string;email?:string}}>('/api/v2/session');session.csrf=data.csrfToken;session.role=data.user?.role||'user';session.membershipTier=data.user?.membershipTier||(['admin','superadmin'].includes(session.role)?'vip':'free');session.membershipExpiresAt=data.user?.membershipExpiresAt||'';session.displayName=data.user?.displayName||'';session.email=data.user?.email||''}
+export const updateSessionIdentity=(displayName:string,email?:string)=>{session.displayName=displayName;if(email!==undefined)session.email=email}
+export const useSession=()=>readonly(session);
+export const getSessionRole=()=>session.role;
+export const getSessionMembershipTier=()=>session.membershipTier;
+export const getSessionMembershipExpiresAt=()=>session.membershipExpiresAt;
+export const getSessionDisplayName=()=>session.displayName;
+export const getSessionEmail=()=>session.email;
+export const isVipSession=()=>session.membershipTier==='vip'||['admin','superadmin'].includes(session.role);
 export const toQuery=(v:Record<string,unknown>)=>{const q=new URLSearchParams();Object.entries(v).forEach(([k,x])=>{if(x!==''&&x!=null)q.set(k,String(x))});return q.toString()};

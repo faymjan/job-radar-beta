@@ -40,6 +40,6 @@ const ui = useUiStore()
 .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); }
 .mobile-vip-link{position:relative;display:none;text-decoration:none}.mobile-vip-link>span{position:absolute;top:3px;right:1px;padding:1px 3px;border-radius:3px;background:var(--violet);color:white;font-size:6px;font-weight:900}
-@media(max-width:768px) { .header { height: 56px; padding: 0 12px; } .header nav, .right :deep(.account) { display: none; } .right{gap:0}.mobile-vip-link{display:grid} }
+@media(max-width:768px) { .header { height: 56px; padding: 0 12px; } .header nav { display: none; } .right{gap:0}.mobile-vip-link{display:grid} }
 @media(min-width:769px) and (max-width:1280px){.header{gap:8px;padding:0 12px}.header nav a{padding:0 7px;font-size:11px}.brand span{display:none}}
 </style>

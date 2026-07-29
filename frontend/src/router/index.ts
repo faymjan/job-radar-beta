@@ -8,6 +8,7 @@ import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
 import ProfilePage from '../features/profile/ProfilePage.vue'
 import ResumesPage from '../features/resumes/ResumesPage.vue'
 import AccountPage from '../features/account/AccountPage.vue'
+import AccountSettingsPage from '../features/account/AccountSettingsPage.vue'
 import AccountNotificationsPage from '../features/account/AccountNotificationsPage.vue'
 import AccountMembershipPage from '../features/account/AccountMembershipPage.vue'
 import AccountSecurityPage from '../features/account/AccountSecurityPage.vue'
@@ -51,6 +52,7 @@ export const routes: RouteRecordRaw[] = [
     children: [
       { path: 'applications', component: ApplicationsPage },
       { path: 'companies', component: WatchPage },
+      { path: 'settings', component: AccountSettingsPage },
       { path: 'notifications', component: AccountNotificationsPage },
       { path: 'membership', component: AccountMembershipPage },
       { path: 'security', component: AccountSecurityPage },

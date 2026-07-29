@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   api,
   bootstrapSession,
+  endSession,
   getSessionDisplayName,
   getSessionEmail,
   getSessionMembershipTier,
@@ -35,6 +36,7 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'no_session' }), { status: 401 })))
     await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'session_invalid' })
     expect(redirect).toHaveBeenCalledOnce()
+    expect(redirect).toHaveBeenCalledWith('/login')
   })
 
   it('reports a 403 as a permission problem without redirecting', async () => {
@@ -48,5 +50,31 @@ describe('api client', () => {
   it('preserves structured server errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'rate_limited', message: '请求过于频繁' } }), { status: 429 })))
     await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 429, code: 'rate_limited', message: '请求过于频繁' })
+  })
+
+  it('ends the current session before switching accounts', async () => {
+    const redirect = vi.fn()
+    setLoginRedirectForTest(redirect)
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, redirect: '/login?switch=1' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await endSession(true)
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/v2/account/switch', expect.objectContaining({ method: 'POST', credentials: 'include' }))
+    expect(redirect).toHaveBeenCalledWith('/login?switch=1')
+  })
+
+  it('invalidates the session and replaces browser history on logout', async () => {
+    const redirect = vi.fn()
+    setLoginRedirectForTest(redirect)
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await endSession()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/logout', expect.objectContaining({ method: 'POST', credentials: 'include' }))
+    expect(getSessionDisplayName()).toBe('')
+    expect(getSessionEmail()).toBe('')
+    expect(redirect).toHaveBeenCalledWith('/login')
   })
 })

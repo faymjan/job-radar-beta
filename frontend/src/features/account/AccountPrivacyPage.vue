@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { Check, Database, Download, FileKey, ShieldAlert, Trash2 } from 'lucide-vue-next'
-import { ApiError, getSessionRole } from '../../api/client'
+import { Check, Database, Download, FileKey } from 'lucide-vue-next'
+import { ApiError } from '../../api/client'
 import {
-  deleteAccount,
   getAccountExport,
   getAccountPrivacy,
   saveAccountPrivacy,
@@ -13,13 +12,10 @@ import type { AccountAuthorization } from '../../types'
 const loading = ref(true)
 const saving = ref(false)
 const exporting = ref(false)
-const deleting = ref(false)
 const message = ref('')
 const error = ref('')
 const authorizations = ref<AccountAuthorization[]>([])
-const isSuperadmin = getSessionRole() === 'superadmin'
 const preferences = reactive({ recommendationLearning: true, usageAnalytics: false })
-const deletion = reactive({ password: '', confirmation: '' })
 
 onMounted(async () => {
   try {
@@ -68,29 +64,13 @@ const exportData = async () => {
   }
 }
 
-const removeAccount = async () => {
-  if (deletion.confirmation !== '注销账号') {
-    error.value = '请输入“注销账号”确认操作'
-    return
-  }
-  deleting.value = true
-  error.value = ''
-  try {
-    await deleteAccount(deletion.password)
-    location.href = '/login'
-  } catch (cause) {
-    error.value = cause instanceof ApiError ? cause.message : '账号注销失败'
-  } finally {
-    deleting.value = false
-  }
-}
 </script>
 
 <template>
   <main class="account-settings-page">
     <header class="account-settings-head">
       <span class="head-icon ink"><Database :size="21" /></span>
-      <div><h1>数据与隐私</h1><p>数据导出、授权记录、隐私设置与账号注销</p></div>
+      <div><h1>数据与隐私</h1><p>数据导出、授权记录与隐私设置</p></div>
       <small>个人数据</small>
     </header>
 
@@ -139,23 +119,6 @@ const removeAccount = async () => {
           </div>
         </section>
       </div>
-
-      <section class="account-settings-section account-danger-zone">
-        <header><div><h2>注销账号</h2><p>删除个人求职数据并立即退出全部设备</p></div><ShieldAlert :size="18" /></header>
-        <form class="account-form" @submit.prevent="removeAccount">
-          <template v-if="!isSuperadmin">
-            <label>当前密码<input v-model="deletion.password" class="field" type="password" autocomplete="current-password" required></label>
-            <label>输入“注销账号”确认<input v-model="deletion.confirmation" class="field" type="text" autocomplete="off" required></label>
-          </template>
-          <div v-else class="account-notice"><ShieldAlert :size="18" /><p>超级管理员账号受保护，不能在个人中心自助注销。</p></div>
-          <footer v-if="!isSuperadmin">
-            <span v-if="error" class="error">{{ error }}</span>
-            <button class="account-danger" type="submit" :disabled="deleting">
-              <Trash2 :size="15" />{{ deleting ? '注销中...' : '永久注销账号' }}
-            </button>
-          </footer>
-        </form>
-      </section>
     </div>
   </main>
 </template>

@@ -8,26 +8,27 @@ import {
   Crown,
   Database,
   ShieldCheck,
+  Settings,
   UserCog,
   Waypoints,
 } from 'lucide-vue-next'
 import {
-  getSessionDisplayName,
-  getSessionEmail,
   getSessionMembershipTier,
   getSessionRole,
+  useSession,
 } from '../../api/client'
 import WorkspaceNavShell from '../../components/layout/WorkspaceNavShell.vue'
 import type { WorkspaceNavGroup } from '../../components/layout/workspace-navigation'
 import { getPersonalSections, type PersonalSectionId } from './navigation'
 
-const displayName = getSessionDisplayName() || '我的账户'
-const email = getSessionEmail()
+const session = useSession()
+const displayName = computed(() => session.displayName || '我的账户')
 const role = getSessionRole()
 const tier = getSessionMembershipTier()
 const isAdmin = computed(() => ['admin', 'superadmin'].includes(role))
 const isVip = computed(() => tier === 'vip' || isAdmin.value)
 const sectionIcons: Record<PersonalSectionId, Component> = {
+  settings: Settings,
   applications: BriefcaseBusiness,
   companies: Building2,
   governance: ClipboardCheck,
@@ -39,6 +40,7 @@ const sectionIcons: Record<PersonalSectionId, Component> = {
   sources: Waypoints,
 }
 const tones: Record<PersonalSectionId, string> = {
+  settings: 'teal',
   applications: 'orange',
   companies: 'teal',
   governance: 'warning',
@@ -73,7 +75,7 @@ const roleLabel = computed(() => {
         <span class="avatar" aria-hidden="true">{{ displayName.slice(0, 1) }}</span>
         <span>
           <strong>{{ displayName }}</strong>
-          <small>{{ email || '当前登录账户' }}</small>
+          <small>{{ session.email || '当前登录账户' }}</small>
         </span>
       </div>
       <div class="account-badges">

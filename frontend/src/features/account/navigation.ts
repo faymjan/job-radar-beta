@@ -1,4 +1,4 @@
-export type AccountSectionId = 'notifications' | 'membership' | 'security' | 'privacy'
+export type AccountSectionId = 'settings' | 'notifications' | 'membership' | 'security' | 'privacy'
 export type PersonalSectionId = 'applications' | 'companies' | AccountSectionId | 'governance' | 'users' | 'sources'
 
 export type AccountSection = {
@@ -9,6 +9,12 @@ export type AccountSection = {
 }
 
 export const getAccountSections = (): AccountSection[] => [
+  {
+    id: 'settings',
+    label: '账号设置',
+    description: '昵称与登录邮箱',
+    path: '/jobs-next/account/settings',
+  },
   {
     id: 'notifications',
     label: '通知与提醒',
@@ -30,7 +36,7 @@ export const getAccountSections = (): AccountSection[] => [
   {
     id: 'privacy',
     label: '数据与隐私',
-    description: '导出、授权与账号注销',
+    description: '导出、授权与隐私偏好',
     path: '/jobs-next/account/privacy',
   },
 ]

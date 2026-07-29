@@ -25,6 +25,7 @@ describe('personal account workspace', () => {
     expect(wrapper.text()).not.toContain('个人中心')
     expect(wrapper.text()).toContain('投递管理')
     expect(wrapper.text()).toContain('公司监控')
+    expect(wrapper.text()).toContain('账号设置')
     expect(wrapper.text()).toContain('通知与提醒')
     expect(wrapper.text()).toContain('会员与订单')
     expect(wrapper.text()).toContain('账号与安全')
@@ -40,6 +41,7 @@ describe('personal account workspace', () => {
     expect(getPersonalSections('user').map(item => item.id)).toEqual([
       'applications',
       'companies',
+      'settings',
       'notifications',
       'membership',
       'security',
@@ -54,6 +56,7 @@ describe('personal account workspace', () => {
     expect(getPersonalSections('superadmin').map(item => item.id)).toEqual([
       'applications',
       'companies',
+      'settings',
       'notifications',
       'membership',
       'security',

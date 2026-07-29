@@ -27,6 +27,13 @@ describe('router', () => {
     expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/account')
   })
 
+  it('opens account settings inside the personal workspace', async () => {
+    const router = makeRouter()
+    await router.push('/jobs-next/account/settings')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/settings')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/account')
+  })
+
   it('moves company monitoring into personal account', async () => {
     const router = makeRouter()
     await router.push('/jobs-next/companies/watch?sort=updated#watching')
