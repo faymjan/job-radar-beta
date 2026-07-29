@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import "./capture-core.js";
+
+const core = globalThis.JobRadarCaptureCore;
+
+const source = {
+  source_document_key: "DQUNxdHRXcndkeHFK",
+  source_sheet_key: "986nx3",
+};
+
+const payload = {
+  rows: [
+    {
+      rowIndex: 27,
+      recordId: "record-27",
+      cells: [
+        {
+          columnIndex: 8,
+          richText: [
+            { text: "公司官网", hyperlink: "https://careers.example.com/jobs/100?token=secret&from=sheet" },
+            { text: "投递岗位", link: { text: "申请", url: "https://jobs.lever.co/example/200" } },
+            { text: "关联表", href: "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu?tab=jbc2ep" },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const extracted = core.extractLinks(payload, source);
+assert.equal(extracted.links.length, 3);
+assert.deepEqual(extracted.links.map((item) => item.link_text), ["公司官网", "关联表", "申请"]);
+assert.equal(extracted.links[0].link_url, "https://careers.example.com/jobs/100?from=sheet");
+assert.equal(extracted.links[0].original_row, "27");
+assert.equal(extracted.links[0].original_column, "8");
+assert.equal(extracted.links[0].source_record_key, "record-27");
+
+const supported = extracted.links.find((item) => item.link_kind === "supported_document");
+assert.equal(supported.target_document_id, "DSm5KSWxoYUNvcnJu");
+assert.equal(supported.target_sheet_or_table_id, "jbc2ep");
+
+const javascriptLink = core.normalizeLinkCandidate({
+  raw_url: "javascript:window.open('https%3A%2F%2Fjobs.example.com%2Fapply%2F300')",
+  link_text: "点击投递",
+  original_row: 28,
+  original_column: 9,
+}, source);
+assert.equal(javascriptLink.link_kind, "javascript_resolved");
+assert.equal(javascriptLink.link_url, "https://jobs.example.com/apply/300");
+
+const queue = core.createDiscoveryQueue(2);
+core.enqueueDiscovery(queue, [...extracted.links, supported], {
+  depth: 0,
+  ancestor_document_ids: [source.source_document_key],
+  captured_at: "2026-07-30T12:00:00+08:00",
+});
+assert.equal(queue.items.length, 3);
+assert.equal(queue.items.find((item) => item.target_document_id)?.queue_kind, "document_capture");
+assert.equal(queue.items.find((item) => item.target_document_id)?.lineage.length, 1);
+
+const cycleLink = core.normalizeLinkCandidate({
+  raw_url: "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK?tab=986nx3",
+  link_text: "回到本表",
+  original_row: 29,
+  original_column: 2,
+}, source);
+core.enqueueDiscovery(queue, [cycleLink], { depth: 1, ancestor_document_ids: [source.source_document_key] });
+assert.equal(queue.items.find((item) => item.target_document_id === source.source_document_key)?.status, "cycle_skipped");
+
+const deepLink = core.normalizeLinkCandidate({
+  raw_url: "https://jobs.example.com/apply/400",
+  link_text: "深层链接",
+  original_row: 30,
+  original_column: 2,
+}, source);
+core.enqueueDiscovery(queue, [deepLink], { depth: 2 });
+assert.equal(queue.items.find((item) => item.target_url?.endsWith("/400"))?.status, "depth_skipped");
+
+const serialized = JSON.stringify({ extracted, queue });
+assert.doesNotMatch(serialized, /secret|token=|authorization|cookie/i);
+
+const feishu = core.extractLinks({
+  records: [{
+    recordId: "rec-feishu-1",
+    rowIndex: 5,
+    fields: [{ columnIndex: 3, value: [{ text: "飞书投递", linkUrl: "https://jobs.example.cn/feishu/1" }] }],
+  }],
+}, { source_document_key: "base-doc", source_sheet_key: "tbl-one" });
+assert.equal(feishu.links.length, 1);
+assert.equal(feishu.links[0].link_text, "飞书投递");
+assert.equal(feishu.links[0].source_record_key, "rec-feishu-1");
+
+const wps = core.extractLinks({
+  sheets: [{ sheetId: "sheet-15", rows: [{ row: 12, cells: [{
+    column: 6,
+    rowId: "wps-row-12",
+    hyperlinks: [
+      { text: "WPS 官网", href: "https://careers.example.cn/company" },
+      { text: "WPS ATS", href: "https://jobs.example.cn/wps/2" },
+    ],
+  }] }] }],
+}, { source_document_key: "wps-doc", source_sheet_key: "sheet-15" });
+assert.equal(wps.links.length, 2);
+assert.equal(wps.links[0].original_row, "12");
+assert.equal(wps.links[0].original_column, "6");
+assert.equal(wps.links[1].source_record_key, "wps-row-12");
+console.log("capture-core hyperlink gates passed");
