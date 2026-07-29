@@ -188,6 +188,41 @@ def main():
         cookieB, csrfB = login_get_cookie("b@example.com","Str0ngPass!2")
 
         # ===== 个人中心账户能力：提醒、安全、隐私和用户隔离 =====
+        st_name, changed_name = req(
+            "PUT", "/api/v2/account/profile", {"displayName":"Alice Updated"},
+            cookie=cookieA, csrf=csrfA)
+        st_name_get, persisted_name = req(
+            "GET", "/api/v2/account/profile", cookie=cookieA)
+        st_empty_name, _ = req(
+            "PUT", "/api/v2/account/profile", {"displayName":"   "},
+            cookie=cookieA, csrf=csrfA)
+        st_b_name, b_account = req(
+            "GET", "/api/v2/account/profile", cookie=cookieB)
+        check(st_name==200 and st_name_get==200 and
+              changed_name.get("account", {}).get("displayName")=="Alice Updated" and
+              persisted_name.get("account", {}).get("displayName")=="Alice Updated" and
+              persisted_name.get("account", {}).get("email")=="a@example.com",
+              "昵称修改持久化且登录邮箱保持只读")
+        check(st_empty_name==400, f"空昵称被拒 (status={st_empty_name})")
+        check(st_b_name==200 and b_account.get("account", {}).get("displayName")=="Bob",
+              "A 修改昵称不会串改 B 账号")
+
+        switch_cookie, switch_csrf = login_get_cookie("b@example.com", "Str0ngPass!2")
+        st_switch, switch_result = req(
+            "POST", "/api/v2/account/switch", {},
+            cookie=switch_cookie, csrf=switch_csrf)
+        st_switched_back, _ = req("GET", "/api/profile", cookie=switch_cookie)
+        check(st_switch==200 and switch_result.get("redirect")=="/login?switch=1" and
+              st_switched_back in (401,403),
+              "切换账号终止当前 session，浏览器返回不能恢复受保护数据")
+        cookieB, csrfB = login_get_cookie("b@example.com","Str0ngPass!2")
+
+        logout_cookie, _ = login_get_cookie("b@example.com", "Str0ngPass!2")
+        st_logout, _ = req("POST", "/api/logout", {}, cookie=logout_cookie)
+        st_logout_back, _ = req("GET", "/api/profile", cookie=logout_cookie)
+        check(st_logout==200 and st_logout_back in (401,403),
+              "退出登录后当前 session 失效")
+
         st, security_a = req("GET", "/api/v2/account/security", cookie=cookieA)
         st_b_security, security_b = req("GET", "/api/v2/account/security", cookie=cookieB)
         a_sessions = security_a.get("sessions") or []
@@ -240,15 +275,10 @@ def main():
         check(st_wrong_pwd==403 and st_change_pwd==200 and st_session_kept==200 and st_restore_pwd==200,
               "普通用户修改密码需验证当前密码，保留当前会话并在临时库恢复原测试密码")
 
-        c = _db(data_dir)
-        c.execute("UPDATE users SET role='superadmin' WHERE email='a@example.com'")
-        c.commit(); c.close()
-        st_super_delete, _ = req("PUT", "/api/v2/account/delete",
+        st_delete_hidden, _ = req("PUT", "/api/v2/account/delete",
             {"password":"Str0ngPass!1"}, cookie=cookieA, csrf=csrfA)
-        c = _db(data_dir)
-        c.execute("UPDATE users SET role='user' WHERE email='a@example.com'")
-        c.commit(); c.close()
-        check(st_super_delete==409, f"超级管理员账号禁止自助注销 (status={st_super_delete})")
+        check(st_delete_hidden==404,
+              f"第一版 API 不暴露账号注销/删除入口 (status={st_delete_hidden})")
 
         # 取一个真实 job_id(授权后)用于未授权岗位详情测试
         st_j, rec_all = req("GET","/api/jobs?tab=all&page_size=50", cookie=cookieA)
@@ -376,12 +406,12 @@ def main():
         st_delete_x, _ = req("PUT", "/api/v2/account/delete",
             {"password":"Str0ngPass!9"}, cookie=cookieX, csrf=csrfX)
         c = _db(data_dir)
-        x_deleted = c.execute(
+        x_account = c.execute(
             "SELECT account_status,email FROM users WHERE user_id=?", (x1.get("user_id"),)).fetchone()
         c.close()
-        check(st_delete_x==200 and x_deleted and x_deleted[0]=="deleted" and
-              str(x_deleted[1]).endswith("@local.invalid"),
-              "普通账号注销后个人数据删除、账号匿名化并退出登录")
+        check(st_delete_x==404 and x_account and x_account[0]=="active" and
+              x_account[1]=="x@example.com",
+              "第一版不暴露注销账号 API，调用不会修改账号")
 
         # ===== #11 登录限流: 高频失败触发 429 =====
         got_429 = False

@@ -1648,6 +1648,25 @@ def get_user_by_id(uid):
     c = conn(); r = c.execute("SELECT * FROM users WHERE user_id=?", (uid,)).fetchone(); c.close()
     return dict(r) if r else None
 
+def update_own_display_name(uid, display_name):
+    display_name = re.sub(r"\s+", " ", str(display_name or "")).strip()
+    if not display_name:
+        return "empty_display_name", None
+    if len(display_name) > 80 or any(ord(char) < 32 for char in display_name):
+        return "invalid_display_name", None
+    c = conn()
+    row = c.execute(
+        "SELECT user_id,email,display_name,role FROM users "
+        "WHERE user_id=? AND account_status='active'", (uid,)).fetchone()
+    if not row:
+        c.close(); return "not_found", None
+    c.execute("UPDATE users SET display_name=? WHERE user_id=?", (display_name, uid))
+    c.commit()
+    updated = c.execute(
+        "SELECT user_id,email,display_name,role FROM users WHERE user_id=?", (uid,)).fetchone()
+    c.close()
+    return "ok", dict(updated)
+
 def is_vip_user(user):
     """管理员默认包含 VIP；其他角色必须会员有效且未到期。"""
     if not user or user.get("account_status") != "active":

@@ -6,7 +6,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 APP = os.path.join(ROOT, "app")
-os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": ""})
+os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+                   "JOBRADAR_RUNTIME_ROLE": "local_admin"})
 sys.path.insert(0, APP)
 
 import config

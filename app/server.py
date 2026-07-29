@@ -898,6 +898,11 @@ class Handler(BaseHTTPRequestHandler):
                         "sessions": store.list_user_sessions(
                             uid, current_session_id=s.get("session_id", "")),
                     })
+                if u.path == "/api/v2/account/profile":
+                    return _send_json(self, 200, {"account": {
+                        "displayName": actor.get("display_name", "") if actor else "",
+                        "email": actor.get("email", "") if actor else "",
+                    }})
                 if u.path == "/api/v2/account/export":
                     payload = store.export_user_data(uid)
                     store.audit(uid, actor.get("role", "user"), "user_data_export",
@@ -1480,7 +1485,7 @@ class Handler(BaseHTTPRequestHandler):
                 sid = _session_of(self)
                 if sid: store.revoke_session(sid)
                 return _send_json(self, 200, {"ok": True},
-                                  extra={"Set-Cookie": "sid=; Path=/; HttpOnly; Max-Age=0" + ("; Secure" if SECURE_COOKIE else "")})
+                                  extra={"Set-Cookie": _cookie_header("", max_age=0)})
             # ---- 需登录 + CSRF 的写操作 ----
             s, err = self._require_session()
             if err: return
@@ -1698,6 +1703,14 @@ class Handler(BaseHTTPRequestHandler):
                     u.path[len("/api/v2/admin/sources/"):-len("/authorization")]).strip("/")
                 import source_authorization
                 result, authorization = source_authorization.start(source_id, uid)
+                if result == "cloud_capture_disabled":
+                    return _send_json(self, 409, {
+                        "error": {
+                            "code": "cloud_capture_disabled",
+                            "message": "登录型来源必须在用户 Mac client_sync 抓取后上传快照",
+                        },
+                        "runtime": authorization.get("runtime") if authorization else {},
+                    })
                 if result == "runtime_unavailable":
                     return _send_json(self, 503, {"error":{"code":"authorization_runtime_unavailable",
                         "message":"云端授权运行环境尚未启用，请先配置独立加密密钥并安装浏览器运行时"},
@@ -1939,6 +1952,36 @@ class Handler(BaseHTTPRequestHandler):
                 store.audit(uid, actor.get("role", "user"), "own_password_change",
                             target_user_id=uid, ip=ip)
                 return _send_json(self, 200, {"ok":True})
+            if u.path == "/api/v2/account/profile" and self.command == "PUT":
+                result, account = store.update_own_display_name(
+                    uid, p.get("displayName"))
+                errors = {
+                    "empty_display_name": (400, "empty_display_name", "昵称不能为空"),
+                    "invalid_display_name": (400, "invalid_display_name", "昵称应为 1 至 80 个有效字符"),
+                    "not_found": (404, "account_not_found", "账号不存在"),
+                }
+                if result != "ok":
+                    code, error_code, message = errors[result]
+                    return _send_json(self, code, {"error": {
+                        "code": error_code, "message": message}})
+                store.audit(uid, actor.get("role", "user"), "own_display_name_update",
+                            target_user_id=uid, ip=ip)
+                return _send_json(self, 200, {"account": {
+                    "displayName": account["display_name"],
+                    "email": account["email"],
+                }})
+            if u.path == "/api/v2/account/switch" and self.command == "POST":
+                store.audit(uid, actor.get("role", "user"), "account_switch",
+                            target_user_id=uid, ip=ip)
+                store.revoke_session(s.get("session_id", ""))
+                return _send_json(self, 200, {
+                    "ok": True,
+                    "redirect": "/login?switch=1",
+                    "accountHint": {
+                        "displayName": actor.get("display_name", "") if actor else "",
+                        "email": actor.get("email", "") if actor else "",
+                    },
+                }, extra={"Set-Cookie": _cookie_header("", max_age=0)})
             if u.path == "/api/v2/account/privacy" and self.command == "PUT":
                 store.save_privacy_preferences(
                     uid, bool(p.get("recommendationLearning", True)),
@@ -1965,24 +2008,6 @@ class Handler(BaseHTTPRequestHandler):
                 store.audit(uid, actor.get("role", "user"), "own_session_revoke",
                             target_user_id=uid, detail=f"session={session_id[:16]}", ip=ip)
                 return _send_json(self, 200, {"ok":True})
-            if u.path == "/api/v2/account/delete" and self.command == "PUT":
-                result = store.delete_own_account(uid, p.get("password"))
-                errors = {
-                    "invalid_password": (403, "invalid_current_password", "当前密码不正确"),
-                    "protected_role": (409, "superadmin_account_protected",
-                                       "超级管理员账号不能自助注销，请先完成权限交接"),
-                    "not_found": (404, "account_not_found", "账号不存在"),
-                }
-                if result != "ok":
-                    code, error_code, message = errors.get(
-                        result, (400, "account_delete_failed", "账号注销失败"))
-                    return _send_json(self, code, {"error":{"code":error_code,"message":message}})
-                store.audit(uid, actor.get("role", "user"), "own_account_delete",
-                            target_user_id=uid, ip=ip)
-                return _send_json(
-                    self, 200, {"ok":True},
-                    extra={"Set-Cookie": "sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
-                           + ("; Secure" if SECURE_COOKIE else "")})
             if u.path.startswith("/api/v2/jobs/") and u.path.endswith("/feedback") and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐学习反馈为 VIP 功能"}})

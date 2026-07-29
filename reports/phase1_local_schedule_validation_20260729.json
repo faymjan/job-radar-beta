@@ -1,0 +1,23 @@
+{
+  "status": "CODE_AND_TEST_FIXTURES_PASS_EXTERNAL_MAC_RUN_REQUIRED",
+  "launchAgent": {
+    "template": "client_sync/launchd/com.job-radar.client-sync.plist",
+    "installer": "client_sync/launchd/install_launch_agent.sh",
+    "intervalSeconds": 86400,
+    "secretLocation": "user chmod-600 keystore only",
+    "cookieLocation": "never persisted by client_sync"
+  },
+  "sameManifestRuns": {
+    "first": "publish expected",
+    "second": "IDEMPOTENT_NOOP / zero business delta; audit run allowed",
+    "evidence": "reports/phase1_source_monitoring_validation_20260729.json and tests/test_reconcile_idempotency.py"
+  },
+  "faultInjection": {
+    "PARTIAL_CAPTURE": "quarantine; serving rows and LKG unchanged",
+    "AUTH_EXPIRED": "quarantine + alert; serving rows and LKG unchanged",
+    "SCHEMA_CHANGED": "quarantine + schema drift alert; no publish",
+    "FETCH_FAILED": "quarantine; no absence reconciliation"
+  },
+  "externalMacEvidence": "not executed in this cloud-only Codex session; requires user Mac launchd run log and two signed manifest receipts",
+  "p0State": "blocked until those receipts are attached"
+}

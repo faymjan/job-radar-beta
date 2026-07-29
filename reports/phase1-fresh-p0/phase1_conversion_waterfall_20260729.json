@@ -1,0 +1,37 @@
+{
+  "database": "jobradar_phase1_release_data_test",
+  "port": 55441,
+  "layers": [
+    {
+      "name": "source_records",
+      "count": 34278,
+      "next": 14122,
+      "notForwarded": 20156,
+      "reason": "guidance/non-job, incomplete mapping, unresolved collections, or no independent opening evidence"
+    },
+    {
+      "name": "structured_jobs",
+      "count": 14122,
+      "next": 26462,
+      "reason": "canonical links are source-to-canonical edges; many sources can link to one job"
+    },
+    {
+      "name": "canonical_links",
+      "count": 26462,
+      "next": 14166,
+      "reason": "links collapse to canonical job identities; 44 canonical jobs are direct/derived records without a structured child"
+    },
+    {
+      "name": "canonical_jobs",
+      "count": 14166,
+      "next": 16935,
+      "reason": "public layer adds direct public rows and retained collections; closed/non-public rows stay governance-only"
+    },
+    {
+      "name": "hybrid_public_jobs",
+      "count": 16935,
+      "next": null,
+      "reason": "single public unique-job contract used by list/detail/recommendation/statistics"
+    }
+  ]
+}

@@ -51,13 +51,16 @@ python sync_client.py upload --in snapshot.json --server https://jobradar.rice.v
 3. 收紧权限：`chmod 600 "$HOME/.config/job-radar/sync.env"`（Windows 用 `icacls` 限制为当前用户）；
 4. `run_sync.sh`（macOS）/ `run_sync.ps1`（Windows）会校验 keystore 存在且权限为 600 后导出密钥，再调用 `sync_client.py`。
 
-## 定时任务（默认禁用，由用户本机手动启用）
+## 定时任务与云端边界
 
-- **macOS**：`launchd/com.job-radar.client-sync.plist`（已设 `Disabled=true`）。
-  该 plist 调用 `run_sync.sh`（**不内嵌 `SYNC_SECRET`**，由 `run_sync.sh` 从 chmod 600 的 keystore 读取），
-  日志写入 `~/Library/Logs/job-radar/`（**不**长期落在 `/tmp`）。放到 `~/Library/LaunchAgents/` 后 `launchctl load` 启用。
+- **macOS**：运行 `launchd/install_launch_agent.sh`。它把模板中的本机路径具体化，
+  安装并启用 `~/Library/LaunchAgents/com.job-radar.client-sync.plist`，每天运行一次。
+  该任务调用 `run_sync.sh`（**不内嵌 `SYNC_SECRET`**，由 `run_sync.sh` 从 chmod 600 的 keystore 读取），
+  日志写入 `~/Library/Logs/job-radar/`（**不**长期落在 `/tmp`）。
 - **Windows**：`taskscheduler/job-radar-client-sync.xml`（已设 `<Enabled>false</Enabled>`）。
   该任务调用 `run_sync.ps1`（**不内嵌 `SYNC_SECRET`**，由 `run_sync.ps1` 从 keystore 读取）。
   任务计划程序“导入任务”后手动启用。
 
-> 发布包不自动启用任何定时任务，也不包含任何密钥或登录凭据。
+云端 `deploy/systemd/job-radar-beta-collect.service` 只运行 `sync-cron`：接收、校验、staging、
+原子发布和重算。它不调用 Playwright、`verify_all` 或 `capture_public_sources`，也不持有登录 Cookie。
+发布包不包含任何密钥或登录凭据。

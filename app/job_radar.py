@@ -445,11 +445,11 @@ def main():
             result = source_monitor.run_manifest(
                 manifest, trigger_kind="scheduled_manifest")
         else:
-            import source_authorization
-            result = {
-                "authorized": source_authorization.verify_all(),
-                "public": source_authorization.capture_public_sources(),
-            }
+            # 云端调度器不得自行打开腾讯/WPS/飞书登录态。登录型来源只由
+            # Mac client_sync 上传快照；此入口无 manifest 时仅处理 staging 队列。
+            import tasks
+            result = tasks.sync_cron()
+            result["captureBoundary"] = "client_sync_only"
         print(_json.dumps(result, ensure_ascii=False, indent=2))
         return
 

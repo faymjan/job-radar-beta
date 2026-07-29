@@ -1,0 +1,18 @@
+{
+  "status": "P0_BLOCKED_MISSING_RAW_CLIENT_PAYLOAD",
+  "source": "Tencent document client_sync export",
+  "mappingRuleVersion": "tencent-header-map-v1",
+  "sheets": [
+    {"documentId":"td_spring26","sheetId":"BB08J2","rawRows":7099,"errorReason":"job-bearing sheet has no structured cells in stored export; raw client payload required","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td_spring26","sheetId":"697ld1","rawRows":232,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td_spring26","sheetId":"7ygb35","rawRows":9389,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td27_delivery","sheetId":"kh2o4d","rawRows":201,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td27_delivery","sheetId":"BB08J2","rawRows":3787,"errorReason":"3608 non-empty physical rows but no company+position mapping persisted","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td27_delivery","sheetId":"5zaxmq","rawRows":199,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td_niuma_delivery","sheetId":"BB08J2","rawRows":1256,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td_niuma_delivery","sheetId":"8izlxh","rawRows":248,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"},
+    {"documentId":"td_niuma_delivery","sheetId":"rg50mb","rawRows":673,"errorReason":"provider cell mapping unavailable in stored export","repairedRows":0,"lkgState":"preserved; not absence-eligible","publicImpact":"no new public rows; existing serving/LKG unchanged"}
+  ],
+  "requiredNextInput":"signed Mac client_sync snapshot containing provider-native cell payloads and schema",
+  "successCriteria":"repairedRows > 0 with stable provider IDs, schema hash, content hash, and published snapshot ID"
+}

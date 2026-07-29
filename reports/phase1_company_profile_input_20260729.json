@@ -1,0 +1,12 @@
+{
+  "database": "jobradar_phase1_release_data_test",
+  "publicSummaryCount": 9621,
+  "officialProfileEvidenceCount": 0,
+  "publishedOfficialProfiles": 0,
+  "interpretation": "9621 is the public summary catalog count, not 9621 official website biographies",
+  "inputCommand": "python app/job_radar.py publish-company-profiles --registry PATH",
+  "acceptedSourceTypes": ["official_website", "official_careers", "official_filing", "audited_source"],
+  "storedFields": ["source_url", "fetched_at", "content_hash", "confidence", "published_by", "published_at", "source_record"],
+  "reasonNoPublish": "No reliable, auditable company-profile registry was present in the fresh input; the controlled publisher correctly emitted zero rather than fabricating text",
+  "nextAction": "Provide a locally reviewed registry for companies with active public jobs, then publish through the normal command"
+}

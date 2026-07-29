@@ -1,0 +1,19 @@
+{
+  "sourceId": "xiaolin",
+  "tableId": "2027届校招/实习-小林",
+  "currentSnapshotId": "xiaolin:phase1_fresh_batch_20260729T045517606685",
+  "idempotentRetrySnapshotId": "xiaolin:phase1_fresh_batch_idemp_20260729T050145990212",
+  "currentFetchedCount": 13904,
+  "currentStructuredCount": 13904,
+  "lkgCount": 21466,
+  "priorCompleteCapture": {
+    "detailRows": 11490,
+    "auxiliaryRows": 2837,
+    "combinedRows": 14327
+  },
+  "failureKind": "REAL_SOURCE_DROP_QUARANTINED",
+  "simulatedFailure": false,
+  "lkgProtected": true,
+  "servingImpact": "current batch not published as absence; prior LKG remains serving",
+  "evidence": "source_status.detail=岗位数骤降 13904/21466; 已隔离, 未当作消失"
+}

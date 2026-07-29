@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Cloud authorization broker for login-protected document sources.
+"""Authorization state machine for login-protected document sources.
 
-The broker intentionally never accepts a third-party password.  A
-superadministrator starts a short-lived browser session, scans the provider's
-own QR code (or confirms login on the provider page), and the resulting
-Playwright browser profile is encrypted before it is persisted.
+The historical browser broker is retained for isolated local administration
+tests only.  A deployment with ``JOBRADAR_RUNTIME_ROLE=cloud_receiver``
+rejects every login capture/verification path: the user's Mac client_sync is
+the only place allowed to use a provider login session.
 
 This module only establishes and verifies access.  A source is not marked
 ``live_ok`` until an actual structured snapshot has been parsed and imported by
@@ -41,6 +41,11 @@ LOGIN_MARKERS = (
     "扫码登录", "登录后查看", "账号登录", "手机号登录", "短信登录",
     "sign in", "log in", "login required",
 )
+
+
+def cloud_capture_disabled():
+    """Return true for the receiver role, which must never run login capture."""
+    return os.environ.get("JOBRADAR_RUNTIME_ROLE", "cloud_receiver").strip() == "cloud_receiver"
 
 
 def _safe_id(value):
@@ -95,9 +100,10 @@ def runtime_status():
     return {
         "available": not missing,
         "missing": missing,
-        "mode": "cloud_browser",
+        "mode": "local_client_only" if cloud_capture_disabled() else "cloud_browser_legacy",
+        "cloudCaptureDisabled": cloud_capture_disabled(),
         "storesPasswords": False,
-        "storesEncryptedSession": True,
+        "storesEncryptedSession": not cloud_capture_disabled(),
     }
 
 
@@ -345,6 +351,11 @@ async def _new_authorized_context(browser, state):
 
 
 def start(source_id, actor_user_id):
+    if cloud_capture_disabled():
+        return "cloud_capture_disabled", {
+            "runtime": runtime_status(),
+            "message": "登录型来源必须由用户 Mac client_sync 抓取并上传快照",
+        }
     runtime = runtime_status()
     if not runtime["available"]:
         return "runtime_unavailable", {"runtime": runtime}
@@ -595,6 +606,13 @@ def _raw_session(session_id):
 
 
 async def _authorization_worker(session_id):
+    if cloud_capture_disabled():
+        row = _raw_session(session_id)
+        if row:
+            store.update_source_authorization_session(
+                session_id, "failed", "cloud_capture_disabled", completed=True)
+        return 2
+
     from playwright.async_api import async_playwright
 
     row = _raw_session(session_id)
@@ -699,6 +717,13 @@ def _sources_for_provider(provider):
 
 
 async def _verify_provider_async(provider):
+    if cloud_capture_disabled():
+        return {
+            "provider": provider,
+            "ok": False,
+            "error": "cloud_capture_disabled",
+            "runtime": runtime_status(),
+        }
     from playwright.async_api import async_playwright
     import document_capture
     import source_monitor
@@ -824,6 +849,9 @@ async def _verify_provider_async(provider):
 def verify_provider(provider):
     if provider not in PROVIDERS:
         return {"provider": provider, "ok": False, "error": "unsupported_provider"}
+    if cloud_capture_disabled():
+        return {"provider": provider, "ok": False,
+                "error": "cloud_capture_disabled", "runtime": runtime_status()}
     runtime = runtime_status()
     if not runtime["available"]:
         return {"provider": provider, "ok": False, "error": "runtime_unavailable",

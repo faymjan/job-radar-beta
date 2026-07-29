@@ -1,0 +1,31 @@
+{
+  "database": "jobradar_phase1_release_data_test",
+  "port": 55441,
+  "before": 18356,
+  "after": 16935,
+  "delta": -1421,
+  "disjointWaterfall": [
+    {"category":"complete_duplicate","count":56,"from":18356,"to":18300,"recordIdEvidence":"job_duplicate_audit_20260729.json duplicateGroups.complete_duplicate and source_record_key audit"},
+    {"category":"confirmed_duplicate_non_complete","count":1365,"from":18300,"to":16935,"recordIdEvidence":"canonical_job_source_links/fusion_canonical_jobs confirmed groups; production IDs in canonicalProductionDuplicateGroups"},
+    {"category":"split_correction","count":0,"recordIdEvidence":"job_openings review_status structured/verified; no additional public-row delta in this refresh"},
+    {"category":"non_job_content","count":0,"recordIdEvidence":"non-job rows remain governance-only and were not in the 18356 public input"},
+    {"category":"closed","count":0,"recordIdEvidence":"fresh exact-open delta explicitly closed removed=0"},
+    {"category":"expired","count":0,"recordIdEvidence":"public unique transition is independent of deadline bucket; exact-open expiry=2"},
+    {"category":"status_removed","count":0,"recordIdEvidence":"status parse rows remain UNKNOWN/public-visible; not removed from public catalog"},
+    {"category":"status_added","count":0,"recordIdEvidence":"no status-driven public insert in this canonical dedup pass"},
+    {"category":"new_records","count":0,"recordIdEvidence":"legacy-to-Hybrid comparison is same refresh catalog, not an append event"}
+  ],
+  "reconciliation": "56 + 1365 = 1421; complete duplicates are a subset of confirmed duplicate evidence, so the disjoint waterfall assigns them first",
+  "overlapMetrics": {
+    "confirmedCrossSourceGroups": 2321,
+    "possibleMatchRecords": 2751,
+    "completeDuplicateGroups": 55,
+    "completeDuplicateExtraRows": 56,
+    "note": "group counts and row/reduction counts are different units; POSSIBLE_MATCH is never force-merged"
+  },
+  "recordTrace": {
+    "script": "app/job_duplicate_audit.py",
+    "sqlConcept": "GROUP BY canonical_job_id / production_job_id with source and match_type evidence",
+    "sampleIds": ["j_31527ee59a2068f4b5b3fc332a4022bdce35bb62", "j_c625ec15f555ec28081082c6ef4660269623a3f1"]
+  }
+}

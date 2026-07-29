@@ -5,8 +5,8 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-# 公开 ATS 与国家就业平台由服务器直接监控；所有已登记文档及动态 Sheet
-# 统一走 staging-first 七阶段流水线。任何失败都不批量关岗。
-ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-ats --limit 50
-ExecStart=/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-ncss --pages 2 --detail-limit 40
-ExecStart=-/usr/bin/docker exec job-radar-beta-app python job_radar.py monitor-document-sources
+# 云端职责边界：只接收客户端已上传的快照，校验、staging、原子发布并重算。
+# 腾讯文档/WPS/飞书的登录态抓取只允许在用户 Mac client_sync 执行。
+# 没有新快照时 sync-cron 只写审计记录，不重放旧快照、不清空 LKG。
+Environment=JOBRADAR_RUNTIME_ROLE=cloud_receiver
+ExecStart=/usr/bin/docker exec -e JOBRADAR_RUNTIME_ROLE=cloud_receiver job-radar-beta-app python job_radar.py sync-cron
