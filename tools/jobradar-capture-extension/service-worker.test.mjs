@@ -5,6 +5,7 @@ import vm from "node:vm";
 
 const directory = new URL("./", import.meta.url);
 const listeners = { debuggerEvent: null, debuggerDetach: null, runtimeMessage: null };
+const storageWrites = [];
 const context = vm.createContext({
   URL,
   TextEncoder,
@@ -26,7 +27,12 @@ const context = vm.createContext({
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
     },
     storage: {
-      session: { set() { return Promise.resolve(); } },
+      session: {
+        set(value) {
+          storageWrites.push(JSON.parse(JSON.stringify(value)));
+          return Promise.resolve();
+        },
+      },
     },
   },
 });
@@ -60,4 +66,81 @@ await vm.runInContext(
 const liveQueue = vm.runInContext("sessions.get(41).discoveryQueue", context);
 assert.equal(typeof liveQueue.target_keys, "object");
 assert.deepEqual(Object.keys(liveQueue.target_keys), []);
+
+const sampleLinks = [
+  context.JobRadarCaptureCore.normalizeLinkCandidate({
+    raw_url: "https://jobs.example.cn/tencent/1?token=must-not-persist",
+    link_text: "腾讯投递",
+    original_row: 7,
+    original_column: 3,
+    source_record_key: "tencent-row-7",
+  }, { source_document_key: "tencent-doc", source_sheet_key: "tencent-sheet" }),
+  context.JobRadarCaptureCore.normalizeLinkCandidate({
+    raw_url: "https://ycnynolbv7lx.feishu.cn/base/feishu-doc?table=feishu-table&authorization=blocked",
+    link_text: "飞书关联表",
+    original_row: 8,
+    original_column: 4,
+    source_record_key: "feishu-row-8",
+  }, { source_document_key: "feishu-doc", source_sheet_key: "feishu-table" }),
+  context.JobRadarCaptureCore.normalizeLinkCandidate({
+    raw_url: "https://jobs.example.cn/wps/1?xsrf=must-not-persist",
+    link_text: "WPS 投递",
+    original_row: 9,
+    original_column: 5,
+    source_record_key: "wps-row-9",
+  }, { source_document_key: "wps-doc", source_sheet_key: "wps-sheet" }),
+];
+
+context.sampleLinksForTest = sampleLinks;
+await vm.runInContext(`
+  CaptureCore.enqueueDiscovery(sessions.get(41).discoveryQueue, sampleLinksForTest.slice(0, 1), {
+    depth: 0,
+    captured_at: "2026-07-30T05:45:00+08:00"
+  });
+  publishState(sessions.get(41));
+`, context);
+await vm.runInContext(`
+  CaptureCore.enqueueDiscovery(sessions.get(41).discoveryQueue, sampleLinksForTest.slice(1, 2), {
+    depth: 1,
+    ancestor_document_ids: ["feishu-doc"],
+    captured_at: "2026-07-30T05:46:00+08:00"
+  });
+  publishState(sessions.get(41));
+`, context);
+await vm.runInContext(`
+  CaptureCore.enqueueDiscovery(sessions.get(41).discoveryQueue, sampleLinksForTest.slice(2), {
+    depth: 3,
+    captured_at: "2026-07-30T05:47:00+08:00"
+  });
+  publishState(sessions.get(41));
+`, context);
+
+assert.equal(liveQueue.items.length, 3);
+assert.equal(Object.keys(liveQueue.target_keys).length, 3);
+assert.deepEqual([...liveQueue.items.map((item) => item.status)], ["queued", "cycle_skipped", "depth_skipped"]);
+assert.deepEqual([...liveQueue.items.map((item) => item.depth)], [0, 1, 3]);
+
+const duplicateTencentLink = context.JobRadarCaptureCore.normalizeLinkCandidate({
+  raw_url: "https://jobs.example.cn/tencent/1?token=another-secret",
+  link_text: "腾讯重复投递",
+  original_row: 10,
+  original_column: 3,
+  source_record_key: "tencent-row-10",
+}, { source_document_key: "tencent-doc", source_sheet_key: "tencent-sheet" });
+context.duplicateTencentLinkForTest = duplicateTencentLink;
+vm.runInContext(`CaptureCore.enqueueDiscovery(sessions.get(41).discoveryQueue, [duplicateTencentLinkForTest], {
+  depth: 0,
+  captured_at: "2026-07-30T05:48:00+08:00"
+})`, context);
+assert.equal(liveQueue.items.length, 3);
+assert.equal(liveQueue.items[0].lineage.length, 2);
+
+const publicQueue = vm.runInContext("publicDiscoveryQueue(sessions.get(41).discoveryQueue)", context);
+assert.equal(Object.hasOwn(publicQueue, "target_keys"), false);
+assert.equal(Object.hasOwn(storageWrites.at(-1).capture_41.discoveryQueue, "target_keys"), false);
+assert.doesNotMatch(JSON.stringify(publicQueue), /(?:token|authorization|xsrf)=/i);
+publicQueue.items[0].status = "public-view-mutation";
+publicQueue.items[0].lineage[0].row = "public-view-mutation";
+assert.equal(liveQueue.items[0].status, "queued");
+assert.equal(liveQueue.items[0].lineage[0].row, "7");
 console.log("service-worker registration and permission gates passed");

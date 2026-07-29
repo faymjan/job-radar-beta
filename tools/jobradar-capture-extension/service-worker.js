@@ -191,7 +191,32 @@ function publicDiscoveryQueue(queueState) {
   return {
     schema_version: queueState.schema_version,
     max_depth: queueState.max_depth,
-    items: queueState.items,
+    items: queueState.items.map((item) => ({
+      target_key: item.target_key,
+      target_url: item.target_url,
+      target_document_id: item.target_document_id,
+      target_sheet_or_table_id: item.target_sheet_or_table_id,
+      queue_kind: item.queue_kind,
+      depth: item.depth,
+      status: item.status,
+      reason: item.reason,
+      attempts: item.attempts,
+      lineage: item.lineage.map((entry) => ({
+        discovered_from_document: entry.discovered_from_document,
+        discovered_from_sheet_or_table: entry.discovered_from_sheet_or_table,
+        row: entry.row,
+        column: entry.column,
+        source_record_key: entry.source_record_key,
+        link_record_key: entry.link_record_key,
+        target: entry.target,
+      })),
+      checkpoint: {
+        status: item.checkpoint.status,
+        updated_at: item.checkpoint.updated_at,
+        snapshot_sha256: item.checkpoint.snapshot_sha256,
+        receipt: item.checkpoint.receipt,
+      },
+    })),
   };
 }
 
