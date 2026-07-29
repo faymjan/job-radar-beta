@@ -1,0 +1,68 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #18212b;
+  background: #f7f8fa;
+}
+
+body {
+  margin: 0;
+  min-width: 360px;
+}
+
+main {
+  padding: 16px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+p {
+  margin: 0 0 14px;
+  color: #4b5968;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #1769aa;
+  border-radius: 6px;
+  background: #1769aa;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.secondary {
+  border-color: #a9b2bc;
+  background: #fff;
+  color: #24313e;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+pre {
+  max-height: 320px;
+  margin: 14px 0 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid #d7dde4;
+  border-radius: 6px;
+  background: #fff;
+  color: #24313e;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
