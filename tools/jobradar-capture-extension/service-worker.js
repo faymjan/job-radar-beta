@@ -209,6 +209,11 @@ async function attachAndReload(tabId, tabUrl) {
     await chrome.debugger.attach(target, "1.3");
   } catch (error) {
     if (!String(error?.message || error).includes("already attached")) throw error;
+    try {
+      await chrome.debugger.sendCommand(target, "Runtime.enable");
+    } catch {
+      throw new Error("capture_tab_owned_by_another_debugger");
+    }
   }
   const session = {
     tabId,
@@ -232,6 +237,48 @@ async function attachAndReload(tabId, tabUrl) {
   await publishState(session);
   await chrome.debugger.sendCommand(target, "Page.reload", { ignoreCache: false });
   return { attached: true, provider };
+}
+
+async function resolveCaptureTarget(requestedTabId) {
+  try {
+    const requested = await chrome.tabs.get(requestedTabId);
+    if (providerFor(requested.url)) return { tabId: requestedTabId, url: requested.url };
+  } catch {}
+  const targets = await chrome.debugger.getTargets();
+  const supported = targets.filter((target) => target.type === "page" && target.tabId
+    && providerFor(target.url) && !target.attached);
+  const priority = (target) => {
+    if (/M7p6bYxFWa3GcXscQ1HcHaAWnod|shrcnSysjxPBwHaDwqnGK5btTad/.test(target.url)) return 0;
+    if (providerFor(target.url) === "tencent") return 1;
+    if (providerFor(target.url) === "wps") return 2;
+    return 3;
+  };
+  supported.sort((left, right) => priority(left) - priority(right) || left.tabId - right.tabId);
+  if (!supported.length) throw new Error("no_unattached_supported_source_tab");
+  return { tabId: supported[0].tabId, url: supported[0].url };
+}
+
+async function publishRunFailure(tabId, error) {
+  const safeState = {
+    attached: false,
+    provider: null,
+    startedAt: new Date().toISOString(),
+    responses: [],
+    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {} },
+    errors: [{ error: safeError(error) }],
+    run: {
+      kind: "three_provider_samples",
+      status: "failed",
+      passed: false,
+      error: safeError(error),
+      completedAt: new Date().toISOString(),
+      results: [],
+    },
+    discoveryQueue: CaptureCore.createDiscoveryQueue(3),
+    credential_data_persisted: false,
+  };
+  await chrome.storage.session.set({ [storageKey(tabId)]: safeState });
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?tabId=${tabId}`), active: true });
 }
 
 function delay(milliseconds) {
@@ -607,29 +654,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message.type === "run_samples") {
-      const tab = await chrome.tabs.get(message.tabId);
-      let session = sessions.get(message.tabId);
-      if (!session) {
-        await attachAndReload(message.tabId, tab.url);
-        session = sessions.get(message.tabId);
-      }
       try {
+        const captureTarget = await resolveCaptureTarget(message.tabId);
+        let session = sessions.get(captureTarget.tabId);
+        if (!session) {
+          await attachAndReload(captureTarget.tabId, captureTarget.url);
+          session = sessions.get(captureTarget.tabId);
+        }
         await runSampleQueue(session);
+        sendResponse({
+          completed: true,
+          passed: Boolean(session.run?.passed),
+          tabId: captureTarget.tabId,
+        });
       } catch (error) {
-        session.run = {
-          ...(session.run || {}),
-          status: "failed",
+        await publishRunFailure(message.tabId, error);
+        sendResponse({
+          completed: true,
           passed: false,
+          tabId: message.tabId,
           error: safeError(error),
-          completedAt: new Date().toISOString(),
-        };
-        await publishState(session);
+        });
       }
-      sendResponse({
-        completed: true,
-        passed: Boolean(session.run?.passed),
-        tabId: message.tabId,
-      });
       return;
     }
     if (message.type === "status") {

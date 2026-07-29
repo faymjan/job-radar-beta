@@ -18,6 +18,7 @@ const context = vm.createContext({
     debugger: {
       onEvent: { addListener(callback) { listeners.debuggerEvent = callback; } },
       onDetach: { addListener(callback) { listeners.debuggerDetach = callback; } },
+      getTargets() { return Promise.resolve([]); },
     },
     runtime: {
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
@@ -41,7 +42,7 @@ assert.equal(typeof listeners.runtimeMessage, "function");
 assert.equal(typeof context.JobRadarCaptureCore.extractLinks, "function");
 
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "utf8"));
-assert.equal(manifest.version, "0.3.1");
+assert.equal(manifest.version, "0.3.2");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
 assert.match(workerSource, /await runSampleQueue\(session\)/);
