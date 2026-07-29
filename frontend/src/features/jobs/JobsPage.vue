@@ -66,6 +66,16 @@ const pageError = ref<unknown>()
 const failedFilters = ref<JobFilters>()
 const pendingScroll = ref(false)
 const displayData = ref<JobsResponse>()
+const duplicatePublicJobs = computed(() => {
+  const groups = new Map<string, Job[]>()
+  for (const job of displayData.value?.items || []) {
+    const key = [job.company, job.position, job.location, job.apply_url]
+      .map(value => String(value || '').trim().toLocaleLowerCase()).join('|')
+    if (!key.replaceAll('|', '')) continue
+    groups.set(key, [...(groups.get(key) || []), job])
+  }
+  return [...groups.values()].filter(group => group.length > 1)
+})
 
 const keyword = computed({
   get: () => filters.value.keyword || '',
@@ -295,6 +305,9 @@ onBeforeUnmount(() => {
         </div>
 
         <ActiveFilterChips :filters="filters" @remove="remove" @clear="clear" />
+        <div v-if="duplicatePublicJobs.length" class="duplicate-warning" role="alert">
+          当前页发现 {{ duplicatePublicJobs.length }} 组公开岗位内容完全相同；记录仍按 API 原样展示，总数未被前端修改。
+        </div>
         <div v-if="jobsQuery.isFetching.value && displayData" class="browse-loading" role="status">正在加载第 {{ filters.page }} 页，当前岗位卡片会保留到请求完成</div>
         <div v-if="pageError && displayData" class="page-load-error" role="alert">目标页加载失败，已保留第 {{ displayData.page }} 页。<button type="button" @click="retryPage">重试</button></div>
         <SkeletonList v-if="jobsQuery.isPending.value && !displayData" />
@@ -388,10 +401,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.page { max-width: 1520px; margin: auto; padding: 10px 24px 24px; }
+.page { max-width: 1240px; margin: auto; padding: 12px 20px 24px; }
 .command-bar { min-height: 54px; margin-bottom: 8px; }
 .command-bar :deep(.search) { width: 100%; }
-.quick-filters { position: sticky; z-index: 18; top: 67px; display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(150px, .65fr) minmax(130px, .55fr) auto 44px; gap: 8px; align-items: end; margin-bottom: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow-sm); backdrop-filter: blur(12px); }
+.quick-filters { position: sticky; z-index: 18; top: 63px; display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(150px, .65fr) minmax(130px, .55fr) auto 44px; gap: 8px; align-items: end; margin-bottom: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-sm); }
 .quick-filters>label:not(.remote-toggle) { display: grid; gap: 4px; color: var(--text-muted); font-size: 9px; }
 .quick-filters .field { height: 42px; padding: 0 8px; }
 .more-filters,.reset-filters { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-size: 10px; font-weight: 780; white-space: nowrap; }
@@ -399,6 +412,7 @@ onBeforeUnmount(() => {
 .workspace { display: block; }
 .results { min-width: 0; }
 .browse-loading,.page-load-error{margin:7px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
+.duplicate-warning{margin:7px 0;padding:9px 12px;border-left:3px solid var(--jr-warning);border-radius:6px;background:var(--warning-soft);color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.45}
 .control-strip { min-height: 52px; display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .result-count { min-width: 270px; display: flex; align-items: baseline; gap: 6px; padding: 0 13px 0 7px; border-right: 1px solid var(--border); white-space: nowrap; }
 .result-count strong { color: var(--primary); font-size: 20px; letter-spacing: 0; }
@@ -409,8 +423,8 @@ onBeforeUnmount(() => {
 .view-toggle { display: flex; flex: 0 0 auto; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .view-toggle button { min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 750; }
 .view-toggle button.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 5px color-mix(in srgb, var(--text-primary) 9%, transparent); }
-.browse-layout { display: grid; grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); gap: 12px; align-items: start; }
-.browse-detail { top: 80px; height: calc(100vh - 230px); min-height: 430px; }
+.browse-layout { display: grid; grid-template-columns: minmax(400px, 440px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.browse-layout :deep(.rail){max-height:calc(100vh - 224px);overflow:auto;padding-right:5px}.browse-detail { top: 72px; height: calc(100vh - 224px); min-height: 430px; }
 .drawer-layer { position: fixed; z-index: 80; inset: 0; background: rgba(8, 34, 29, .34); backdrop-filter: blur(2px); }
 .drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(580px, calc(100vw - 80px)); padding-top: 52px; background: var(--surface); box-shadow: -18px 0 45px rgba(8, 34, 29, .2); }
 .drawer-close { position: absolute; z-index: 2; top: 6px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--surface-subtle); color: var(--text-secondary); }
@@ -429,7 +443,7 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 768px) {
   .page { padding: 10px 12px 80px; }
-  .command-bar { position: sticky; z-index: 20; top: 56px; display: block; min-height: auto; margin-bottom: 6px; padding: 7px 0 8px; background: var(--bg); }
+  .command-bar { position: sticky; z-index: 20; top: 54px; display: block; min-height: auto; margin-bottom: 6px; padding: 6px 0 7px; background: var(--bg); }
   .workspace { display: block; }
   .control-strip { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; margin-bottom: 7px; padding: 0; overflow: visible; border: 0; background: transparent; }
   .result-count { min-width: 0; padding: 0; border: 0; }
@@ -447,5 +461,5 @@ onBeforeUnmount(() => {
 .command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters{font-size:15px}
 .result-count strong{font-size:24px}.result-count span,.result-count small,.pending-note{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .browse-layout{gap:14px}.drawer{background:var(--surface)}
-@media(max-width:768px){.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.command-bar :deep(.search){height:48px;border-color:color-mix(in srgb,var(--primary) 22%,var(--border));box-shadow:var(--shadow-sm)}.control-strip{padding:3px 1px}.control-strip :deep(.sort){min-width:132px}.result-count span{font-size:14px}}
+@media(max-width:768px){.page{padding:8px 10px 76px}.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.command-bar :deep(.search){height:44px;border-color:var(--border);box-shadow:var(--shadow-sm)}.control-strip{padding:2px 1px}.control-strip :deep(.sort){min-width:126px}.result-count span{font-size:13px}.browse-layout :deep(.rail){max-height:none;overflow:visible;padding-right:0}}
 </style>

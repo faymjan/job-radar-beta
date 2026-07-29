@@ -354,7 +354,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .detail-head h2 { display: -webkit-box; overflow: hidden; max-height: 4.05em; margin: 4px 0 9px; font-size: 22px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .detail-title-row { display: flex; align-items: flex-start; gap: 16px; }
 .detail-title-row h2 { flex: 1; }
-.salary { flex: 0 0 auto; margin-top: 7px; color: var(--orange); font-size: 17px; white-space: nowrap; }
+.salary { flex: 0 0 auto; margin-top: 7px; color: var(--jr-salary); font-size: var(--font-salary); white-space: nowrap; }
 .verified-note { margin: -3px 0 11px; color: var(--text-muted); font-size: 12px; }
 .opening-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-subtle); }
 .opening-row + .opening-row { margin-top: 7px; }
@@ -394,7 +394,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .overview-list div { min-width: 0; }
 .overview-list dt { color: var(--text-muted); font-size: 11px; }
 .overview-list dd { overflow: hidden; margin: 2px 0 0; color: var(--text-primary); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.overview-list .salary-value { color: var(--orange); }
+.overview-list .salary-value { color: var(--jr-salary); }
 .eligibility-verdict { display: grid; gap: 4px; padding: 12px 14px; border-left: 4px solid var(--text-muted); border-radius: 7px; background: var(--surface-subtle); }
 .eligibility-verdict strong { font-size: 14px; }
 .eligibility-verdict p { margin: 0; color: var(--text-secondary); font-size: 12px; }
@@ -484,8 +484,8 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 
 /* Launch readability pass. */
 .panel{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
-.detail-head h2{font-size:24px;line-height:1.35}.company,.salary{font-size:16px}.meta,.data-note,.section-title small{font-size:14px;line-height:1.6}.section-title h3,section>h3,details summary{font-size:19px}
-.description-group{background:var(--surface);box-shadow:var(--shadow-sm)}.description-group h4{font-size:17px}.description-group p,.description-group li,.description-empty p,.tracking label{font-size:15px;line-height:1.7}
+.detail-head h2{font-size:var(--font-section-title);line-height:1.35}.company{font-size:var(--font-body)}.meta,.data-note,.section-title small{font-size:var(--font-secondary);line-height:1.5}.section-title h3,section>h3,details summary{font-size:var(--font-section-title)}
+.description-group{background:var(--surface);box-shadow:none}.description-group h4{font-size:var(--font-card-title)}.description-group p,.description-group li,.description-empty p,.tracking label{font-size:var(--font-body);line-height:1.6}
 .score-board strong{font-size:20px}.score-board span,.score-board small,.career-playbook p,.career-playbook li{font-size:14px;line-height:1.6}.tracking textarea,.tracking :deep(select),.save{font-size:15px}
-@media(max-width:768px){.detail-head h2{font-size:22px}.panel{border-radius:0}}
+@media(max-width:768px){.detail-head h2{font-size:var(--font-section-title)}.panel{border-radius:0}.detail-head,section,details{padding:16px}.headline-meta span,.skill-list span{font-size:var(--font-caption)}.description-group{padding:11px 12px}.overview-list{padding:12px;gap:8px 14px}}
 </style>

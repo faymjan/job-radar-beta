@@ -1,31 +1,66 @@
 :root {
   color-scheme: light;
-  --bg: #f5f7f7;
-  --surface: #ffffff;
+  --jr-brand: #00bfb3;
+  --jr-brand-hover: #00aaa1;
+  --jr-brand-active: #009c94;
+  --jr-brand-soft: #e8faf8;
+  --jr-brand-border: #bdebe7;
+  --jr-nav-bg: #1d2b36;
+  --jr-nav-bg-end: #223543;
+  --jr-nav-hover: rgb(255 255 255 / 8%);
+  --jr-nav-text: rgb(255 255 255 / 92%);
+  --jr-nav-muted: rgb(255 255 255 / 72%);
+  --jr-nav-border: rgb(255 255 255 / 8%);
+  --jr-scrollbar-track: #f4f8f8;
+  --jr-scrollbar-thumb: #aabebe;
+  --jr-page-bg: #f4f8f8;
+  --jr-surface: #ffffff;
+  --jr-surface-hover: #fbfefe;
+  --jr-text-primary: #222222;
+  --jr-text-secondary: #666666;
+  --jr-text-muted: #999999;
+  --jr-text-disabled: #b8bfc1;
+  --jr-border: #e5ecec;
+  --jr-border-strong: #d6e2e2;
+  --jr-salary: #ff5b5b;
+  --jr-success: #52c980;
+  --jr-warning: #ffb15a;
+  --jr-tag-bg: #f2f5f5;
+  --jr-tag-text: #606969;
+  --font-page-title: clamp(22px, 1.2vw + 16px, 29px);
+  --font-section-title: clamp(18px, .55vw + 15px, 21px);
+  --font-card-title: clamp(16px, .35vw + 14px, 18px);
+  --font-salary: clamp(17px, .45vw + 15px, 20px);
+  --font-body: clamp(14px, .18vw + 13px, 15px);
+  --font-secondary: clamp(13px, .15vw + 12px, 14px);
+  --font-caption: clamp(12px, .12vw + 11px, 13px);
+  --font-button: 14px;
+  --bg: var(--jr-page-bg);
+  --surface: var(--jr-surface);
   --surface-raised: #ffffff;
-  --surface-subtle: #f0f4f4;
-  --border: #d3dfdf;
-  --border-strong: #aebfc0;
-  --text-primary: #172528;
-  --text-secondary: #455a5f;
-  --text-muted: #64777b;
-  --primary: #008f7a;
-  --primary-hover: #007565;
-  --primary-soft: #e0f4f0;
+  --surface-subtle: var(--jr-tag-bg);
+  --border: var(--jr-border);
+  --border-strong: var(--jr-border-strong);
+  --text-primary: var(--jr-text-primary);
+  --text-secondary: var(--jr-text-secondary);
+  --text-muted: var(--jr-text-muted);
+  --primary: var(--jr-brand);
+  --primary-hover: var(--jr-brand-hover);
+  --primary-soft: var(--jr-brand-soft);
   --on-primary: #ffffff;
-  --success: #168065;
-  --success-soft: #e6f3ef;
-  --warning: #8d5a13;
-  --warning-soft: #fff1d8;
-  --danger: #b4475b;
+  --success: #269f5b;
+  --success-soft: #ebf9f0;
+  --warning: #b96d18;
+  --warning-soft: #fff5e9;
+  --danger: var(--jr-salary);
   --danger-soft: #fbe9ed;
-  --orange: #a84f38;
+  --orange: var(--jr-salary);
   --orange-soft: #fbece6;
   --violet: #6855a5;
   --violet-soft: #eeeafa;
-  --teal: #007f78;
-  --teal-soft: #e1f3f1;
-  --focus: #008f7a;
+  --teal: var(--jr-brand-active);
+  --teal-soft: var(--jr-brand-soft);
+  --focus: var(--jr-brand);
   --ink: #34435d;
   --ink-soft: #e9edf4;
   --gold: #946a22;
@@ -33,9 +68,9 @@
   --radius-sm: 8px;
   --radius: 8px;
   --radius-lg: 8px;
-  --shadow-sm: 0 1px 2px rgb(23 37 40 / 5%), 0 4px 12px rgb(23 37 40 / 5%);
-  --shadow: 0 8px 24px rgb(23 37 40 / 9%);
-  --shadow-lg: 0 20px 52px rgb(23 37 40 / 14%);
+  --shadow-sm: 0 2px 8px rgb(32 43 51 / 5%);
+  --shadow: 0 8px 22px rgb(32 43 51 / 8%);
+  --shadow-lg: 0 18px 44px rgb(32 43 51 / 13%);
   --glass-bg: rgb(255 255 255 / 82%);
   --glass-bg-strong: rgb(255 255 255 / 95%);
   --glass-border: rgb(255 255 255 / 82%);
@@ -43,6 +78,19 @@
   --glass-blur: 18px;
   --motion-fast: 160ms;
   --motion: 200ms;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --font-page-title: 21px;
+    --font-section-title: 18px;
+    --font-card-title: 16px;
+    --font-salary: 17px;
+    --font-body: 14px;
+    --font-secondary: 13px;
+    --font-caption: 12px;
+    --font-button: 14px;
+  }
 }
 
 :root[data-theme='dark'] {

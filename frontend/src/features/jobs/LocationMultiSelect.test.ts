@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import LocationMultiSelect from './LocationMultiSelect.vue'
+import { splitLocations } from './locations'
 
 describe('LocationMultiSelect', () => {
   it('uses one visible control and summarizes cross-province selections', () => {
@@ -33,5 +34,11 @@ describe('LocationMultiSelect', () => {
     await wrapper.get('.picker-head button').trigger('click')
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([''])
     expect(wrapper.emitted('update:remote')?.at(-1)).toEqual([false])
+  })
+
+  it('normalizes Chinese whitespace-delimited regions without splitting English place names', () => {
+    expect(splitLocations('上海, 北京 上海 杭州 深圳 成都 成都, New York')).toEqual([
+      '上海', '北京', '杭州', '深圳', '成都', 'New York',
+    ])
   })
 })

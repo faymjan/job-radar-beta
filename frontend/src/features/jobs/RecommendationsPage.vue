@@ -24,7 +24,7 @@ const ui = useUiStore()
 const isAdmin = ['admin', 'superadmin'].includes(getSessionRole())
 const isVip = isVipSession()
 const filterOpen = ref(false)
-const chatOpen = ref(true)
+const chatOpen = ref(typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? !window.matchMedia('(max-width: 900px)').matches : true)
 const chatDraft = ref('')
 const filters = ref<RecommendationFilters>({
   keyword: String(route.query.keyword || ''),
@@ -236,7 +236,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
         </button>
       </header>
       <div v-if="chatOpen" class="chat-body">
-        <div v-if="recentMessages.length" class="chat-history" aria-live="polite">
+        <div v-if="recentMessages.length" :class="['chat-history', { scrollable: recentMessages.length > 3 }]" aria-live="polite">
           <p v-for="message in recentMessages" :key="message.message_id" :class="message.role">
             <b>{{ message.role === 'user' ? '我' : 'AI' }}</b><span>{{ message.content }}</span>
           </p>
@@ -273,10 +273,9 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
       <div v-if="strategy.candidateDirections.length" class="direction-list">
         <article v-for="direction in strategy.candidateDirections" :key="direction.name">
           <h3><span>{{ direction.priority }}</span>{{ direction.name }}</h3>
-          <p><b>适合原因</b>{{ direction.suitability.join('；') }}</p>
-          <p><b>可能不适合</b>{{ direction.risks.join('；') }}</p>
-          <p><b>进入难度</b>{{ direction.difficulty }} · <b>建议提升</b>{{ direction.skillsToImprove.join('、') }}</p>
-          <small>岗位样本：{{ direction.samples.map(sample => `${sample.company} ${sample.position}`).join('；') }}</small>
+          <p><b>优势</b>{{ direction.suitability[0] || '当前画像与该方向存在匹配信号' }}</p>
+          <p><b>风险</b>{{ direction.risks[0] || '暂未发现明确冲突' }}</p>
+          <p><b>进入难度</b>{{ direction.difficulty }}</p>
         </article>
       </div>
       <p v-else class="discovery-empty">当前公开岗位中暂未形成足够的方向样本，推荐仍会保留信息不足但可能适合的岗位。</p>
@@ -380,7 +379,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .ai-concierge header small { overflow: hidden; color: var(--text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .ai-concierge header button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--violet); font-weight: 750; }
 .chat-body { display: grid; gap: 9px; padding: 0 11px 11px 59px; }
-.chat-history { max-height: 156px; display: grid; gap: 6px; overflow: auto; padding-right: 4px; }
+.chat-history { display: grid; gap: 6px; padding-right: 4px; }.chat-history.scrollable{max-height:156px;overflow:auto}
 .chat-history p { width: fit-content; max-width: min(760px, 92%); display: flex; gap: 7px; margin: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-secondary); font-size: 11px; line-height: 1.55; }
 .chat-history p.user { justify-self: end; border-color: color-mix(in srgb, var(--primary) 26%, var(--border)); background: var(--primary-soft); }
 .chat-history b { flex: 0 0 auto; color: var(--violet); }

@@ -29,17 +29,18 @@ const ui = useUiStore()
 </template>
 
 <style scoped>
-.header { height: 64px; display: flex; align-items: center; gap: 22px; padding: 0 max(20px, calc((100vw - 1440px) / 2)); position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--glass-border); background: var(--glass-bg); -webkit-backdrop-filter: saturate(150%) blur(var(--glass-blur)); backdrop-filter: saturate(150%) blur(var(--glass-blur)); box-shadow: var(--glass-shadow); }
-.brand { min-height: 44px; display: flex; align-items: center; gap: 9px; color: var(--text-primary); font-size: 18px; font-weight: 830; text-decoration: none; }
-.brand i { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(145deg,var(--primary),color-mix(in srgb,var(--primary) 62%,var(--violet))); color: var(--on-primary); font-size: 10px; font-style: normal; font-weight: 900; letter-spacing: .02em; box-shadow: var(--shadow-sm); }
+.header { height: 60px; display: flex; align-items: center; gap: 22px; padding: 0 max(20px, calc((100vw - 1240px) / 2)); position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--jr-nav-border); background: linear-gradient(112deg, rgb(29 43 54 / 96%), rgb(29 47 58 / 95%) 52%, rgb(34 53 67 / 96%)); box-shadow: 0 5px 18px rgb(18 34 43 / 18%); backdrop-filter: blur(14px) saturate(136%); -webkit-backdrop-filter: blur(14px) saturate(136%); }
+.brand { min-height: 40px; display: flex; align-items: center; gap: 9px; color: #fff; font-size: 17px; font-weight: 830; text-decoration: none; }
+.brand i { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--jr-brand); color: #fff; font-size: 10px; font-style: normal; font-weight: 900; box-shadow: none; }
 .header nav { height: 100%; display: flex; align-items: center; gap: 1px; }
-.header nav a { position: relative; height: 100%; display: flex; align-items: center; gap: 5px; padding: 0 11px; border-bottom: 2px solid transparent; color: var(--text-secondary); font-size: 13px; text-decoration: none; transition: color var(--motion-fast),background var(--motion-fast); white-space:nowrap; }
-.header nav a:hover { color: var(--text-primary); background: color-mix(in srgb,var(--primary-soft) 36%,transparent); }
-.header nav a.router-link-active { color: var(--primary); border-color: var(--primary); font-weight: 650; }
+.header nav a { position: relative; height: 100%; display: flex; align-items: center; gap: 5px; padding: 0 11px; border-bottom: 3px solid transparent; color: var(--jr-nav-muted); font-size: 13px; text-decoration: none; transition: color var(--motion-fast),background var(--motion-fast); white-space:nowrap; }
+.header nav a:hover { color: var(--jr-nav-text); background: var(--jr-nav-hover); }
+.header nav a.router-link-active { color: #fff; border-color: var(--jr-brand); font-weight: 740; text-shadow: 0 0 18px rgb(56 215 204 / 14%); }
 .vip-mini { padding: 2px 4px; border-radius: 3px; background: var(--violet-soft); color: var(--violet); font-size: 8px; font-weight: 900; letter-spacing: .05em; }
 .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.icon { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); }
+.icon { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--jr-nav-muted); }
+.icon:hover { background: var(--jr-nav-hover); color: #fff; }
 .mobile-vip-link{position:relative;display:none;text-decoration:none}.mobile-vip-link>span{position:absolute;top:3px;right:1px;padding:1px 3px;border-radius:3px;background:var(--violet);color:white;font-size:6px;font-weight:900}
-@media(max-width:768px) { .header { height: 56px; padding: 0 12px; } .header nav, .right :deep(.account) { display: none; } .right{gap:0}.mobile-vip-link{display:grid} }
+@media(max-width:768px) { .header { height: 54px; padding: 0 12px; } .header nav, .right :deep(.account) { display: none; } .right{gap:0}.mobile-vip-link{display:grid}.brand{font-size:16px}.icon{width:38px;height:38px} }
 @media(min-width:769px) and (max-width:1280px){.header{gap:8px;padding:0 12px}.header nav a{padding:0 7px;font-size:11px}.brand span{display:none}}
 </style>
