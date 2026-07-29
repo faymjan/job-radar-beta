@@ -27,7 +27,8 @@ const queryClient = useQueryClient()
 const ui = useUiStore()
 const isVip = isVipSession()
 const standaloneDetail = () => matchMedia('(max-width: 980px)').matches
-const viewMode = ref<'browse' | 'table'>(route.query.view === 'browse' ? 'browse' : 'table')
+// Cards are the primary browsing surface; the dense comparison table remains an explicit opt-in.
+const viewMode = ref<'browse' | 'table'>(route.query.view === 'table' ? 'table' : 'browse')
 
 const positiveInt = (value: unknown, fallback: number) => {
   const parsed = Number(value)
@@ -92,7 +93,7 @@ const navigate = (value: JobFilters, history = true) => {
 watch(() => route.query, () => {
   const next = filtersFromRoute()
   if (JSON.stringify(next) !== JSON.stringify(filters.value)) filters.value = next
-  const nextView = route.query.view === 'browse' ? 'browse' : 'table'
+  const nextView = route.query.view === 'table' ? 'table' : 'browse'
   if (nextView !== viewMode.value) viewMode.value = nextView
 }, { deep: true })
 watch(filters, syncRoute, { deep: true })
@@ -437,12 +438,12 @@ onBeforeUnmount(() => {
   .drawer-layer { display: none; }
 }
 @media (max-width: 1100px) { .quick-filters { position: static; grid-template-columns: minmax(280px,1fr) repeat(2,minmax(130px,.45fr)) auto auto; } }
-@media (max-width: 768px) { .quick-filters { grid-template-columns:1fr 1fr; padding:9px; }.quick-location{grid-column:1/-1}.quick-filters>label:nth-of-type(n+2){display:none}.more-filters{grid-column:auto}.reset-filters{display:inline-flex;width:auto;padding:0 9px}.reset-filters span{display:inline} }
+@media (max-width: 768px) { .quick-filters { display:none; } }
 
 /* Launch readability pass. */
 .command-bar,.quick-filters,.control-strip{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
 .command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters{font-size:15px}
 .result-count strong{font-size:24px}.result-count span,.result-count small,.pending-note{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .browse-layout{gap:14px}.drawer{background:var(--surface)}
-@media(max-width:768px){.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.quick-filters{background:var(--surface)}}
+@media(max-width:768px){.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.command-bar :deep(.search){height:48px;border-color:color-mix(in srgb,var(--primary) 22%,var(--border));box-shadow:var(--shadow-sm)}.control-strip{padding:3px 1px}.control-strip :deep(.sort){min-width:132px}.result-count span{font-size:14px}}
 </style>

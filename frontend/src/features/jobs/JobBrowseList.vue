@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { Clock3, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
+import { ArrowUpRight, Clock3, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
-import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
-import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
 defineEmits<{
@@ -27,6 +25,7 @@ const statusLabel = (job: Job) => {
   return '可查看'
 }
 const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '') ? 'urgent' : 'neutral'
+const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').slice(0, 10)
 </script>
 
 <template>
@@ -59,7 +58,6 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
             <Clock3 :size="15" aria-hidden="true" />{{ deadline(job) }}<template v-if="job.days_left != null"> · {{ job.days_left }}天</template>
           </span>
         </div>
-        <JobVisibilityBadges :job="job" />
         <div class="tags">
           <span v-if="displayPositionSummary(job)" class="direction" :title="displayPositionSummary(job)">{{ displayPositionSummary(job) }}</span>
           <span v-if="job.employment_type" class="employment">{{ job.employment_type }}</span>
@@ -75,12 +73,8 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
         </div>
       </button>
       <footer>
-        <ApplicationStatusMenu v-if="canTrackApplication(job)"
-          :model-value="job.applicationStatus"
-          :label="`更新${displayCompanyName(job)} ${displayPositionTitle(job)}投递状态`"
-          @change="$emit('status', job, $event)"
-        />
-        <span v-else class="choose-opening">{{ job.opening_quality === 'pending_split' ? '已公开岗位范围 · 拆分中' : '等待上游公开具体岗位' }}</span>
+        <small v-if="updatedAt(job)">更新于 {{ updatedAt(job) }}</small>
+        <button type="button" @click="$emit('select', job)">查看详情 <ArrowUpRight :size="16" /></button>
       </footer>
     </article>
   </section>
@@ -96,14 +90,14 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
   --accent: var(--primary);
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 0;
   border-left: 4px solid var(--accent);
   border-radius: 10px;
   box-shadow: 0 2px 9px color-mix(in srgb, var(--text-primary) 5%, transparent);
   transition: border-color 180ms, box-shadow 180ms, background 180ms;
 }
 .result-item:hover, .result-item.selected {
-  border-color: color-mix(in srgb, var(--primary) 58%, var(--border));
+  outline: 1px solid color-mix(in srgb, var(--primary) 48%, var(--border));
   box-shadow: 0 7px 20px color-mix(in srgb, var(--primary) 10%, transparent);
 }
 .result-item.selected { background: color-mix(in srgb, var(--primary-soft) 34%, var(--surface)); }
@@ -116,13 +110,13 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
 .decision.matched { background: var(--success-soft); color: var(--success); }
 .decision.urgent { background: var(--orange-soft); color: var(--orange); }
 .decision.neutral { background: var(--primary-soft); color: var(--primary); }
-.facts { display: flex; flex-wrap: wrap; gap: 7px 12px; margin-top: 10px; }
+.facts { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 11px; }
 .facts span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 12px; }
 .facts span:first-child { max-width: 100%; }
 .facts .location-copy{display:grid;gap:1px}.facts .location-copy small{color:var(--primary);font-size:10px;font-weight:720}
 .facts svg { flex: 0 0 auto; color: var(--text-muted); }
 .facts .urgent { color: var(--danger); font-weight: 750; }
-.tags { display: flex; min-width: 0; gap: 6px; margin-top: 10px; overflow: hidden; }
+.tags { display: flex; min-width: 0; gap: 6px; margin-top: 11px; overflow: hidden; }
 .tags span { overflow: hidden; flex: 0 1 auto; padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .tags .direction { max-width: 48%; background: var(--teal-soft); color: var(--teal); }
 .tags .employment { background: var(--violet-soft); color: var(--violet); }
@@ -143,9 +137,9 @@ const statusTone = (job: Job) => score(job) !== null ? 'matched' : ['CLOSING_SOO
 .company-tags { display: flex; min-width: 0; margin-left: auto; gap: 6px; overflow: hidden; }
 .company-tags b { overflow: hidden; max-width: 132px; padding: 3px 7px; border-radius: 6px; background: var(--teal-soft); color: var(--teal); font-size: 10px; font-weight: 730; text-overflow: ellipsis; white-space: nowrap; }
 .company-tags b:last-child { background: var(--violet-soft); color: var(--violet); }
-footer { min-height: 50px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 3px 10px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-subtle) 72%, var(--surface)); }
-footer :deep(.status) { width: 140px; height: 44px; }
-.choose-opening { color: var(--warning); font-size: 11px; font-weight: 750; }
+footer { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 14px; border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent); background: color-mix(in srgb, var(--surface-subtle) 48%, var(--surface)); }
+footer small { color: var(--text-muted); font-size: 13px; }
+footer button { min-height: 40px; display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--primary); font-size: 14px; font-weight: 800; }
 
 @media (max-width: 980px) {
   .rail { max-height: none; overflow: visible; contain: none; }
@@ -162,6 +156,6 @@ footer :deep(.status) { width: 140px; height: 44px; }
   .company-tags { display: none; }
   .tags .direction { max-width: 62%; }
 }
-h2{font-size:18px}.translated-title small,.decision,.facts span,.facts .location-copy small,.tags span,.company-copy small,.company-tags b,.choose-opening{font-size:13px}.salary,.company-copy strong{font-size:15px}
+h2{font-size:18px}.translated-title small,.decision,.facts span,.facts .location-copy small,.tags span,.company-copy small,.company-tags b{font-size:13px}.salary,.company-copy strong{font-size:15px}
 @media(max-width:520px){h2{font-size:17px}.salary{font-size:14px}}
 </style>
