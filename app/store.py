@@ -7264,21 +7264,27 @@ def get_latest_daily_run():
     return dict(r) if r else None
 
 # ============ 审计 ============
-def audit(actor_user_id, actor_role, action, target_user_id=None, detail="", ip=""):
-    c = conn()
+def audit(actor_user_id, actor_role, action, target_user_id=None, detail="", ip="",
+          connection=None):
+    own = connection is None
+    c = connection or conn()
     c.execute("""INSERT INTO audit_logs(actor_user_id,actor_role,action,target_user_id,detail,ip,created_at)
                  VALUES(?,?,?,?,?,?,?)""",
               (actor_user_id, actor_role, action, target_user_id, str(detail)[:200], ip, now_iso()))
-    c.commit(); c.close()
+    if own:
+        c.commit()
+        c.close()
 
 # ============ 来源状态(每日采集对各来源的成功/失败记录) ============
 def set_source_status(source_id, state, detail="", job_count=None, attempt_at=None, success=False,
-                       capability=None, snapshot_tag=None, last_successful_snapshot_at=None):
+                       capability=None, snapshot_tag=None, last_successful_snapshot_at=None,
+                       connection=None):
     """写入/更新某来源状态; 维护连续失败计数与最近成功时间。
     state 诚实四态: baseline_loaded / live_ok / unavailable / error
     capability: direct / client_sync / unavailable
     """
-    c = conn(); ts = attempt_at or now_iso()
+    own = connection is None
+    c = connection or conn(); ts = attempt_at or now_iso()
     last_ok = ts if success else None
     lssa = (last_successful_snapshot_at or ts) if success else None
     c.execute(
@@ -7309,7 +7315,9 @@ def set_source_status(source_id, state, detail="", job_count=None, attempt_at=No
             capability, bool(success), bool(success), bool(success), job_count,
         ),
     )
-    c.commit(); c.close()
+    if own:
+        c.commit()
+        c.close()
 
 
 def upsert_company_source(source, actor_user_id="system", review_status=None):
@@ -8570,7 +8578,8 @@ def deactivate_source_occurrences(source_id, still_active_keys):
 
 
 def reconcile_source_occurrence_absences(source_id, still_active_keys,
-                                          snapshot_id="", threshold=None):
+                                          snapshot_id="", threshold=None,
+                                          connection=None):
     """Advance auditable absence streaks without closing canonical jobs.
 
     The caller must already have proved that the snapshot is complete, healthy
@@ -8579,7 +8588,8 @@ def reconcile_source_occurrence_absences(source_id, still_active_keys,
     """
     threshold = max(2, int(threshold or config.SOURCE_CLOSE_MISSING_SUCCESSES))
     keys = set(still_active_keys or [])
-    c = conn(); ts = now_iso()
+    own = connection is None
+    c = connection or conn(); ts = now_iso()
     try:
         rows = c.execute(
             """SELECT source_job_key,job_id FROM job_source_occurrences
@@ -8630,14 +8640,17 @@ def reconcile_source_occurrence_absences(source_id, still_active_keys,
                     WHERE source_id=? AND source_job_key=?""",
                 (source_id, source_job_key))
             deactivated.append(source_job_key)
-        c.commit()
+        if own:
+            c.commit()
         return {"deactivated": deactivated, "pending": pending,
                 "threshold": threshold}
     except Exception:
-        c.rollback()
+        if own:
+            c.rollback()
         raise
     finally:
-        c.close()
+        if own:
+            c.close()
 
 
 def reconcile_company_source_occurrences(source_id, still_active_keys,
@@ -8740,15 +8753,17 @@ def reconcile_company_source_occurrences(source_id, still_active_keys,
     finally:
         c.close()
 
-def count_source_occurrences(source_id, active=None):
+def count_source_occurrences(source_id, active=None, connection=None):
     """统计某来源出现轨迹条数。active=None 全部; True 仅 active=1; False 仅 active=0。"""
-    c = conn()
+    own = connection is None
+    c = connection or conn()
     if active is None:
         n = c.execute("SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=?", (source_id,)).fetchone()[0]
     else:
         n = c.execute("SELECT COUNT(*) FROM job_source_occurrences WHERE source_id=? AND active=?",
                       (source_id, 1 if active else 0)).fetchone()[0]
-    c.close()
+    if own:
+        c.close()
     return n
 
 def get_source_occurrences(source_id=None, job_id=None):

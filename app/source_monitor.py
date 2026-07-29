@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import unicodedata
 import urllib.parse
@@ -31,6 +32,7 @@ FETCH_FAILURES = {"error", "failed", "unavailable", "not_fetched"}
 NATIVE_RECORD_ID_FIELDS = (
     "providerRecordId", "provider_record_id", "record_id", "permanent_row_id",
     "external_job_id", "external_requisition_id", "requisition_id",
+    "source_record_key", "source_job_key",
 )
 
 
@@ -159,6 +161,43 @@ def _alert(connection, run_id, code, severity, detail,
     return alert_id
 
 
+def _resolve_alerts(connection, document_key_value, sheet_key_value=None):
+    now = store.now_iso()
+    if sheet_key_value:
+        connection.execute(
+            """UPDATE source_monitor_alerts SET state='RESOLVED',resolved_at=?
+                 WHERE state='OPEN' AND sheet_key=?""",
+            (now, sheet_key_value),
+        )
+    else:
+        connection.execute(
+            """UPDATE source_monitor_alerts SET state='RESOLVED',resolved_at=?
+                 WHERE state='OPEN' AND document_key=? AND sheet_key IS NULL""",
+            (now, document_key_value),
+        )
+
+
+def _stage_event(connection, run_id, stage, event_kind, stage_status,
+                 sheet_run_id=None, sheet_key_value=None, detail=None):
+    ordinal = int(connection.execute(
+        """SELECT COALESCE(MAX(event_ordinal),0)+1 next_ordinal
+             FROM source_monitor_stage_events WHERE run_id=?""",
+        (run_id,),
+    ).fetchone()["next_ordinal"])
+    event_id = _digest("sme_", run_id, ordinal, stage, length=32)
+    connection.execute(
+        """INSERT INTO source_monitor_stage_events(
+             event_id,run_id,sheet_run_id,sheet_key,event_ordinal,stage,
+             event_kind,stage_status,detail_json,occurred_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?)""",
+        (event_id, run_id, sheet_run_id, sheet_key_value, ordinal, stage,
+         event_kind, stage_status,
+         json.dumps(detail or {}, ensure_ascii=False, sort_keys=True, default=str),
+         store.now_iso()),
+    )
+    return event_id
+
+
 def _upsert_document(connection, document, run_id):
     now = store.now_iso()
     doc_key = document_key(document)
@@ -260,31 +299,89 @@ def _classification(sheet, prior_lkg, current_schema, records, duplicate_keys):
 
 def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                  actor_user_id=None, connection=None):
-    """Execute DISCOVER through PUBLISH for a dynamic manifest."""
+    """Execute one fail-closed, deterministic monitoring run."""
     if not isinstance(manifest, dict) or not isinstance(manifest.get("documents"), list):
         raise ValueError("monitor manifest must contain a documents list")
     own_connection = connection is None
     db = connection or store.conn()
-    now = store.now_iso()
     run_id = _run_id()
     explicit_idempotency = _text(manifest.get("idempotencyKey"))
-    idempotency_key = explicit_idempotency or (
-        "capture:" + _manifest_hash(manifest) + ":" + run_id)
-    duplicate = None
-    if explicit_idempotency:
-        duplicate = db.execute(
-            """SELECT run_id FROM source_monitor_runs
-                 WHERE idempotency_key=? AND status IN ('COMPLETED','DEGRADED')
-                 ORDER BY started_at DESC LIMIT 1""", (idempotency_key,)).fetchone()
+    idempotency_key = explicit_idempotency or "capture:" + _manifest_hash(manifest)
+    try:
+        return _run_manifest(
+            manifest, publisher, trigger_kind, actor_user_id, db,
+            run_id, idempotency_key)
+    except Exception as exc:
+        db.rollback()
+        failed_at = store.now_iso()
+        existing = db.execute(
+            "SELECT run_id FROM source_monitor_runs WHERE run_id=?", (run_id,)
+        ).fetchone()
+        failure_summary = json.dumps({
+            "runId": run_id, "status": "FAILED",
+            "errorCode": type(exc).__name__,
+        }, ensure_ascii=False, sort_keys=True)
+        if existing:
+            db.execute(
+                """UPDATE source_monitor_runs SET status='FAILED',error_code=?,
+                     summary_json=?,completed_at=? WHERE run_id=?""",
+                (type(exc).__name__, failure_summary, failed_at, run_id),
+            )
+        else:
+            db.execute(
+                """INSERT INTO source_monitor_runs(
+                     run_id,idempotency_key,trigger_kind,actor_user_id,
+                     pipeline_version,status,current_stage,summary_json,error_code,
+                     started_at,completed_at)
+                   VALUES(?,?,?,?,?,'FAILED','DISCOVER',?,?,?,?)""",
+                (run_id, idempotency_key, trigger_kind, actor_user_id,
+                 PIPELINE_VERSION, failure_summary, type(exc).__name__,
+                 failed_at, failed_at),
+            )
+        db.execute(
+            """UPDATE source_monitor_idempotency SET state='FAILED',completed_at=?
+                 WHERE authority_run_id=?""", (failed_at, run_id))
+        db.commit()
+        raise
+    finally:
+        if own_connection:
+            db.close()
+
+
+def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
+                  run_id, idempotency_key):
+    now = store.now_iso()
     db.execute(
         """INSERT INTO source_monitor_runs(
              run_id,idempotency_key,trigger_kind,actor_user_id,pipeline_version,
              status,current_stage,started_at,duplicate_of_run_id)
            VALUES(?,?,?,?,?,'RUNNING','DISCOVER',?,?)""",
         (run_id, idempotency_key, trigger_kind, actor_user_id,
-         PIPELINE_VERSION, now, duplicate["run_id"] if duplicate else None),
+         PIPELINE_VERSION, now, None),
     )
+    request_hash = _manifest_hash(manifest)
+    db.execute(
+        """INSERT INTO source_monitor_idempotency(
+             idempotency_key,authority_run_id,state,request_hash,claimed_at)
+           VALUES(?,?,'CLAIMED',?,?) ON CONFLICT DO NOTHING""",
+        (idempotency_key, run_id, request_hash, now),
+    )
+    authority = db.execute(
+        """SELECT authority_run_id,request_hash FROM source_monitor_idempotency
+             WHERE idempotency_key=?""", (idempotency_key,)).fetchone()
+    if authority and authority["request_hash"] != request_hash:
+        raise ValueError("idempotency_key_conflict")
+    duplicate = (
+        {"run_id": authority["authority_run_id"]}
+        if authority and authority["authority_run_id"] != run_id else None)
     if duplicate:
+        db.execute(
+            "UPDATE source_monitor_runs SET duplicate_of_run_id=? WHERE run_id=?",
+            (duplicate["run_id"], run_id),
+        )
+        _stage_event(
+            db, run_id, "PUBLISH", "IDEMPOTENT_NOOP", "COMPLETED",
+            detail={"duplicateOfRunId": duplicate["run_id"]})
         summary = {"runId": run_id, "status": "IDEMPOTENT_NOOP",
                    "duplicateOfRunId": duplicate["run_id"], "publishedSheets": 0}
         db.execute(
@@ -293,9 +390,9 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
             (json.dumps(summary, ensure_ascii=False, sort_keys=True), now, run_id),
         )
         db.commit()
-        if own_connection:
-            db.close()
         return summary
+
+    _stage_event(db, run_id, "DISCOVER", "STAGE_STARTED", "RUNNING")
 
     documents = manifest["documents"]
     sheet_work = []
@@ -324,6 +421,8 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
             alerts.append(_alert(
                 db, run_id, "PARTIAL_DISCOVERY", "ERROR",
                 "document discovery did not prove a complete Sheet list", doc_key))
+        else:
+            _resolve_alerts(db, doc_key)
         missing = sorted(set(existing) - discovered_ids) if discovery_complete else []
         for provider_sheet_id in missing:
             document_blocked = True
@@ -373,6 +472,8 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                 alerts.append(_alert(
                     db, run_id, code, "ERROR", code.replace("_", " ").lower(),
                     doc_key, key))
+            else:
+                _resolve_alerts(db, doc_key, key)
             old_records = _lkg_records(db, current)
             new_records = {row["stableRecordKey"]: row["contentHash"]
                            for row in stable_records}
@@ -439,6 +540,28 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                  "EMPTY" if code == "EMPTY_DATA_REGION" else "VALIDATED",
                  now, key),
             )
+            _stage_event(
+                db, run_id, "FETCH", "STAGE_COMPLETED",
+                "FAILED" if _text(sheet.get("fetchStatus") or "ok").lower()
+                in AUTH_FAILURES | FETCH_FAILURES else "COMPLETED",
+                sheet_run_id=sheet_run_id, sheet_key_value=key,
+                detail={"fetchStatus": sheet.get("fetchStatus") or "ok",
+                        "physicalRows": max(0, int(
+                            sheet.get("physicalRows") or len(raw_records)))})
+            _stage_event(
+                db, run_id, "VALIDATE", "STAGE_COMPLETED", code,
+                sheet_run_id=sheet_run_id, sheet_key_value=key,
+                detail={"structuredRecords": len(stable_records),
+                        "schemaHash": current_schema})
+            _stage_event(
+                db, run_id, "DIFF", "STAGE_COMPLETED", "COMPLETED",
+                sheet_run_id=sheet_run_id, sheet_key_value=key,
+                detail={"added": added, "changed": changed, "removed": removed})
+            if is_quarantine:
+                _stage_event(
+                    db, run_id, "QUARANTINE", "SHEET_QUARANTINED", code,
+                    sheet_run_id=sheet_run_id, sheet_key_value=key,
+                    detail={"lkgPreserved": bool(current.get("last_lkg_snapshot_id"))})
             sheet_work.append({
                 "document": document, "documentKey": doc_key, "sheet": sheet,
                 "sheetKey": key, "snapshotId": snapshot_id, "code": code,
@@ -453,21 +576,27 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
             ("QUARANTINED" if document_blocked else "DISCOVERED",
              discovery_complete, now, now, doc_key),
         )
+    _stage_event(
+        db, run_id, "DISCOVER", "STAGE_COMPLETED", "COMPLETED",
+        detail={"documents": len(documents), "sheets": len(sheet_work)})
     db.commit()
 
     published_sheets = 0
-    by_document = {}
+    by_source = {}
     for item in sheet_work:
-        by_document.setdefault(item["documentKey"], []).append(item)
+        source_id = _text(item["document"].get("sourceId"))
+        by_source.setdefault(source_id, []).append(item)
     publish_results = []
-    for doc_key, items in by_document.items():
+    for source_id, items in by_source.items():
         valid = [item for item in items if item["code"] == "VALID"
                  and not item["quarantine"]]
         if not valid:
             continue
-        document = items[0]["document"]
+        document = dict(items[0]["document"])
+        document["sourceId"] = source_id
+        document["documentKeys"] = sorted({item["documentKey"] for item in items})
         absence_eligible = (
-            bool(document.get("discoveryComplete", True))
+            all(bool(item["document"].get("discoveryComplete", True)) for item in items)
             and not any(item["quarantine"] for item in items)
             and not any(item["documentBlocked"] for item in items)
         )
@@ -487,6 +616,11 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                      ",".join("?" for _ in valid)),
             (run_id, *[item["sheetKey"] for item in valid]),
         )
+        _stage_event(
+            db, run_id, "RECONCILE", "STAGE_COMPLETED",
+            "ABSENCE_ELIGIBLE" if absence_eligible else "LKG_PROTECTED",
+            detail={"sourceId": source_id, "records": len(published_records),
+                    "absenceEligible": absence_eligible})
         db.commit()
         try:
             result = (publisher or publish_document)(
@@ -496,7 +630,7 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
             for item in valid:
                 alerts.append(_alert(
                     db, run_id, "PUBLISH_FAILED", "ERROR", type(exc).__name__,
-                    doc_key, item["sheetKey"]))
+                    item["documentKey"], item["sheetKey"]))
                 db.execute(
                     """UPDATE source_sheet_runs SET stage='QUARANTINE',
                          status='QUARANTINED',validation_code='PUBLISH_FAILED',
@@ -508,6 +642,10 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                     "UPDATE source_sheet_snapshots SET state='QUARANTINED' WHERE snapshot_id=?",
                     (item["snapshotId"],),
                 )
+                _stage_event(
+                    db, run_id, "PUBLISH", "STAGE_FAILED", "PUBLISH_FAILED",
+                    sheet_key_value=item["sheetKey"],
+                    detail={"errorType": type(exc).__name__})
             quarantined += len(valid)
             db.commit()
             continue
@@ -533,10 +671,22 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
                    WHERE run_id=? AND sheet_key=?""",
                 (absence_eligible, False, published_at, run_id, item["sheetKey"]),
             )
-        db.execute(
-            "UPDATE source_documents SET health_state=?,updated_at=? WHERE document_key=?",
-            ("HEALTHY" if absence_eligible else "DEGRADED", published_at, doc_key),
-        )
+            sheet_run = db.execute(
+                """SELECT sheet_run_id FROM source_sheet_runs
+                     WHERE run_id=? AND sheet_key=?""",
+                (run_id, item["sheetKey"]),
+            ).fetchone()
+            _stage_event(
+                db, run_id, "PUBLISH", "STAGE_COMPLETED", "PUBLISHED",
+                sheet_run_id=sheet_run["sheet_run_id"] if sheet_run else None,
+                sheet_key_value=item["sheetKey"],
+                detail={"absenceEligible": absence_eligible})
+        for doc_key in document["documentKeys"]:
+            db.execute(
+                "UPDATE source_documents SET health_state=?,updated_at=? WHERE document_key=?",
+                ("HEALTHY" if absence_eligible else "DEGRADED",
+                 published_at, doc_key),
+            )
         db.commit()
 
     status = "DEGRADED" if quarantined or alerts else "COMPLETED"
@@ -561,9 +711,10 @@ def run_manifest(manifest, publisher=None, trigger_kind="scheduled",
          len(alerts), json.dumps(summary, ensure_ascii=False, sort_keys=True),
          completed, run_id),
     )
+    db.execute(
+        """UPDATE source_monitor_idempotency SET state=?,completed_at=?
+             WHERE authority_run_id=?""", (status, completed, run_id))
     db.commit()
-    if own_connection:
-        db.close()
     return summary
 
 
@@ -579,6 +730,131 @@ def publish_document(document, records, absence_eligible, run_id):
         source_metadata={"monitorRunId": run_id, "pipelineVersion": PIPELINE_VERSION},
         absence_eligible=absence_eligible,
     )
+
+
+def _registered_documents():
+    path = os.path.join(os.path.dirname(__file__), "document_sources.json")
+    try:
+        payload = json.loads(open(path, "r", encoding="utf-8").read())
+    except (OSError, ValueError):
+        return {}
+    return {
+        _text(item.get("id")): item
+        for item in payload.get("sources") or []
+        if isinstance(item, dict) and _text(item.get("id"))
+    }
+
+
+def manifest_from_client_snapshot(snapshot):
+    """Build a dynamic monitor manifest from one signed client snapshot."""
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("sources"), dict):
+        raise ValueError("invalid_client_snapshot")
+    registry = _registered_documents()
+    documents = []
+    full_snapshot = _text(snapshot.get("sync_mode") or "FULL_SNAPSHOT").upper() \
+        == "FULL_SNAPSHOT"
+    for source_id, raw_spec in snapshot["sources"].items():
+        spec = raw_spec if isinstance(raw_spec, dict) else {
+            "status": "ok", "jobs": raw_spec if isinstance(raw_spec, list) else []}
+        registered = registry.get(_text(source_id), {})
+        document_meta = spec.get("document") if isinstance(spec.get("document"), dict) else {}
+        source_url = (document_meta.get("url") or registered.get("url") or "")
+        provider = (document_meta.get("provider") or registered.get("provider")
+                    or "client_export")
+        status = _text(spec.get("status") or "ok").lower()
+        fetch_status = "ok" if status == "ok" else (
+            "login_required" if status in AUTH_FAILURES | {"unavailable"}
+            and _text(spec.get("error_code")).lower() in AUTH_FAILURES | {"login_required"}
+            else "failed")
+        raw_sheets = spec.get("sheets") if isinstance(spec.get("sheets"), list) else []
+        sheets = []
+        for index, raw_sheet in enumerate(raw_sheets):
+            if not isinstance(raw_sheet, dict):
+                continue
+            records = raw_sheet.get("records")
+            if not isinstance(records, list):
+                records = raw_sheet.get("jobs") if isinstance(raw_sheet.get("jobs"), list) else []
+            identifier = _text(
+                raw_sheet.get("sheetId") or raw_sheet.get("sheet_id")
+                or raw_sheet.get("providerSheetId") or raw_sheet.get("id"))
+            if not identifier:
+                identifier = _digest("export_", source_id, index, length=20)
+            sheets.append({
+                "sheetId": identifier,
+                "name": _text(raw_sheet.get("name") or raw_sheet.get("sheetName")
+                              or identifier),
+                "kind": _text(raw_sheet.get("kind") or "jobs"),
+                "fetchStatus": _text(raw_sheet.get("fetchStatus") or fetch_status),
+                "complete": bool(raw_sheet.get("complete", status == "ok")),
+                "physicalRows": max(0, int(
+                    raw_sheet.get("physicalRows") or raw_sheet.get("physical_rows")
+                    or len(records))),
+                "schema": raw_sheet.get("schema"),
+                "records": records,
+                "sourceFileHash": _text(raw_sheet.get("sourceFileHash")
+                                        or raw_sheet.get("source_file_hash")),
+                "actualFileHash": _text(raw_sheet.get("actualFileHash")
+                                        or raw_sheet.get("actual_file_hash")),
+                "integrityValid": raw_sheet.get("integrityValid", True),
+                "metadata": raw_sheet.get("metadata") or {},
+            })
+        if not sheets:
+            jobs = spec.get("jobs") if isinstance(spec.get("jobs"), list) else []
+            sheets = [{
+                "sheetId": _text(spec.get("sheet_id") or "legacy-export"),
+                "name": _text(spec.get("sheet_name") or "legacy-export"),
+                "kind": "jobs", "fetchStatus": fetch_status,
+                "complete": bool(status == "ok" and full_snapshot),
+                "physicalRows": max(0, int(spec.get("record_count") or len(jobs))),
+                "records": jobs,
+                "metadata": {"legacyFlatExport": True},
+            }]
+        documents.append({
+            "sourceId": _text(source_id),
+            "provider": provider,
+            "providerDocumentId": _text(
+                document_meta.get("providerDocumentId")
+                or registered.get("providerDocumentId")
+                or provider_document_id({"url": source_url, "sourceId": source_id})),
+            "url": source_url,
+            "title": _text(document_meta.get("title") or registered.get("title")
+                           or source_id),
+            "requiresAuthorization": bool(
+                document_meta.get("requiresLogin", registered.get("requiresLogin", True))),
+            # Legacy flat exports never prove that all provider Sheets were
+            # enumerated. New clients must send an explicit completeness claim.
+            "discoveryComplete": bool(
+                spec.get("discovery_complete", False) and status == "ok"
+                and full_snapshot and raw_sheets),
+            "sheets": sheets,
+        })
+    return {
+        "idempotencyKey": _text(snapshot.get("idempotency_key"))
+        or "signed:" + _manifest_hash({"documents": documents}),
+        "documents": documents,
+    }
+
+
+def process_staged_snapshot(path):
+    """Run a signed client upload through monitoring and return sync-cron metrics."""
+    with open(path, "r", encoding="utf-8") as handle:
+        snapshot = json.load(handle)
+    manifest = manifest_from_client_snapshot(snapshot)
+    result = run_manifest(manifest, trigger_kind="signed_client_snapshot")
+    publish_results = result.get("publishResults") or []
+    return {
+        "event": "source_monitor_" + result["status"].lower(),
+        "new": sum(int(item.get("new") or 0) for item in publish_results),
+        "changed": sum(int(item.get("changed") or 0) for item in publish_results),
+        "push_new": 0,
+        "push_changed": 0,
+        "sources": sorted(snapshot.get("sources") or {}),
+        "monitorRunId": result["runId"],
+        "monitorStatus": result["status"],
+        "publishedSheets": result.get("publishedSheets", 0),
+        "quarantinedSheets": result.get("quarantinedSheets", 0),
+        "alerts": result.get("alerts", 0),
+    }
 
 
 def _sheet_schema(sheet):

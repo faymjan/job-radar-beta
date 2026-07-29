@@ -1,11 +1,708 @@
 {
-  "generatedAt": "2026-07-29T17:24:56+08:00",
+  "baselineVersion": "phase1-fresh-source-monitoring-v2",
+  "status": "CODE_VALIDATED_WITH_EXTERNAL_P0_BLOCKERS",
+  "generatedAt": "2026-07-29T23:59:26+08:00",
   "database": {
     "database": "jobradar_phase1_release_data_test",
     "port": 55441
   },
+  "inputEvidence": {
+    "preImport": {
+      "path": "scripts/phase1/phase1_baseline.json",
+      "sha256": "56d1560c78e58f533b66df67690219c86584c5ed0597e41af4edc8fcceaa7083"
+    },
+    "refreshCheckpoint": {
+      "path": "reports/phase1_fresh_p0_checkpoint.json",
+      "sha256": "6dc08afb7a36dae9b7910e983b44577d5c3b5879bb73842fc71712fc39ad06e1"
+    },
+    "conversionWaterfall": {
+      "path": "reports/phase1-fresh-p0/phase1_conversion_waterfall_20260729.json",
+      "sha256": "533e16b2e5e4ae9f82df47eef436ed9841706c0019acb1eab6758b0299df9edd"
+    },
+    "openDelta": {
+      "path": "reports/phase1_fresh_open_delta_20260729.json",
+      "sha256": "0f1bad927e3b95bfa6bed5945b0ad9af2e2e8f74b1302f0c01c03a36505fbbab"
+    },
+    "tencentSheetClassification": {
+      "path": "reports/phase1_tencent_empty_sheet_classification_20260729.json",
+      "sha256": "80859ae4ac8b34175ecbc3253453a6e25dfd81fb85803b1ab96b2c9f3b4529bd"
+    },
+    "monitoringValidation": {
+      "path": "reports/phase1_source_monitoring_validation_20260729.json",
+      "sha256": "8828895269f0200b5a42a1e264de18a4ee00d821e9d4dc2b3d60a7656c213df6"
+    }
+  },
+  "freshDataWaterfall": {
+    "beforeImport": {
+      "jobs": 15397,
+      "sourceRecords": 17099,
+      "canonicalJobs": 1861,
+      "companySummaries": 3084,
+      "exactOpen": 1043,
+      "fs24Lkg": 3304
+    },
+    "afterImportAndRefresh": {
+      "jobs": 34945,
+      "sourceRecords": 34278,
+      "canonicalJobs": 14166,
+      "companySummaries": 9621,
+      "exactOpen": 861,
+      "fs24Lkg": 3304
+    },
+    "delta": {
+      "canonicalJobs": 12305,
+      "companySummaries": 6537,
+      "exactOpen": -182,
+      "fs24Lkg": 0,
+      "jobs": 19548,
+      "sourceRecords": 17179
+    },
+    "conversionLayers": [
+      {
+        "name": "source_records",
+        "count": 34278,
+        "next": 14122,
+        "notForwarded": 20156,
+        "reason": "guidance/non-job, incomplete mapping, unresolved collections, or no independent opening evidence"
+      },
+      {
+        "name": "structured_jobs",
+        "count": 14122,
+        "next": 26462,
+        "reason": "canonical links are source-to-canonical edges; many sources can link to one job"
+      },
+      {
+        "name": "canonical_links",
+        "count": 26462,
+        "next": 14166,
+        "reason": "links collapse to canonical job identities; 44 canonical jobs are direct/derived records without a structured child"
+      },
+      {
+        "name": "canonical_jobs",
+        "count": 14166,
+        "next": 16935,
+        "reason": "public layer adds direct public rows and retained collections; closed/non-public rows stay governance-only"
+      },
+      {
+        "name": "hybrid_public_jobs",
+        "count": 16935,
+        "next": null,
+        "reason": "single public unique-job contract used by list/detail/recommendation/statistics"
+      }
+    ]
+  },
+  "canonicalRefresh": {
+    "raw": {
+      "rows": 34278,
+      "inserted": 0,
+      "updated": 34278
+    },
+    "pilot": {
+      "companies": 13609,
+      "jobs": 34463,
+      "sourceRecords": 34270,
+      "canonicalJobs": 14142,
+      "matched": 0,
+      "possibleMatches": 0,
+      "newCanonical": 0,
+      "quality": {
+        "B": 8050,
+        "C": 4745,
+        "A": 1347
+      },
+      "mappingCandidates": 13802
+    },
+    "protectedJobsBefore": 34945,
+    "protectedJobsAfter": 34945,
+    "currentCanonicalJobs": 14166,
+    "currentSourceLinks": 26462,
+    "fixedPoint": true
+  },
+  "companySummaryRefresh": {
+    "initial": {
+      "processed": 9621,
+      "changed": 0,
+      "source": "verified_catalog_facts",
+      "generatedByAi": false
+    },
+    "final": {
+      "processed": 9621,
+      "changed": 0,
+      "source": "verified_catalog_facts",
+      "generatedByAi": false
+    },
+    "currentRows": 9621,
+    "tierSafeRerunChangedTotal": 0,
+    "tiers": {
+      "ruleVersion": "company-tier-v1",
+      "executed": true,
+      "canonicalTotal": 9771,
+      "publicTotal": 9621,
+      "highQualityTotal": 8689,
+      "tierCounts": {
+        "B": 8689,
+        "C": 932,
+        "Q": 150
+      },
+      "changedTotal": 0,
+      "deterministicFieldRepairTotal": 0
+    }
+  },
+  "openDelta": {
+    "beforeExactOpen": 1043,
+    "afterExactOpen": 861,
+    "netDelta": -182,
+    "grossSetChange": {
+      "removedFromExactOpen": 388,
+      "addedToExactOpen": 206,
+      "newFreshJobsAddedToExactOpen": 199,
+      "existingJobsReclassifiedToExactOpen": 7
+    },
+    "categoryCounts": {
+      "explicitly_closed": {
+        "removed": 0,
+        "added": 0,
+        "netContribution": 0,
+        "samples": []
+      },
+      "reasonable_deadline_expiry": {
+        "removed": 2,
+        "added": 0,
+        "netContribution": -2,
+        "samples": [
+          {
+            "jobId": "j_78cf881f2992aba10651ee241c76b11dd4790afc",
+            "company": "中国水产科学研究院（第三批）",
+            "position": "渔业资源大数据挖掘与应用、海洋生物声学、海水虾类生态适应性机制解析、渔业生态系统修复与智能化管控、渔业水域污染物防控与生态修复研究、水产种质遗传与资源保育 统计学、计算机科学与技术、软件工程等",
+            "status": "EXPIRED",
+            "deadlineAt": "2026-07-28T23:59:00+08:00",
+            "deadlineRaw": "7.28",
+            "sources": [
+              "fs24"
+            ]
+          },
+          {
+            "jobId": "j_bf559eef6d30267840ce8973d32f16f30c110c67",
+            "company": "中国水产科学研究院-第三批",
+            "position": "渔业资源大数据挖掘与应用、海洋生物声学、海水虾类生态适应性机制解析、渔业生态系统修复与智能化管控、渔业水域污染物防控与生态修复研究、水产种质遗传与资源保育\\\\统计学、计算机科学与技术、软件工程、电子信......",
+            "status": "EXPIRED",
+            "deadlineAt": "2026-07-28T23:59:00+08:00",
+            "deadlineRaw": "2026/7/28",
+            "sources": [
+              "xiaolin"
+            ]
+          }
+        ]
+      },
+      "status_parse_error": {
+        "removed": 315,
+        "added": 0,
+        "netContribution": -315,
+        "samples": [
+          {
+            "jobId": "j_01e641aba971b26addeaa31221200792c4f90ac8",
+            "company": "中建材（山西）勘测设计研究院有限公司",
+            "position": "地质勘查技术岗（地质工程、水文地质与工程地质、矿产地质勘查、地质找矿、矿山地质等相关专业） 测绘技术岗（测绘工程、地理空间信息工程、遥感科学与技术、空间规划等相关专业）",
+            "status": "UNKNOWN",
+            "deadlineAt": "12.31",
+            "deadlineRaw": "12.31",
+            "sources": [
+              "xiaolin"
+            ]
+          },
+          {
+            "jobId": "j_01fbe2f3499d905e222e8be952996d541dfa14ca",
+            "company": "深圳大学附属中学",
+            "position": "中学语文教师 中学数学教师 中学物理教师 中学生物教师",
+            "status": "UNKNOWN",
+            "deadlineAt": "11.14",
+            "deadlineRaw": "11.14",
+            "sources": [
+              "xiaolin"
+            ]
+          },
+          {
+            "jobId": "j_02bd0115a8c9c9eaa848d3d7963774f31ec3901b",
+            "company": "上海数据集团",
+            "position": "管理培训生（计算机类、数据类、统计类、数学类及管理类专业）",
+            "status": "UNKNOWN",
+            "deadlineAt": "12.31",
+            "deadlineRaw": "12.31",
+            "sources": [
+              "xiaolin"
+            ]
+          },
+          {
+            "jobId": "j_02e2dd255e24e20cd8471263bdf7c8f7a03a6bbb",
+            "company": "辽宁机场集团",
+            "position": "会计核算助理（会计学、财务管理相关专业） 信息化建设助理（计算机科学与技术、网络工程计算机信息安全、电子与计算机工程相关专业） 航空事务助理（民航交通运输相关专业） 企业管理助理（工商管理、市场营销相关专业） 沈阳机场净空巡视员（生物学、生态学、农学、林学、地理学、环境科学相关专业）",
+            "status": "UNKNOWN",
+            "deadlineAt": "12.31",
+            "deadlineRaw": "12.31",
+            "sources": [
+              "xiaolin"
+            ]
+          },
+          {
+            "jobId": "j_0526d2e6b1faa4c5827b6dda7b24bb54a0333bc2",
+            "company": "甘肃农信",
+            "position": "管培生",
+            "status": "UNKNOWN",
+            "deadlineAt": "10.25",
+            "deadlineRaw": "10.25",
+            "sources": [
+              "xiaolin"
+            ]
+          }
+        ]
+      },
+      "source_restricted": {
+        "removed": 0,
+        "added": 0,
+        "netContribution": 0,
+        "samples": []
+      },
+      "other": {
+        "removed": 71,
+        "added": 206,
+        "netContribution": 135,
+        "samples": [
+          {
+            "jobId": "j_023ada964d1dd6ea68633681490a1065fffdffb4",
+            "company": "迪沙药业集团",
+            "position": "合成 / 制剂 / 中药工艺研究员、分析研究员、管理储备干部、财务管培生、营销岗位（电话销售方向）",
+            "status": "CLOSING_SOON",
+            "deadlineAt": "2026-07-31T23:59:00+08:00",
+            "deadlineRaw": "7.31",
+            "sources": [
+              "fs24"
+            ]
+          },
+          {
+            "jobId": "j_0667e7863f56bcf1bfd74d784b061e6071f2332c",
+            "company": "航天科工集团科技保障中心",
+            "position": "预先研究岗,档案编研岗,产品设计岗,专区运营岗,技术运维岗,政策研究岗,招标代理岗,科技保障部信息化管理岗,集采事业部市场运营岗,集采事业部安全运维岗,供应链事业部招标代理岗（相关专业：人工智能、档案......",
+            "status": "CLOSING_SOON",
+            "deadlineAt": "2026-07-31T23:59:00+08:00",
+            "deadlineRaw": "2026/7/31",
+            "sources": [
+              "xiaolin"
+            ]
+          },
+          {
+            "jobId": "j_074bc2a5f6636b1729ec25b4fd547d7385e182ec",
+            "company": "中国煤炭科工集团",
+            "position": "机械设计结构、数字孪生结构应用、标准化工、智能制造工艺、自动控制工艺、机械制造工艺、自动控制工程（液压）、自动控制工程（电控）、人工智能工程（算法）、人工智能工程（计算机视觉）、金属材料工程、产品质量检验",
+            "status": "CLOSING_SOON",
+            "deadlineAt": "2026-07-31T23:59:00+08:00",
+            "deadlineRaw": "7.31",
+            "sources": [
+              "fs24"
+            ]
+          },
+          {
+            "jobId": "j_091a2cbdc109b2e7a0a68d5b2f83767b919b90af",
+            "company": "宁夏紫光天化蛋氨酸有限责任公司",
+            "position": "技术员",
+            "status": "CLOSING_SOON",
+            "deadlineAt": "2026-07-31T23:59:00+08:00",
+            "deadlineRaw": "7.31",
+            "sources": [
+              "fs24"
+            ]
+          },
+          {
+            "jobId": "j_0ae1110ca92555a13dc67d8f9042fd192e0cf6d1",
+            "company": "飞鱼科技",
+            "position": "系统策划岗，数值策划岗，战斗策划岗，角色原画岗，场景原画岗，场景建模岗，动作设计岗，海外游戏运营岗，客户端开发岗，服务端开发岗，游戏测试岗，AIGC 实习生岗，UI 实习生岗，视频实习生岗",
+            "status": "CLOSING_SOON",
+            "deadlineAt": "2026-07-31T23:59:00+08:00",
+            "deadlineRaw": "7.31",
+            "sources": [
+              "fs24"
+            ]
+          }
+        ]
+      }
+    },
+    "addedSamples": [
+      {
+        "jobId": "j_020be752c4f9c44c7f677703b479ad5546ea3dad",
+        "company": "得物",
+        "position": "校园大使",
+        "status": "OPEN",
+        "deadlineAt": "2026/8/7",
+        "deadlineRaw": "2026/8/7",
+        "sources": [
+          "xiaolin"
+        ]
+      },
+      {
+        "jobId": "j_04e4bcf1fb8bca95134f9de37fdb479db9ddf3e2",
+        "company": "MOVA",
+        "position": "研产类全球营销类设计类职能类制造供应类",
+        "status": "OPEN",
+        "deadlineAt": "2026/11/30",
+        "deadlineRaw": "2026/11/30",
+        "sources": [
+          "xiaolin"
+        ]
+      },
+      {
+        "jobId": "j_04f4934f040f42e55158cd46a6eda6415b4cfa1f",
+        "company": "百度-管理培训生计划",
+        "position": "产品运营财务战略HR",
+        "status": "OPEN",
+        "deadlineAt": "2026/8/14",
+        "deadlineRaw": "2026/8/14",
+        "sources": [
+          "xiaolin"
+        ]
+      },
+      {
+        "jobId": "j_0676bd82cc7832e5b7213dbcd6094d4aa72e0ff0",
+        "company": "衡阳市农商银行系统",
+        "position": "综合柜员岗,专业柜员岗、经济和管理学大类、工学大类、法学大类、文史哲大类、理学大类、农学大类",
+        "status": "OPEN",
+        "deadlineAt": "2026/8/9",
+        "deadlineRaw": "2026/8/9",
+        "sources": [
+          "xiaolin"
+        ]
+      },
+      {
+        "jobId": "j_0afaa3ac4fd84ff3da057cb0947a0340637d32f3",
+        "company": "衡阳市农商银行系统",
+        "position": "综合柜员岗,专业柜员岗、经济和管理学大类、工学大类、法学大类、文史哲大类、理学大类、农学大类",
+        "status": "OPEN",
+        "deadlineAt": "2026/8/9",
+        "deadlineRaw": "2026/8/9",
+        "sources": [
+          "xiaolin"
+        ]
+      }
+    ],
+    "interpretation": "Exact OPEN is one deadline bucket, not the full active/public set. CLOSING_SOON and DUE_TODAY remain active but leave this exact bucket."
+  },
+  "tencentSheetClassification": {
+    "sheetCount": 16,
+    "evidenceRelease": "phase1-release-20260729-fresh",
+    "evidenceMethod": "csv.reader(delimiter=\\t)",
+    "classificationCounts": {
+      "GUIDANCE_NON_JOB": 7,
+      "COMPANY_LEVEL_LEADS": 1,
+      "DATA_FILE_DAMAGED": 8,
+      "MAPPING_ERROR": 0,
+      "EMPTY_DATA_REGION": 0
+    },
+    "sheets": [
+      {
+        "sourceId": "td1",
+        "sheetId": "pxm0u9",
+        "sheetName": "必看!!使用说明",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      },
+      {
+        "sourceId": "td_spring26",
+        "sheetId": "ftwtwz",
+        "sheetName": "必看!!使用说明",
+        "physicalRows": 163,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 163,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "94943983f881491b034152f157bc022eeed16f05a86237c1f14364ea50e69c97"
+      },
+      {
+        "sourceId": "td_spring26",
+        "sheetId": "BB08J2",
+        "sheetName": "2026秋招表",
+        "physicalRows": 7099,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 7099,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "1e3692c00dad76fc3e9865b54197f475057db3e2c829c8b9476f852e66b50dbc"
+      },
+      {
+        "sourceId": "td_spring26",
+        "sheetId": "uou3fn",
+        "sheetName": "求职科普",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      },
+      {
+        "sourceId": "td_spring26",
+        "sheetId": "697ld1",
+        "sheetName": "2026企业内推",
+        "physicalRows": 232,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 232,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "0e832bcd443626078050f5e6ccacfbbbb62d22d0cf2106d7f42f7110322b5b5c"
+      },
+      {
+        "sourceId": "td_spring26",
+        "sheetId": "7ygb35",
+        "sheetName": "2026猎聘秋招速推",
+        "physicalRows": 9389,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 9389,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "9a00e4691cc7b9c3c5d550c5f2b931e0d65d343b3c8933fd57f0211f336bb84c"
+      },
+      {
+        "sourceId": "td4",
+        "sheetId": "ev4trx",
+        "sheetName": "内推码合集",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      },
+      {
+        "sourceId": "td27_delivery",
+        "sheetId": "kh2o4d",
+        "sheetName": "2027校招正式版",
+        "physicalRows": 201,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 201,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "84a613eab60074c92d7378fd658c970c67ddcd9d1b058bb71b0e562611dc7abe"
+      },
+      {
+        "sourceId": "td27_delivery",
+        "sheetId": "BB08J2",
+        "sheetName": "2027校招体验版",
+        "physicalRows": 3787,
+        "structuredJobs": 0,
+        "structuredCompanyLeads": 3603,
+        "parsedCompanyLeadRows": 3605,
+        "duplicateCompanyLeadRows": 2,
+        "invalidNonEmptyRows": 0,
+        "classification": "COMPANY_LEVEL_LEADS",
+        "publishEligible": false,
+        "companyLeadEligible": true,
+        "absenceEligible": false,
+        "evidence": "header row 6 contains company-level recruitment fields but no job-title field; parsed with parse_company_leads and stable lead_key",
+        "sha256Verified": true,
+        "fileRows": 3787,
+        "nonEmptyFileRows": 3608,
+        "fileSha256": "62d1c13814988fa763fd4c362e8c25dc07e94d03b42c8c38c3dfa10425bc0847"
+      },
+      {
+        "sourceId": "td27_delivery",
+        "sheetId": "5zaxmq",
+        "sheetName": "2027实习正式版",
+        "physicalRows": 199,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 199,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "6fbae7f2b121a140a6807bf55557646a16d6517b92f85c15afa1370511a49797"
+      },
+      {
+        "sourceId": "td27_delivery",
+        "sheetId": "6dipzo",
+        "sheetName": "免费笔面试资料",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      },
+      {
+        "sourceId": "td_niuma_delivery",
+        "sheetId": "o7lb4u",
+        "sheetName": "✅筛选岗位方法",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      },
+      {
+        "sourceId": "td_niuma_delivery",
+        "sheetId": "BB08J2",
+        "sheetName": "总表",
+        "physicalRows": 1256,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 1256,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "f9247ee17e6f525454329308ced8f3264f04954909d94f79d00eae7f714f52e8"
+      },
+      {
+        "sourceId": "td_niuma_delivery",
+        "sheetId": "8izlxh",
+        "sheetName": "外企（周更）",
+        "physicalRows": 248,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 248,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "360a454e42939c2cda9fc9779b4cc86dd44bb8c010fd55ad835aa0b243a8205b"
+      },
+      {
+        "sourceId": "td_niuma_delivery",
+        "sheetId": "rg50mb",
+        "sheetName": "往届生（周更）",
+        "physicalRows": 673,
+        "structuredJobs": 0,
+        "classification": "DATA_FILE_DAMAGED",
+        "errorCode": "CAPTURE_PAYLOAD_EMPTY",
+        "quarantine": true,
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "job-bearing TSV has physical rows but all cells are empty; capture is unusable and cannot prove upstream absence",
+        "sha256Verified": true,
+        "fileRows": 673,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "75e0a549c6f234e3718a82d220d38135ed35041aafa967f5ee87dbd58574ada9"
+      },
+      {
+        "sourceId": "td_niuma_delivery",
+        "sheetId": "ffm7do",
+        "sheetName": "笔面试资料",
+        "physicalRows": 200,
+        "structuredJobs": 0,
+        "classification": "GUIDANCE_NON_JOB",
+        "publishEligible": false,
+        "absenceEligible": false,
+        "evidence": "sheet purpose is instructions, guidance, referral codes, or interview resources",
+        "sha256Verified": true,
+        "fileRows": 200,
+        "nonEmptyFileRows": 0,
+        "fileSha256": "e80aa52961e3c15129f02f38dcca41394223ed771ccad05e419207b1e55eb3d1"
+      }
+    ]
+  },
+  "monitoringValidation": {
+    "status": "PASS",
+    "database": {
+      "configuredHost": "127.0.0.1",
+      "serverHost": "127.0.0.1/32",
+      "port": 55441,
+      "database": "jobradar_phase1_release_data_test"
+    },
+    "migration": {
+      "appliedNow": [],
+      "latest": {
+        "version": "0021",
+        "name": "source_monitoring_integrity",
+        "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 23:03:30.515049+08",
+        "destructive": false
+      }
+    },
+    "checks": {
+      "idempotentRetry": true,
+      "rowReorderStable": true,
+      "newSheetDiscovered": true,
+      "partialPreservesServing": true,
+      "failurePreservesLkg": true,
+      "authAlert": true,
+      "schemaQuarantined": true,
+      "monitorForeignKeyOrphans": true,
+      "snapshotBusinessKeyDuplicates": true,
+      "servingBusinessKeyDuplicates": true,
+      "jobSourceOrphans": true,
+      "fs24LkgPreserved": true,
+      "wpsRestrictedPreserved": true
+    },
+    "restrictedSources": {
+      "fs24Before": 3304,
+      "fs24After": 3304,
+      "wpsBefore": 2,
+      "wpsAfter": 2
+    }
+  },
   "tableCounts": {
     "jobs": 34945,
+    "job_openings": 16662,
     "job_source_records": 34278,
     "job_source_occurrences": 36724,
     "raw_job_source_record": 37503,
@@ -13,17 +710,22 @@
     "fusion_canonical_jobs": 14166,
     "employer_entities": 9771,
     "company_public_summaries": 9621,
-    "company_public_tier_audit": 16374,
+    "company_public_tier_audit": 18713,
     "company_public_profile_evidence": 0,
     "company_field_evidence": 8024,
+    "source_company_leads": 6306,
+    "source_discovery_candidates": 17047,
+    "company_source_assets": 15008,
     "source_import_batches": 26,
-    "source_documents": 0,
-    "source_sheets": 0,
-    "source_monitor_runs": 0,
-    "source_sheet_runs": 0,
-    "source_sheet_snapshots": 0,
-    "source_sheet_snapshot_records": 0,
-    "source_monitor_alerts": 0
+    "source_documents": 3,
+    "source_sheets": 6,
+    "source_monitor_runs": 21,
+    "source_sheet_runs": 30,
+    "source_sheet_snapshots": 30,
+    "source_sheet_snapshot_records": 36,
+    "source_monitor_alerts": 12,
+    "source_monitor_idempotency": 12,
+    "source_monitor_stage_events": 116
   },
   "deadlineStatus": [
     {
@@ -379,14 +1081,14 @@
     {
       "source_id": "td27_delivery",
       "state": "live_ok",
-      "capability": "public_browser",
+      "capability": "phase1_test_validated_export",
       "consecutive_failures": 0,
       "job_count": 0,
-      "last_success_at": "2026-07-25T01:10:46+08:00",
-      "last_attempt_at": "2026-07-25T01:10:46+08:00",
-      "last_successful_snapshot_at": "2026-07-25T01:10:46+08:00",
-      "snapshot_tag": "public_browser_20260725T011046",
-      "updated_at": "2026-07-25T01:10:46+08:00"
+      "last_success_at": "2026-07-29T20:52:33+08:00",
+      "last_attempt_at": "2026-07-29T20:52:33+08:00",
+      "last_successful_snapshot_at": "2026-07-29T20:52:33+08:00",
+      "snapshot_tag": "phase1_test_validated_ex_20260729T205231",
+      "updated_at": "2026-07-29T20:52:33+08:00"
     },
     {
       "source_id": "td4",
@@ -498,6 +1200,34 @@
     }
   ],
   "hybrid": {
+    "catalog": {
+      "visibleRows": 16935,
+      "legacyVisibleRows": 18356,
+      "activeVisibleRows": 16815,
+      "recruitmentRecords": 34945,
+      "directJobs": 3431,
+      "splitJobs": 13398,
+      "pendingSplitRows": 106,
+      "verifiedSplitJobs": 792,
+      "structuredSplitJobs": 12606,
+      "confirmedDuplicateReduction": 1421,
+      "unpublishedRows": 27984,
+      "sourceRecords": 34278,
+      "sourceOccurrences": 36724,
+      "countDefinition": "全部可见招聘目标=直接单岗位+已拆分单岗位+有明确岗位范围的待细分招聘信息；真正上游未公开记录仅保留在治理层"
+    },
+    "comparison": {
+      "legacyTotal": 18356,
+      "hybridTotal": 16935,
+      "canonicalOverlayCount": 6238,
+      "legacyPassthroughCount": 10697,
+      "confirmedDuplicateReduction": 1421,
+      "possibleDuplicateCount": 2751,
+      "incompleteCount": 12916,
+      "unknownEligibilityCount": 1366,
+      "closedCount": 1303,
+      "coverageRate": 100.0
+    },
     "confirmedProductionJobs": 6238,
     "possibleMatches": 2751,
     "incomplete": 12916,
@@ -507,8 +1237,23 @@
   "integrity": {
     "jobSourceOrphans": 0,
     "fusionSourceOrphans": 0,
-    "sourceRecordKeyDuplicateGroups": 0
+    "monitorRunOrphans": 0,
+    "monitorSnapshotOrphans": 0,
+    "monitorIdempotencyOrphans": 0,
+    "monitorStageEventOrphans": 0,
+    "sourceRecordKeyDuplicateGroups": 0,
+    "activeOccurrenceDuplicateGroups": 0,
+    "companyLeadKeyDuplicateGroups": 0,
+    "snapshotBusinessKeyDuplicateGroups": 0,
+    "rowIndexBasedStableKeys": 0
   },
+  "companyLeads": [
+    {
+      "source_id": "td27_delivery",
+      "records": 6306,
+      "active_records": 3603
+    }
+  ],
   "restrictedSourceProtection": [
     {
       "source_id": "fs24",
@@ -535,116 +1280,179 @@
       "stored_records": 0
     }
   ],
-  "migrations": [
-    {
-      "version": "0001",
-      "name": "initial_jobradar_schema",
-      "checksum": "70764596abca97a6065436e80901ba6c387f3781206a3491f4368d58b055b25a",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
+  "migrations": {
+    "allApplied": true,
+    "latest": {
+      "version": "0021",
+      "name": "source_monitoring_integrity",
+      "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
+      "state": "APPLIED",
+      "applied_at": "2026-07-29 23:03:30.515049+08",
+      "destructive": false
     },
-    {
-      "version": "0002",
-      "name": "runtime_sql_compatibility",
-      "checksum": "26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0003",
-      "name": "sqlite_snapshot_import_ledger",
-      "checksum": "3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0004",
-      "name": "long_text_unique_key_compatibility",
-      "checksum": "ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0005",
-      "name": "position_classifier_python_parity",
-      "checksum": "30761ea8bbd82e8d66f74749dc8b2b09ddd14773b466e7e4dd16ae35b37927cd",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0006",
-      "name": "source_record_current_identity",
-      "checksum": "557ac56ab816e6e6b1dd17ca2134f1ed4642cd120c29f6b597ae2a978e698d52",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0007",
-      "name": "company_key_unicode_parity",
-      "checksum": "d8f05f86936c3431736a1aaa29f7f90df80d36e843ca23b70b53503f2d847f69",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0009",
-      "name": "position_classification_cache",
-      "checksum": "2a69505232901076e3fc7b801908e8926cc37199537c7bcb906de3c04dffa33c",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0010",
-      "name": "company_public_quality",
-      "checksum": "6ab2bf6fdec94be529186585aebb051788ffa33004c1672597e4bc8db96c2121",
-      "applied_at": "2026-07-27 07:52:26.613491+08"
-    },
-    {
-      "version": "0011",
-      "name": "beta_readiness_contract",
-      "checksum": "c8b06e6e5c532933fdb6eefc7c7cdaa52f22115c153813c0cf2f670c49d8a123",
-      "applied_at": "2026-07-27 23:43:54.96126+08"
-    },
-    {
-      "version": "0012",
-      "name": "graduate_eligibility_v2",
-      "checksum": "4451644296345e3a77468a7abf02258c29a18f1db98e5870c96541ad972afeef",
-      "applied_at": "2026-07-27 23:43:54.96126+08"
-    },
-    {
-      "version": "0013",
-      "name": "profile_productization",
-      "checksum": "965781942ae138cdc7098d9bee1073c94779e90d76de3ed74334c619ea07ebe9",
-      "applied_at": "2026-07-28 18:16:15.265959+08"
-    },
-    {
-      "version": "0014",
-      "name": "recommendation_workflow",
-      "checksum": "e02cf2d028c136dd3120e0475ce0b702791b5835f189dc07e1b9a1702d2defdc",
-      "applied_at": "2026-07-28 18:16:15.265959+08"
-    },
-    {
-      "version": "0015",
-      "name": "company_public_summaries",
-      "checksum": "35ce05256f4e12f31b1eb2d4e60f4f44e7bc79861f0fb76c2e514b21d6d32fc0",
-      "applied_at": "2026-07-28 18:16:15.265959+08"
-    },
-    {
-      "version": "0016",
-      "name": "recommendation_personality_phase1",
-      "checksum": "ffb393f5070163df6c9813555bc3b95eb5e75eaa5bb7dba3291881f23ee5d0c9",
-      "applied_at": "2026-07-29 01:21:43.735612+08"
-    },
-    {
-      "version": "0017",
-      "name": "company_public_tiers",
-      "checksum": "5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b",
-      "applied_at": "2026-07-29 16:11:16.109411+08"
-    },
-    {
-      "version": "0018",
-      "name": "source_monitoring_pipeline",
-      "checksum": "d2bf4312d0ef7f0aedf70e3818a7bfd6846ee61a47178d0af103fbdf479bf630",
-      "applied_at": "2026-07-29 16:45:17.93045+08"
-    },
-    {
-      "version": "0019",
-      "name": "company_profile_evidence",
-      "checksum": "53bc420272e243f62d25594ce0e34d005df748deb60abce9d527e6fa5a8d0e6f",
-      "applied_at": "2026-07-29 17:17:49.894656+08"
-    }
-  ],
+    "runnerStatus": [
+      {
+        "version": "0001",
+        "name": "initial_jobradar_schema",
+        "checksum": "70764596abca97a6065436e80901ba6c387f3781206a3491f4368d58b055b25a",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0002",
+        "name": "runtime_sql_compatibility",
+        "checksum": "26578a28fbb261c38ffc683e1c64f8e10ff8690273c8e4a7dd1c7acec120120f",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0003",
+        "name": "sqlite_snapshot_import_ledger",
+        "checksum": "3da7b1b88e81e2b630fe53149410d8475186acbe866fe87f558570a1c016027a",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0004",
+        "name": "long_text_unique_key_compatibility",
+        "checksum": "ddd24e2a0cd61fb0104c0d30ae317b55b4e5a5379f50abdcfd676c00f8d2428d",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0005",
+        "name": "position_classifier_python_parity",
+        "checksum": "30761ea8bbd82e8d66f74749dc8b2b09ddd14773b466e7e4dd16ae35b37927cd",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0006",
+        "name": "source_record_current_identity",
+        "checksum": "557ac56ab816e6e6b1dd17ca2134f1ed4642cd120c29f6b597ae2a978e698d52",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0007",
+        "name": "company_key_unicode_parity",
+        "checksum": "d8f05f86936c3431736a1aaa29f7f90df80d36e843ca23b70b53503f2d847f69",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0009",
+        "name": "position_classification_cache",
+        "checksum": "2a69505232901076e3fc7b801908e8926cc37199537c7bcb906de3c04dffa33c",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0010",
+        "name": "company_public_quality",
+        "checksum": "6ab2bf6fdec94be529186585aebb051788ffa33004c1672597e4bc8db96c2121",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 07:52:26.613491+08",
+        "destructive": false
+      },
+      {
+        "version": "0011",
+        "name": "beta_readiness_contract",
+        "checksum": "c8b06e6e5c532933fdb6eefc7c7cdaa52f22115c153813c0cf2f670c49d8a123",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 23:43:54.96126+08",
+        "destructive": false
+      },
+      {
+        "version": "0012",
+        "name": "graduate_eligibility_v2",
+        "checksum": "4451644296345e3a77468a7abf02258c29a18f1db98e5870c96541ad972afeef",
+        "state": "APPLIED",
+        "applied_at": "2026-07-27 23:43:54.96126+08",
+        "destructive": false
+      },
+      {
+        "version": "0013",
+        "name": "profile_productization",
+        "checksum": "965781942ae138cdc7098d9bee1073c94779e90d76de3ed74334c619ea07ebe9",
+        "state": "APPLIED",
+        "applied_at": "2026-07-28 18:16:15.265959+08",
+        "destructive": false
+      },
+      {
+        "version": "0014",
+        "name": "recommendation_workflow",
+        "checksum": "e02cf2d028c136dd3120e0475ce0b702791b5835f189dc07e1b9a1702d2defdc",
+        "state": "APPLIED",
+        "applied_at": "2026-07-28 18:16:15.265959+08",
+        "destructive": false
+      },
+      {
+        "version": "0015",
+        "name": "company_public_summaries",
+        "checksum": "35ce05256f4e12f31b1eb2d4e60f4f44e7bc79861f0fb76c2e514b21d6d32fc0",
+        "state": "APPLIED",
+        "applied_at": "2026-07-28 18:16:15.265959+08",
+        "destructive": false
+      },
+      {
+        "version": "0016",
+        "name": "recommendation_personality_phase1",
+        "checksum": "ffb393f5070163df6c9813555bc3b95eb5e75eaa5bb7dba3291881f23ee5d0c9",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 01:21:43.735612+08",
+        "destructive": false
+      },
+      {
+        "version": "0017",
+        "name": "company_public_tiers",
+        "checksum": "5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 16:11:16.109411+08",
+        "destructive": false
+      },
+      {
+        "version": "0018",
+        "name": "source_monitoring_pipeline",
+        "checksum": "d2bf4312d0ef7f0aedf70e3818a7bfd6846ee61a47178d0af103fbdf479bf630",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 16:45:17.93045+08",
+        "destructive": false
+      },
+      {
+        "version": "0019",
+        "name": "company_profile_evidence",
+        "checksum": "53bc420272e243f62d25594ce0e34d005df748deb60abce9d527e6fa5a8d0e6f",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 17:17:49.894656+08",
+        "destructive": false
+      },
+      {
+        "version": "0020",
+        "name": "foreign_enterprise_vip_access",
+        "checksum": "d25d326cd171ad7b8733af0dcd0dca644fd351cb2a8f1725df759892120f5814",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 20:52:24.521106+08",
+        "destructive": false
+      },
+      {
+        "version": "0021",
+        "name": "source_monitoring_integrity",
+        "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
+        "state": "APPLIED",
+        "applied_at": "2026-07-29 23:03:30.515049+08",
+        "destructive": false
+      }
+    ]
+  },
   "companyRankingSample": [
     {
       "canonical_name": "Appian",
@@ -946,5 +1754,18 @@
       "profile_completeness_score": "60",
       "source_reliability_score": "80"
     }
-  ]
+  ],
+  "releaseReadiness": {
+    "ready": false,
+    "remainingP0": [
+      "recapture eight Tencent job-bearing Sheets whose payload files contain only empty cells",
+      "rerun xiaolin through the fixed pre-write baseline path and clear the stale false quarantine with evidence",
+      "install the Mac LaunchAgent after a mode-600 keystore is available and attach two signed no-change receipts",
+      "verify live provider authorization and dynamic Sheet discovery with production credentials"
+    ],
+    "remainingP1": [
+      "confirm source-aware years for 315 month/day-only deadlines retained as UNKNOWN",
+      "complete verified company location evidence"
+    ]
+  }
 }

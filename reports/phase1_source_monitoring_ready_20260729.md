@@ -1,6 +1,6 @@
 # Phase 1 source monitoring readiness
 
-Status: `PHASE1_SOURCE_MONITORING_READY`
+Status: `PHASE1_SOURCE_MONITORING_CODE_READY_WITH_P0_BLOCKERS`
 
 Monitoring is implemented as:
 
@@ -30,9 +30,14 @@ provider Sheet. `row_index`/row coordinate is retained only as audit metadata
 and is never part of a long-term key.
 
 Migration `0018 source_monitoring_pipeline` is additive, non-destructive, and
-applied after `0017`; historical migration files and checksum ledger entries
-were not edited. Checksum:
+applied after `0017`; `0021 source_monitoring_integrity` adds the idempotency
+authority, append-only stage events, and missing monitoring foreign keys. The
+complete runner chain through `0021` is `APPLIED`.
+Historical migration files and checksum ledger entries were not edited. The
+`0018` checksum is:
 `d2bf4312d0ef7f0aedf70e3818a7bfd6846ee61a47178d0af103fbdf479bf630`.
+The `0021` checksum is:
+`200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf`.
 
 ## Runtime entry points
 
@@ -64,7 +69,8 @@ were not edited. Checksum:
 
 Validated on `jobradar_phase1_release_data_test` at `127.0.0.1:55441` only:
 
-- Migration applied with `appliedNow=[]` on the rerun and latest `0018/APPLIED`.
+- Migration rerun applied nothing (`appliedNow=[]`); the runner reports every
+  migration through `0021/APPLIED`, including `0018/APPLIED`.
 - Idempotent retry: pass.
 - Row reorder stable key/diff: pass (`0/0/0`).
 - New Sheet automatic discovery: pass.
@@ -76,22 +82,47 @@ Validated on `jobradar_phase1_release_data_test` at `127.0.0.1:55441` only:
 - Job-source foreign-key orphans: `0`.
 - fs24 LKG before/after: `3,304/3,304`.
 - WPS restricted records before/after: `2/2`.
+- Full `tests/test_accept.py` HTTP acceptance passed, including same-snapshot
+  `new=0/changed=0`, LKG retention, account switching/logout, and A/B user data
+  isolation. The SQLite finalize writer is committed before derived refreshes,
+  preventing the prior `database is locked` failure.
+- Foreign-enterprise VIP HTTP authorization and unique public opportunity view
+  regression suites passed.
 
 Machine-readable evidence is in
 `reports/phase1_source_monitoring_validation_20260729.json`.
 
 ## Scheduling and restricted sources
 
-`deploy/systemd/job-radar-beta-collect.service` invokes
-`monitor-document-sources` every six hours through the existing timer. ATS and
-NCSS jobs retain their separate public monitors. A failed or unavailable
-provider is logged and quarantined; it is not bulk-deactivated.
+`deploy/systemd/job-radar-beta-collect.service` runs on the cloud application
+host that owns the `job-radar-beta-app` Docker container. The repository does
+not encode that host's DNS name, so a concrete hostname cannot be inferred from
+this checkout. Its complete command is
+`/usr/bin/docker exec -e JOBRADAR_RUNTIME_ROLE=cloud_receiver job-radar-beta-app python job_radar.py sync-cron`.
+The unit requires `docker.service`; the container supplies the application
+database configuration and staged `/api/sync/upload` queue. Login-based
+Tencent, WPS and Feishu capture runs only in the user's Mac `client_sync`
+LaunchAgent. The cloud side accepts signed uploads, validates and stages them,
+then atomically publishes and recomputes derived data. It does not hold provider
+login cookies.
 
 Still restricted or requiring operator action:
 
 - WPS sheets remain manual/authorized-upload sources; their LKG is retained.
-- `xiaolin` remains quarantined until its partial fresh capture is resolved.
+- `xiaolin` was fully captured (`11,490 + 2,837` job-table rows; 13,904
+  structured rows). Its stored quarantine is a historical post-write-baseline
+  false positive, not a partial capture. The code now freezes the volume
+  baseline before inserting this run; no absence or deactivation occurred.
 - `fs27_early` is configured history but not in the current ten-workbook fresh
   manifest; it is not represented as refreshed.
 - External provider browser sessions, authorization expiry, and live Sheet
   enumeration were not exercised against production credentials in this test.
+- The formal Mac LaunchAgent is not installed because the required local
+  mode-600 keystore is absent. Consequently, two signed no-change production
+  runs have not yet been evidenced.
+- Eight Tencent job-bearing Sheet payloads contain only empty cells and remain
+  quarantined pending a new local capture. They are not successful snapshots.
+- The 315 missing-year deadlines passed guarded row-by-row validation: all
+  remain `UNKNOWN`, the public CTE does not exclude `UNKNOWN`, and no row was
+  hidden by the status parser. Source-aware year confirmation is now P1; one
+  governance-only record also lacks an application URL and remains queued.

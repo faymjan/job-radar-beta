@@ -882,7 +882,7 @@
       "openingStatusImpact": "removed_from_exact_open_only",
       "publicVisibilityImpact": "remain_public_visible",
       "deadlineImpact": "do_not_infer_year_or_expiry",
-      "applicationImpact": "apply_link_remains_available",
+      "applicationImpact": "apply_link_missing_requires_manual_source_confirmation",
       "conservativeAction": "retain_visible_and_queue_confirmation",
       "invalidCalendarDay": null
     },

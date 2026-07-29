@@ -270,10 +270,14 @@ CREATE TABLE IF NOT EXISTS source_sheets (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE(document_key,provider_sheet_id),
-  FOREIGN KEY(document_key) REFERENCES source_documents(document_key)
+  FOREIGN KEY(document_key) REFERENCES source_documents(document_key),
+  FOREIGN KEY(last_lkg_snapshot_id) REFERENCES source_sheet_snapshots(snapshot_id)
 );
 CREATE INDEX IF NOT EXISTS idx_source_sheets_document
   ON source_sheets(document_key,enabled,health_state);
+CREATE INDEX IF NOT EXISTS idx_source_sheets_last_lkg_snapshot
+  ON source_sheets(last_lkg_snapshot_id)
+  WHERE last_lkg_snapshot_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS source_monitor_runs (
   run_id TEXT PRIMARY KEY,
@@ -292,12 +296,16 @@ CREATE TABLE IF NOT EXISTS source_monitor_runs (
   summary_json TEXT NOT NULL DEFAULT '{}',
   error_code TEXT,
   started_at TEXT NOT NULL,
-  completed_at TEXT
+  completed_at TEXT,
+  FOREIGN KEY(duplicate_of_run_id) REFERENCES source_monitor_runs(run_id)
 );
 CREATE INDEX IF NOT EXISTS idx_source_monitor_runs_started
   ON source_monitor_runs(started_at DESC,run_id);
 CREATE INDEX IF NOT EXISTS idx_source_monitor_runs_idempotency
   ON source_monitor_runs(idempotency_key,status);
+CREATE INDEX IF NOT EXISTS idx_source_monitor_runs_duplicate_of
+  ON source_monitor_runs(duplicate_of_run_id)
+  WHERE duplicate_of_run_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS source_sheet_runs (
   sheet_run_id TEXT PRIMARY KEY,
@@ -323,10 +331,14 @@ CREATE TABLE IF NOT EXISTS source_sheet_runs (
   completed_at TEXT,
   UNIQUE(run_id,sheet_key),
   FOREIGN KEY(run_id) REFERENCES source_monitor_runs(run_id),
-  FOREIGN KEY(sheet_key) REFERENCES source_sheets(sheet_key)
+  FOREIGN KEY(sheet_key) REFERENCES source_sheets(sheet_key),
+  FOREIGN KEY(snapshot_id) REFERENCES source_sheet_snapshots(snapshot_id)
 );
 CREATE INDEX IF NOT EXISTS idx_source_sheet_runs_sheet
   ON source_sheet_runs(sheet_key,started_at);
+CREATE INDEX IF NOT EXISTS idx_source_sheet_runs_snapshot
+  ON source_sheet_runs(snapshot_id)
+  WHERE snapshot_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS source_sheet_snapshots (
   snapshot_id TEXT PRIMARY KEY,
@@ -382,6 +394,58 @@ CREATE TABLE IF NOT EXISTS source_monitor_alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_source_monitor_alerts_open
   ON source_monitor_alerts(state,severity,created_at);
+
+-- 唯一 key 的抢占记录是并发幂等权威；延迟外键允许同一事务先抢占再建 run。
+CREATE TABLE IF NOT EXISTS source_monitor_idempotency (
+  idempotency_key TEXT PRIMARY KEY,
+  authority_run_id TEXT NOT NULL UNIQUE,
+  state TEXT NOT NULL DEFAULT 'CLAIMED',
+  request_hash TEXT NOT NULL DEFAULT '',
+  claimed_at TEXT NOT NULL,
+  completed_at TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  FOREIGN KEY(authority_run_id) REFERENCES source_monitor_runs(run_id)
+    DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX IF NOT EXISTS idx_source_monitor_idempotency_state
+  ON source_monitor_idempotency(state,claimed_at);
+
+-- DISCOVER -> FETCH -> VALIDATE -> DIFF -> QUARANTINE -> RECONCILE -> PUBLISH
+-- 的不可变阶段事件；运行汇总表仍可更新，阶段历史只能追加。
+CREATE TABLE IF NOT EXISTS source_monitor_stage_events (
+  event_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  sheet_run_id TEXT,
+  sheet_key TEXT,
+  event_ordinal INTEGER NOT NULL,
+  stage TEXT NOT NULL,
+  event_kind TEXT NOT NULL,
+  stage_status TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  occurred_at TEXT NOT NULL,
+  UNIQUE(run_id,event_ordinal),
+  FOREIGN KEY(run_id) REFERENCES source_monitor_runs(run_id),
+  FOREIGN KEY(sheet_run_id) REFERENCES source_sheet_runs(sheet_run_id),
+  FOREIGN KEY(sheet_key) REFERENCES source_sheets(sheet_key)
+);
+CREATE INDEX IF NOT EXISTS idx_source_monitor_stage_events_run
+  ON source_monitor_stage_events(run_id,occurred_at,event_ordinal);
+CREATE INDEX IF NOT EXISTS idx_source_monitor_stage_events_sheet_run
+  ON source_monitor_stage_events(sheet_run_id,occurred_at)
+  WHERE sheet_run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_source_monitor_stage_events_sheet
+  ON source_monitor_stage_events(sheet_key,occurred_at)
+  WHERE sheet_key IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS source_monitor_stage_events_no_update
+BEFORE UPDATE ON source_monitor_stage_events
+BEGIN
+  SELECT RAISE(ABORT,'source_monitor_stage_events is append-only');
+END;
+CREATE TRIGGER IF NOT EXISTS source_monitor_stage_events_no_delete
+BEFORE DELETE ON source_monitor_stage_events
+BEGIN
+  SELECT RAISE(ABORT,'source_monitor_stage_events is append-only');
+END;
 -- 表格每次导入的 append-only 批次账本；历史数据补录不会改动岗位实体。
 CREATE TABLE IF NOT EXISTS source_import_batches (
   import_batch_id TEXT PRIMARY KEY,

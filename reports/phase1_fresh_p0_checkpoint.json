@@ -7,11 +7,11 @@
   "migrations": {
     "appliedNow": [],
     "latest": {
-      "version": "0017",
-      "name": "company_public_tiers",
-      "checksum": "5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b",
+      "version": "0021",
+      "name": "source_monitoring_integrity",
+      "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
       "state": "APPLIED",
-      "applied_at": "2026-07-29 16:11:16.109411+08",
+      "applied_at": "2026-07-29 23:03:30.515049+08",
       "destructive": false
     },
     "allApplied": true
@@ -174,8 +174,8 @@
       "co_c11cc6626ce41a7f9d",
       "co_5756842d07c20e7783",
       "co_f532e0c23666201398",
-      "co_581d0b19d2defc2ca3",
       "co_1166a4d08ef4ba245c",
+      "co_581d0b19d2defc2ca3",
       "co_262079a2b34d927f21",
       "co_e2e053e9a93202b2cb",
       "co_237eb5f10de06e49a7",

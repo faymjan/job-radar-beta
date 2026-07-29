@@ -9,11 +9,11 @@
   "migration": {
     "appliedNow": [],
     "latest": {
-      "version": "0019",
-      "name": "company_profile_evidence",
-      "checksum": "53bc420272e243f62d25594ce0e34d005df748deb60abce9d527e6fa5a8d0e6f",
+      "version": "0021",
+      "name": "source_monitoring_integrity",
+      "checksum": "200a2b1136198bc5a27667ff51b172b4ce9a32fae934d43b6490779670ad1eaf",
       "state": "APPLIED",
-      "applied_at": "2026-07-29 17:17:49.894656+08",
+      "applied_at": "2026-07-29 23:03:30.515049+08",
       "destructive": false
     }
   },
@@ -34,7 +34,7 @@
   },
   "runs": {
     "initial": {
-      "runId": "smr_601a4489f9b24772abd70456e03ae42d",
+      "runId": "smr_3924b43566074cdd8719d46624ba628f",
       "status": "COMPLETED",
       "pipeline": [
         "DISCOVER",
@@ -58,13 +58,13 @@
       ]
     },
     "retry": {
-      "runId": "smr_fd32f9c8258743e98ce116262a06a49a",
+      "runId": "smr_de82a853c3c04abfb4d6db41b4d57db4",
       "status": "IDEMPOTENT_NOOP",
-      "duplicateOfRunId": "smr_601a4489f9b24772abd70456e03ae42d",
+      "duplicateOfRunId": "smr_3924b43566074cdd8719d46624ba628f",
       "publishedSheets": 0
     },
     "reordered": {
-      "runId": "smr_37128844d1cd4df9b4963ae4384a6d21",
+      "runId": "smr_085d6d8942dd4e6bacb11075d22a7b09",
       "status": "COMPLETED",
       "pipeline": [
         "DISCOVER",
@@ -88,7 +88,7 @@
       ]
     },
     "expanded": {
-      "runId": "smr_254b6a81bc184bae8ddc5475e0115c2f",
+      "runId": "smr_b4c7f09969874162bcef5fa173298c49",
       "status": "COMPLETED",
       "pipeline": [
         "DISCOVER",
@@ -112,7 +112,7 @@
       ]
     },
     "partial": {
-      "runId": "smr_4fa92005cfc74d86921760a3ae0ecb40",
+      "runId": "smr_112b4a3fc1194702ae6540f67b06cd6a",
       "status": "DEGRADED",
       "pipeline": [
         "DISCOVER",
@@ -136,7 +136,7 @@
       ]
     },
     "authorizationLost": {
-      "runId": "smr_3bf2603634ee46209ced9fb4d463f71d",
+      "runId": "smr_7325e626aed043bc8631d4a24092fb37",
       "status": "DEGRADED",
       "pipeline": [
         "DISCOVER",
@@ -155,7 +155,7 @@
       "publishResults": []
     },
     "schemaDrift": {
-      "runId": "smr_a7aaf6071b5d4288b7fed578dc09c081",
+      "runId": "smr_eb67a7e873be4cd7afe39289dad24b41",
       "status": "DEGRADED",
       "pipeline": [
         "DISCOVER",

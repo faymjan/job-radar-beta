@@ -3,17 +3,19 @@
   "tableId": "2027届校招/实习-小林",
   "currentSnapshotId": "xiaolin:phase1_fresh_batch_20260729T045517606685",
   "idempotentRetrySnapshotId": "xiaolin:phase1_fresh_batch_idemp_20260729T050145990212",
-  "currentFetchedCount": 13904,
+  "currentFetchedCount": 14327,
   "currentStructuredCount": 13904,
-  "lkgCount": 21466,
+  "preWriteActiveOccurrenceCount": 10352,
+  "postWriteUnionOccurrenceCount": 21466,
   "priorCompleteCapture": {
     "detailRows": 11490,
     "auxiliaryRows": 2837,
     "combinedRows": 14327
   },
-  "failureKind": "REAL_SOURCE_DROP_QUARANTINED",
+  "capturePartial": false,
+  "failureKind": "POST_WRITE_BASELINE_FALSE_QUARANTINE",
   "simulatedFailure": false,
   "lkgProtected": true,
-  "servingImpact": "current batch not published as absence; prior LKG remains serving",
-  "evidence": "source_status.detail=岗位数骤降 13904/21466; 已隔离, 未当作消失"
+  "servingImpact": "no absence or deactivation was published; the stale quarantine status must be recomputed through the fixed pre-write baseline path",
+  "evidence": "both job tables are FRESH_FULL_COPY; 21,466 is the post-write union of 10,352 prior active occurrences and 11,114 newly active identities, not the previous LKG"
 }

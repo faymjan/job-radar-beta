@@ -1,0 +1,82 @@
+{
+  "status": "PERSISTED_THROUGH_APPLICATION_PIPELINE",
+  "database": {
+    "database": "jobradar_phase1_release_data_test",
+    "port": 55441
+  },
+  "sourceId": "td27_delivery",
+  "input": {
+    "path": "/private/tmp/td27_company_leads_p0.tsv",
+    "sha256": "4bdb2d03d02d53cd72ed42cfcb57e68cca61a2bccb35cc279af8438374576724",
+    "stableLeadCount": 3603
+  },
+  "migrationsAppliedNow": [
+    "0020"
+  ],
+  "latestMigration": {
+    "version": "0020",
+    "name": "foreign_enterprise_vip_access",
+    "checksum": "d25d326cd171ad7b8733af0dcd0dca644fd351cb2a8f1725df759892120f5814",
+    "state": "APPLIED",
+    "applied_at": "2026-07-29 20:52:24.521106+08",
+    "destructive": false
+  },
+  "before": {
+    "jobs": 34945,
+    "canonicalJobs": 14166,
+    "canonicalLinks": 26462,
+    "activeCompanyLeads": 2703
+  },
+  "runs": [
+    {
+      "run": 1,
+      "sourceId": "td27_delivery",
+      "rows": 3603,
+      "new": 3603,
+      "changed": 0,
+      "deactivationSuppressed": false,
+      "state": "live_ok",
+      "snapshotTag": "phase1_test_validated_ex_20260729T205224",
+      "kind": "company_leads",
+      "openings": null,
+      "sourceAssets": {
+        "total": 15008,
+        "current_assets": 14865,
+        "verified": 16,
+        "ats_candidates": 13,
+        "link_candidates": 10574,
+        "document_only": 4405,
+        "historical_preserved": 0
+      }
+    },
+    {
+      "run": 2,
+      "sourceId": "td27_delivery",
+      "rows": 3603,
+      "new": 0,
+      "changed": 0,
+      "deactivationSuppressed": false,
+      "state": "live_ok",
+      "snapshotTag": "phase1_test_validated_ex_20260729T205231",
+      "kind": "company_leads",
+      "openings": null,
+      "sourceAssets": {
+        "total": 15008,
+        "current_assets": 14865,
+        "verified": 16,
+        "ats_candidates": 13,
+        "link_candidates": 10574,
+        "document_only": 4405,
+        "historical_preserved": 0
+      }
+    }
+  ],
+  "after": {
+    "jobs": 34945,
+    "canonicalJobs": 14166,
+    "canonicalLinks": 26462,
+    "activeCompanyLeads": 3603
+  },
+  "idempotent": true,
+  "atomicJobImpact": 0
+}

@@ -85,25 +85,6 @@ def scalar(connection, sql, params=()):
     return connection.execute(sql, params).fetchone()[0]
 
 
-def cleanup(connection, run_ids, document_key_value):
-    placeholders = ",".join("?" for _ in run_ids)
-    connection.execute(
-        f"DELETE FROM source_monitor_alerts WHERE run_id IN ({placeholders})", run_ids)
-    connection.execute(
-        f"DELETE FROM source_sheet_snapshot_records WHERE snapshot_id IN ("
-        f"SELECT snapshot_id FROM source_sheet_snapshots WHERE run_id IN ({placeholders}))",
-        run_ids)
-    connection.execute(
-        f"DELETE FROM source_sheet_runs WHERE run_id IN ({placeholders})", run_ids)
-    connection.execute(
-        f"DELETE FROM source_sheet_snapshots WHERE run_id IN ({placeholders})", run_ids)
-    connection.execute(
-        f"DELETE FROM source_monitor_runs WHERE run_id IN ({placeholders})", run_ids)
-    connection.execute("DELETE FROM source_sheets WHERE document_key=?", (document_key_value,))
-    connection.execute("DELETE FROM source_documents WHERE document_key=?", (document_key_value,))
-    connection.commit()
-
-
 def main():
     token = uuid.uuid4().hex[:12]
     publisher = Publisher()
@@ -113,7 +94,8 @@ def main():
     applied = apply_migrations(connection)
     status = migration_status(connection)
     latest = status[-1]
-    assert latest["version"] == "0019" and latest["state"] == "APPLIED"
+    assert latest["state"] == "APPLIED"
+    assert all(row["state"] == "APPLIED" for row in status)
     assert any(row["version"] == "0018" and row["state"] == "APPLIED" for row in status)
     fs24_before = scalar(connection,
         "SELECT COUNT(*) FROM job_source_records WHERE source_id='fs24'")
@@ -246,7 +228,9 @@ def main():
     output = ROOT / "reports" / "phase1_source_monitoring_validation_20260729.json"
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n",
                       encoding="utf-8")
-    cleanup(connection, run_ids, doc_key)
+    # v0021 makes stage events append-only. Test runs remain in the disposable
+    # *_test database as auditable fault-injection evidence.
+    connection.commit()
     connection.close()
     db.close_pool()
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))

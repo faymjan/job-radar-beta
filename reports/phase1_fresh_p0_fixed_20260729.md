@@ -8,9 +8,10 @@ or historical migration ledger was changed.
 
 ## Migration and refresh
 
-- Existing forward migration `0017 company_public_tiers` was applied in order.
-  Checksum: `5fadb340ad94dafb11ba9196d7fb73eccaeb9a8c8c438ea05822ff7c6c48b89b`.
-- All migrations through `0017` report `APPLIED`; no old migration or ledger
+- Existing forward migration `0017 company_public_tiers` supplied
+  `public_tier_rule_version` and the related tier fields before company
+  refresh. No additional repair migration was needed.
+- All migrations through `0021` report `APPLIED`; no old migration or ledger
   row was edited.
 - Full canonical refresh uses `company_limit=0, job_limit=0` as unbounded mode.
   It produced 14,166 canonical jobs and 26,462 source-to-canonical links from
@@ -63,22 +64,29 @@ Sixteen sheets had physical rows greater than zero and no structured jobs:
 | --- | ---: | --- | --- |
 | true empty data region | 0 | no | no |
 | guidance/non-job | 7 | no | no |
-| extraction mapping error | 9 | no | no |
-| corrupt data | 0 | no | no |
+| company-level leads | 1 | no job publish | no |
+| extraction mapping error | 0 | no | no |
+| damaged capture file | 8 | no | no |
 
-Every captured file passed its recorded SHA-256 check. None of the 16 sheets
-is treated as successful or permitted to drive absence/inactivation. Per-sheet
+Every captured file passed its recorded SHA-256 check, but eight job-bearing
+files contained only empty cells and are therefore damaged captures, not
+successful empty Sheets. One non-empty Sheet contains company-level recruitment
+leads without a job-title field; its 3,603 stable lead records remain isolated
+from atomic jobs. None of the 16 Sheets can drive absence/inactivation. Per-Sheet
 IDs, names, physical rows, file rows, hashes, and evidence are preserved in
 `reports/phase1_tencent_empty_sheet_classification_20260729.json`.
 
 ## Remaining P0/P1
 
-- P0: introduce dynamic document and sheet monitoring with staging-first
-  validation, quarantine, LKG protection, stable keys, and auditable runs.
-- P0: repair the nine Tencent extraction mappings before those sheets can
-  publish or participate in absence reconciliation.
-- P0: keep `xiaolin` quarantined until its partial-fresh validation is resolved;
-  serving data must remain on LKG meanwhile.
+- P0: re-capture the eight Tencent job-bearing Sheets whose validated TSVs
+  contain physical rows but only empty cells. They remain quarantined and
+  absence-ineligible.
+- P0: re-run the complete `xiaolin` snapshot through the fixed pre-write volume
+  baseline path. The stored quarantine is a historical false positive; no LKG
+  rows were cleared or deactivated.
+- P0: install the Mac LaunchAgent after its mode-600 keystore is available and
+  attach two signed no-change receipts; live provider authorization and dynamic
+  Sheet enumeration remain externally unverified.
 - P1: resolve the 315 missing-year deadline values with source-aware year
   inference rather than treating them as exact OPEN.
 - P1: complete verified company location evidence; all 9,771 employers are

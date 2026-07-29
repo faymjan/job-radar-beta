@@ -28,6 +28,7 @@ def main():
     sys.path.insert(0, APP)
     import config
     import beta_readiness_backfill
+    import company_public_quality
     import store
     import tasks
 
@@ -37,13 +38,16 @@ def main():
         company_with_jobs = "可见性测试公司A"
         company_without_jobs = "可见性测试公司B"
         connection = store.conn()
-        for employer_id, name in ((store.company_key(company_with_jobs), company_with_jobs),
-                                   (store.company_key(company_without_jobs), company_without_jobs)):
+        for employer_id, name, public_tier in (
+                (store.company_key(company_with_jobs), company_with_jobs, "B"),
+                (store.company_key(company_without_jobs), company_without_jobs, "Q")):
             connection.execute(
                 """INSERT INTO employer_entities(
-                     employer_id,canonical_name,created_at,updated_at)
-                   VALUES(?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
-                (employer_id, name, now, now),
+                     employer_id,canonical_name,public_tier,
+                     public_tier_rule_version,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?) ON CONFLICT(employer_id) DO NOTHING""",
+                (employer_id, name, public_tier,
+                 company_public_quality.TIER_RULE_VERSION, now, now),
             )
         connection.commit()
         connection.close()
@@ -100,26 +104,32 @@ def main():
             store.company_key(company_with_jobs)}
         inactive, inactive_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="inactive")
-        assert inactive_total == 0 and inactive == []
+        assert inactive_total == 1 and inactive[0]["active_job_count"] == 0
         active, active_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="active")
-        assert active_total == 1 and active[0]["active_job_count"] == 1
+        assert active_total == 0 and active == []
         stats = store.get_company_catalog_stats()
         assert stats == {
             "total_employers": 1,
             "with_visible_jobs": 1,
-            "with_active_jobs": 1,
-            "without_active_jobs": 0,
+            "with_active_jobs": 0,
+            "without_active_jobs": 1,
             "without_any_jobs": 0,
             "canonical_total": 2,
             "identity_ready_total": 2,
             "company_location_ready_total": 0,
-            "recruitment_region_ready_total": 1,
+            "recruitment_region_ready_total": 0,
             "zero_job_location_ready_total": 0,
             "beta_public_total": 1,
             "location_pending_total": 2,
             "public_ready_total": 0,
             "public_quality_enforced": False,
+            "public_company_total": 1,
+            "high_quality_company_total": 1,
+            "tier_a_total": 0,
+            "tier_b_total": 1,
+            "tier_c_total": 0,
+            "tier_q_total": 1,
         }, stats
         empty_company = store.get_company_catalog(
             "visibility-user", store.company_key(company_without_jobs))
@@ -149,12 +159,14 @@ def main():
         connection.executemany(
             """INSERT INTO employer_entities(
                  employer_id,canonical_name,company_location,
-                 company_location_type,company_location_source,created_at,updated_at)
-               VALUES(?,?,?,?,?,?,?)""",
+                 company_location_type,company_location_source,public_tier,
+                 public_tier_rule_version,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
             [
                 (store.company_key(f"批量用人单位 {index:04d}"),
                  f"批量用人单位 {index:04d}", "上海市", "HEADQUARTERS",
-                 "manual:visibility-test", now, now)
+                 "manual:visibility-test", "C",
+                 company_public_quality.TIER_RULE_VERSION, now, now)
                 for index in range(3000)
             ],
         )
@@ -171,9 +183,9 @@ def main():
         assert all_company_total == 3001 and len(later_companies) == 1, (
             all_company_total, len(later_companies))
         assert store.list_companies(
-            "visibility-user", page=1, page_size=20, status="active")[1] == 1
+            "visibility-user", page=1, page_size=20, status="active")[1] == 0
         assert store.list_companies(
-            "visibility-user", page=1, page_size=20, status="inactive")[1] == 3000
+            "visibility-user", page=1, page_size=20, status="inactive")[1] == 3001
 
         ledger = store.get_job_visibility_ledger()
         assert ledger["gap"] == 0, ledger

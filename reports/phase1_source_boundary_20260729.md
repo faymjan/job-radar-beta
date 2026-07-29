@@ -34,5 +34,8 @@ keystore, installs `~/Library/LaunchAgents/com.job-radar.client-sync.plist`,
 and enables a 24-hour interval. The plist contains no secret or cookie.
 
 Current release status remains
-`PHASE1_SOURCE_MONITORING_CODE_READY_WITH_P0_BLOCKERS` until the nine Tencent
-mapping payloads and the external Mac two-run evidence are supplied.
+`PHASE1_SOURCE_MONITORING_CODE_READY_WITH_P0_BLOCKERS` until the eight damaged
+Tencent Sheet payloads are recaptured and the external Mac two-run evidence is
+supplied. The ninth reviewed Sheet is a company-level lead source; its 3,603
+stable records were published through the application pipeline without
+creating atomic jobs.

@@ -197,50 +197,91 @@ def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="c
     effective_filename = (
         str(source_filename or "").strip()
         or f"{source_id}-{str(origin or 'cloud').strip() or 'cloud'}")
-    store.record_source_import_batch(
-        source_id, import_batch_id, effective_filename, origin,
-        len(jobs) if raw_record_count is None else raw_record_count, len(jobs),
-        imported_at=imported_at,
-        metadata={"actorUserId": actor_user_id or "", **(source_metadata or {})},
-    )
+    transaction = store.conn()
     new_n = changed_n = 0
     seen_keys = set()
-    for row_number, job in enumerate(jobs, start=1):
-        source_record = {
-            **job,
-            "_import_batch_id": import_batch_id,
-            "_source_filename": effective_filename,
-            "_source_row_number": row_number,
-            "_imported_at": imported_at,
-            "_provenance_quality": "captured",
-        }
-        result = store.upsert_job(
-            job, record_diff=True,
-            source_records={source_id: source_record})
-        if result == "new":
-            new_n += 1
-        elif result == "changed":
-            changed_n += 1
-        stable_key = str(job.get("source_record_key") or "").strip()
-        key = (f"{source_id}:{stable_key}" if stable_key
-               else source_job_key(source_id, job["job_id"]))
-        store.upsert_source_occurrence(source_id, key, job["job_id"], snapshot_at=snapshot_tag)
-        seen_keys.add(key)
-    state = _finalize_ok_source(source_id, len(jobs), seen_keys, snapshot_tag,
-                                suppress_deactivate=False, state_on_ok="live_ok",
-                                absence_eligible=absence_eligible,
-                                absence_reasons=(() if absence_eligible else
-                                                 ("monitor_lkg_protection",)))
-    store.flag_web_clue_jobs()
-    store.recompute_deadlines()
-    openings = (
-        normalize_openings_after_ingest(actor_user_id)
-        if normalize_openings else None
-    )
-    import source_registry
-    source_assets = source_registry.discover_from_existing_jobs()
-    store.audit(actor_user_id, "superadmin", "source_export_import",
-                detail=f"source={source_id} origin={origin} rows={len(jobs)} new={new_n} changed={changed_n} state={state}")
+    try:
+        if transaction.backend == "sqlite":
+            transaction.execute("BEGIN IMMEDIATE")
+        else:
+            transaction.advisory_xact_lock("source_monitor_publish", source_id)
+        baseline_count = store.count_source_occurrences(
+            source_id, active=True, connection=transaction)
+        store.record_source_import_batch(
+            source_id, import_batch_id, effective_filename, origin,
+            len(jobs) if raw_record_count is None else raw_record_count, len(jobs),
+            imported_at=imported_at,
+            metadata={"actorUserId": actor_user_id or "", **(source_metadata or {})},
+            connection=transaction,
+        )
+        for row_number, job in enumerate(jobs, start=1):
+            source_record = {
+                **job,
+                "_import_batch_id": import_batch_id,
+                "_source_filename": effective_filename,
+                "_source_row_number": row_number,
+                "_imported_at": imported_at,
+                "_provenance_quality": "captured",
+            }
+            result = store.upsert_job(
+                job, record_diff=True,
+                source_records={source_id: source_record},
+                connection=transaction)
+            if result == "new":
+                new_n += 1
+            elif result == "changed":
+                changed_n += 1
+            stable_key = str(job.get("source_record_key") or "").strip()
+            key = (f"{source_id}:{stable_key}" if stable_key
+                   else source_job_key(source_id, job["job_id"]))
+            store.upsert_source_occurrence(
+                source_id, key, job["job_id"], snapshot_at=snapshot_tag,
+                connection=transaction)
+            seen_keys.add(key)
+        state = _finalize_ok_source(
+            source_id, len(jobs), seen_keys, snapshot_tag,
+            suppress_deactivate=False, state_on_ok="live_ok",
+            absence_eligible=absence_eligible,
+            absence_reasons=(() if absence_eligible else
+                             ("monitor_lkg_protection",)),
+            baseline_count=baseline_count, connection=transaction)
+        if new_n or changed_n:
+            store.bump_catalog_data_generation(transaction)
+        store.audit(
+            actor_user_id, "superadmin", "source_export_import",
+            detail=(f"source={source_id} origin={origin} rows={len(jobs)} "
+                    f"new={new_n} changed={changed_n} state={state}"),
+            connection=transaction)
+        transaction.commit()
+    except Exception:
+        transaction.rollback()
+        raise
+    finally:
+        transaction.close()
+
+    # Derived global views run only after the serving batch commits. A failure
+    # here cannot leave a partially published source batch.
+    post_publish_errors = []
+    for name, operation in (
+        ("quality", store.flag_web_clue_jobs),
+        ("deadlines", store.recompute_deadlines),
+    ):
+        try:
+            operation()
+        except Exception as exc:
+            post_publish_errors.append(f"{name}:{type(exc).__name__}")
+    openings = None
+    if normalize_openings:
+        try:
+            openings = normalize_openings_after_ingest(actor_user_id)
+        except Exception as exc:
+            post_publish_errors.append(f"openings:{type(exc).__name__}")
+    source_assets = None
+    try:
+        import source_registry
+        source_assets = source_registry.discover_from_existing_jobs()
+    except Exception as exc:
+        post_publish_errors.append(f"source_assets:{type(exc).__name__}")
     return {
         "sourceId": source_id,
         "rows": len(jobs),
@@ -250,7 +291,8 @@ def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="c
         "snapshotTag": snapshot_tag,
         "importBatchId": import_batch_id,
         "openings": openings,
-        "sourceAssets": source_assets.get("assets"),
+        "sourceAssets": source_assets.get("assets") if source_assets else None,
+        "postPublishErrors": post_publish_errors,
     }
 
 
@@ -711,38 +753,49 @@ def _resolve_snapshot_canonical_groups(nodes, connection):
 
 def _finalize_ok_source(sid, valid_count, seen_keys, snapshot_tag,
                         suppress_deactivate, state_on_ok,
-                        absence_eligible=False, absence_reasons=()):
+                        absence_eligible=False, absence_reasons=(),
+                        baseline_count=None, connection=None):
     """ok 来源状态机: empty_suspicious / quarantine / (suppress→不 deactivate) / live_ok。返回 action。"""
-    baseline_cnt = store.count_source_occurrences(sid, active=True)
+    baseline_cnt = (
+        store.count_source_occurrences(sid, active=True, connection=connection)
+        if baseline_count is None else max(0, int(baseline_count))
+    )
     if valid_count == 0 and baseline_cnt > 0:
         store.set_source_status(sid, "empty_suspicious",
                                 f"状态 ok 但岗位为空(基线曾有 {baseline_cnt} 条); 已隔离, 未当作消失",
-                                job_count=0, success=False, capability="client_sync", snapshot_tag=snapshot_tag)
+                                job_count=0, success=False, capability="client_sync",
+                                snapshot_tag=snapshot_tag, connection=connection)
         store.audit(None, "system", "source_empty_suspicious",
-                    detail=f"source={sid} status=ok 但 0 条(基线 {baseline_cnt}); 隔离, 未 deactivate")
+                    detail=f"source={sid} status=ok 但 0 条(基线 {baseline_cnt}); 隔离, 未 deactivate",
+                    connection=connection)
         return "empty_suspicious"
     minimum_count = baseline_cnt * (1.0 - config.SOURCE_DROP_REVIEW_RATIO)
     if baseline_cnt >= 10 and 0 < valid_count < minimum_count:
         store.set_source_status(sid, "quarantine",
                                 f"岗位数骤降 {valid_count}/{baseline_cnt}; 已隔离, 未当作消失",
-                                job_count=valid_count, success=False, capability="client_sync", snapshot_tag=snapshot_tag)
+                                job_count=valid_count, success=False, capability="client_sync",
+                                snapshot_tag=snapshot_tag, connection=connection)
         store.audit(None, "system", "source_quarantine",
-                    detail=f"source={sid} 骤降 {valid_count}/{baseline_cnt}; 隔离, 未 deactivate")
+                    detail=f"source={sid} 骤降 {valid_count}/{baseline_cnt}; 隔离, 未 deactivate",
+                    connection=connection)
         return "quarantine"
     if suppress_deactivate or not absence_eligible:
         store.set_source_status(sid, state_on_ok,
                                 f"客户端快照 {valid_count} 条(缺失判断受保护: "
                                 f"{','.join(absence_reasons) or '稳定确认期'}; 未 deactivate)",
-                                job_count=valid_count, success=True, capability="client_sync", snapshot_tag=snapshot_tag)
+                                job_count=valid_count, success=True, capability="client_sync",
+                                snapshot_tag=snapshot_tag, connection=connection)
         return state_on_ok
     lifecycle = store.reconcile_source_occurrence_absences(
-        sid, seen_keys, snapshot_id=snapshot_tag)
+        sid, seen_keys, snapshot_id=snapshot_tag, connection=connection)
     gone = lifecycle["deactivated"]
     if gone:
         store.audit(None, "system", "source_job_gone",
-                    detail=f"source={sid} 本轮快照消失 {len(gone)} 条(仅记录, 不关岗)")
+                    detail=f"source={sid} 本轮快照消失 {len(gone)} 条(仅记录, 不关岗)",
+                    connection=connection)
     store.set_source_status(sid, "live_ok", f"客户端快照 {valid_count} 条",
-                            job_count=valid_count, success=True, capability="client_sync", snapshot_tag=snapshot_tag)
+                            job_count=valid_count, success=True, capability="client_sync",
+                            snapshot_tag=snapshot_tag, connection=connection)
     return "live_ok"
 
 
@@ -809,6 +862,14 @@ def process_client_snapshot(path):
         valid_source_specs[sid] = spec
         seen_sources.append(sid)
         any_ok = True
+
+    # The drop baseline must be frozen before this snapshot writes occurrence
+    # rows. Comparing against the post-write union creates false quarantine
+    # whenever a healthy capture contains mostly new stable identities.
+    baseline_counts = {
+        sid: store.count_source_occurrences(sid, active=True)
+        for sid in valid_sources
+    }
 
     ok_source_jobs = {}
     ok_source_records = {}
@@ -1046,13 +1107,21 @@ def process_client_snapshot(path):
                         sid, len(jobs), ok_seen_keys[sid], snapshot_tag,
                         suppress_deactivate, state_on_ok,
                         absence_eligible=absence_eligible,
-                        absence_reasons=absence_reasons)
+                        absence_reasons=absence_reasons,
+                        baseline_count=baseline_counts[sid],
+                        connection=finalize_lock)
                 else:
                     store.set_source_status(
                         sid, "live_ok",
                         f"增量同步 {len(jobs)} 条；未执行缺失或关闭判断",
                         job_count=len(jobs), success=True,
                         capability="client_sync", snapshot_tag=snapshot_tag)
+
+            # SQLite starts an implicit write transaction when source status
+            # is updated through the shared finalize connection. Release that
+            # writer before derived refresh helpers open their own connections.
+            if finalize_lock.backend == "sqlite":
+                finalize_lock.commit()
 
             store.flag_web_clue_jobs()
             store.recompute_deadlines()
@@ -1127,7 +1196,20 @@ def sync_cron():
         return {
             "event": "snapshot_already_claimed", "new": 0, "changed": 0,
             "push_new": 0, "push_changed": 0}
-    new_n, changed_n, seen, event, push_new, push_changed, report = process_client_snapshot(path)
+    with open(path, "r", encoding="utf-8") as snapshot_file:
+        staged_payload = json.load(snapshot_file)
+    if int(staged_payload.get("monitoring_version") or 0) >= 1:
+        import source_monitor
+        monitored = source_monitor.process_staged_snapshot(path)
+        new_n = monitored["new"]
+        changed_n = monitored["changed"]
+        seen = monitored["sources"]
+        event = monitored["event"]
+        push_new = monitored["push_new"]
+        push_changed = monitored["push_changed"]
+        report = {"monitoring": monitored}
+    else:
+        new_n, changed_n, seen, event, push_new, push_changed, report = process_client_snapshot(path)
     fname = os.path.basename(path)
     store.mark_snapshot_processed(path)
     store.record_sync_run(event, snapshot=fname, new_jobs=new_n, changed_jobs=changed_n,
@@ -1140,4 +1222,6 @@ def sync_cron():
         out["classification"] = {k: v["count"] for k, v in report["classification"].items()}
     if report is not None and "metrics" in report:
         out["metrics"] = report["metrics"]
+    if report is not None and "monitoring" in report:
+        out["monitoring"] = report["monitoring"]
     return out

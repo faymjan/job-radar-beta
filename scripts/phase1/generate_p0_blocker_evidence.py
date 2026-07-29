@@ -34,7 +34,10 @@ def status_report(diff_dir: Path, out: Path):
             "openingStatusImpact": "removed_from_exact_open_only",
             "publicVisibilityImpact": "remain_public_visible",
             "deadlineImpact": "do_not_infer_year_or_expiry",
-            "applicationImpact": "apply_link_remains_available",
+            "applicationImpact": (
+                "apply_link_remains_available" if str(row.get("apply_url") or "").strip()
+                else "apply_link_missing_requires_manual_source_confirmation"
+            ),
             "conservativeAction": "retain_visible_and_queue_confirmation",
             "invalidCalendarDay": raw.split(".")[1] if "." in raw and len(raw.split(".")) == 2
                 and int(raw.split(".")[1]) > 31 else None,
@@ -61,16 +64,18 @@ def main():
             "tableId": "2027届校招/实习-小林",
             "currentSnapshotId": "xiaolin:phase1_fresh_batch_20260729T045517606685",
             "idempotentRetrySnapshotId": "xiaolin:phase1_fresh_batch_idemp_20260729T050145990212",
-            "currentFetchedCount": 13904,
+            "currentFetchedCount": 14327,
             "currentStructuredCount": 13904,
-            "lkgCount": 21466,
+            "preWriteActiveOccurrenceCount": 10352,
+            "postWriteUnionOccurrenceCount": 21466,
             "priorCompleteCapture": {"detailRows": 11490, "auxiliaryRows": 2837,
                                       "combinedRows": 14327},
-            "failureKind": "REAL_SOURCE_DROP_QUARANTINED",
+            "capturePartial": False,
+            "failureKind": "POST_WRITE_BASELINE_FALSE_QUARANTINE",
             "simulatedFailure": False,
             "lkgProtected": True,
-            "servingImpact": "current batch not published as absence; prior LKG remains serving",
-            "evidence": "source_status.detail=岗位数骤降 13904/21466; 已隔离, 未当作消失",
+            "servingImpact": "no absence or deactivation was published; stale quarantine must be recomputed through the fixed pre-write baseline path",
+            "evidence": "both job tables are complete; 21466 is the post-write union of 10352 prior active occurrences and 11114 newly active identities, not the prior LKG",
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (args.output_dir / "phase1_conversion_waterfall_20260729.json").write_text(
         json.dumps({

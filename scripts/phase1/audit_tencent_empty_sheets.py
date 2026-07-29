@@ -15,7 +15,7 @@ GUIDANCE_KEYS = {
     "td4:ev4trx", "td27_delivery:6dipzo", "td_niuma_delivery:o7lb4u",
     "td_niuma_delivery:ffm7do",
 }
-MAPPING_ERROR_KEYS = {
+JOB_BEARING_KEYS = {
     "td_spring26:BB08J2", "td_spring26:697ld1", "td_spring26:7ygb35",
     "td27_delivery:kh2o4d", "td27_delivery:BB08J2",
     "td27_delivery:5zaxmq", "td_niuma_delivery:BB08J2",
@@ -63,11 +63,16 @@ def audit(manifest, staging_dir):
         elif key in GUIDANCE_KEYS:
             category = "GUIDANCE_NON_JOB"
             evidence = "sheet purpose is instructions, guidance, referral codes, or interview resources"
-        elif key in MAPPING_ERROR_KEYS:
+        elif key in JOB_BEARING_KEYS and stats["nonEmptyFileRows"] == 0:
+            category = "DATA_FILE_DAMAGED"
+            evidence = (
+                "job-bearing sheet has physical rows but the captured TSV contains only "
+                "empty cells; quarantine the capture and preserve LKG")
+        elif key in JOB_BEARING_KEYS:
             category = "MAPPING_ERROR"
             evidence = (
-                "job-bearing sheet has physical rows but extraction returned no usable cells "
-                "or no company+position mapping")
+                "job-bearing sheet contains usable cells but extraction produced no "
+                "company+position mapping")
         else:
             category = "EMPTY_DATA_REGION"
             evidence = "validated cells are empty and the sheet is not job-bearing"
@@ -88,7 +93,8 @@ def audit(manifest, staging_dir):
     for item in results:
         counts[item["classification"]] = counts.get(item["classification"], 0) + 1
     for category in (
-            "EMPTY_DATA_REGION", "GUIDANCE_NON_JOB", "MAPPING_ERROR", "CORRUPT_DATA"):
+            "EMPTY_DATA_REGION", "GUIDANCE_NON_JOB", "MAPPING_ERROR",
+            "DATA_FILE_DAMAGED", "CORRUPT_DATA"):
         counts.setdefault(category, 0)
     return {"sheetCount": len(results), "classificationCounts": counts, "sheets": results}
 

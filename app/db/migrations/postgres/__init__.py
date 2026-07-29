@@ -20,4 +20,5 @@ MIGRATIONS = (
     "v0018_source_monitoring_pipeline",
     "v0019_company_profile_evidence",
     "v0020_foreign_enterprise_vip_access",
+    "v0021_source_monitoring_integrity",
 )
