@@ -234,7 +234,7 @@ async function attachAndReload(tabId, tabUrl) {
     socketIds: new Set(),
     errors: [],
     pendingCaptures: new Set(),
-    discoveryQueue: publicDiscoveryQueue(CaptureCore.createDiscoveryQueue(3)),
+    discoveryQueue: CaptureCore.createDiscoveryQueue(3),
   };
   sessions.set(tabId, session);
   await chrome.debugger.sendCommand(target, "Network.enable", {

@@ -18,10 +18,15 @@ const context = vm.createContext({
     debugger: {
       onEvent: { addListener(callback) { listeners.debuggerEvent = callback; } },
       onDetach: { addListener(callback) { listeners.debuggerDetach = callback; } },
+      attach() { return Promise.resolve(); },
+      sendCommand() { return Promise.resolve({}); },
       getTargets() { return Promise.resolve([]); },
     },
     runtime: {
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
+    },
+    storage: {
+      session: { set() { return Promise.resolve(); } },
     },
   },
 });
@@ -42,9 +47,17 @@ assert.equal(typeof listeners.runtimeMessage, "function");
 assert.equal(typeof context.JobRadarCaptureCore.extractLinks, "function");
 
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "utf8"));
-assert.equal(manifest.version, "0.3.3");
+assert.equal(manifest.version, "0.3.4");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
 assert.match(workerSource, /await runSampleQueue\(session\)/);
 assert.doesNotMatch(workerSource, /runSampleQueue\(session\)\.catch/);
+
+await vm.runInContext(
+  'attachAndReload(41, "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK")',
+  context,
+);
+const liveQueue = vm.runInContext("sessions.get(41).discoveryQueue", context);
+assert.equal(typeof liveQueue.target_keys, "object");
+assert.deepEqual(Object.keys(liveQueue.target_keys), []);
 console.log("service-worker registration and permission gates passed");
