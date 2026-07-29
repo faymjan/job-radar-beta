@@ -1,0 +1,628 @@
+{
+  "validated_at": "2026-07-29T03:37:44.873954",
+  "batch_type": "fresh_browser_capture_all_sheets",
+  "scope": "PARTIAL_PROVIDER_BATCH (tencent_docs only, 19 sheets)",
+  "reconciliation": {
+    "reconciled_at": "2026-07-29T03:37:44.860111",
+    "batch_type": "fresh_browser_capture_all_sheets",
+    "open_workbook_link_count": 11,
+    "unique_workbook_count": 11,
+    "total_internal_sheet_count": 39,
+    "source_count_note": "11个登录态有效表格文档(含用户补充的DSm5KSWxoYUNvcnJu=牛马学姐2027校招投递表正式版); fs27_early仅Session历史会话出现,可能非当前10个之一,由用户定夺",
+    "stats": {
+      "MATCHED_EXISTING": 7,
+      "NEW_SOURCE": 1,
+      "CONFIGURED_NOT_OPEN": 0,
+      "DUPLICATE_LINK": 0,
+      "ACCESS_BLOCKED": 3
+    },
+    "workbook_classifications": [
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "td1",
+        "provider": "tencent_docs",
+        "provider_document_id": "DQUNxdHRXcndkeHFK",
+        "workbook_url": "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK",
+        "sheet_count": 2,
+        "sheets_can_batch": 2,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "td_spring26",
+        "provider": "tencent_docs",
+        "provider_document_id": "DQUZ5RUdFd2hveXJm",
+        "workbook_url": "https://docs.qq.com/sheet/DQUZ5RUdFd2hveXJm",
+        "sheet_count": 5,
+        "sheets_can_batch": 5,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "td4",
+        "provider": "tencent_docs",
+        "provider_document_id": "DRm1QbFBUeFFiakF1",
+        "workbook_url": "https://docs.qq.com/sheet/DRm1QbFBUeFFiakF1",
+        "sheet_count": 2,
+        "sheets_can_batch": 2,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "td27_delivery",
+        "provider": "tencent_docs",
+        "provider_document_id": "DSk5mSGV0Z1BEcklw",
+        "workbook_url": "https://docs.qq.com/sheet/DSk5mSGV0Z1BEcklw",
+        "sheet_count": 4,
+        "sheets_can_batch": 4,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "NEW_SOURCE",
+        "source_id": "td_niuma_delivery",
+        "provider": "tencent_docs",
+        "provider_document_id": "DSm5KSWxoYUNvcnJu",
+        "workbook_url": "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu",
+        "sheet_count": 6,
+        "sheets_can_batch": 6,
+        "all_sheets_blocked": false,
+        "in_legacy_config": false
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "fs24",
+        "provider": "feishu",
+        "provider_document_id": "view",
+        "workbook_url": "https://ncn75e3tpcgo.feishu.cn/share/base/view/shrcnSysjxPBwHaDwqnGK5btTad",
+        "sheet_count": 1,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "xiaolin",
+        "provider": "feishu",
+        "provider_document_id": "M7p6bYxFWa3GcXscQ1HcHaAWnod",
+        "workbook_url": "https://ycnynolbv7lx.feishu.cn/base/M7p6bYxFWa3GcXscQ1HcHaAWnod",
+        "sheet_count": 6,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "MATCHED_EXISTING",
+        "source_id": "fs27_early",
+        "provider": "feishu",
+        "provider_document_id": "",
+        "workbook_url": "https://tcnslz9nf0no.feishu.cn/wiki/NrtAw5tHMiUnmikVYh5cf6t2nOh",
+        "sheet_count": 2,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": false,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "ACCESS_BLOCKED",
+        "source_id": "wps_summary",
+        "provider": "wps",
+        "provider_document_id": "cgwTrw5tEYiR",
+        "workbook_url": "https://www.kdocs.cn/l/cgwTrw5tEYiR",
+        "sheet_count": 7,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": true,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "ACCESS_BLOCKED",
+        "source_id": "wps_foreign_june",
+        "provider": "wps",
+        "provider_document_id": "ck8dh6XKHmg9",
+        "workbook_url": "https://www.kdocs.cn/l/ck8dh6XKHmg9",
+        "sheet_count": 2,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": true,
+        "in_legacy_config": true
+      },
+      {
+        "classification": "ACCESS_BLOCKED",
+        "source_id": "wps_foreign_july",
+        "provider": "wps",
+        "provider_document_id": "csASwdBT78i0",
+        "workbook_url": "https://www.kdocs.cn/l/csASwdBT78i0",
+        "sheet_count": 2,
+        "sheets_can_batch": 0,
+        "all_sheets_blocked": true,
+        "in_legacy_config": true
+      }
+    ],
+    "configured_not_open": []
+  },
+  "td_sheet_validation": {
+    "total_sheets": 19,
+    "passed": 0,
+    "warned": 0,
+    "failed": 19,
+    "duplicate_source_sheet_keys": {}
+  },
+  "td_sheet_results": [
+    {
+      "source_id": "td1",
+      "sheet_id": "pxm0u9",
+      "sheet_name": "必看!!使用说明",
+      "provider_document_id": "DQUNxdHRXcndkeHFK",
+      "source_sheet_key": "tencent_docs:DQUNxdHRXcndkeHFK:pxm0u9",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "8fc8432a3a43fe0a",
+          "actual": "8fc8432a3a43fe0a",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td1:DQUNxdHRXcndkeHFK:pxm0u9",
+          "actual": "tencent_docs:DQUNxdHRXcndkeHFK:pxm0u9",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td1",
+      "sheet_id": "986nx3",
+      "sheet_name": "27秋招",
+      "provider_document_id": "DQUNxdHRXcndkeHFK",
+      "source_sheet_key": "tencent_docs:DQUNxdHRXcndkeHFK:986nx3",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "a45585050f7a4637",
+          "actual": "a45585050f7a4637",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td1:DQUNxdHRXcndkeHFK:986nx3",
+          "actual": "tencent_docs:DQUNxdHRXcndkeHFK:986nx3",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_spring26",
+      "sheet_id": "ftwtwz",
+      "sheet_name": "必看!!使用说明",
+      "provider_document_id": "DQUZ5RUdFd2hveXJm",
+      "source_sheet_key": "tencent_docs:DQUZ5RUdFd2hveXJm:ftwtwz",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "c881336c05cb1295",
+          "actual": "c881336c05cb1295",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_spring26:DQUZ5RUdFd2hveXJm:ftwtwz",
+          "actual": "tencent_docs:DQUZ5RUdFd2hveXJm:ftwtwz",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_spring26",
+      "sheet_id": "eno0p4",
+      "sheet_name": "2026春招表",
+      "provider_document_id": "DQUZ5RUdFd2hveXJm",
+      "source_sheet_key": "tencent_docs:DQUZ5RUdFd2hveXJm:eno0p4",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "80b9174efb3e972d",
+          "actual": "80b9174efb3e972d",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_spring26:DQUZ5RUdFd2hveXJm:eno0p4",
+          "actual": "tencent_docs:DQUZ5RUdFd2hveXJm:eno0p4",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_spring26",
+      "sheet_id": "BB08J2",
+      "sheet_name": "2026秋招表",
+      "provider_document_id": "DQUZ5RUdFd2hveXJm",
+      "source_sheet_key": "tencent_docs:DQUZ5RUdFd2hveXJm:BB08J2",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "2ad7ea809745f357",
+          "actual": "2ad7ea809745f357",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_spring26:DQUZ5RUdFd2hveXJm:BB08J2",
+          "actual": "tencent_docs:DQUZ5RUdFd2hveXJm:BB08J2",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_spring26",
+      "sheet_id": "uou3fn",
+      "sheet_name": "求职科普",
+      "provider_document_id": "DQUZ5RUdFd2hveXJm",
+      "source_sheet_key": "tencent_docs:DQUZ5RUdFd2hveXJm:uou3fn",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "b66a877b5ce54e9a",
+          "actual": "b66a877b5ce54e9a",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_spring26:DQUZ5RUdFd2hveXJm:uou3fn",
+          "actual": "tencent_docs:DQUZ5RUdFd2hveXJm:uou3fn",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_spring26",
+      "sheet_id": "697ld1",
+      "sheet_name": "2026企业内推",
+      "provider_document_id": "DQUZ5RUdFd2hveXJm",
+      "source_sheet_key": "tencent_docs:DQUZ5RUdFd2hveXJm:697ld1",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "2ee1cd26ca3a7071",
+          "actual": "2ee1cd26ca3a7071",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_spring26:DQUZ5RUdFd2hveXJm:697ld1",
+          "actual": "tencent_docs:DQUZ5RUdFd2hveXJm:697ld1",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td4",
+      "sheet_id": "0ors3x",
+      "sheet_name": "27届秋招",
+      "provider_document_id": "DRm1QbFBUeFFiakF1",
+      "source_sheet_key": "tencent_docs:DRm1QbFBUeFFiakF1:0ors3x",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "df03eb5203bebf90",
+          "actual": "df03eb5203bebf90",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td4:DRm1QbFBUeFFiakF1:0ors3x",
+          "actual": "tencent_docs:DRm1QbFBUeFFiakF1:0ors3x",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td4",
+      "sheet_id": "ev4trx",
+      "sheet_name": "内推码合集",
+      "provider_document_id": "DRm1QbFBUeFFiakF1",
+      "source_sheet_key": "tencent_docs:DRm1QbFBUeFFiakF1:ev4trx",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "0c58a095be064dbc",
+          "actual": "0c58a095be064dbc",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td4:DRm1QbFBUeFFiakF1:ev4trx",
+          "actual": "tencent_docs:DRm1QbFBUeFFiakF1:ev4trx",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td27_delivery",
+      "sheet_id": "kh2o4d",
+      "sheet_name": "2027校招正式版",
+      "provider_document_id": "DSk5mSGV0Z1BEcklw",
+      "source_sheet_key": "tencent_docs:DSk5mSGV0Z1BEcklw:kh2o4d",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "4517c8bf158902f8",
+          "actual": "4517c8bf158902f8",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td27_delivery:DSk5mSGV0Z1BEcklw:kh2o4d",
+          "actual": "tencent_docs:DSk5mSGV0Z1BEcklw:kh2o4d",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td27_delivery",
+      "sheet_id": "BB08J2",
+      "sheet_name": "2027校招体验版",
+      "provider_document_id": "DSk5mSGV0Z1BEcklw",
+      "source_sheet_key": "tencent_docs:DSk5mSGV0Z1BEcklw:BB08J2",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "19a67967ee5afc16",
+          "actual": "19a67967ee5afc16",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td27_delivery:DSk5mSGV0Z1BEcklw:BB08J2",
+          "actual": "tencent_docs:DSk5mSGV0Z1BEcklw:BB08J2",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td27_delivery",
+      "sheet_id": "5zaxmq",
+      "sheet_name": "2027实习正式版",
+      "provider_document_id": "DSk5mSGV0Z1BEcklw",
+      "source_sheet_key": "tencent_docs:DSk5mSGV0Z1BEcklw:5zaxmq",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "d448ea11d18a1e95",
+          "actual": "d448ea11d18a1e95",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td27_delivery:DSk5mSGV0Z1BEcklw:5zaxmq",
+          "actual": "tencent_docs:DSk5mSGV0Z1BEcklw:5zaxmq",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td27_delivery",
+      "sheet_id": "6dipzo",
+      "sheet_name": "免费笔面试资料",
+      "provider_document_id": "DSk5mSGV0Z1BEcklw",
+      "source_sheet_key": "tencent_docs:DSk5mSGV0Z1BEcklw:6dipzo",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "d6e053f281e14606",
+          "actual": "d6e053f281e14606",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td27_delivery:DSk5mSGV0Z1BEcklw:6dipzo",
+          "actual": "tencent_docs:DSk5mSGV0Z1BEcklw:6dipzo",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "o7lb4u",
+      "sheet_name": "✅筛选岗位方法",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:o7lb4u",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "83807700b21d9b57",
+          "actual": "83807700b21d9b57",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:o7lb4u",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:o7lb4u",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "BB08J2",
+      "sheet_name": "总表",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:BB08J2",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "b1017bec2717f063",
+          "actual": "b1017bec2717f063",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:BB08J2",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:BB08J2",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "jbc2ep",
+      "sheet_name": "国央企（周更）",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:jbc2ep",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "d7e0f0c2b7d7684d",
+          "actual": "d7e0f0c2b7d7684d",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:jbc2ep",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:jbc2ep",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "8izlxh",
+      "sheet_name": "外企（周更）",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:8izlxh",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "bb20b4f327a60ccd",
+          "actual": "bb20b4f327a60ccd",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:8izlxh",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:8izlxh",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "rg50mb",
+      "sheet_name": "往届生（周更）",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:rg50mb",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "93445322ac41c473",
+          "actual": "93445322ac41c473",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:rg50mb",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:rg50mb",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "source_id": "td_niuma_delivery",
+      "sheet_id": "ffm7do",
+      "sheet_name": "笔面试资料",
+      "provider_document_id": "DSm5KSWxoYUNvcnJu",
+      "source_sheet_key": "tencent_docs:DSm5KSWxoYUNvcnJu:ffm7do",
+      "fetch_status": "ok",
+      "can_batch": true,
+      "checks": {
+        "sha256": {
+          "expected": "85aa83253bf4e38b",
+          "actual": "85aa83253bf4e38b",
+          "match": true
+        },
+        "source_sheet_key": {
+          "expected": "td_niuma_delivery:DSm5KSWxoYUNvcnJu:ffm7do",
+          "actual": "tencent_docs:DSm5KSWxoYUNvcnJu:ffm7do",
+          "stable": true
+        }
+      },
+      "warnings": [],
+      "failures": [
+        "parse_error: Expecting value: line 1 column 1 (char 0)"
+      ]
+    }
+  ]
+}
