@@ -1,2 +1,28 @@
-import{createApp}from'vue';import{createPinia}from'pinia';import{VueQueryPlugin,QueryClient}from'@tanstack/vue-query';import App from'./app/App.vue';import router from'./router';import{bootstrapSession}from'./api/client';import'./styles/tokens.css';import'./styles/global.css';
-bootstrapSession().then(()=>{const app=createApp(App);app.use(createPinia());app.use(router);app.use(VueQueryPlugin,{queryClient:new QueryClient({defaultOptions:{queries:{staleTime:30000,retry:1,placeholderData:(old:unknown)=>old}}})});app.mount('#app')}).catch(()=>{location.href='/login'});
+import { createApp } from 'vue'
+import { createPinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import App from './app/App.vue'
+import StartupErrorPage from './app/StartupErrorPage.vue'
+import { startFrontend } from './app/bootstrap'
+import router from './router'
+import { bootstrapSession } from './api/client'
+import './styles/tokens.css'
+import './styles/global.css'
+
+void startFrontend({
+  bootstrapSession,
+  mountApplication: () => {
+    const app = createApp(App)
+    app.use(createPinia())
+    app.use(router)
+    app.use(VueQueryPlugin, {
+      queryClient: new QueryClient({
+        defaultOptions: {
+          queries: { staleTime: 30_000, retry: 1, placeholderData: (old: unknown) => old },
+        },
+      }),
+    })
+    app.mount('#app')
+  },
+  mountFailure: () => createApp(StartupErrorPage).mount('#app'),
+})
