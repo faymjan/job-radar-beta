@@ -179,8 +179,8 @@ const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => su
 const companyName = (company: CompanySummary) => company.company_name || company.company
 const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
 const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
-const companyLocationType = (company: CompanySummary) => company.company_location_type || company.location_type || ''
-const companyLocationLabel = (company: CompanySummary) => companyLocationType(company) === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
+const visibleRecruitmentRegions = (company: CompanySummary) => [...new Set(recruitmentRegions(company).map(item => item.trim()).filter(Boolean))].slice(0, 3)
+const remainingRecruitmentRegionCount = (company: CompanySummary) => Math.max(0, new Set(recruitmentRegions(company).map(item => item.trim()).filter(Boolean)).size - 3)
 onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 </script>
 
@@ -206,12 +206,15 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
           <component :is="item.icon" :size="16" />{{ item.label }}
         </button>
       </div>
-      <select :value="sort" aria-label="公司排序" @change="updateSort(($event.target as HTMLSelectElement).value)">
-        <option value="quality">综合质量</option><option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
-      </select>
+      <div class="mobile-catalog-controls">
+        <select :value="sort" aria-label="公司排序" @change="updateSort(($event.target as HTMLSelectElement).value)">
+          <option value="quality">综合质量</option><option value="jobs">在招岗位最多</option><option value="updated">最近更新</option><option value="name">公司名称</option>
+        </select>
+        <button type="button" class="mobile-filter-toggle" :aria-expanded="moreOpen" aria-controls="company-filter-panel" @click="moreOpen = !moreOpen"><SlidersHorizontal :size="16" />筛选</button>
+      </div>
     </section>
 
-    <section class="company-filters" aria-label="公司筛选">
+    <section id="company-filter-panel" :class="['company-filters', { 'mobile-open': moreOpen }]" aria-label="公司筛选">
       <label>行业<select class="field" :value="industry" @change="updateFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
       <label>企业类型<select class="field" :value="companyNature" @change="updateFilter('companyNature', ($event.target as HTMLSelectElement).value)"><option value="">全部类型</option><option v-for="item in filterOptionsQuery.data.value?.companyNatures || []" :key="item" :value="item">{{ item }}</option></select></label>
       <LocationMultiSelect label="公司所在地" hint="企业自身已核验的所在地" :model-value="companyLocation" @update:model-value="updateFilter('companyLocation', $event)" />
@@ -250,22 +253,15 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>
         </header>
-        <p class="company-summary">{{ company.summary_text }}</p>
-        <div class="company-count"><strong>{{ company.active_job_count }}</strong><span v-if="company.active_job_count">个真实可见在招岗位</span><span v-else>暂无在招岗位</span><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em></div>
-        <div v-if="company.company_location" class="company-location">
-          <MapPin :size="15" /><strong>{{ companyLocationLabel(company) }}</strong><span>{{ company.company_location }}</span>
-          <em v-if="company.company_location_verified" class="location-verified">已核验</em>
+        <p class="company-summary">{{ company.summary_text || '公司介绍待补充' }}</p>
+        <div :class="['company-count', { inactive: !company.active_job_count }]">
+          <span>当前可投岗位</span><strong>{{ company.active_job_count }}</strong><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em>
         </div>
         <div v-if="recruitmentRegions(company).length" class="locations">
           <MapPin :size="15" />
           <strong>招聘地区</strong>
-          <span v-for="location in recruitmentRegions(company).slice(0,4)" :key="location">{{ location }}</span>
-        </div>
-        <div v-if="company.reputation" class="reputation">
-          <Sparkles :size="13" />
-          <span v-if="company.reputation.worklife_score != null">工作节奏 {{ company.reputation.worklife_score }}/5</span>
-          <span v-if="company.reputation.benefits_score != null">福利 {{ company.reputation.benefits_score }}/5</span>
-          <span v-if="company.reputation.overtime_risk === 'low'">加班风险较低</span>
+          <span v-for="location in visibleRecruitmentRegions(company)" :key="location">{{ location }}</span>
+          <span v-if="remainingRecruitmentRegionCount(company)">等 {{ remainingRecruitmentRegionCount(company) }} 地</span>
         </div>
         <footer>
           <small v-if="company.last_updated">最近更新 {{ company.last_updated.slice(0,10) }}</small>
@@ -291,4 +287,16 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 .company-hero{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}.company-hero>div>span{font-size:13px}.company-hero h1{font-size:28px}.company-hero p{font-size:15px;line-height:1.6}.watch-link,.hero-stat small{font-size:14px}.hero-stat{border:1px solid var(--border);border-radius:8px;background:var(--surface-subtle);box-shadow:none}
 .company-toolbar label,.company-toolbar input,.company-toolbar button,.company-toolbar select,.status-tabs button,.company-filters>label,.reset-company-filters{font-size:15px}.status-tabs button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}.company-grid article{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}article h2{font-size:18px}article header p,.company-summary,.company-count span,.company-location,.locations,.company-location strong,.locations strong,.company-location span,.locations span,.reputation,footer small,footer a{font-size:13px}.company-summary{min-height:3.2em;font-size:15px;line-height:1.6}.company-count em,.location-verified{font-size:13px}.company-mark{font-size:15px}
 @media(max-width:700px){.company-hero h1{font-size:24px}.company-toolbar,.company-filters{border-radius:8px}}
+
+/* Public company catalog: hierarchy comes from spacing and typography, not decorative blocks. */
+.company-hero{min-height:0;padding:18px 22px;border:0;border-left:4px solid var(--primary);background:var(--surface);box-shadow:var(--shadow-sm)}
+.company-hero>div>span{color:var(--primary);font-size:14px}.company-hero h1{margin:3px 0 4px;font-size:28px;line-height:1.25}.company-hero p{max-width:720px;font-size:15px;line-height:1.55}.hero-stat{min-width:146px;padding:11px 14px;background:var(--surface-subtle)}.hero-stat strong{font-size:26px}.watch-link{border:0;background:var(--violet-soft)}
+.company-toolbar{margin:12px 0 8px}.company-toolbar label,.company-toolbar select{border-color:transparent;box-shadow:var(--shadow-sm)}.status-tabs{border:0;background:var(--surface-subtle)}.status-tabs button.active{background:var(--primary);color:var(--on-primary)}
+.company-grid{gap:16px}.company-grid article{min-height:264px;padding:19px 19px 14px;border:0;border-radius:8px;box-shadow:var(--shadow-sm)}.company-grid article:hover{outline:1px solid color-mix(in srgb,var(--primary) 36%,var(--border));border-color:transparent;box-shadow:var(--shadow)}.company-grid article:has(.company-count.inactive){background:color-mix(in srgb,var(--surface-subtle) 54%,var(--surface));box-shadow:none}.company-grid article:has(.company-count.inactive) .company-mark{opacity:.72}
+article header{grid-template-columns:46px minmax(0,1fr) 40px;gap:11px}.company-mark{width:46px;height:46px;border-radius:8px;font-size:15px}article h2{font-size:18px;line-height:1.35}article header p{margin-top:3px;font-size:14px}.company-grid article header button{width:40px;height:40px;background:transparent;color:var(--text-muted)}.company-grid article header button:hover{background:var(--primary-soft);color:var(--primary)}
+.company-summary{min-height:3.1em;margin:14px 0 0;color:var(--text-secondary);font-size:15px;line-height:1.6}.company-count{gap:8px;margin:17px 0 11px}.company-count span{order:1;color:var(--text-secondary);font-size:15px;font-weight:720}.company-count strong{order:2;color:var(--primary);font-size:30px;line-height:1}.company-count em{order:3;margin-left:auto;font-size:13px}.company-count.inactive strong{color:var(--text-muted)}.company-count.inactive span{color:var(--text-muted)}
+.locations{align-items:center;gap:6px;margin-top:0;color:var(--text-secondary);font-size:14px}.locations svg{margin:0;color:var(--primary)}.locations strong{font-size:14px}.locations span{padding:0;background:transparent;color:var(--text-secondary);font-size:14px}.locations span+span::before{content:'·';margin-right:6px;color:var(--text-muted)}
+.company-grid footer{margin:18px 0 0;padding-top:10px;border-top-color:color-mix(in srgb,var(--border) 70%,transparent)}.company-grid footer small{font-size:14px}.company-grid footer a{font-size:15px}
+.mobile-catalog-controls{display:contents}.mobile-filter-toggle{display:none}
+@media(max-width:700px){.companies-page{padding:10px 12px 84px}.company-hero{padding:16px 15px;gap:12px}.company-hero h1{font-size:25px}.hero-actions{width:100%;justify-content:space-between}.hero-stat{min-width:132px;width:auto}.company-toolbar{gap:8px}.company-toolbar label{min-height:46px}.company-toolbar .mobile-catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.company-toolbar select{grid-column:auto}.mobile-filter-toggle{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:15px;font-weight:800}.company-filters{display:none}.company-filters.mobile-open{display:grid;margin-top:0}.company-grid{gap:12px}.company-grid article{min-height:250px;padding:16px}.company-summary{margin-top:12px;font-size:15px}.company-count{margin:14px 0 10px}.company-count strong{font-size:28px}.locations{align-items:flex-start;flex-wrap:wrap;line-height:1.5}.locations strong{margin-right:2px}.company-grid footer{margin-top:15px}.company-grid footer small,.company-grid footer a{font-size:14px}}
 </style>
