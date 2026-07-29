@@ -7,7 +7,7 @@
 import hashlib
 import re
 
-EXTRACTION_VERSION = "opening-split-v9"
+EXTRACTION_VERSION = "opening-split-v10"
 
 _ROLE_ENDINGS = re.compile(
     r"经理实习生|工程师|经理|管培生|培训生|研究员|分析师|设计师|"
@@ -28,8 +28,26 @@ _PRIMARY_ROLE_ENDINGS = re.compile(
     r"岗位|职位|运营官|绽放生|检测师|管理员|辅助员|督导|协调员"
 )
 _GENERIC_ROLE_ENDINGS = re.compile(r"管理|事务|运维|协调|设计|开发|验证|方向")
+_ENGLISH_ROLE_NOUNS = re.compile(
+    r"\b(?:accountant|administrator|admin|advisor|analyst|apprentice|assistant|"
+    r"associate|consultant|coordinator|developer|director|engineer|executive|"
+    r"intern|lead|manager|officer|operator|representative|researcher|scientist|"
+    r"specialist|supervisor|support|technician|trader|trainee)\b",
+    re.IGNORECASE,
+)
+_ENGLISH_NATURAL_LANGUAGE = re.compile(
+    r"\b(?:we|you|your|our)\s+(?:are|will|can|should|must)|"
+    r"\b(?:responsible\s+for|looking\s+for|apply\s+now|join\s+us)\b",
+    re.IGNORECASE,
+)
+_ENGLISH_COLLECTION = re.compile(
+    r"\b(?:multiple|various|several)\s+(?:roles?|positions?|openings?)\b|"
+    r"\b(?:job\s+collection|talent\s+pool)\b",
+    re.IGNORECASE,
+)
 _LEADING_LABEL = re.compile(r"^(?:招聘岗位|岗位|职位|招聘方向|方向)\s*[:：]\s*")
-_LIST_DELIMITERS = set("、,，;；|｜\n")
+_STRONG_LIST_DELIMITERS = set("、;；|｜/／\n")
+_LIST_DELIMITERS = _STRONG_LIST_DELIMITERS | set(",，")
 
 
 def normalize_position(value):
@@ -55,8 +73,9 @@ def _balanced_brackets(value):
     return not stack
 
 
-def _split_outside_brackets(value):
+def _split_outside_brackets(value, delimiters=None):
     """只在括号外切分，避免“职能岗（质量、产品、技术）”被截断。"""
+    delimiters = _LIST_DELIMITERS if delimiters is None else set(delimiters)
     pairs = {"(": ")", "（": "）", "[": "]", "【": "】"}
     closing = set(pairs.values())
     stack, buffer, result = [], [], []
@@ -68,7 +87,7 @@ def _split_outside_brackets(value):
             if stack and stack[-1] == char:
                 stack.pop()
             buffer.append(char)
-        elif char in _LIST_DELIMITERS and not stack:
+        elif char in delimiters and not stack:
             part = _clean("".join(buffer))
             if part:
                 result.append(part)
@@ -79,6 +98,71 @@ def _split_outside_brackets(value):
     if part:
         result.append(part)
     return result
+
+
+def _without_bracket_annotations(value):
+    text = str(value or "")
+    for pattern in (r"\([^()]{0,120}\)", r"（[^（）]{0,120}）",
+                    r"\[[^\[\]]{0,120}\]", r"【[^【】]{0,120}】"):
+        text = re.sub(pattern, " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _looks_like_english_role_atom(value):
+    """Recognize a bounded English title, never a sentence or collection label."""
+    text = _clean(value)
+    if not 2 <= len(text) <= 100 or not _balanced_brackets(text):
+        return False
+    outside = _without_bracket_annotations(text)
+    if not outside or not re.search(r"[A-Za-z]", outside):
+        return False
+    if re.search(r"[、,，;；|｜/／\n]", outside):
+        return False
+    if _ENGLISH_NATURAL_LANGUAGE.search(outside) or _ENGLISH_COLLECTION.search(outside):
+        return False
+    return bool(_ENGLISH_ROLE_NOUNS.search(outside))
+
+
+def _looks_like_english_role(value):
+    """Allow comma-qualified titles while rejecting independently titled lists."""
+    text = _clean(value)
+    if not text or not _balanced_brackets(text):
+        return False
+    strong_parts = _split_outside_brackets(text, _STRONG_LIST_DELIMITERS)
+    if len(strong_parts) >= 2:
+        return False
+    comma_parts = _split_outside_brackets(text, set(",，"))
+    flags = [_looks_like_english_role_atom(part) for part in comma_parts]
+    if len(comma_parts) >= 2:
+        # Exactly one titled segment plus bounded department/location qualifiers
+        # is still one title: "Manager, Training" or "Campus, Client Associate".
+        return sum(flags) == 1 and all(len(part) <= 60 for part in comma_parts)
+    return bool(flags and flags[0])
+
+
+def _looks_like_chinese_role_atom(value):
+    text = _clean(value)
+    outside = _without_bracket_annotations(text)
+    if re.search(r"[、,，;；|｜/／\\\n]", outside):
+        return False
+    if outside.count("岗") >= 2 or outside.count("类") >= 2:
+        return False
+    spaced = [part for part in re.split(r"\s+", outside) if part]
+    category_tokens = sum(bool(re.search(
+        r"研发|技术|市场|销售|商务|运营|职能|产品|算法|财务|法务|采购|行政|供应链",
+        part,
+    )) for part in spaced)
+    if len(spaced) >= 3 and category_tokens >= 2 and re.search(r"(?:方向|岗位|职位|岗)$", outside):
+        return False
+    primary = _PRIMARY_ROLE_ENDINGS.findall(outside)
+    if primary:
+        return len(primary) == 1 and bool(
+            re.search(r"(?:" + _PRIMARY_ROLE_ENDINGS.pattern + r")(?:岗)?$", outside)
+        )
+    generic = _GENERIC_ROLE_ENDINGS.findall(outside)
+    return len(generic) == 1 and bool(
+        re.search(r"(?:" + _GENERIC_ROLE_ENDINGS.pattern + r")(?:岗)?$", outside)
+    )
 
 
 def _looks_like_role(value):
@@ -96,31 +180,17 @@ def _looks_like_role(value):
         return False
     if re.search(r"(?:岗位|职位)(?:合集|汇总|一览)$|未明确(?:招聘)?岗位", text):
         return False
+    if _looks_like_english_role(text):
+        return True
     # 候选本身也必须是单一标题：括号内可以是学科/方向，
     # 但括号外不能再有列表分隔符，也不能出现多个职位后缀。
-    outside = re.sub(r"[（(][^（）()]{0,80}[）)]", "", text).strip()
-    if re.search(r"[、,，;；|｜/\\\n]", outside):
-        return False
-    # Historical spreadsheets often collapse a list into spaces:
-    # “技术研发岗 职能管理岗”, “技术类 市场类 综合类岗位” or
-    # “研发 商务 运营 职能支持等方向”.  A final “岗位/方向” suffix
-    # does not make the preceding category list one atomic position.
-    if outside.count("岗") >= 2 or outside.count("类") >= 2:
-        return False
-    spaced = [part for part in re.split(r"\s+", outside) if part]
-    category_tokens = sum(bool(re.search(
-        r"研发|技术|市场|销售|商务|运营|职能|产品|算法|财务|法务|采购|行政|供应链",
-        part,
-    )) for part in spaced)
-    if len(spaced) >= 3 and category_tokens >= 2 and re.search(r"(?:方向|岗位|职位|岗)$", outside):
-        return False
-    primary = _PRIMARY_ROLE_ENDINGS.findall(outside)
-    if primary:
-        # “电路设计工程师”中的“设计”是修饰语，不是第二个岗位；
-        # 但“产品经理销售经理”仍会因两个主职位后缀被拒绝。
-        return len(primary) == 1 and bool(re.search(r"(?:" + _PRIMARY_ROLE_ENDINGS.pattern + r")(?:岗)?$", outside))
-    generic = _GENERIC_ROLE_ENDINGS.findall(outside)
-    return len(generic) == 1 and bool(re.search(r"(?:" + _GENERIC_ROLE_ENDINGS.pattern + r")(?:岗)?$", outside))
+    comma_parts = _split_outside_brackets(text, set(",，"))
+    if len(comma_parts) >= 2:
+        flags = [_looks_like_chinese_role_atom(part) for part in comma_parts]
+        # A role followed by one explicit channel/direction qualifier is one
+        # opening, but two independently valid role segments remain a list.
+        return flags[0] and sum(flags) == 1 and len(comma_parts) == 2
+    return _looks_like_chinese_role_atom(text)
 
 
 def is_single_position(value):
@@ -205,9 +275,22 @@ def split_position_candidates(position, record_kind):
     if record_kind not in ("collection", "unresolved"):
         return []
 
+    strong_parts = _split_outside_brackets(raw, _STRONG_LIST_DELIMITERS)
+    if 2 <= len(strong_parts) <= 30 and all(_looks_like_role(part) for part in strong_parts):
+        return _with_evidence(raw, strong_parts, "delimiter_rule", 0.94)
+
     punctuation_parts = _split_outside_brackets(raw)
     if 2 <= len(punctuation_parts) <= 30 and all(_looks_like_role(part) for part in punctuation_parts):
         return _with_evidence(raw, punctuation_parts, "delimiter_rule", 0.94)
+
+    if re.search(r"[,，]", raw) and _looks_like_role(raw):
+        return _with_evidence(raw, [raw], "classified_qualified_atomic", 0.90)
+
+    # English titles use whitespace inside one role. Once explicit delimiters
+    # have been ruled out, accept the bounded title before applying the legacy
+    # whitespace rules that recover delimiter-less Chinese spreadsheet lists.
+    if _looks_like_english_role(raw):
+        return _with_evidence(raw, [raw], "classified_english_atomic", 0.90)
 
     # 只有每个空白片段自身都像完整职位时才拆，
     # 因此“AI 产品经理”不会被误拆成 AI + 产品经理。

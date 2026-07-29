@@ -996,7 +996,30 @@ def opening_duplicate_key(company, normalized_position, location=""):
 def _upsert_opening_candidate(c, record, candidate, extraction_version, ts):
     existing = c.execute("SELECT review_status FROM job_openings WHERE opening_id=?",
                          (candidate["opening_id"],)).fetchone()
-    evidence = json.dumps(candidate["evidence"], ensure_ascii=False)
+    evidence_payload = dict(candidate["evidence"])
+    source_lineage = []
+    for source_row in c.execute(
+            """SELECT source_id,source_record_key,import_batch_id,
+                      source_row_number,raw_json
+                 FROM job_source_records WHERE job_id=?
+                 ORDER BY source_id,source_record_key""",
+            (record["job_id"],)).fetchall():
+        try:
+            source_raw = json.loads(source_row["raw_json"] or "{}")
+        except (TypeError, ValueError):
+            source_raw = {}
+        source_lineage.append({
+            "source_id": source_row["source_id"],
+            "source_record_key": source_row["source_record_key"] or "",
+            "document_key": source_raw.get("_source_document_key") or "",
+            "sheet_key": source_raw.get("_source_sheet_key") or "",
+            "snapshot_id": source_raw.get("_source_snapshot_id") or "",
+            "row_coordinate": (source_raw.get("_source_row_coordinate")
+                               or source_row["source_row_number"] or ""),
+            "import_batch_id": source_row["import_batch_id"] or "",
+        })
+    evidence_payload["source_lineage"] = source_lineage
+    evidence = json.dumps(evidence_payload, ensure_ascii=False)
     duplicate_key = opening_duplicate_key(record.get("company"), candidate["normalized_position"], record.get("location"))
     inherited = (
         record.get("company") or "", candidate["position"], candidate["normalized_position"],
@@ -4120,9 +4143,26 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
         content_hash = source_record_content_hash(source_job)
         source_updated_at = _source_updated_at(source_job, imported_at)
         uploaded_by = str(source_job.get("_sync_client_id") or "")
-        raw = {k: (source_job.get(k) if k != "jiebie_years" else (source_job.get("jiebie_years") or []))
-               for k in ("company","position","location","industry","company_nature","batch","jiebie_years",
-                         "requirements","apply_url","apply_instruction","notice_url","deadline_at","deadline_raw","recruit_status")}
+        raw_fields = (
+            "company", "position", "position_direction", "location", "industry",
+            "company_nature", "batch", "jiebie_years", "education", "major",
+            "experience", "salary", "headcount", "requirements", "apply_url",
+            "apply_instruction", "notice_url", "deadline_at", "deadline_raw",
+            "recruit_status",
+        )
+        raw = {
+            key: (source_job.get(key) if key != "jiebie_years"
+                  else (source_job.get("jiebie_years") or []))
+            for key in raw_fields
+        }
+        raw.update({
+            key: source_job.get(key)
+            for key in (
+                "_source_document_key", "_source_sheet_key", "_source_snapshot_id",
+                "_source_row_coordinate", "_provider_sheet_id", "_provider_record_id",
+            )
+            if source_job.get(key) not in (None, "")
+        })
         exist = c.execute(
             """SELECT * FROM job_source_records
                 WHERE source_id=? AND

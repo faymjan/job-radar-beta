@@ -460,7 +460,9 @@ def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
                     "contentHash": record_content_hash(record),
                     "rowCoordinate": _text(record.get("row_coordinate")
                                            or record.get("row_index")
-                                           or record.get("row_number")),
+                                           or record.get("row_number")
+                                           or record.get("_source_row_coordinate")
+                                           or record.get("_source_row_number")),
                     "record": record,
                 })
             current_schema = schema_hash(sheet)
@@ -605,7 +607,10 @@ def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
             for record in item["records"]:
                 payload = dict(record["record"])
                 payload["source_record_key"] = record["stableRecordKey"]
+                payload["_source_document_key"] = item["documentKey"]
                 payload["_source_sheet_key"] = item["sheetKey"]
+                payload["_source_snapshot_id"] = item["snapshotId"]
+                payload["_source_row_coordinate"] = record["rowCoordinate"]
                 published_records.append(payload)
         db.execute(
             "UPDATE source_monitor_runs SET current_stage='RECONCILE' WHERE run_id=?",
@@ -724,7 +729,7 @@ def publish_document(document, records, absence_eligible, run_id):
     return tasks.import_authorized_source_jobs(
         _text(document.get("sourceId")), records,
         actor_user_id=document.get("actorUserId"), origin="source_monitor",
-        normalize_openings=False,
+        normalize_openings=True,
         source_filename=_text(document.get("title") or document.get("sourceId")),
         raw_record_count=len(records),
         source_metadata={"monitorRunId": run_id, "pipelineVersion": PIPELINE_VERSION},

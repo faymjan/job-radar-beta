@@ -15,6 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "app"))
+FULL_REFRESH_DATABASE = "jobradar_full_refresh_20260730_test"
 
 
 def guarded_target(database_url):
@@ -24,8 +25,9 @@ def guarded_target(database_url):
         raise SystemExit("PostgreSQL is required")
     if parsed.hostname != "127.0.0.1" or parsed.port != 55441:
         raise SystemExit("refusing target outside 127.0.0.1:55441")
-    if "test" not in database.lower() or database == "jobradar_local":
-        raise SystemExit("refusing non-test database")
+    if database != FULL_REFRESH_DATABASE:
+        raise SystemExit(
+            f"refusing database outside frozen full-refresh scope: {database}")
     return database
 
 

@@ -388,6 +388,18 @@ def _semantic_record(record, field_names):
     if not isinstance(record, dict):
         return None
     raw_fields = record.get("fields") if isinstance(record.get("fields"), dict) else record
+    native_record_id = (
+        record.get("record_id") or record.get("recordId")
+        or record.get("id") or record.get("rid")
+    )
+    if raw_fields is record and not native_record_id:
+        if any(str(key) in field_names for key in raw_fields):
+            return None
+        direct_semantics = {_match_field(str(key)) for key in raw_fields}
+        if not {"company", "position"}.issubset(direct_semantics):
+            # A nested provider ``fields`` map can otherwise be rediscovered as
+            # a second anonymous record after its owning record was captured.
+            return None
     fields = {}
     semantic = set()
     for key, value in list(raw_fields.items())[:300]:
@@ -404,8 +416,7 @@ def _semantic_record(record, field_names):
         return None
     return {
         "record_id": str(
-            record.get("record_id") or record.get("recordId")
-            or record.get("id") or record.get("rid") or ""
+            native_record_id or ""
         ),
         "fields": fields,
     }

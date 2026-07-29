@@ -33,6 +33,8 @@ def check(value, message):
 
 def main():
     try:
+        check(normalizer.EXTRACTION_VERSION == "opening-split-v10",
+              "英文岗位确定性规则使用独立版本指纹")
         check(len(normalizer.split_position_candidates("产品经理、算法工程师", "collection")) == 2,
               "明确分隔的两个职位拆为两个候选")
         check(normalizer.split_position_candidates("AI 产品经理", "collection") == [],
@@ -50,6 +52,57 @@ def main():
               "历史表格把职位后缀拆成独立单元时仍可逐岗复原")
         check(len(normalizer.split_position_candidates("产品经理、算法工程师", "unresolved")) == 2,
               "待整理记录中有明确边界的岗位也不遗漏")
+
+        explicit_titles = {
+            "Data Analyst (Shanghai) / Product Manager (Beijing)": [
+                "Data Analyst (Shanghai)", "Product Manager (Beijing)"],
+            "Sales Associate; Finance Analyst\nRisk Consultant": [
+                "Sales Associate", "Finance Analyst", "Risk Consultant"],
+            "Data Analyst, Product Manager": ["Data Analyst", "Product Manager"],
+            "产品经理 / Data Analyst": ["产品经理", "Data Analyst"],
+            "Apprentice / Trainee, Early Careers": ["Apprentice", "Trainee, Early Careers"],
+        }
+        for raw, expected in explicit_titles.items():
+            candidates = normalizer.split_position_candidates(raw, "collection")
+            check([item["position"] for item in candidates] == expected,
+                  f"英文/中英混合明确边界按原文拆分: {raw}")
+            check(all(
+                raw[item["evidence"]["start"]:item["evidence"]["end"]]
+                == item["evidence"]["quote"]
+                for item in candidates
+            ), f"每个英文拆分候选的 quote/start/end 精确回指原文: {raw}")
+
+        english_single_titles = [
+            "Business Development Coordinator",
+            "Associate Project Manager",
+            "Business Development Executive, Priority",
+            "Consultant, Global Total Rewards Administration",
+            "2026 Campus, Client Service Associate",
+            "(Assistant) Regional Sales Operation Manager - East",
+            "Management Associate Programme – 2026 intake, China",
+            "Marketing & Sales Operations Representative",
+            "Service Associate（客户服务助理 / 客户管理顾问）",
+        ]
+        for raw in english_single_titles:
+            check(normalizer.is_single_position(raw), f"单一英文岗位可确定性识别: {raw}")
+            candidates = normalizer.split_position_candidates(raw, "collection")
+            check(len(candidates) == 1 and candidates[0]["position"] == raw.strip(",，、;；"),
+                  f"部门/地域/括号方向不被误拆: {raw}")
+            evidence = candidates[0]["evidence"]
+            check(raw[evidence["start"]:evidence["end"]] == evidence["quote"],
+                  f"单一英文岗位证据坐标回指原文: {raw}")
+
+        for raw in (
+            "2026年中国校招人才库 - CDA/SP/PSA",
+            "Graduate Roles (Data Analyst / Product Manager)",
+            "Graduate Development Program 2026 (Quantity Surveying, Beijing)",
+            "We are hiring a Data Analyst",
+        ):
+            check(normalizer.split_position_candidates(raw, "collection") == [],
+                  f"合集标签、方向括号或自然语言不猜测岗位边界: {raw}")
+        mixed_direction = normalizer.split_position_candidates("实习生，商业渠道", "unresolved")
+        check(len(mixed_direction) == 1 and mixed_direction[0]["position"] == "实习生，商业渠道",
+              "中文单岗位后的渠道方向保持一个 opening")
         check(store.classify_record_kind("学科主讲教师（数学/物理）、数学竞赛教练") == "collection",
               "教师与教练并列时必须拆分，不能被括号规则误当单岗")
         check(store.classify_record_kind("石家庄班课教师（数学、物理、化学）") == "atomic",
@@ -92,7 +145,10 @@ def main():
         store.init_db()
         base = {"location": "上海", "industry": "互联网", "batch": "秋招",
                 "jiebie_years": [2027], "requirements": "", "apply_url": "https://example.com/jobs",
-                "deadline_at": "", "sources": ["td1"]}
+                "deadline_at": "", "sources": ["td1"],
+                "_source_document_key": "doc-a", "_source_sheet_key": "sheet-a",
+                "_source_snapshot_id": "snapshot-a", "_source_row_number": 17,
+                "_source_row_coordinate": "17"}
         store.upsert_job({**base, "job_id": "rec_atomic", "company": "A公司", "position": "产品经理"})
         store.upsert_job({**base, "job_id": "rec_collection", "company": "B公司", "position": "产品经理、算法工程师"})
         store.upsert_job({**base, "job_id": "rec_unknown", "company": "C公司", "position": "具体参见官网"})
@@ -105,6 +161,11 @@ def main():
         items, total, _, _ = store.list_opening_candidates("candidate", "B公司", 1, 30)
         check(total == 2 and all(item["evidence"].get("source_text") for item in items),
               "合集候选保留完整原文证据")
+        check(all(item["evidence"]["source_lineage"][0]["document_key"] == "doc-a"
+                  and item["evidence"]["source_lineage"][0]["sheet_key"] == "sheet-a"
+                  and str(item["evidence"]["source_lineage"][0]["row_coordinate"]) == "17"
+                  for item in items),
+              "拆分岗位证据可追踪到文档、Sheet 与原始行")
         opening_id = items[0]["opening_id"]
         status, _ = store.review_opening(opening_id, "admin-1", "verified")
         check(status == "ok" and len(store.get_verified_openings("rec_collection")) == 1,

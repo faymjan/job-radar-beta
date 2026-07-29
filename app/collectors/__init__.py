@@ -38,6 +38,12 @@ FIELD_KEYS = {
     "recruit_status": ["网申状态", "招聘状态", "投递状态", "岗位状态",
                        "recruit_status", "recruit status", "status"],
     "requirements": ["要求", "职责", "jd", "任职", "qualification", "描述"],
+    "position_direction": ["招聘方向", "岗位方向", "职能方向", "业务方向", "position_direction", "direction"],
+    "education": ["学历要求", "最低学历", "学历", "学位要求", "学位", "education", "degree"],
+    "major": ["专业要求", "所需专业", "专业", "major"],
+    "experience": ["经验要求", "工作经验", "实习经验", "经验", "experience"],
+    "salary": ["薪资范围", "薪酬范围", "薪资", "薪酬", "工资", "年薪", "月薪", "待遇", "salary"],
+    "headcount": ["招聘人数", "需求人数", "计划人数", "人数", "名额", "headcount", "openings"],
 }
 # 明确「非岗位字段」的列名(企业性质/公司类型/网申状态/更新时间/序号/内推码/是否笔试 等),
 # 不得映射为 company/deadline 等(避免企业性质→公司、更新时间→截止 的串列污染)。
@@ -75,6 +81,18 @@ def _match_field(key):
         return None
     if "jd名称" in k or "jd name" in k:
         return "position"
+    structured_fields = (
+        ("position_direction", ("招聘方向", "岗位方向", "职能方向", "业务方向",
+                                "position_direction", "position direction")),
+        ("education", ("学历要求", "最低学历", "学历", "学位要求", "学位", "education", "degree")),
+        ("major", ("专业要求", "所需专业", "专业", "major")),
+        ("experience", ("经验要求", "工作经验", "实习经验", "经验", "experience")),
+        ("salary", ("薪资范围", "薪酬范围", "薪资", "薪酬", "工资", "年薪", "月薪", "待遇", "salary")),
+        ("headcount", ("招聘人数", "需求人数", "计划人数", "人数", "名额", "headcount", "openings")),
+    )
+    for field, aliases in structured_fields:
+        if any(alias in k for alias in aliases):
+            return field
     if any(alias in k for alias in ("网申状态", "招聘状态", "投递状态", "岗位状态",
                                     "recruit_status", "recruit status")):
         return "recruit_status"
@@ -285,7 +303,8 @@ class SourceAdapter(abc.ABC):
 def _to_v4_job(company, position, location="", industry="", requirements="",
                apply_url="", deadline_at="", jiebie_years=None, batch="", source_job_key="",
                source_id="", official_job_id="", ats_id="", notice_url="", apply_instruction="",
-               company_nature="", recruit_status=""):
+               company_nature="", recruit_status="", position_direction="", education="",
+               major="", experience="", salary="", headcount="", source_lineage=None):
     """构造 v4 岗位字典(与 pool_job_to_v4 同构), 附带 source_job_key 供出现轨迹使用。
 
     去重键统一调用 canonical_job_key()(验收 #二): 与基线导入共用同一套标准化
@@ -309,7 +328,7 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
     job_id = canonical_job_key(company=company, position=position, location=location,
                                jiebie_years=jiebie_years, batch=batch, apply_url=apply_url,
                                official_job_id=official_job_id, ats_id=ats_id)
-    return {
+    job = {
         "job_id": job_id,
         "job_key": canonical_key_repr(company=company, position=position, location=location,
                                       jiebie_years=jiebie_years, batch=batch, apply_url=apply_url,
@@ -322,6 +341,12 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
         "batch": batch,
         "jiebie_years": jiebie_years or [],
         "requirements": (requirements or "").strip(),
+        "position_direction": (position_direction or "").strip(),
+        "education": (education or "").strip(),
+        "major": (major or "").strip(),
+        "experience": (experience or "").strip(),
+        "salary": (salary or "").strip(),
+        "headcount": (headcount or "").strip(),
         "apply_url": apply_url,
         "apply_instruction": apply_instruction,
         "notice_url": notice_url,
@@ -335,6 +360,10 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
         "source_job_key": source_job_key,
         "job_collection": 1 if _is_job_collection(position, company) else 0,
     }
+    for key, value in (source_lineage or {}).items():
+        if value not in (None, ""):
+            job[key] = value
+    return job
 
 def parse_tencent_grid(records, source_id):
     """解析腾讯文档 grid 解析产物(parse_td_grid.py 输出)。
@@ -354,7 +383,8 @@ def parse_tencent_grid(records, source_id):
             continue
         sid = r.get("sheet_id", "_")
         vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements",
-                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status")}
+                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status",
+                                 "position_direction","education","major","experience","salary","headcount")}
         links = {}   # semantic field -> link(投递/公告链接常以 link 承载)
         for col, cell in fields.items():
             f = _match_field(col)
@@ -395,7 +425,15 @@ def parse_tencent_grid(records, source_id):
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=notice_url, apply_instruction=apply_instruction,
                                company_nature=vals["company_nature"],
-                               recruit_status=vals["recruit_status"]))
+                               recruit_status=vals["recruit_status"],
+                               position_direction=vals["position_direction"], education=vals["education"],
+                               major=vals["major"], experience=vals["experience"], salary=vals["salary"],
+                               headcount=vals["headcount"], source_lineage={
+                                   "_provider_sheet_id": sid,
+                                   "_source_row_number": r.get("row_index") or r.get("row_number"),
+                                   "_source_row_coordinate": r.get("row_coordinate") or r.get("row_index") or r.get("row_number"),
+                                   "_provider_record_id": r.get("record_id") or r.get("id"),
+                               }))
     if not jobs:
         raise SourceParseError(source_id, f"未能从 grid 解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -419,6 +457,7 @@ def parse_feishu_records(raw, source_id):
         raise SourceParseError(source_id, "飞书记录格式不符")
     jobs = []
     skipped_invalid = 0
+    anonymous_occurrences = {}
     for rec in recs:
         if not isinstance(rec, dict):
             continue
@@ -426,7 +465,8 @@ def parse_feishu_records(raw, source_id):
         rid = rec.get("record_id") or rec.get("id") or rec.get("rid") or fields.get("record_id") or fields.get("rid") or ""
         # 收集所有字段名→值(中文关键词 + 英文归一化键 company/pos/loc/dead/apply/grade/type/ind)
         vals = {f: "" for f in ("company","position","location","industry","company_nature","requirements",
-                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status")}
+                                 "apply_url","deadline","jiebie","batch","notice_url","recruit_status",
+                                 "position_direction","education","major","experience","salary","headcount")}
         for k, v in fields.items():
             f = _match_field(k)
             if f and not vals[f]:
@@ -441,13 +481,31 @@ def parse_feishu_records(raw, source_id):
             if yi < 100: yi += 2000
             if 2020 <= yi <= 2032: jb.append(yi)
         apply_url, apply_instruction = _split_apply(vals["apply_url"])
-        sk = f"{source_id}:{rid}" if rid else f"{source_id}:{hashlib.sha1((company+position).encode()).hexdigest()[:12]}"
+        permanent_rid = rid and not str(rid).startswith("row-")
+        sheet_id = str(rec.get("sheet_id") or rec.get("_sheet_id") or "")
+        fingerprint = "\0".join((sheet_id, company, position, vals["location"],
+                                  vals["batch"], vals["apply_url"]))
+        if permanent_rid:
+            sk = f"{source_id}:{rid}"
+        else:
+            business_hash = hashlib.sha256(fingerprint.encode()).hexdigest()[:32]
+            anonymous_occurrences[business_hash] = anonymous_occurrences.get(business_hash, 0) + 1
+            sk = (f"{source_id}:{sheet_id}:biz:{business_hash}:"
+                  f"occ:{anonymous_occurrences[business_hash]}")
         jobs.append(_to_v4_job(company, position, vals["location"], vals["industry"],
                                vals["requirements"], apply_url, _clean_deadline(vals["deadline"]),
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=vals.get("notice_url",""), apply_instruction=apply_instruction,
                                company_nature=vals["company_nature"],
-                               recruit_status=vals["recruit_status"]))
+                               recruit_status=vals["recruit_status"],
+                               position_direction=vals["position_direction"], education=vals["education"],
+                               major=vals["major"], experience=vals["experience"], salary=vals["salary"],
+                               headcount=vals["headcount"], source_lineage={
+                                   "_provider_sheet_id": sheet_id,
+                                   "_source_row_number": rec.get("row_number") or rec.get("_source_row_number"),
+                                   "_source_row_coordinate": rec.get("row_coordinate") or rec.get("row_number") or rec.get("_source_row_number"),
+                                   "_provider_record_id": rid if permanent_rid else "",
+                               }))
     if not jobs:
         raise SourceParseError(source_id, f"未能从飞书记录解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -476,6 +534,7 @@ def parse_tabular_export(raw, source_id):
         if isinstance(chunk, dict):
             records = chunk.get("records") or chunk.get("jobs")
             rows = chunk.get("rows") or chunk.get("values")
+            chunk_sheet_id = str(chunk.get("sheetId") or chunk.get("sheet_id") or chunk.get("id") or chunk.get("name") or "")
         else:
             records, rows = chunk, None
         try:
@@ -518,14 +577,16 @@ def parse_tabular_export(raw, source_id):
                             except (TypeError, ValueError, OverflowError):
                                 pass
                         fields[headers[i]] = value
-                    semantic.append({"record_id": f"row-{row_index}", "fields": fields})
+                    semantic.append({"record_id": f"row-{row_index}", "row_number": row_index,
+                                     "sheet_id": chunk_sheet_id, "fields": fields})
                 jobs.extend(parse_feishu_records(semantic, source_id))
         except SourceParseError as exc:
             errors.append(str(exc))
-    unique = {job["job_id"]: job for job in jobs}
-    if not unique:
+    if not jobs:
         raise SourceParseError(source_id, "; ".join(errors[:3]) or "未能解析任何有效岗位")
-    return list(unique.values())
+    # Preserve every physical valid occurrence until source-record persistence.
+    # Canonical deduplication happens later and must not erase row-level evidence.
+    return jobs
 
 
 def parse_company_leads(raw, source_id):

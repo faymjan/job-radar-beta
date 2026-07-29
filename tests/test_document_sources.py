@@ -91,10 +91,11 @@ def main():
 
     payload = {
         "rows": [
-            ["欢迎加入求职群", "", "", "", "", "", ""],
-            ["更新时间", "行业分类", "企业名称", "企业性质", "学历要求", "招聘地区", "招聘岗位"],
-            ["2026/7/22", "科技/互联网", "星纵物联", "私企/大厂", "本科及以上", "厦门、杭州",
-             "应用开发工程师"],
+            ["欢迎加入求职群", "", "", "", "", "", "", "", "", "", "", ""],
+            ["更新时间", "行业分类", "企业名称", "企业性质", "学历要求", "专业要求", "经验要求",
+             "薪资范围", "招聘人数", "招聘方向", "招聘地区", "招聘岗位"],
+            ["2026/7/22", "科技/互联网", "星纵物联", "私企/大厂", "本科及以上", "计算机相关",
+             "不限", "15-25K", "3人", "后端研发", "厦门、杭州", "应用开发工程师"],
         ]
     }
     jobs = collectors.parse_tabular_export(payload, "wps_summary")
@@ -105,7 +106,28 @@ def main():
     assert job["industry"] == "科技/互联网"
     assert job["company_nature"] == "私企/大厂"
     assert job["location"] == "厦门、杭州"
+    assert job["education"] == "本科及以上"
+    assert job["major"] == "计算机相关"
+    assert job["experience"] == "不限"
+    assert job["salary"] == "15-25K"
+    assert job["headcount"] == "3人"
+    assert job["position_direction"] == "后端研发"
+    assert job["_source_row_number"] == 3
     assert job["sources"] == ["wps_summary"]
+
+    duplicate_rows = {
+        "sheets": [{"id": "sheet-stable", "rows": [
+            ["企业名称", "招聘岗位", "工作地点"],
+            ["同一公司", "数据分析师", "北京"],
+            ["同一公司", "数据分析师", "北京"],
+        ]}]
+    }
+    occurrences = collectors.parse_tabular_export(duplicate_rows, "wps_summary")
+    assert len(occurrences) == 2
+    assert [item["_source_row_number"] for item in occurrences] == [2, 3]
+    assert len({item["source_job_key"] for item in occurrences}) == 2
+    assert occurrences[0]["source_job_key"].endswith(":occ:1")
+    assert occurrences[1]["source_job_key"].endswith(":occ:2")
 
     with tempfile.TemporaryDirectory(prefix="jobradar-xlsx-") as temp_dir:
         xlsx_path = os.path.join(temp_dir, "source.xlsx")

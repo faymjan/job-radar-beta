@@ -5,6 +5,7 @@ import copy
 import os
 import sys
 import tempfile
+import types
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,6 +68,10 @@ class Publisher:
     def __call__(self, document, records, absence_eligible, run_id):
         keys = {record["source_record_key"] for record in records}
         assert all("row" not in key for key in keys)
+        assert all(record.get("_source_document_key") for record in records)
+        assert all(record.get("_source_sheet_key") for record in records)
+        assert all(record.get("_source_snapshot_id") for record in records)
+        assert all(record.get("_source_row_coordinate") for record in records)
         self.calls.append({
             "runId": run_id, "keys": keys,
             "absenceEligible": absence_eligible,
@@ -96,6 +101,22 @@ def main():
         config.LOGS_DIR = os.path.join(tmp, "logs")
         try:
             store.init_db()
+            imported = {}
+            previous_tasks = sys.modules.get("tasks")
+            sys.modules["tasks"] = types.SimpleNamespace(
+                import_authorized_source_jobs=lambda *args, **kwargs: imported.update(
+                    {"args": args, "kwargs": kwargs}) or {"rows": len(args[1])})
+            try:
+                source_monitor.publish_document(
+                    {"sourceId": "dynamic_test_source", "title": "dynamic"},
+                    [job("Contract", "Analyst", 2)], True, "monitor-run")
+            finally:
+                if previous_tasks is None:
+                    sys.modules.pop("tasks", None)
+                else:
+                    sys.modules["tasks"] = previous_tasks
+            assert imported["kwargs"]["normalize_openings"] is True
+
             a = job("Alpha", "Analyst", 2)
             b = job("Beta", "Engineer", 3)
             first = manifest("run-initial", [
