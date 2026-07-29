@@ -29,13 +29,13 @@ const ui = useUiStore()
 </template>
 
 <style scoped>
-.header { height: 60px; display: flex; align-items: center; gap: 22px; padding: 0 max(20px, calc((100vw - 1240px) / 2)); position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--jr-nav-border); background: linear-gradient(112deg, rgb(29 43 54 / 96%), rgb(29 47 58 / 95%) 52%, rgb(34 53 67 / 96%)); box-shadow: 0 5px 18px rgb(18 34 43 / 18%); backdrop-filter: blur(14px) saturate(136%); -webkit-backdrop-filter: blur(14px) saturate(136%); }
+.header { height: 60px; display: flex; align-items: center; gap: 22px; padding: 0 max(20px, calc((100vw - 1240px) / 2)); position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--jr-nav-border); background: linear-gradient(112deg, color-mix(in srgb,var(--jr-nav-start) 96%,transparent), color-mix(in srgb,#202c3a 95%,transparent) 52%, color-mix(in srgb,var(--jr-nav-end) 96%,transparent)); box-shadow: 0 5px 18px rgb(18 34 43 / 18%); backdrop-filter: blur(14px) saturate(136%); -webkit-backdrop-filter: blur(14px) saturate(136%); }
 .brand { min-height: 40px; display: flex; align-items: center; gap: 9px; color: #fff; font-size: 17px; font-weight: 830; text-decoration: none; }
 .brand i { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--jr-brand); color: #fff; font-size: 10px; font-style: normal; font-weight: 900; box-shadow: none; }
 .header nav { height: 100%; display: flex; align-items: center; gap: 1px; }
-.header nav a { position: relative; height: 100%; display: flex; align-items: center; gap: 5px; padding: 0 11px; border-bottom: 3px solid transparent; color: var(--jr-nav-muted); font-size: 13px; text-decoration: none; transition: color var(--motion-fast),background var(--motion-fast); white-space:nowrap; }
+.header nav a { position: relative; height: 38px; display: flex; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; color: var(--jr-nav-muted); font-size: 13px; text-decoration: none; transition: color var(--motion-fast),background var(--motion-fast),border-color var(--motion-fast); white-space:nowrap; }
 .header nav a:hover { color: var(--jr-nav-text); background: var(--jr-nav-hover); }
-.header nav a.router-link-active { color: #fff; border-color: var(--jr-brand); font-weight: 740; text-shadow: 0 0 18px rgb(56 215 204 / 14%); }
+.header nav a.router-link-active { border-color:rgb(168 171 255 / 16%);background:rgb(101 105 207 / 20%);color:#fff;font-weight:740;box-shadow:inset 0 1px rgb(255 255 255 / 6%); }
 .vip-mini { padding: 2px 4px; border-radius: 3px; background: var(--violet-soft); color: var(--violet); font-size: 8px; font-weight: 900; letter-spacing: .05em; }
 .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .icon { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--jr-nav-muted); }

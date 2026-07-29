@@ -4,7 +4,7 @@ import { List, RotateCcw, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ApplicationStatus, Job, JobFilters, JobsResponse } from '../../types'
-import { createApplication, getCompanies, getJob, getJobCatalogStats, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
+import { createApplication, getJob, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
 import { useUiStore } from '../../stores/ui'
 import GlobalSearch from './GlobalSearch.vue'
 import MobileFilterSheet from './MobileFilterSheet.vue'
@@ -128,18 +128,6 @@ const filterOptionsQuery = useQuery({
   queryFn: ({ signal }) => getJobFilters(signal),
   staleTime: 5 * 60_000,
 })
-const companyCountQuery = useQuery({
-  queryKey: ['companies-count'],
-  queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
-  staleTime: 5 * 60_000,
-})
-const catalogStatsQuery = useQuery({
-  queryKey: computed(() => ['job-catalog-stats', displayData.value?.dataGeneration || '0']),
-  queryFn: ({ signal }) => getJobCatalogStats(signal),
-  enabled: computed(() => jobsQuery.isSuccess.value),
-  staleTime: 5 * 60_000,
-})
-const catalogStats = computed(() => catalogStatsQuery.data.value?.catalogStats)
 const detailQuery = useQuery({
   queryKey: computed(() => ['job', selectedId.value]),
   queryFn: ({ signal }) => getJob(selectedId.value, signal),
@@ -290,9 +278,7 @@ onBeforeUnmount(() => {
           <div class="result-count" aria-live="polite">
             <strong>{{ (displayData?.total || 0).toLocaleString() }}</strong>
             <span>个独立岗位</span>
-            <small v-if="catalogStats && companyCountQuery.data.value?.total">{{ catalogStats.splitJobs.toLocaleString() }} 个由合集逐岗拆分 · 覆盖 {{ companyCountQuery.data.value.total.toLocaleString() }} 家公司</small>
           </div>
-          <p v-if="catalogStats?.pendingSplitRows" class="pending-note">另有 {{ catalogStats.pendingSplitRows.toLocaleString() }} 条明确招聘范围正在细分，仍可浏览</p>
           <SortSelect
             :model-value="filters.sort || 'recommended'"
             :is-vip="isVip"
@@ -334,6 +320,7 @@ onBeforeUnmount(() => {
             />
             <JobDetailPanel
               class="browse-detail"
+              :class="{ 'detail-loading': detailQuery.isFetching.value }"
               :detail="detailQuery.data.value"
               :loading="detailQuery.isFetching.value"
               :is-vip="isVip"
@@ -414,19 +401,18 @@ onBeforeUnmount(() => {
 .browse-loading,.page-load-error{margin:7px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .duplicate-warning{margin:7px 0;padding:9px 12px;border-left:3px solid var(--jr-warning);border-radius:6px;background:var(--warning-soft);color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.45}
 .control-strip { min-height: 52px; display: flex; align-items: center; gap: 8px; margin-bottom: 7px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
-.result-count { min-width: 270px; display: flex; align-items: baseline; gap: 6px; padding: 0 13px 0 7px; border-right: 1px solid var(--border); white-space: nowrap; }
+.result-count { min-width: 180px; display: flex; align-items: baseline; gap: 6px; padding: 0 13px 0 7px; border-right: 1px solid var(--border); white-space: nowrap; }
 .result-count strong { color: var(--primary); font-size: 20px; letter-spacing: 0; }
 .result-count span { color: var(--text-secondary); font-size: 12px; font-weight: 720; }
-.result-count small { margin-left: 5px; color: var(--text-muted); font-size: 10.5px; }
-.pending-note { flex: 1 1 auto; margin: 0; color: var(--text-muted); font-size: 11px; }
 .control-strip :deep(.sort) { flex: 0 0 auto; }
 .view-toggle { display: flex; flex: 0 0 auto; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .view-toggle button { min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 750; }
 .view-toggle button.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 5px color-mix(in srgb, var(--text-primary) 9%, transparent); }
 .browse-layout { display: grid; grid-template-columns: minmax(400px, 440px) minmax(0, 1fr); gap: 12px; align-items: start; }
 .browse-layout :deep(.rail){max-height:calc(100vh - 224px);overflow:auto;padding-right:5px}.browse-detail { top: 72px; height: calc(100vh - 224px); min-height: 430px; }
-.drawer-layer { position: fixed; z-index: 80; inset: 0; background: rgba(8, 34, 29, .34); backdrop-filter: blur(2px); }
-.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(580px, calc(100vw - 80px)); padding-top: 52px; background: var(--surface); box-shadow: -18px 0 45px rgba(8, 34, 29, .2); }
+.browse-detail.detail-loading{height:310px;min-height:310px}
+.drawer-layer { position: fixed; z-index: 80; inset: 0; background: rgb(25 31 57 / 34%); backdrop-filter: blur(2px); }
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(580px, calc(100vw - 80px)); padding-top: 52px; background: var(--surface); box-shadow: -18px 0 45px rgb(25 31 57 / 20%); }
 .drawer-close { position: absolute; z-index: 2; top: 6px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--surface-subtle); color: var(--text-secondary); }
 .drawer-panel { position: static; height: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
 .drawer :deep(.panel) { position: static; height: 100%; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; }
@@ -434,7 +420,6 @@ onBeforeUnmount(() => {
 @media (max-width: 980px) {
   .control-strip { flex-wrap: wrap; }
   .result-count { order: -1; }
-  .pending-note { flex: 1 1 100%; order: 2; }
   .browse-layout { display: block; }
   .browse-detail { display: none; }
 }
@@ -448,7 +433,6 @@ onBeforeUnmount(() => {
   .control-strip { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; margin-bottom: 7px; padding: 0; overflow: visible; border: 0; background: transparent; }
   .result-count { min-width: 0; padding: 0; border: 0; }
   .result-count strong { font-size: 17px; }
-  .result-count small, .pending-note { display: none; }
   .control-strip :deep(.sort) { grid-column: 2; grid-row: 1; }
   .view-toggle { display: none; }
   .drawer-layer { display: none; }
@@ -459,7 +443,7 @@ onBeforeUnmount(() => {
 /* Launch readability pass. */
 .command-bar,.quick-filters,.control-strip{border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}
 .command-bar :deep(input),.quick-filters label,.quick-filters button,.quick-filters select,.more-filters,.reset-filters{font-size:15px}
-.result-count strong{font-size:24px}.result-count span,.result-count small,.pending-note{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.result-count strong{font-size:24px}.result-count span{font-size:14px}.view-toggle button{font-size:15px}.view-toggle button.active{background:var(--primary);color:var(--on-primary);box-shadow:none}
 .browse-layout{gap:14px}.drawer{background:var(--surface)}
 @media(max-width:768px){.page{padding:8px 10px 76px}.result-count strong{font-size:20px}.command-bar{background:var(--bg);box-shadow:none}.command-bar :deep(.search){height:44px;border-color:var(--border);box-shadow:var(--shadow-sm)}.control-strip{padding:2px 1px}.control-strip :deep(.sort){min-width:126px}.result-count span{font-size:13px}.browse-layout :deep(.rail){max-height:none;overflow:visible;padding-right:0}}
 </style>

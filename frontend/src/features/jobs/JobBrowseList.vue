@@ -2,6 +2,7 @@
 import { ArrowUpRight, BriefcaseBusiness, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
 import { displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { splitLocations } from './locations'
 
 defineProps<{ jobs: Job[]; selected?: string }>()
 defineEmits<{
@@ -28,6 +29,11 @@ const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').sl
 const coreTags = (job: Job) => [displayPositionSummary(job), job.employment_type, ...(job.skills || [])].filter(Boolean) as string[]
 const sourceLabel = (job: Job) => job.source_reliability === 'verified_source' ? '官方来源' : job.sources?.length ? '来源可追溯' : ''
 const aiReason = (job: Job) => job.match?.reasons?.[0] || ''
+const locations = (job: Job) => splitLocations(job.location)
+const locationLabel = (job: Job) => {
+  const values = locations(job)
+  return `${values.slice(0, 3).join(' · ')}${values.length > 3 ? ` · 等 ${values.length - 3} 地` : ''}`
+}
 </script>
 
 <template>
@@ -53,7 +59,7 @@ const aiReason = (job: Job) => job.match?.reasons?.[0] || ''
         <div class="facts" aria-label="岗位关键条件">
           <span v-if="job.location">
             <MapPin :size="15" aria-hidden="true" />
-            <span class="location-copy">{{ job.location }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
+            <span class="location-copy">{{ locationLabel(job) }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
           </span>
           <span v-if="job.experience_text"><BriefcaseBusiness :size="15" aria-hidden="true" />{{ job.experience_text }}</span>
           <span v-if="job.education_text"><GraduationCap :size="15" aria-hidden="true" />{{ job.education_text }}</span>
@@ -98,7 +104,7 @@ const aiReason = (job: Job) => job.match?.reasons?.[0] || ''
   transition: border-color 180ms, box-shadow 180ms, background 180ms;
 }
 .result-item:hover { border-color: var(--jr-brand-border); background: var(--jr-surface-hover); }
-.result-item.selected { border-color: var(--jr-brand); border-left-color: var(--jr-brand); background: var(--jr-brand-soft); box-shadow: 0 3px 12px rgb(0 191 179 / 9%); }
+.result-item.selected { border-color: var(--jr-brand-border); border-left-color: var(--jr-brand); background: color-mix(in srgb,var(--jr-brand-soft) 72%,var(--surface)); box-shadow: 0 3px 12px rgb(66 74 181 / 8%); }
 .result-main { width: 100%; padding: 14px 15px 12px; border: 0; background: transparent; color: inherit; text-align: left; }
 .title-row { display: flex; min-width: 0; align-items: flex-start; gap: 10px; }
 .translated-title{min-width:0;flex:1}.translated-title small{display:block;overflow:hidden;margin-top:2px;color:var(--text-muted);font-size:var(--font-caption);font-weight:650;text-overflow:ellipsis;white-space:nowrap}h2 { display: -webkit-box; overflow: hidden; margin: 0; color: var(--text-primary); font-size: var(--font-card-title); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -108,7 +114,7 @@ const aiReason = (job: Job) => job.match?.reasons?.[0] || ''
 .decision { flex: 0 0 auto; min-height:24px;display:inline-flex;align-items:center;padding: 2px 7px; border-radius: 5px; font-size: var(--font-caption); font-weight: 750; white-space: nowrap; }
 .decision.matched { background: var(--jr-brand-soft); color: var(--jr-brand-active); }
 .decision.urgent { background: var(--orange-soft); color: var(--orange); }
-.decision.neutral { background: var(--primary-soft); color: var(--primary); }
+.decision.neutral { background: var(--jr-radar-soft); color: var(--jr-radar); }
 .facts { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 11px; }
 .facts span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: var(--text-secondary); font-size: var(--font-secondary); }
 .facts span:first-child { max-width: 100%; }

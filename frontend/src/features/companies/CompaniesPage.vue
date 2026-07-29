@@ -178,6 +178,10 @@ const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => su
 // Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
 const companyName = (company: CompanySummary) => company.company_name || company.company
 const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
+const companySummary = (company: CompanySummary) => {
+  const summary = company.summary_text?.trim() || ''
+  return /^(目前|当前)有\s*\d+\s*个公开招聘岗位(?:[，,。]|$)/.test(summary) ? '' : summary
+}
 const recruitmentRegions = (company: CompanySummary) => splitLocations((company.recruitment_regions || company.locations || []).join(','))
 const visibleRecruitmentRegions = (company: CompanySummary) => recruitmentRegions(company).slice(0, 3)
 const remainingRecruitmentRegionCount = (company: CompanySummary) => Math.max(0, recruitmentRegions(company).length - 3)
@@ -253,7 +257,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>
         </header>
-        <p class="company-summary">{{ company.summary_text || '公司介绍待补充' }}</p>
+        <p v-if="companySummary(company)" class="company-summary">{{ companySummary(company) }}</p>
         <div :class="['company-count', { inactive: !company.active_job_count }]">
           <span>当前可投岗位</span><strong>{{ company.active_job_count }}</strong><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em>
         </div>
@@ -309,4 +313,10 @@ article header{grid-template-columns:46px minmax(0,1fr) 40px;gap:11px}.company-m
 .company-summary{display:block;min-height:1.45em;overflow:hidden;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;-webkit-line-clamp:unset}
 .company-grid article{min-height:226px}
 @media(max-width:767px){.company-grid article{min-height:206px}}
+
+/* Brand actions are blue-violet; verified recruiting activity remains radar teal. */
+.company-hero{border-left-color:var(--jr-radar)}
+.company-hero>div>span{color:var(--jr-radar)}
+.company-count strong{color:var(--jr-radar)}
+.company-count.inactive strong{color:var(--text-muted)}
 </style>

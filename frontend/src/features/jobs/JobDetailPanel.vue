@@ -90,7 +90,14 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
 
 <template>
   <aside class="panel" aria-live="polite">
-    <div v-if="loading" class="loading">正在整理岗位详情…</div>
+    <div v-if="loading" class="detail-skeleton" role="status" aria-label="正在加载岗位详情">
+      <span class="sr-only">正在加载岗位详情</span>
+      <div class="skeleton-kicker"></div>
+      <div class="skeleton-title"></div>
+      <div class="skeleton-pills"><i></i><i></i><i></i></div>
+      <div class="skeleton-section"><b></b><span></span><span></span><span class="short"></span></div>
+      <div class="skeleton-actions"><i></i><i></i></div>
+    </div>
     <div v-else-if="!detail" class="empty">
       <span>JOB RADAR</span>
       <h2>选择一个岗位查看详情</h2>
@@ -333,8 +340,7 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
   border-radius: 10px;
   box-shadow: 0 6px 24px color-mix(in srgb, var(--text-primary) 7%, transparent);
 }
-.empty,
-.loading {
+.empty {
   display: grid;
   place-content: center;
   height: 100%;
@@ -342,6 +348,10 @@ const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value
   color: var(--text-muted);
   text-align: center;
 }
+.detail-skeleton{display:grid;gap:12px;min-height:282px;padding:24px;background:var(--surface)}
+.detail-skeleton div,.detail-skeleton i,.detail-skeleton b,.detail-skeleton span:not(.sr-only){display:block;border-radius:6px;background:linear-gradient(100deg,var(--surface-subtle) 24%,color-mix(in srgb,var(--jr-brand-soft) 55%,var(--surface)) 42%,var(--surface-subtle) 64%);background-size:220% 100%;animation:detail-shimmer 1.35s ease-in-out infinite}
+.skeleton-kicker{width:92px;height:12px}.skeleton-title{width:min(72%,440px);height:28px}.skeleton-pills{display:flex!important;gap:8px;background:none!important;animation:none!important}.skeleton-pills i{width:86px;height:28px}.skeleton-section{display:grid!important;gap:9px;padding-top:12px;background:none!important;animation:none!important}.skeleton-section b{width:112px;height:15px}.skeleton-section span{height:11px}.skeleton-section span.short{width:62%}.skeleton-actions{display:flex!important;justify-content:flex-end;gap:8px;background:none!important;animation:none!important}.skeleton-actions i{width:112px;height:38px}
+@keyframes detail-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 .empty span { color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: 0; }
 .empty h2 { margin: 10px 0 2px; color: var(--text-primary); font-size: 18px; }
 .empty p { max-width: 300px; }
@@ -374,7 +384,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .headline-meta .violet { border-color: color-mix(in srgb, var(--violet) 25%, var(--border)); background: var(--violet-soft); color: var(--violet); }
 .headline-meta .orange { border-color: color-mix(in srgb, var(--orange) 25%, var(--border)); background: var(--orange-soft); color: var(--orange); }
 .skill-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.skill-list span { padding: 3px 7px; border-radius: 5px; background: var(--teal-soft); color: var(--teal); font-size: 11px; font-weight: 700; }
+.skill-list span { padding: 3px 7px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
 .collection-scope { margin-top: 12px; padding: 12px; border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border)); border-radius: 8px; background: var(--warning-soft); }
 .collection-scope > strong { display: block; color: var(--warning); font-size: 12px; }
 .collection-scope > p { margin: 7px 0 0; color: var(--text-muted); font-size: 10px; }
@@ -406,7 +416,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .eligibility-verdict.unknown { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); }
 .eligibility-verdict.unknown strong { color: var(--warning); }
 .cohort-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.cohort-chips span { padding: 3px 8px; border-radius: 5px; background: var(--teal-soft); color: var(--teal); font-size: 11px; font-weight: 720; }
+.cohort-chips span { padding: 3px 8px; border-radius: 5px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 720; }
 .eligibility-list { margin-top: 10px; }
 .eligibility-note { margin: 10px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
 .verified-label { color: var(--success) !important; font-weight: 750; }
@@ -436,7 +446,7 @@ details { padding: 20px; border-bottom: 1px solid var(--border); }
 .negative h4 { color: var(--danger); }
 .action-plan { margin-top: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border)); border-radius: 7px; background: var(--primary-soft); }.action-plan h4 { margin: 0 0 8px; color: var(--primary); font-size: 12px; }.action-plan ol { display: grid; gap: 7px; margin: 0; padding-left: 20px; color: var(--text-primary); font-size: 12px; line-height: 1.55; }.action-plan p { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--primary) 18%, transparent); color: var(--text-muted); font-size: 10px; line-height: 1.5; }
 .probability-boundary{margin:8px 0 0;color:var(--text-muted);font-size:10px}
-.career-playbook{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.career-playbook>section{padding:14px;border:1px solid var(--border);border-radius:9px;background:color-mix(in srgb,var(--surface-subtle) 72%,var(--surface))}.career-playbook>section>span{display:block;margin-bottom:7px;color:var(--violet);font-size:9px;font-weight:900;letter-spacing:0}.career-playbook h4{margin:0 0 7px;font-size:13px}.career-playbook ul,.career-playbook ol{display:grid;gap:5px;margin:0;padding-left:18px;color:var(--text-secondary);font-size:11px;line-height:1.55}.career-playbook small{display:block;margin-top:8px;color:var(--text-muted);font-size:9px;line-height:1.5}.persona-card{border-top:3px solid var(--violet)!important}.knowledge-card{border-top:3px solid var(--teal)!important}.experience-card{border-top:3px solid var(--warning)!important}.project-card{border-top:3px solid var(--orange)!important}.resume-card{grid-column:1/-1;border-top:3px solid var(--primary)!important}.knowledge-row{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--border)}.knowledge-row:first-of-type{border-top:0}.knowledge-row strong{font-size:10px}.knowledge-row p{margin:0;color:var(--text-secondary);font-size:10px;line-height:1.45}.knowledge-row.covered strong{color:var(--success)}.knowledge-row.gap strong{color:var(--danger)}.knowledge-row.verify strong{color:var(--warning)}.project-card>p{margin:0;color:var(--text-secondary);font-size:11px;line-height:1.55}.project-card>div{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.project-card b{padding:3px 6px;border-radius:5px;background:var(--orange-soft);color:var(--orange);font-size:9px}.resume-card a{min-height:40px;display:inline-flex;align-items:center;margin-top:10px;color:var(--primary);font-size:11px;font-weight:800;text-decoration:none}
+.career-playbook{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.career-playbook>section{padding:14px;border:1px solid var(--border);border-radius:9px;background:color-mix(in srgb,var(--surface-subtle) 72%,var(--surface))}.career-playbook>section>span{display:block;margin-bottom:7px;color:var(--violet);font-size:9px;font-weight:900;letter-spacing:0}.career-playbook h4{margin:0 0 7px;font-size:13px}.career-playbook ul,.career-playbook ol{display:grid;gap:5px;margin:0;padding-left:18px;color:var(--text-secondary);font-size:11px;line-height:1.55}.career-playbook small{display:block;margin-top:8px;color:var(--text-muted);font-size:9px;line-height:1.5}.persona-card{border-top:3px solid var(--violet)!important}.knowledge-card{border-top:3px solid var(--primary)!important}.experience-card{border-top:3px solid var(--warning)!important}.project-card{border-top:3px solid var(--orange)!important}.resume-card{grid-column:1/-1;border-top:3px solid var(--primary)!important}.knowledge-row{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--border)}.knowledge-row:first-of-type{border-top:0}.knowledge-row strong{font-size:10px}.knowledge-row p{margin:0;color:var(--text-secondary);font-size:10px;line-height:1.45}.knowledge-row.covered strong{color:var(--success)}.knowledge-row.gap strong{color:var(--danger)}.knowledge-row.verify strong{color:var(--warning)}.project-card>p{margin:0;color:var(--text-secondary);font-size:11px;line-height:1.55}.project-card>div{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.project-card b{padding:3px 6px;border-radius:5px;background:var(--orange-soft);color:var(--orange);font-size:9px}.resume-card a{min-height:40px;display:inline-flex;align-items:center;margin-top:10px;color:var(--primary);font-size:11px;font-weight:800;text-decoration:none}
 .description-groups { display: grid; gap: 12px; }
 .description-group { padding: 13px 15px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .description-group h4 { margin: 0 0 8px; color: var(--primary); font-size: 13px; }
