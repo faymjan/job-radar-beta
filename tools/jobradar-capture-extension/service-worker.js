@@ -186,6 +186,15 @@ function storageKey(tabId) {
   return `capture_${tabId}`;
 }
 
+function publicDiscoveryQueue(queueState) {
+  if (!queueState) return null;
+  return {
+    schema_version: queueState.schema_version,
+    max_depth: queueState.max_depth,
+    items: queueState.items,
+  };
+}
+
 async function publishState(session) {
   const safeState = {
     attached: session.attached,
@@ -195,7 +204,7 @@ async function publishState(session) {
     websocket: session.websocket,
     errors: session.errors.slice(-20),
     run: session.run || null,
-    discoveryQueue: session.discoveryQueue || null,
+    discoveryQueue: publicDiscoveryQueue(session.discoveryQueue),
     credential_data_persisted: false,
   };
   await chrome.storage.session.set({ [storageKey(session.tabId)]: safeState });
@@ -225,7 +234,7 @@ async function attachAndReload(tabId, tabUrl) {
     socketIds: new Set(),
     errors: [],
     pendingCaptures: new Set(),
-    discoveryQueue: CaptureCore.createDiscoveryQueue(3),
+    discoveryQueue: publicDiscoveryQueue(CaptureCore.createDiscoveryQueue(3)),
   };
   sessions.set(tabId, session);
   await chrome.debugger.sendCommand(target, "Network.enable", {

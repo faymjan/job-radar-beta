@@ -9,6 +9,7 @@
   const RECORD_KEY = /^(?:source_record_key|record_key|recordKey|record_id|recordId|row_id|rowId)$/i;
   const SHEET_KEY = /^(?:sheet_id|sheetId|table_id|tableId|view_id|viewId|sheet_key|sheetKey)$/i;
   const TRACKING_HOST = /(?:analytics|doubleclick|googletagmanager|sentry|trace|track|collect|report|monitor)/i;
+  const AUTHENTICATION_TARGET = /(?:login|signin|passport|account|oauth|sso|authorize)/i;
   const SENSITIVE_QUERY = /^(?:auth|authorization|access_token|token|csrf|xsrf|session|sid|ticket|code|signature|sign|secret|credential|passport|trace|track|device|user|account)$/i;
   const HTTP_URL = /https?:\/\/[^\s<>"'`\\]+/gi;
 
@@ -47,7 +48,8 @@
     if (!candidates.length) return null;
     try {
       const parsed = new URL(candidates[0]);
-      if (!/^https?:$/.test(parsed.protocol) || TRACKING_HOST.test(parsed.hostname)) return null;
+      if (!/^https?:$/.test(parsed.protocol) || TRACKING_HOST.test(parsed.hostname)
+          || AUTHENTICATION_TARGET.test(`${parsed.hostname}${parsed.pathname}`)) return null;
       parsed.username = "";
       parsed.password = "";
       for (const key of [...parsed.searchParams.keys()]) {

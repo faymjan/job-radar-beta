@@ -78,6 +78,8 @@ assert.equal(queue.items.find((item) => item.target_url?.endsWith("/400"))?.stat
 
 const serialized = JSON.stringify({ extracted, queue });
 assert.doesNotMatch(serialized, /secret|token=|authorization|cookie/i);
+assert.equal(core.sanitizeUrl("https://passport.example.com/login?next=/jobs"), null);
+assert.equal(core.sanitizeUrl("https://careers.example.com/account/signin"), null);
 
 const feishu = core.extractLinks({
   records: [{
