@@ -32,6 +32,13 @@
 
 地点使用统一别名：北京/北京市、上海/上海市等归一为城市名，全国各地归一为全国；空白分隔的城市串也会拆分并去重。
 
+截图抽样公司“字节跳动”对应 `company_key=co_729c87507a72a96b1e`。重复展示的岗位样本为
+`job_id=j_47e1cda12aa151afcb295623e30a3c56fd21ff50`，投递链接为
+`https://jobs.bytedance.com/campus/position?...project=7194661126919358757...`；`td1` 来源记录
+`source_job_key:td1:row-2822` 归入 `canonical_job_id=cj_8982fcc9f04ec56a8880f394f5ae`，另一条
+`xiaolin` 轨迹保留为来源记录，不因截图相似强制合并。该公司卡片的“北京、上海、杭州、深圳、成都、成都”
+重复来自地点集合渲染，现由地点别名和集合归一消除，详情岗位仍按唯一 `job_id` 返回。
+
 完整机器报告：`reports/job_duplicate_audit_20260729.json`。
 
 ## 官方公司简介
