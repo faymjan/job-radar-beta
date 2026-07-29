@@ -152,7 +152,7 @@ describe('browse page pagination', () => {
     api.getJobs.mockImplementation((params: { page: number }) => (
       params.page === 2 ? second.promise : Promise.resolve(jobResponse(1))))
     api.getCompanies.mockResolvedValue(companyResponse(1))
-    const { wrapper, router } = await mountPage(JobsPage, '/jobs-next')
+    const { wrapper, router } = await mountPage(JobsPage, '/jobs-next?view=table')
     await flushPromises()
     expect(wrapper.text()).toContain('job-1')
 
@@ -181,7 +181,7 @@ describe('browse page pagination', () => {
     api.getJobs.mockImplementation((params: { page: number }) => (
       params.page === 2 ? second.promise : Promise.resolve(jobResponse(1))))
     api.getCompanies.mockResolvedValue(companyResponse(1))
-    const { wrapper, router } = await mountPage(JobsPage, '/jobs-next')
+    const { wrapper, router } = await mountPage(JobsPage, '/jobs-next?view=table')
     await flushPromises()
     await wrapper.findAll('button').find(button => button.text() === '下一页')!.trigger('click')
     second.reject(new Error('network'))

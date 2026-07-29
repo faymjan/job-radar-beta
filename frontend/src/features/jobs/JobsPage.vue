@@ -26,7 +26,9 @@ const router = useRouter()
 const queryClient = useQueryClient()
 const ui = useUiStore()
 const isVip = isVipSession()
-const standaloneDetail = () => matchMedia('(max-width: 980px)').matches
+const standaloneDetail = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(max-width: 980px)').matches
+  : false
 // Cards are the primary browsing surface; the dense comparison table remains an explicit opt-in.
 const viewMode = ref<'browse' | 'table'>(route.query.view === 'table' ? 'table' : 'browse')
 
@@ -78,7 +80,7 @@ const clean = (value: JobFilters) => Object.fromEntries(
 const routeQueryFor = (value: JobFilters) => ({
   query: {
     ...Object.fromEntries(Object.entries(clean(value)).map(([key, item]) => [key, String(item)])),
-    ...(viewMode.value === 'browse' ? { view: 'browse' } : {}),
+    ...(viewMode.value === 'table' ? { view: 'table' } : {}),
   },
 })
 const sameQuery = (value: JobFilters) => JSON.stringify(route.query) === JSON.stringify(routeQueryFor(value).query)
