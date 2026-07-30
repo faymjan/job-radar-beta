@@ -1,13 +1,57 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import vm from "node:vm";
 
 const directory = new URL("./", import.meta.url);
 const listeners = { debuggerEvent: null, debuggerDetach: null, runtimeMessage: null };
 const storageWrites = [];
 let responseBodyAttempts = 0;
+
+function varint(value) {
+  const result = [];
+  for (let current = Number(value); current > 0x7f; current = Math.floor(current / 128)) {
+    result.push((current & 0x7f) | 0x80);
+  }
+  result.push(Number(value) & 0x7f);
+  return Buffer.from(result);
+}
+
+function protobufVarint(field, value) {
+  return Buffer.concat([varint(field * 8), varint(value)]);
+}
+
+function protobufBytes(field, value) {
+  const buffer = Buffer.from(value);
+  return Buffer.concat([varint((field * 8) + 2), varint(buffer.length), buffer]);
+}
+
+const valueReference = protobufBytes(3, protobufBytes(2, protobufVarint(1, 0)));
+const tencentCell = Buffer.concat([protobufVarint(1, 42), protobufVarint(2, 6), valueReference]);
+const textPoolEntry = Buffer.concat([
+  protobufBytes(1, Buffer.from("腾讯投递", "utf8")),
+  protobufBytes(2, Buffer.from("https://jobs.example.cn/tencent/42", "utf8")),
+]);
+const tencentContent = Buffer.concat([protobufBytes(5, textPoolEntry), protobufBytes(6, tencentCell)]);
+const tencentRoot = protobufBytes(1, protobufBytes(5, protobufBytes(19, tencentContent)));
+let responseBodyPayload = {
+  data: {
+    sheetId: "jbc2ep",
+    initialAttributedText: {
+      text: [{ block_datas: [{
+        start_row_index: 0,
+        end_row_index: 99,
+        sheet_id: "jbc2ep",
+        related_sheet: deflateSync(tencentRoot).toString("base64"),
+      }] }],
+    },
+  },
+};
 const context = vm.createContext({
+  Blob,
+  DecompressionStream,
+  Response,
   URL,
   TextEncoder,
   TextDecoder,
@@ -26,7 +70,7 @@ const context = vm.createContext({
           responseBodyAttempts += 1;
           if (responseBodyAttempts < 3) return Promise.reject(new Error("No data found for resource with given identifier"));
           return Promise.resolve({
-            body: JSON.stringify({ data: { startrow: 0, endrow: 1, rows: [{ rowIndex: 1 }] } }),
+            body: JSON.stringify(responseBodyPayload),
             base64Encoded: false,
           });
         }
@@ -155,6 +199,10 @@ publicQueue.items[0].lineage[0].row = "public-view-mutation";
 assert.equal(liveQueue.items[0].status, "queued");
 assert.equal(liveQueue.items[0].lineage[0].row, "7");
 
+vm.runInContext(`sessions.get(41).currentLinkSource = {
+  source_document_key: "DSm5KSWxoYUNvcnJu",
+  source_sheet_key: "jbc2ep"
+}`, context);
 listeners.debuggerEvent(
   { tabId: 41 },
   "Network.responseReceived",
@@ -173,4 +221,9 @@ assert.equal(responseBodyAttempts, 3);
 assert.equal(capturedAfterRetry.length, 1);
 assert.equal(capturedAfterRetry[0].bytes > 0, true);
 assert.equal(typeof capturedAfterRetry[0].sha256, "string");
+assert.equal(capturedAfterRetry[0].tencentBusiness.cell_count, 1);
+assert.equal(capturedAfterRetry[0].tencentBusiness.link_count, 1);
+assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_row, "42");
+assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_column, "6");
+assert.equal(capturedAfterRetry[0].linkExtraction.links[0].source_record_key, "jbc2ep:r42");
 console.log("service-worker registration and permission gates passed");

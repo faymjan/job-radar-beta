@@ -5,13 +5,13 @@ const CaptureCore = globalThis.JobRadarCaptureCore;
 
 const SAMPLE_TARGETS = [
   {
-    id: "tencent_td1_986nx3",
+    id: "tencent_niuma_jbc2ep",
     provider: "tencent",
-    label: "腾讯 27秋招",
-    url: "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK?tab=986nx3",
-    declaredRows: 2166,
-    sourceDocumentKey: "DQUNxdHRXcndkeHFK",
-    sourceSheetKey: "986nx3",
+    label: "腾讯 牛马国央企周更",
+    url: "https://docs.qq.com/sheet/DSm5KSWxoYUNvcnJu?tab=jbc2ep",
+    declaredRows: 575,
+    sourceDocumentKey: "DSm5KSWxoYUNvcnJu",
+    sourceSheetKey: "jbc2ep",
   },
   {
     id: "feishu_xiaolin_tbl9yRzedJi2IHX3",
@@ -27,9 +27,9 @@ const SAMPLE_TARGETS = [
     provider: "wps",
     label: "WPS 求职信息汇总表",
     url: "https://www.kdocs.cn/l/cgwTrw5tEYiR",
-    declaredRows: null,
+    declaredRows: 11839,
     sourceDocumentKey: "cgwTrw5tEYiR",
-    sourceSheetKey: "dynamic",
+    sourceSheetKey: "总表",
   },
 ];
 
@@ -88,6 +88,179 @@ async function getResponseBodyWithRetry(source, requestId) {
     }
   }
   throw lastError || new Error("response_body_unavailable");
+}
+
+function protobufVarint(bytes, startOffset) {
+  let value = 0;
+  let shift = 0;
+  let offset = startOffset;
+  while (offset < bytes.length && shift <= 70) {
+    const byte = bytes[offset];
+    offset += 1;
+    value += (byte & 0x7f) * (2 ** shift);
+    if (byte < 0x80) return [value, offset];
+    shift += 7;
+  }
+  throw new Error("invalid_protobuf_varint");
+}
+
+function protobufFields(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length > 32000000) throw new Error("protobuf_payload_too_large");
+  const fields = [];
+  let offset = 0;
+  while (offset < bytes.length) {
+    let key;
+    [key, offset] = protobufVarint(bytes, offset);
+    const fieldNumber = Math.floor(key / 8);
+    const wireType = key & 7;
+    if (!fieldNumber) throw new Error("invalid_protobuf_field");
+    let value;
+    if (wireType === 0) {
+      [value, offset] = protobufVarint(bytes, offset);
+    } else if (wireType === 1 || wireType === 5) {
+      const size = wireType === 1 ? 8 : 4;
+      if (offset + size > bytes.length) throw new Error("truncated_protobuf_fixed");
+      value = bytes.slice(offset, offset + size);
+      offset += size;
+    } else if (wireType === 2) {
+      let size;
+      [size, offset] = protobufVarint(bytes, offset);
+      if (size > 32000000 || offset + size > bytes.length) throw new Error("truncated_protobuf_bytes");
+      value = bytes.slice(offset, offset + size);
+      offset += size;
+    } else {
+      throw new Error("unsupported_protobuf_wire_type");
+    }
+    fields.push([fieldNumber, wireType, value]);
+  }
+  return fields;
+}
+
+function protobufStrings(bytes, depth = 0) {
+  if (depth >= 12 || !(bytes instanceof Uint8Array) || !bytes.length) return [];
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text.includes("\0")) {
+      const visible = [...text].filter((character) => character >= " " || "\r\n\t".includes(character)).length;
+      if (visible >= Math.max(1, Math.floor(text.length * 0.85))) {
+        return [text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "").trim()];
+      }
+    }
+  } catch {}
+  let fields;
+  try { fields = protobufFields(bytes); } catch { return []; }
+  return fields.flatMap(([_, wireType, value]) => wireType === 2 ? protobufStrings(value, depth + 1) : []);
+}
+
+function protobufFirstVarint(bytes, fieldNumber) {
+  try {
+    return protobufFields(bytes).find(([number, wireType]) => number === fieldNumber && wireType === 0)?.[2] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function protobufPathVarint(bytes, path) {
+  let current = bytes;
+  for (const fieldNumber of path.slice(0, -1)) {
+    try {
+      current = protobufFields(current).find(([number, wireType]) => number === fieldNumber && wireType === 2)?.[2];
+    } catch { return null; }
+    if (!current) return null;
+  }
+  return protobufFirstVarint(current, path.at(-1));
+}
+
+function tencentContentCandidates(bytes) {
+  const candidates = [];
+  const seen = new Set();
+  const visit = (value, depth = 0) => {
+    if (depth > 12 || !(value instanceof Uint8Array)) return;
+    const marker = `${value.length}:${Array.from(value.slice(0, 24)).join(",")}`;
+    if (seen.has(marker)) return;
+    seen.add(marker);
+    let fields;
+    try { fields = protobufFields(value); } catch { return; }
+    const textFields = fields.filter(([number, wireType]) => number === 5 && wireType === 2);
+    const cellFields = fields.filter(([number, wireType, child]) => number === 6 && wireType === 2
+      && protobufFirstVarint(child, 1) !== null);
+    if (textFields.length && cellFields.length) candidates.push([textFields.length + cellFields.length, value]);
+    for (const [_, wireType, child] of fields) if (wireType === 2) visit(child, depth + 1);
+  };
+  visit(bytes);
+  return candidates.sort((left, right) => right[0] - left[0]).map((item) => item[1]);
+}
+
+async function inflateZlib(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function decodeTencentBusiness(payload, source) {
+  const blocks = [];
+  const stack = [payload];
+  let visited = 0;
+  while (stack.length && visited < 200000 && blocks.length < 80) {
+    const value = stack.pop();
+    visited += 1;
+    if (Array.isArray(value)) {
+      stack.push(...value.slice(0, 20000));
+    } else if (value && typeof value === "object") {
+      const encoded = value.related_sheet || value.relatedSheet;
+      if (typeof encoded === "string" && encoded.length <= 24000000) blocks.push(value);
+      for (const [key, child] of Object.entries(value)) {
+        if (!SENSITIVE_KEY.test(key) && child && typeof child === "object") stack.push(child);
+      }
+    }
+  }
+  const links = [];
+  let decodedCells = 0;
+  let minimumRow = null;
+  let maximumRow = null;
+  for (const block of blocks) {
+    try {
+      const compressed = decodeBody({ body: block.related_sheet || block.relatedSheet, base64Encoded: true });
+      const raw = await inflateZlib(compressed);
+      const content = tencentContentCandidates(raw)[0];
+      if (!content) continue;
+      const fields = protobufFields(content);
+      const textPool = fields.filter(([number, wireType]) => number === 5 && wireType === 2)
+        .map(([_, __, value]) => protobufStrings(value).filter(Boolean));
+      const startRow = Number(block.start_row_index ?? block.startRowIndex ?? 0);
+      const endRow = Number(block.end_row_index ?? block.endRowIndex ?? startRow);
+      const cells = fields.filter(([number, wireType]) => number === 6 && wireType === 2);
+      const rawRows = cells.map(([_, __, value]) => protobufFirstVarint(value, 1)).filter(Number.isFinite);
+      const rowOffset = startRow && rawRows.length && Math.min(...rawRows) < startRow
+        && Math.max(...rawRows) < Math.max(1, endRow - startRow + 1) ? startRow : 0;
+      for (const [_, __, value] of cells) {
+        const row = protobufFirstVarint(value, 1);
+        if (!Number.isFinite(row)) continue;
+        const column = protobufFirstVarint(value, 2) ?? 0;
+        const index = protobufPathVarint(value, [3, 2, 1]) ?? 0;
+        const absoluteRow = row + rowOffset;
+        const strings = textPool[index] || [];
+        const text = strings.find((item) => !/https?:\/\//i.test(item)) || "链接";
+        for (const item of strings) {
+          for (const match of item.match(/https?:\/\/[^\s<>"'`\\]+/gi) || []) {
+            links.push(CaptureCore.normalizeLinkCandidate({
+              raw_url: match,
+              link_text: text,
+              original_row: absoluteRow,
+              original_column: column,
+              source_record_key: `${source.source_sheet_key}:r${absoluteRow}`,
+              extraction_path: "tencent:protobuf",
+            }, source));
+          }
+        }
+        decodedCells += 1;
+        minimumRow = minimumRow === null ? absoluteRow : Math.min(minimumRow, absoluteRow);
+        maximumRow = maximumRow === null ? absoluteRow : Math.max(maximumRow, absoluteRow);
+      }
+    } catch {}
+  }
+  const uniqueLinks = new Map(links.filter((item) => item.link_url).map((item) => [item.link_record_key, item]));
+  return { links: [...uniqueLinks.values()], block_count: blocks.length, cell_count: decodedCells,
+    minimum_row: minimumRow, maximum_row: maximumRow };
 }
 
 async function sha256Hex(bytes) {
@@ -167,7 +340,7 @@ function safeShape(value) {
   };
 }
 
-async function summarizeBody(bodyResult, mimeType, linkSource) {
+async function summarizeBody(bodyResult, mimeType, linkSource, provider) {
   const bytes = decodeBody(bodyResult);
   const summary = {
     bytes: bytes.length,
@@ -180,6 +353,19 @@ async function summarizeBody(bodyResult, mimeType, linkSource) {
       const parsed = JSON.parse(bodyResult.body);
       summary.shape = safeShape(parsed);
       summary.linkExtraction = CaptureCore.extractLinks(parsed, linkSource);
+      if (provider === "tencent") {
+        const decoded = await decodeTencentBusiness(parsed, linkSource);
+        const links = new Map((summary.linkExtraction.links || []).map((item) => [item.link_record_key, item]));
+        for (const link of decoded.links) links.set(link.link_record_key, link);
+        summary.linkExtraction.links = [...links.values()];
+        summary.tencentBusiness = {
+          block_count: decoded.block_count,
+          cell_count: decoded.cell_count,
+          minimum_row: decoded.minimum_row,
+          maximum_row: decoded.maximum_row,
+          link_count: decoded.links.length,
+        };
+      }
       summary.json = true;
     } catch {}
   }
@@ -426,6 +612,82 @@ const MAIN_WORLD_LINK_PROBE = `(() => {
   return { links, visited_nodes: visited, roots_scanned: candidates.length };
 })()`;
 
+const WPS_WORKBOOK_PROBE = `(async () => {
+  const app = window.WPSOpenApi?.Application;
+  if (!app) return { available: false, sheets: [], links: [] };
+  const workbook = await app.ActiveWorkbook;
+  const worksheets = await (workbook?.Worksheets || app.Worksheets);
+  const count = Math.min(50, Number(await worksheets?.Count || 0));
+  const sheets = [];
+  const links = [];
+  const urls = (value) => String(value || "").match(/https?:\\/\\/[^\\s<>"'\\x60\\\\]+/gi) || [];
+  const columnName = (number) => {
+    let result = "";
+    for (let value = number; value > 0; value = Math.floor((value - 1) / 26)) {
+      result = String.fromCharCode(65 + ((value - 1) % 26)) + result;
+    }
+    return result;
+  };
+  const visitCells = (value, rowStart, property) => {
+    const rows = Array.isArray(value) && Array.isArray(value[0]) ? value : [[value]];
+    rows.slice(0, 500).forEach((row, rowOffset) => {
+      row.slice(0, 80).forEach((cell, columnOffset) => {
+        for (const url of urls(cell)) {
+          links.push({
+            raw_url: url,
+            link_text: String(cell || "").replace(url, "").replace(/^[=\\s"'(,]+|["'),\\s]+$/g, "").slice(0, 500),
+            original_row: rowStart + rowOffset,
+            original_column: columnOffset + 1,
+            source_record_key: "wps:r" + (rowStart + rowOffset),
+            extraction_path: "wps_open_api:" + property,
+          });
+        }
+      });
+    });
+  };
+  for (let index = 1; index <= count; index += 1) {
+    const sheet = await worksheets.Item(index);
+    const name = String(await sheet.Name || "");
+    const usedRange = await sheet.UsedRange;
+    const rows = Number(await (await usedRange.Rows).Count || 0);
+    const columns = Number(await (await usedRange.Columns).Count || 0);
+    const startRow = Number(await usedRange.Row || 1);
+    const startColumn = Number(await usedRange.Column || 1);
+    sheets.push({ index, name, rows, columns, start_row: startRow, start_column: startColumn });
+    if (links.length || !rows || !columns || index > 2) continue;
+    const scanRows = Math.min(rows, 500);
+    const scanColumns = Math.min(columns, 80);
+    const address = columnName(startColumn) + startRow + ":" + columnName(startColumn + scanColumns - 1)
+      + (startRow + scanRows - 1);
+    try {
+      const range = await sheet.Range(address);
+      for (const property of ["Formula", "Value2", "Value", "Text"]) {
+        try { visitCells(await range[property], startRow, property); } catch {}
+        if (links.length >= 20) break;
+      }
+      try {
+        const hyperlinks = await range.Hyperlinks;
+        const hyperlinkCount = Math.min(20, Number(await hyperlinks?.Count || 0));
+        for (let linkIndex = 1; linkIndex <= hyperlinkCount; linkIndex += 1) {
+          const hyperlink = await hyperlinks.Item(linkIndex);
+          const linkRange = await hyperlink.Range;
+          const rawUrl = String(await hyperlink.Address || await hyperlink.SubAddress || "");
+          if (!rawUrl) continue;
+          links.push({
+            raw_url: rawUrl,
+            link_text: String(await hyperlink.TextToDisplay || await linkRange?.Text || "").slice(0, 500),
+            original_row: Number(await linkRange?.Row || startRow),
+            original_column: Number(await linkRange?.Column || startColumn),
+            source_record_key: "wps:r" + Number(await linkRange?.Row || startRow),
+            extraction_path: "wps_open_api:hyperlinks",
+          });
+        }
+      } catch {}
+    } catch {}
+  }
+  return { available: true, sheets, links: links.slice(0, 100) };
+})()`;
+
 async function extractMainWorldLinks(session, target) {
   const evaluated = await chrome.debugger.sendCommand({ tabId: session.tabId }, "Runtime.evaluate", {
     expression: MAIN_WORLD_LINK_PROBE,
@@ -443,6 +705,25 @@ async function extractMainWorldLinks(session, target) {
     if (link.link_url && !deduped.has(link.link_record_key)) deduped.set(link.link_record_key, link);
   }
   return { links: [...deduped.values()], visited_nodes: raw.visited_nodes || 0 };
+}
+
+async function extractWpsWorkbook(session, target) {
+  const evaluated = await chrome.debugger.sendCommand({ tabId: session.tabId }, "Runtime.evaluate", {
+    expression: WPS_WORKBOOK_PROBE,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  const raw = evaluated?.result?.value || { available: false, sheets: [], links: [] };
+  const source = {
+    source_document_key: target.sourceDocumentKey,
+    source_sheet_key: target.sourceSheetKey,
+  };
+  return {
+    available: Boolean(raw.available),
+    sheets: Array.isArray(raw.sheets) ? raw.sheets.slice(0, 50) : [],
+    links: (raw.links || []).map((item) => CaptureCore.normalizeLinkCandidate(item, source))
+      .filter((item) => item.link_url),
+  };
 }
 
 function rowCompleteness(responses, links, declaredRows, extraSignals = []) {
@@ -558,12 +839,21 @@ async function navigateForCapture(session, target) {
   } catch (error) {
     session.errors.push({ path: "main_world_link_probe", error: safeError(error) });
   }
+  let wpsWorkbook = { available: false, sheets: [], links: [] };
+  if (target.provider === "wps") {
+    try {
+      wpsWorkbook = await extractWpsWorkbook(session, target);
+    } catch (error) {
+      session.errors.push({ path: "wps_open_api_probe", error: safeError(error) });
+    }
+  }
   const linksByKey = new Map();
   for (const response of responses) {
     for (const link of response.linkExtraction?.links || []) linksByKey.set(link.link_record_key, link);
   }
   for (const link of session.websocketLinks) linksByKey.set(link.link_record_key, link);
   for (const link of mainWorld.links) linksByKey.set(link.link_record_key, link);
+  for (const link of wpsWorkbook.links) linksByKey.set(link.link_record_key, link);
   const links = [...linksByKey.values()];
   CaptureCore.enqueueDiscovery(session.discoveryQueue, links, {
     depth: 0,
@@ -572,6 +862,9 @@ async function navigateForCapture(session, target) {
   });
   const completenessSignals = Number.isFinite(session.websocket.row_estimate)
     ? [session.websocket.row_estimate] : [];
+  for (const sheet of wpsWorkbook.sheets) {
+    if (Number.isFinite(sheet.rows)) completenessSignals.push(sheet.rows);
+  }
   const completeness = rowCompleteness(responses, links, target.declaredRows, completenessSignals);
   const completeLineageLinks = links.filter((item) => item.link_text && item.link_url
     && item.source_document_key && item.source_sheet_key && item.original_row !== null
@@ -595,6 +888,11 @@ async function navigateForCapture(session, target) {
     responses,
     websocket: sourceWebsocket,
     mainWorld: { visited_nodes: mainWorld.visited_nodes, link_count: mainWorld.links.length },
+    wpsWorkbook: {
+      available: wpsWorkbook.available,
+      sheets: wpsWorkbook.sheets,
+      link_count: wpsWorkbook.links.length,
+    },
     links,
     linkGate,
     completeness,
@@ -658,7 +956,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
           path,
           status: params.response.status,
           mimeType: params.response.mimeType || "",
-          ...await summarizeBody(bodyResult, params.response.mimeType, eventLinkSource),
+          ...await summarizeBody(bodyResult, params.response.mimeType, eventLinkSource, responseProvider),
         });
         return publishState(session);
       })
