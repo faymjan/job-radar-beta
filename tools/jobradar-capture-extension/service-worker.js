@@ -3,6 +3,7 @@ importScripts("capture-core.js");
 const sessions = new Map();
 const CaptureCore = globalThis.JobRadarCaptureCore;
 let activeSampleRun = null;
+const SAMPLE_RUN_TIMEOUT_MS = 180000;
 
 const SAMPLE_TARGETS = [
   {
@@ -95,6 +96,12 @@ function responseBelongsToCurrentRun(session, eventRunId) {
   if (sessions.get(session.tabId) !== session) return false;
   if (eventRunId === null) return true;
   return session.run?.id === eventRunId && activeSampleRun?.id === eventRunId;
+}
+
+function sampleRunIsCurrent(session, runId) {
+  return sessions.get(session.tabId) === session
+    && session.run?.id === runId
+    && activeSampleRun?.id === runId;
 }
 
 function protobufVarint(bytes, startOffset) {
@@ -431,6 +438,7 @@ function publicDiscoveryQueue(queueState) {
 }
 
 async function publishState(session) {
+  if (sessions.get(session.tabId) !== session) return;
   const safeState = {
     attached: session.attached,
     provider: session.provider,
@@ -519,23 +527,41 @@ async function resolveCaptureTarget(requestedTabId) {
   return { tabId: supported[0].tabId, url: supported[0].url };
 }
 
-async function publishRunFailure(tabId, error) {
+async function publishRunFailure(tabId, error, runId = null) {
+  const session = sessions.get(tabId);
+  const errorCode = safeError(error);
+  const existingResults = new Map((session?.run?.results || []).map((item) => [item.id, item]));
+  const results = SAMPLE_TARGETS.map((target) => existingResults.get(target.id) || ({
+    id: target.id,
+    provider: target.provider,
+    label: target.label,
+    declaredRows: target.declaredRows,
+    responseBodyCaptured: false,
+    errors: [{ error: session?.run?.current === target.id ? errorCode : `not_attempted_after_${errorCode}` }],
+    capturedAt: new Date().toISOString(),
+  }));
+  const discoveryQueue = session?.discoveryQueue || CaptureCore.createDiscoveryQueue(3);
+  if (session?.run?.id === runId) session.run.id = `aborted:${runId}`;
+  if (sessions.get(tabId) === session) sessions.delete(tabId);
   const safeState = {
     attached: false,
-    provider: null,
-    startedAt: new Date().toISOString(),
-    responses: [],
-    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 },
-    errors: [{ error: safeError(error) }],
+    provider: session?.provider || null,
+    startedAt: session?.startedAt || new Date().toISOString(),
+    responses: (session?.responses || []).slice(-100),
+    websocket: session?.websocket
+      || { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 },
+    errors: [...(session?.errors || []).slice(-19), { error: errorCode }],
     run: {
+      id: runId,
       kind: "three_provider_samples",
       status: "failed",
       passed: false,
-      error: safeError(error),
+      error: errorCode,
+      current: null,
       completedAt: new Date().toISOString(),
-      results: [],
+      results,
     },
-    discoveryQueue: CaptureCore.createDiscoveryQueue(3),
+    discoveryQueue: publicDiscoveryQueue(discoveryQueue),
     credential_data_persisted: false,
   };
   await chrome.storage.session.set({ [storageKey(tabId)]: safeState });
@@ -851,7 +877,7 @@ async function verifyFirstLink(session, target, links) {
 }
 
 async function navigateForCapture(session, target, runId) {
-  if (session.run?.id !== runId || activeSampleRun?.id !== runId) throw new Error("stale_sample_run");
+  if (!sampleRunIsCurrent(session, runId)) throw new Error("stale_sample_run");
   session.provider = target.provider;
   session.currentTarget = target.id;
   session.currentLinkSource = {
@@ -868,7 +894,7 @@ async function navigateForCapture(session, target, runId) {
   await publishState(session);
   await chrome.debugger.sendCommand({ tabId: session.tabId }, "Page.navigate", { url: target.url });
   await delay(SAMPLE_WAIT_MS);
-  if (session.run?.id !== runId || activeSampleRun?.id !== runId) throw new Error("stale_sample_run");
+  if (!sampleRunIsCurrent(session, runId)) throw new Error("stale_sample_run");
   await Promise.allSettled([...session.pendingCaptures]);
   const responses = session.responses.filter((item) => item.targetId === target.id);
   let mainWorld = { links: [], visited_nodes: 0 };
@@ -877,6 +903,7 @@ async function navigateForCapture(session, target, runId) {
   } catch (error) {
     session.errors.push({ path: "main_world_link_probe", error: safeError(error) });
   }
+  if (!sampleRunIsCurrent(session, runId)) throw new Error("stale_sample_run");
   let wpsWorkbook = { available: false, sheets: [], links: [] };
   if (target.provider === "wps") {
     try {
@@ -889,6 +916,7 @@ async function navigateForCapture(session, target, runId) {
       session.errors.push({ path: "wps_open_api_probe", error: safeError(error) });
     }
   }
+  if (!sampleRunIsCurrent(session, runId)) throw new Error("stale_sample_run");
   const linksByKey = new Map();
   for (const response of responses) {
     for (const link of response.linkExtraction?.links || []) linksByKey.set(link.link_record_key, link);
@@ -922,6 +950,7 @@ async function navigateForCapture(session, target, runId) {
   };
   const sourceWebsocket = { ...session.websocket };
   const targetVerification = await verifyFirstLink(session, target, links);
+  if (!sampleRunIsCurrent(session, runId)) throw new Error("stale_sample_run");
   const result = {
     id: target.id,
     provider: target.provider,
@@ -973,6 +1002,7 @@ async function runSampleQueue(session, runId) {
       });
     }
   }
+  if (!sampleRunIsCurrent(session, runId)) return;
   session.run.current = null;
   session.run.status = session.run.results.every((item) => item.passed) ? "passed" : "failed";
   session.run.passed = session.run.status === "passed";
@@ -1090,22 +1120,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const runId = `sample:${Date.now()}:${message.tabId}`;
       activeSampleRun = { id: runId, tabId: message.tabId, startedAt: new Date().toISOString() };
+      let captureTabId = message.tabId;
       try {
         const captureTarget = await resolveCaptureTarget(message.tabId);
+        captureTabId = captureTarget.tabId;
         activeSampleRun.tabId = captureTarget.tabId;
         const session = await ensureCaptureSession(captureTarget.tabId, captureTarget.url);
-        await runSampleQueue(session, runId);
+        await withTimeout(
+          runSampleQueue(session, runId),
+          SAMPLE_RUN_TIMEOUT_MS,
+          "sample_queue_timeout_180s",
+        );
         sendResponse({
           completed: true,
           passed: Boolean(session.run?.passed),
           tabId: captureTarget.tabId,
         });
       } catch (error) {
-        await publishRunFailure(message.tabId, error);
+        await publishRunFailure(captureTabId, error, runId);
         sendResponse({
           completed: true,
           passed: false,
-          tabId: message.tabId,
+          tabId: captureTabId,
           error: safeError(error),
         });
       } finally {

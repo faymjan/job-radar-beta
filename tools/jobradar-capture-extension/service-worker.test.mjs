@@ -7,6 +7,7 @@ import vm from "node:vm";
 const directory = new URL("./", import.meta.url);
 const listeners = { debuggerEvent: null, debuggerDetach: null, runtimeMessage: null };
 const storageWrites = [];
+const createdTabs = [];
 let responseBodyAttempts = 0;
 
 function varint(value) {
@@ -80,6 +81,13 @@ const context = vm.createContext({
     },
     runtime: {
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
+      getURL(path) { return `chrome-extension://jobradar/${path}`; },
+    },
+    tabs: {
+      create(value) {
+        createdTabs.push(JSON.parse(JSON.stringify(value)));
+        return Promise.resolve(value);
+      },
     },
     storage: {
       session: {
@@ -111,10 +119,11 @@ const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "u
 assert.equal(manifest.version, "0.3.4");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
-assert.match(workerSource, /await runSampleQueue\(session, runId\)/);
+assert.match(workerSource, /runSampleQueue\(session, runId\),/);
 assert.doesNotMatch(workerSource, /runSampleQueue\(session\)\.catch/);
 assert.match(workerSource, /sample_capture_already_running/);
 assert.match(workerSource, /ensureCaptureSession/);
+assert.match(workerSource, /sample_queue_timeout_180s/);
 
 await vm.runInContext(
   'attachAndReload(41, "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK")',
@@ -265,6 +274,19 @@ assert.equal(capturedAfterRetry[0].tencentBusiness.link_count, 1);
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_row, "42");
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_column, "6");
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].source_record_key, "jbc2ep:r42");
+await vm.runInContext(
+  'publishRunFailure(41, new Error("sample_queue_timeout_180s"), "sample:T0:41")',
+  context,
+);
+const timeoutState = storageWrites.at(-1).capture_41;
+assert.equal(timeoutState.run.results.length, 3);
+assert.deepEqual(
+  [...timeoutState.run.results.map((item) => item.provider)],
+  ["tencent", "feishu", "wps"],
+);
+assert.equal(Object.hasOwn(timeoutState.discoveryQueue, "target_keys"), false);
+assert.doesNotMatch(JSON.stringify(timeoutState), /(?:token|authorization|xsrf)=/i);
+assert.match(createdTabs.at(-1).url, /report\.html\?tabId=41$/);
 await assert.rejects(
   vm.runInContext('withTimeout(new Promise(() => {}), 10, "bounded_timeout")', context),
   /bounded_timeout/,
