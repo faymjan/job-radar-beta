@@ -37,10 +37,11 @@ const switchAccount = () => endSession(true)
 
 <style scoped>
 .account { position: relative; }
-.account > button { min-height: 44px; max-width: 250px; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text-secondary); }
+.account > button { min-height: 40px; max-width: 250px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 12px; border: 1px solid rgb(255 255 255 / 6%); border-radius: 8px; background: rgb(255 255 255 / 4%); color: var(--jr-nav-muted); transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast); }
+.account > button:hover,.account > button[aria-expanded='true']{border-color:var(--jr-nav-border);background:rgb(255 255 255 / 9%);color:var(--jr-nav-text)}
 .account-avatar{display:none}
-.account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tier { padding: 2px 5px; border-radius: 4px; background: var(--violet); color: #fff; font-size: 9px; font-weight: 900; letter-spacing: .06em; }
+.account-name { overflow: hidden; color:var(--jr-nav-text);font-weight:700;text-overflow: ellipsis; white-space: nowrap; }
+.tier { padding: 2px 5px; border-radius: 4px; background: color-mix(in srgb,var(--jr-brand) 78%,white); color: #123c3a; font-size: 9px; font-weight: 900; letter-spacing: .06em; }
 .menu { position: absolute; z-index: 60; right: 0; top: 48px; width: 230px; padding: 7px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow); }
 .menu header { display: grid; gap: 5px; padding: 10px 9px 12px; border-bottom: 1px solid var(--border); }
 .menu header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
@@ -49,5 +50,5 @@ const switchAccount = () => endSession(true)
 .menu header span.free { color: var(--text-muted); }
 .menu a, .menu > button { min-height: 44px; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 9px; border: 0; background: transparent; color: var(--text-primary); text-decoration: none; text-align: left; border-radius: 6px; }
 .menu a:hover, .menu > button:hover { background: var(--surface-subtle); }
-@media(max-width:768px){.account-name,.tier{display:none}.account>button{width:44px;padding:0;justify-content:center}.account-avatar{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:900}.account>button>svg{display:none}.menu{position:fixed;top:56px;right:8px;width:min(280px,calc(100vw - 16px))}}
+@media(max-width:768px){.account-name,.tier{display:none}.account>button{width:40px;padding:0;justify-content:center}.account-avatar{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:900}.account>button>svg{display:none}.menu{position:fixed;top:54px;right:8px;width:min(280px,calc(100vw - 16px))}}
 </style>

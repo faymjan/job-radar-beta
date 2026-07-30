@@ -344,6 +344,29 @@ describe('job components', () => {
     expect(wrapper.find('.score').exists()).toBe(false)
   })
 
+  it('compacts long recruitment regions without changing the underlying job', () => {
+    const wrapper = mount(JobBrowseList, {
+      props: {
+        jobs: [{
+          job_id: 'j-regions',
+          company: '示例科技',
+          position: '产品经理',
+          location: '北京;上海;深圳;杭州;北京',
+        }],
+      },
+    })
+    expect(wrapper.find('.location-copy').text()).toBe('北京 · 上海 · 深圳 · 等 1 地')
+    expect(wrapper.props('jobs')[0].location).toBe('北京;上海;深圳;杭州;北京')
+  })
+
+  it('uses a compact structured skeleton while job details are loading', () => {
+    const wrapper = mount(JobDetailPanel, { props: { loading: true } })
+    expect(wrapper.find('.detail-skeleton').exists()).toBe(true)
+    expect(wrapper.find('.skeleton-title').exists()).toBe(true)
+    expect(wrapper.findAll('.skeleton-pills i')).toHaveLength(3)
+    expect(wrapper.text()).not.toContain('正在整理岗位详情')
+  })
+
   it('renders an extracted opening as one independent job instead of its parent collection', () => {
     const wrapper = mount(JobBrowseList, {
       props: {

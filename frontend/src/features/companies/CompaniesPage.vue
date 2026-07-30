@@ -178,9 +178,13 @@ const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => su
 // Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
 const companyName = (company: CompanySummary) => company.company_name || company.company
 const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
-const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
-const visibleRecruitmentRegions = (company: CompanySummary) => [...new Set(recruitmentRegions(company).map(item => item.trim()).filter(Boolean))].slice(0, 3)
-const remainingRecruitmentRegionCount = (company: CompanySummary) => Math.max(0, new Set(recruitmentRegions(company).map(item => item.trim()).filter(Boolean)).size - 3)
+const companySummary = (company: CompanySummary) => {
+  const summary = company.summary_text?.trim() || ''
+  return /^(目前|当前)有\s*\d+\s*个公开招聘岗位(?:[，,。]|$)/.test(summary) ? '' : summary
+}
+const recruitmentRegions = (company: CompanySummary) => splitLocations((company.recruitment_regions || company.locations || []).join(','))
+const visibleRecruitmentRegions = (company: CompanySummary) => recruitmentRegions(company).slice(0, 3)
+const remainingRecruitmentRegionCount = (company: CompanySummary) => Math.max(0, recruitmentRegions(company).length - 3)
 onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 </script>
 
@@ -253,7 +257,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />
           </button>
         </header>
-        <p class="company-summary">{{ company.summary_text || '公司介绍待补充' }}</p>
+        <p v-if="companySummary(company)" class="company-summary">{{ companySummary(company) }}</p>
         <div :class="['company-count', { inactive: !company.active_job_count }]">
           <span>当前可投岗位</span><strong>{{ company.active_job_count }}</strong><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em>
         </div>
@@ -297,6 +301,22 @@ article header{grid-template-columns:46px minmax(0,1fr) 40px;gap:11px}.company-m
 .company-summary{min-height:3.1em;margin:14px 0 0;color:var(--text-secondary);font-size:15px;line-height:1.6}.company-count{gap:8px;margin:17px 0 11px}.company-count span{order:1;color:var(--text-secondary);font-size:15px;font-weight:720}.company-count strong{order:2;color:var(--primary);font-size:30px;line-height:1}.company-count em{order:3;margin-left:auto;font-size:13px}.company-count.inactive strong{color:var(--text-muted)}.company-count.inactive span{color:var(--text-muted)}
 .locations{align-items:center;gap:6px;margin-top:0;color:var(--text-secondary);font-size:14px}.locations svg{margin:0;color:var(--primary)}.locations strong{font-size:14px}.locations span{padding:0;background:transparent;color:var(--text-secondary);font-size:14px}.locations span+span::before{content:'·';margin-right:6px;color:var(--text-muted)}
 .company-grid footer{margin:18px 0 0;padding-top:10px;border-top-color:color-mix(in srgb,var(--border) 70%,transparent)}.company-grid footer small{font-size:14px}.company-grid footer a{font-size:15px}
-.mobile-catalog-controls{display:contents}.mobile-filter-toggle{display:none}
-@media(max-width:700px){.companies-page{padding:10px 12px 84px}.company-hero{padding:16px 15px;gap:12px}.company-hero h1{font-size:25px}.hero-actions{width:100%;justify-content:space-between}.hero-stat{min-width:132px;width:auto}.company-toolbar{gap:8px}.company-toolbar label{min-height:46px}.company-toolbar .mobile-catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.company-toolbar select{grid-column:auto}.mobile-filter-toggle{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:15px;font-weight:800}.company-filters{display:none}.company-filters.mobile-open{display:grid;margin-top:0}.company-grid{gap:12px}.company-grid article{min-height:250px;padding:16px}.company-summary{margin-top:12px;font-size:15px}.company-count{margin:14px 0 10px}.company-count strong{font-size:28px}.locations{align-items:flex-start;flex-wrap:wrap;line-height:1.5}.locations strong{margin-right:2px}.company-grid footer{margin-top:15px}.company-grid footer small,.company-grid footer a{font-size:14px}}
+.mobile-catalog-controls{display:contents}.company-toolbar .mobile-filter-toggle{display:none}
+@media(max-width:700px){.companies-page{padding:10px 12px 84px}.company-hero{padding:16px 15px;gap:12px}.company-hero h1{font-size:25px}.hero-actions{width:100%;justify-content:space-between}.hero-stat{min-width:132px;width:auto}.company-toolbar{gap:8px}.company-toolbar label{min-height:46px}.company-toolbar .mobile-catalog-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.company-toolbar select{grid-column:auto}.company-toolbar .mobile-filter-toggle{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:15px;font-weight:800}.company-filters{display:none}.company-filters.mobile-open{display:grid;margin-top:0}.company-grid{gap:12px}.company-grid article{min-height:250px;padding:16px}.company-summary{margin-top:12px;font-size:15px}.company-count{margin:14px 0 10px}.company-count strong{font-size:28px}.locations{align-items:flex-start;flex-wrap:wrap;line-height:1.5}.locations strong{margin-right:2px}.company-grid footer{margin-top:15px}.company-grid footer small,.company-grid footer a{font-size:14px}}
+/* Unified recruitment catalog visual layer. */
+.companies-page{width:min(1240px,100%);padding:14px 20px 80px}.company-hero{padding:16px 20px;border-left:3px solid var(--jr-brand)}.company-hero h1{font-size:var(--font-page-title)}.company-hero p{font-size:var(--font-body)}.hero-stat{background:var(--jr-brand-soft)}.hero-stat strong{color:var(--jr-brand-active)}.watch-link{background:var(--jr-tag-bg);color:var(--text-secondary)}
+.company-toolbar label,.company-toolbar select{min-height:44px;border:1px solid var(--jr-border);box-shadow:none}.status-tabs{background:var(--jr-tag-bg)}.company-toolbar button,.status-tabs button{font-size:var(--font-button)}.company-filters{top:63px;border-color:var(--jr-border);box-shadow:var(--shadow-sm)}.company-filters>label,.company-filters .field,.reset-company-filters,.more-company-filters{font-size:var(--font-button)}
+.company-grid{gap:12px}.company-grid article{min-height:246px;padding:17px;border:1px solid var(--jr-border);box-shadow:var(--shadow-sm)}.company-grid article:hover{outline:0;border-color:var(--jr-brand-border);box-shadow:var(--shadow-sm)}.company-grid article:has(.company-count.inactive){background:var(--surface);opacity:.78}.company-mark,.company-mark.tone-1,.company-mark.tone-2,.company-mark.tone-3,.company-mark.tone-4{background:var(--jr-brand-soft);color:var(--jr-brand-active)}article h2{font-size:var(--font-card-title)}article header p{font-size:var(--font-secondary)}.company-summary{min-height:2.9em;margin-top:12px;font-size:var(--font-body);line-height:1.45}.company-count{margin:13px 0 9px}.company-count span{font-size:var(--font-body)}.company-count strong{font-size:26px}.company-count em{font-size:var(--font-caption)}.locations,.locations strong,.locations span{font-size:var(--font-secondary)}.company-grid footer{margin-top:14px}.company-grid footer small{font-size:var(--font-caption)}.company-grid footer a{font-size:var(--font-button)}
+@media(max-width:767px){.companies-page{padding:8px 10px 74px}.company-hero{padding:12px 14px;gap:8px}.company-hero>div>span{font-size:var(--font-caption)}.company-hero h1{margin-top:2px;font-size:var(--font-page-title)}.company-hero p{display:-webkit-box;overflow:hidden;font-size:var(--font-secondary);line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:2}.hero-actions{gap:8px}.watch-link{min-height:38px;font-size:var(--font-button)}.hero-stat{min-width:126px;padding:9px 11px}.hero-stat strong{font-size:23px}.hero-stat small{font-size:var(--font-caption)}.company-toolbar{margin:8px 0;gap:7px}.company-toolbar label,.company-toolbar select,.mobile-filter-toggle{min-height:42px}.mobile-filter-toggle{font-size:var(--font-button)}.status-tabs button{min-height:38px;font-size:var(--font-secondary)}.company-grid article{min-height:226px;padding:14px}.company-mark{width:42px;height:42px}.company-summary{margin-top:10px;font-size:var(--font-body)}.company-count{margin:11px 0 8px}.company-count strong{font-size:24px}.locations,.locations strong,.locations span{font-size:var(--font-secondary)}.company-grid footer{margin-top:12px}.company-grid footer small{font-size:var(--font-caption)}.company-grid footer a{min-height:38px;font-size:var(--font-button)}}
+
+/* Compact list summaries without hiding or rewriting company data. */
+.company-summary{display:block;min-height:1.45em;overflow:hidden;line-height:1.45;text-overflow:ellipsis;white-space:nowrap;-webkit-line-clamp:unset}
+.company-grid article{min-height:226px}
+@media(max-width:767px){.company-grid article{min-height:206px}}
+
+/* Brand actions are blue-violet; verified recruiting activity remains radar teal. */
+.company-hero{border-left-color:var(--jr-radar)}
+.company-hero>div>span{color:var(--jr-radar)}
+.company-count strong{color:var(--jr-radar)}
+.company-count.inactive strong{color:var(--text-muted)}
 </style>

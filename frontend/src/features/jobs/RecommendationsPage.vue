@@ -24,7 +24,7 @@ const ui = useUiStore()
 const isAdmin = ['admin', 'superadmin'].includes(getSessionRole())
 const isVip = isVipSession()
 const filterOpen = ref(false)
-const chatOpen = ref(true)
+const chatOpen = ref(typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? !window.matchMedia('(max-width: 900px)').matches : true)
 const chatDraft = ref('')
 const filters = ref<RecommendationFilters>({
   keyword: String(route.query.keyword || ''),
@@ -236,7 +236,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
         </button>
       </header>
       <div v-if="chatOpen" class="chat-body">
-        <div v-if="recentMessages.length" class="chat-history" aria-live="polite">
+        <div v-if="recentMessages.length" :class="['chat-history', { scrollable: recentMessages.length > 3 }]" aria-live="polite">
           <p v-for="message in recentMessages" :key="message.message_id" :class="message.role">
             <b>{{ message.role === 'user' ? '我' : 'AI' }}</b><span>{{ message.content }}</span>
           </p>
@@ -273,10 +273,9 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
       <div v-if="strategy.candidateDirections.length" class="direction-list">
         <article v-for="direction in strategy.candidateDirections" :key="direction.name">
           <h3><span>{{ direction.priority }}</span>{{ direction.name }}</h3>
-          <p><b>适合原因</b>{{ direction.suitability.join('；') }}</p>
-          <p><b>可能不适合</b>{{ direction.risks.join('；') }}</p>
-          <p><b>进入难度</b>{{ direction.difficulty }} · <b>建议提升</b>{{ direction.skillsToImprove.join('、') }}</p>
-          <small>岗位样本：{{ direction.samples.map(sample => `${sample.company} ${sample.position}`).join('；') }}</small>
+          <p><b>优势</b>{{ direction.suitability[0] || '当前画像与该方向存在匹配信号' }}</p>
+          <p><b>风险</b>{{ direction.risks[0] || '暂未发现明确冲突' }}</p>
+          <p><b>进入难度</b>{{ direction.difficulty }}</p>
         </article>
       </div>
       <p v-else class="discovery-empty">当前公开岗位中暂未形成足够的方向样本，推荐仍会保留信息不足但可能适合的岗位。</p>
@@ -367,29 +366,29 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 
 <style scoped>
 .recommend-page { width: min(1440px, 100%); margin: auto; padding: 10px 24px 38px; }
-.ai-concierge { margin-bottom: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--border)); border-radius: 12px; background: linear-gradient(112deg, color-mix(in srgb, var(--violet-soft) 66%, var(--surface)), var(--surface) 55%, color-mix(in srgb, var(--teal-soft) 54%, var(--surface))); box-shadow: var(--shadow-sm); }
+.ai-concierge { margin-bottom: 9px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border)); border-radius: 12px; background: linear-gradient(112deg, color-mix(in srgb, var(--primary-soft) 66%, var(--surface)), var(--surface) 55%, color-mix(in srgb, var(--primary-soft) 54%, var(--surface))); box-shadow: var(--shadow-sm); }
 .career-discovery { margin: 0 0 9px; padding: 16px 18px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
-.career-discovery > header { display: flex; align-items: start; justify-content: space-between; gap: 18px; }.career-discovery header span { color: var(--teal); font-size: 10px; font-weight: 850; }.career-discovery h2 { margin: 3px 0; font-size: 17px; }.career-discovery p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.55; }.career-discovery header small { max-width: 210px; color: var(--teal); font-size: 11px; font-weight: 750; text-align: right; }
-.direction-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }.direction-list article { min-width: 0; padding: 11px; border-left: 3px solid var(--teal); background: var(--surface-subtle); }.direction-list h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 13px; }.direction-list h3 span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--teal-soft); font-size: 10px; }.direction-list p { margin-top: 5px; font-size: 10px; }.direction-list b { margin-right: 5px; color: var(--text-primary); }.direction-list small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }.discovery-empty { margin: 12px 0 !important; }
-.career-discovery footer { display: flex; flex-wrap: wrap; gap: 8px; }.career-discovery footer button { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); font-size: 11px; font-weight: 750; }.career-discovery footer button.active { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+.career-discovery > header { display: flex; align-items: start; justify-content: space-between; gap: 18px; }.career-discovery header span { color: var(--primary); font-size: 10px; font-weight: 850; }.career-discovery h2 { margin: 3px 0; font-size: 17px; }.career-discovery p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.55; }.career-discovery header small { max-width: 210px; color: var(--primary); font-size: 11px; font-weight: 750; text-align: right; }
+.direction-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }.direction-list article { min-width: 0; padding: 11px; border-left: 3px solid var(--primary); background: var(--surface-subtle); }.direction-list h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 13px; }.direction-list h3 span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 10px; }.direction-list p { margin-top: 5px; font-size: 10px; }.direction-list b { margin-right: 5px; color: var(--text-primary); }.direction-list small { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }.discovery-empty { margin: 12px 0 !important; }
+.career-discovery footer { display: flex; flex-wrap: wrap; gap: 8px; }.career-discovery footer button { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-secondary); font-size: 11px; font-weight: 750; }.career-discovery footer button.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
 .decision-dimensions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }.decision-dimensions span { padding: 2px 5px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 9px; }.decision-dimensions b { margin-right: 3px; color: var(--text-secondary); }
 .ai-concierge > header { min-height: 58px; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 11px; }
-.bot-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: linear-gradient(145deg, var(--violet), var(--primary)); color: #fff; box-shadow: var(--shadow-sm); }
+.bot-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: var(--primary); color: #fff; box-shadow: var(--shadow-sm); }
 .ai-concierge header div { min-width: 0; display: grid; gap: 2px; }
 .ai-concierge header strong { color: var(--text-primary); font-size: 13px; }
 .ai-concierge header small { overflow: hidden; color: var(--text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.ai-concierge header button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--violet); font-weight: 750; }
+.ai-concierge header button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--primary); font-weight: 750; }
 .chat-body { display: grid; gap: 9px; padding: 0 11px 11px 59px; }
-.chat-history { max-height: 156px; display: grid; gap: 6px; overflow: auto; padding-right: 4px; }
+.chat-history { display: grid; gap: 6px; padding-right: 4px; }.chat-history.scrollable{max-height:156px;overflow:auto}
 .chat-history p { width: fit-content; max-width: min(760px, 92%); display: flex; gap: 7px; margin: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-secondary); font-size: 11px; line-height: 1.55; }
 .chat-history p.user { justify-self: end; border-color: color-mix(in srgb, var(--primary) 26%, var(--border)); background: var(--primary-soft); }
-.chat-history b { flex: 0 0 auto; color: var(--violet); }
-.proposal-review { display: grid; gap: 8px; padding: 11px; border: 1px solid color-mix(in srgb, var(--violet) 32%, var(--border)); border-radius: 9px; background: var(--surface); }
+.chat-history b { flex: 0 0 auto; color: var(--primary); }
+.proposal-review { display: grid; gap: 8px; padding: 11px; border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border)); border-radius: 9px; background: var(--surface); }
 .proposal-review header, .proposal-review footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .proposal-review header small, .proposal-review p { margin: 0; color: var(--text-muted); font-size: 10px; }
 .proposal-changes { display: flex; flex-wrap: wrap; gap: 6px; }
-.proposal-changes span { display: grid; gap: 2px; max-width: 100%; padding: 6px 8px; border-radius: 6px; background: var(--violet-soft); color: var(--text-secondary); font-size: 10px; overflow-wrap: anywhere; }
-.proposal-changes b { color: var(--violet); }
+.proposal-changes span { display: grid; gap: 2px; max-width: 100%; padding: 6px 8px; border-radius: 6px; background: var(--primary-soft); color: var(--text-secondary); font-size: 10px; overflow-wrap: anywhere; }
+.proposal-changes b { color: var(--primary); }
 .proposal-review footer { justify-content: flex-end; }
 .proposal-review footer button { min-height: 38px; display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text-secondary); font-weight: 750; }
 .proposal-review footer .confirm { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
@@ -411,8 +410,8 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .profile-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px; color: var(--primary); font-size: 12px; font-weight: 750; white-space: nowrap; }
 .filter-trigger { min-width: 76px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; margin-left: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-weight: 750; }
 .filter-trigger span { min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 99px; background: var(--primary); color: #fff; font-size: 9px; }
-.profile-basis { min-height: 48px; display: grid; grid-template-columns: auto minmax(180px, auto) minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 8px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--violet) 22%, var(--border)); border-radius: 9px; background: linear-gradient(90deg, var(--violet-soft), color-mix(in srgb, var(--surface) 92%, var(--primary-soft))); }
-.profile-basis > span { display: inline-flex; align-items: center; gap: 5px; color: var(--violet); font-size: 10px; font-weight: 850; white-space: nowrap; }.profile-basis > strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }.profile-basis > div { display: flex; flex-wrap: wrap; gap: 5px; }.profile-basis small { padding: 3px 6px; border-radius: 4px; background: var(--surface); color: var(--text-muted); font-size: 9px; }.profile-basis a { min-height: 40px; display: flex; align-items: center; gap: 3px; color: var(--primary); font-size: 11px; font-weight: 800; white-space: nowrap; }
+.profile-basis { min-height: 48px; display: grid; grid-template-columns: auto minmax(180px, auto) minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 8px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border)); border-radius: 9px; background: linear-gradient(90deg, var(--primary-soft), color-mix(in srgb, var(--surface) 92%, var(--primary-soft))); }
+.profile-basis > span { display: inline-flex; align-items: center; gap: 5px; color: var(--primary); font-size: 10px; font-weight: 850; white-space: nowrap; }.profile-basis > strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }.profile-basis > div { display: flex; flex-wrap: wrap; gap: 5px; }.profile-basis small { padding: 3px 6px; border-radius: 4px; background: var(--surface); color: var(--text-muted); font-size: 9px; }.profile-basis a { min-height: 40px; display: flex; align-items: center; gap: 3px; color: var(--primary); font-size: 11px; font-weight: 800; white-space: nowrap; }
 .recommend-workspace { display: block; }
 .results { min-width: 0; }
 .results-head { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 4px; }
@@ -438,7 +437,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .job-meta { display: flex; flex-wrap: wrap; gap: 5px; }
 .job-meta span { min-height: 23px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 10px; }
 .job-meta .recommendation-group { font-weight: 750; }
-.job-meta .recommendation-group.high-match { background: var(--teal-soft); color: var(--teal); }
+.job-meta .recommendation-group.high-match { background: var(--primary-soft); color: var(--primary); }
 .job-meta .recommendation-group.worth-trying { background: var(--warning-soft); color: var(--warning); }
 .job-meta .recommendation-group.insufficient-information { background: var(--violet-soft); color: var(--violet); }
 .job-meta .recommendation-group.saved,.job-meta .recommendation-group.today-new { background: var(--success-soft); color: var(--success); }
@@ -449,7 +448,7 @@ onBeforeUnmount(() => { window.clearTimeout(searchTimer); document.removeEventLi
 .evidence-line span { overflow: hidden; flex: 0 1 auto; padding: 3px 6px; border-radius: 4px; color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .reason { color: var(--success); }.risk { color: var(--danger); }
 .reason span { background: var(--success-soft); }.risk span { background: var(--danger-soft); }
-.action { color: var(--violet); }.action span { max-width: 100%; background: var(--violet-soft); color: var(--violet); }
+.action { color: var(--primary); }.action span { max-width: 100%; background: var(--primary-soft); color: var(--primary); }
 .probability-summary { display: flex; flex-wrap: wrap; gap: 5px; }
 .probability-summary span { padding: 3px 6px; border-radius: 4px; background: var(--surface-subtle); color: var(--text-muted); font-size: 9px; }
 .deadline { display: grid; grid-template-columns: 17px 1fr; align-items: center; color: var(--warning); }

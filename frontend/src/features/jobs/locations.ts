@@ -39,4 +39,6 @@ export const LOCATION_GROUPS: LocationGroup[] = [
 ]
 
 export const splitLocations = (value?: string) => [...new Set(String(value || '')
-  .split(/[,，、;；|｜]+/).map(item => item.trim()).filter(Boolean))]
+  .split(/[,，、;；|｜]+|(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/u)
+  .map(item => item.trim().replace(/\s+/g, ' '))
+  .filter(Boolean))]
