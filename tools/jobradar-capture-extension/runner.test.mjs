@@ -29,7 +29,7 @@ const context = vm.createContext({
   },
   chrome: {
     runtime: {
-      getManifest() { return { version: "0.3.7" }; },
+      getManifest() { return { version: "0.3.8" }; },
       connect() {
         return {
           onDisconnect: { addListener(callback) { disconnectListener = callback; } },
@@ -59,7 +59,7 @@ const context = vm.createContext({
 vm.runInContext(readFileSync(new URL("runner.js", directory), "utf8"), context, { filename: "runner.js" });
 await new Promise((resolve) => setTimeout(resolve, 0));
 
-assert.equal(version.textContent, "v0.3.7");
+assert.equal(version.textContent, "v0.3.8");
 assert.deepEqual(sentMessages, [{ type: "run_samples", tabId: 41 }]);
 assert.deepEqual(portMessages, [{ type: "heartbeat" }]);
 assert.equal(intervalCallbacks.length, 2);

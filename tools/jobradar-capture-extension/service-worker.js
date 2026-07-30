@@ -576,10 +576,18 @@ async function publishRunFailure(tabId, error, runId = null) {
 async function executeSampleRun(message, runId) {
   let captureTabId = message.tabId;
   try {
-    const captureTarget = await resolveCaptureTarget(message.tabId);
+    const captureTarget = await withTimeout(
+      resolveCaptureTarget(message.tabId),
+      15000,
+      "capture_target_timeout_15s",
+    );
     captureTabId = captureTarget.tabId;
     if (activeSampleRun?.id === runId) activeSampleRun.tabId = captureTarget.tabId;
-    const session = await ensureCaptureSession(captureTarget.tabId, captureTarget.url);
+    const session = await withTimeout(
+      ensureCaptureSession(captureTarget.tabId, captureTarget.url),
+      30000,
+      "capture_session_timeout_30s",
+    );
     await withTimeout(
       runSampleQueue(session, runId),
       SAMPLE_RUN_TIMEOUT_MS,
