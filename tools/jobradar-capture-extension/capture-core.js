@@ -239,7 +239,26 @@
             }, htmlContext));
           }
         } else if (child && typeof child === "object") {
-          queue.push({ value: child, path, depth: item.depth + 1, context, array_name: key });
+          if (/^(?:recordMap|recordsById)$/i.test(key) && !Array.isArray(child)) {
+            Object.entries(child).slice(0, 50000).forEach(([recordId, record], index) => {
+              if (!record || typeof record !== "object") return;
+              queue.push({
+                value: record,
+                path: `${path}.${recordId}`,
+                depth: item.depth + 1,
+                context: {
+                  ...context,
+                  source_record_key: recordId,
+                  original_row: String(index + 1),
+                },
+                record_map_record: true,
+              });
+            });
+            continue;
+          }
+          const childContext = { ...context };
+          if (item.record_map_record && key !== "meta") childContext.original_column = key;
+          queue.push({ value: child, path, depth: item.depth + 1, context: childContext, array_name: key });
         }
       }
     }

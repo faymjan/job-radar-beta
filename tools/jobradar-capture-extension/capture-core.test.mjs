@@ -130,4 +130,30 @@ assert.equal(htmlFeishu.links[0].original_row, "17");
 assert.equal(htmlFeishu.links[0].original_column, "4");
 assert.equal(htmlFeishu.links[0].source_record_key, "html-row-17");
 assert.doesNotMatch(JSON.stringify({ nestedTencent, htmlFeishu }), /token=|authorization=/i);
+
+const feishuRecordMap = core.extractLinks({
+  viewShareEntity: {
+    recordMap: {
+      "rec-first": {
+        fldCompany: { value: [{ text: "公司官网", link: "https://careers.example.cn/company/1" }] },
+        fldNotice: { value: [{ text: "公告", link: "https://jobs.example.cn/notice/1" }] },
+        meta: { createdBy: "sensitive-account-value" },
+      },
+      "rec-second": {
+        fldApply: { value: [{ text: "立即投递", link: "https://jobs.example.cn/apply/2" }] },
+      },
+    },
+  },
+}, { source_document_key: "base-share", source_sheet_key: "tbl-share" });
+assert.equal(feishuRecordMap.links.length, 3);
+assert.deepEqual(feishuRecordMap.links.map((item) => [
+  item.source_record_key,
+  item.original_row,
+  item.original_column,
+]), [
+  ["rec-first", "1", "fldCompany"],
+  ["rec-first", "1", "fldNotice"],
+  ["rec-second", "2", "fldApply"],
+]);
+assert.doesNotMatch(JSON.stringify(feishuRecordMap), /sensitive-account-value/i);
 console.log("capture-core hyperlink gates passed");
