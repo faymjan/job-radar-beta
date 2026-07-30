@@ -132,8 +132,43 @@ for (const page of pages) {
         const worksheets = await (workbook?.Worksheets || app.Worksheets);
         const sheet = await worksheets.Item(sheetIndex);
         const range = await sheet.UsedRange;
-        let values = await range.Value2;
-        if (!Array.isArray(values)) values = await range.Value;
+        const rowCount = Number(await (await range.Rows).Count || 0);
+        const columnCount = Number(await (await range.Columns).Count || 0);
+        const firstRow = Number(await range.Row || 1);
+        const firstColumn = Number(await range.Column || 1);
+        let values;
+        let readMode = "used_range_value2";
+        try {
+          values = await range.Value2;
+          if (!Array.isArray(values)) values = await range.Value;
+        } catch {
+          const columnName = (column) => {
+            let current = column;
+            let result = "";
+            while (current > 0) {
+              current -= 1;
+              result = String.fromCharCode(65 + (current % 26)) + result;
+              current = Math.floor(current / 26);
+            }
+            return result;
+          };
+          const lastColumn = firstColumn + Math.max(columnCount, 1) - 1;
+          const chunkRows = 250;
+          values = [];
+          readMode = "row_chunked_range_value2";
+          for (let offset = 0; offset < rowCount; offset += chunkRows) {
+            const startRow = firstRow + offset;
+            const endRow = Math.min(firstRow + rowCount - 1, startRow + chunkRows - 1);
+            const chunk = await sheet.Range(
+              `${columnName(firstColumn)}${startRow}:${columnName(lastColumn)}${endRow}`,
+            );
+            let chunkValues = await chunk.Value2;
+            if (!Array.isArray(chunkValues)) chunkValues = await chunk.Value;
+            if (!Array.isArray(chunkValues)) chunkValues = [[chunkValues]];
+            else if (chunkValues.length && !Array.isArray(chunkValues[0])) chunkValues = [chunkValues];
+            values.push(...chunkValues);
+          }
+        }
         if (!Array.isArray(values)) values = [[values]];
         const links = [];
         try {
@@ -150,7 +185,7 @@ for (const page of pages) {
             });
           }
         } catch {}
-        return { values, links };
+        return { values, links, read_mode: readMode };
       }, sheetMeta.index), 180000, "wps_sheet_read_timeout");
 
       const records = businessData.values.map((row, rowOffset) => {
@@ -177,6 +212,7 @@ for (const page of pages) {
         captured_at: capturedAt,
         provider: "wps",
         capture_path: "main_world_wps_open_api_used_range",
+        read_mode: businessData.read_mode,
         source_document_key: sourceDocumentKey,
         source_sheet_key: String(sheetMeta.index),
         sheet_name: sheetMeta.name,
@@ -207,6 +243,7 @@ for (const page of pages) {
         physical_rows: sheetMeta.rows,
         captured_rows: records.length,
         link_count: links.length,
+        read_mode: businessData.read_mode,
         completeness: snapshot.completeness,
         status: snapshot.completeness === "complete" ? "fresh_business_snapshot" : "fresh_capture_partial",
         credential_data_persisted: false,
