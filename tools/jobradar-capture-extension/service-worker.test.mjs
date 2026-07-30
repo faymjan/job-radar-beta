@@ -6,6 +6,7 @@ import vm from "node:vm";
 const directory = new URL("./", import.meta.url);
 const listeners = { debuggerEvent: null, debuggerDetach: null, runtimeMessage: null };
 const storageWrites = [];
+let responseBodyAttempts = 0;
 const context = vm.createContext({
   URL,
   TextEncoder,
@@ -20,7 +21,17 @@ const context = vm.createContext({
       onEvent: { addListener(callback) { listeners.debuggerEvent = callback; } },
       onDetach: { addListener(callback) { listeners.debuggerDetach = callback; } },
       attach() { return Promise.resolve(); },
-      sendCommand() { return Promise.resolve({}); },
+      sendCommand(_target, method) {
+        if (method === "Network.getResponseBody") {
+          responseBodyAttempts += 1;
+          if (responseBodyAttempts < 3) return Promise.reject(new Error("No data found for resource with given identifier"));
+          return Promise.resolve({
+            body: JSON.stringify({ data: { startrow: 0, endrow: 1, rows: [{ rowIndex: 1 }] } }),
+            base64Encoded: false,
+          });
+        }
+        return Promise.resolve({});
+      },
       getTargets() { return Promise.resolve([]); },
     },
     runtime: {
@@ -143,4 +154,23 @@ publicQueue.items[0].status = "public-view-mutation";
 publicQueue.items[0].lineage[0].row = "public-view-mutation";
 assert.equal(liveQueue.items[0].status, "queued");
 assert.equal(liveQueue.items[0].lineage[0].row, "7");
+
+listeners.debuggerEvent(
+  { tabId: 41 },
+  "Network.responseReceived",
+  {
+    requestId: "retry-body-1",
+    response: {
+      url: "https://docs.qq.com/dop-api/get/sheet",
+      status: 200,
+      mimeType: "application/json",
+    },
+  },
+);
+await new Promise((resolve) => setTimeout(resolve, 700));
+const capturedAfterRetry = vm.runInContext("sessions.get(41).responses", context);
+assert.equal(responseBodyAttempts, 3);
+assert.equal(capturedAfterRetry.length, 1);
+assert.equal(capturedAfterRetry[0].bytes > 0, true);
+assert.equal(typeof capturedAfterRetry[0].sha256, "string");
 console.log("service-worker registration and permission gates passed");

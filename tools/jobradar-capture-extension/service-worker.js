@@ -77,6 +77,19 @@ function decodeBody(bodyResult) {
   return bytes;
 }
 
+async function getResponseBodyWithRetry(source, requestId) {
+  let lastError;
+  for (const waitMilliseconds of [0, 120, 500]) {
+    if (waitMilliseconds) await delay(waitMilliseconds);
+    try {
+      return await chrome.debugger.sendCommand(source, "Network.getResponseBody", { requestId });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error("response_body_unavailable");
+}
+
 async function sha256Hex(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -624,7 +637,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     const path = new URL(params.response.url).pathname;
     const eventTargetId = session.currentTarget || null;
     const eventLinkSource = { ...(session.currentLinkSource || {}) };
-    const pendingCapture = chrome.debugger.sendCommand(source, "Network.getResponseBody", { requestId: params.requestId })
+    const pendingCapture = getResponseBodyWithRetry(source, params.requestId)
       .then(async (bodyResult) => {
         session.responses.push({
           provider: responseProvider,
