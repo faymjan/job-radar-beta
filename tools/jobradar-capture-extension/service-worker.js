@@ -1090,6 +1090,18 @@ chrome.debugger.onDetach.addListener((source) => {
   publishState(session);
 });
 
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "jobradar-sample-runner") return;
+  port.onMessage.addListener((message) => {
+    if (message?.type !== "heartbeat") return;
+    port.postMessage({
+      type: "heartbeat_ack",
+      runId: activeSampleRun?.id || null,
+      status: activeSampleRun ? "running" : "idle",
+    });
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     if (message.type === "attach") {
@@ -1105,6 +1117,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await publishState(session);
       }
       sendResponse({ detached: true });
+      return;
+    }
+    if (message.type === "launch_samples") {
+      const runnerUrl = chrome.runtime.getURL(`runner.html?tabId=${encodeURIComponent(message.tabId)}`);
+      await chrome.tabs.create({ url: runnerUrl, active: true });
+      sendResponse({ launched: true, version: chrome.runtime.getManifest().version });
       return;
     }
     if (message.type === "run_samples") {

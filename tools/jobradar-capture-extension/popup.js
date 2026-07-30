@@ -42,7 +42,7 @@ samples.addEventListener("click", async () => {
   try {
     const tab = await currentTab();
     activeTabId = tab.id;
-    show(await chrome.runtime.sendMessage({ type: "run_samples", tabId: activeTabId }));
+    show(await chrome.runtime.sendMessage({ type: "launch_samples", tabId: activeTabId }));
     window.close();
   } catch (error) {
     show({ error: String(error?.message || error) });
