@@ -25,18 +25,31 @@ async function run() {
   let runId = null;
   let finished = false;
   const startedAt = Date.now();
+  let pollTimer;
+  let timeoutTimer;
+  const cleanup = () => {
+    if (completed) return;
+    completed = true;
+    clearInterval(pollTimer);
+    clearInterval(heartbeat);
+    clearTimeout(timeoutTimer);
+    try { port.disconnect(); } catch {}
+  };
   const poll = async () => {
     try {
       const state = await chrome.runtime.sendMessage({ type: "status", tabId: sourceTabId });
       if (state.run?.id) runId = runId || state.run.id;
       show({ status: state.run?.completedAt ? "completed" : "running", version: extensionVersion, state });
-      if (state.run?.completedAt) finished = true;
+      if (state.run?.completedAt) {
+        finished = true;
+        cleanup();
+      }
     } catch (error) {
       show({ status: "runner_status_failed", error: String(error?.message || error), version: extensionVersion });
     }
   };
-  const pollTimer = setInterval(poll, 5000);
-  const timeoutTimer = setTimeout(async () => {
+  pollTimer = setInterval(poll, 5000);
+  timeoutTimer = setTimeout(async () => {
     if (finished || Date.now() - startedAt < RUNNER_TIMEOUT_MS) return;
     try {
       await chrome.runtime.sendMessage({ type: "abort_samples", tabId: sourceTabId, runId });
@@ -48,14 +61,10 @@ async function run() {
     const result = await chrome.runtime.sendMessage({ type: "run_samples", tabId: sourceTabId });
     if (result?.runId) runId = result.runId;
     show({ status: result?.accepted ? "accepted" : result?.status || "rejected", version: extensionVersion, result });
-  } finally {
-    clearTimeout(timeoutTimer);
-    if (finished) {
-      clearInterval(pollTimer);
-      clearInterval(heartbeat);
-      completed = true;
-      try { port.disconnect(); } catch {}
-    }
+    if (!result?.accepted) cleanup();
+  } catch (error) {
+    cleanup();
+    throw error;
   }
 }
 

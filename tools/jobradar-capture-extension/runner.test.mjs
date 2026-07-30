@@ -9,6 +9,7 @@ const sentMessages = [];
 const portMessages = [];
 let disconnectListener;
 const intervalCallbacks = [];
+let timeoutCallback;
 
 const context = vm.createContext({
   URLSearchParams,
@@ -18,14 +19,17 @@ const context = vm.createContext({
     return intervalCallbacks.length;
   },
   clearInterval() {},
-  setTimeout() { return 9; },
+  setTimeout(callback) {
+    timeoutCallback = callback;
+    return 9;
+  },
   clearTimeout() {},
   document: {
     querySelector(selector) { return selector === "#status" ? status : version; },
   },
   chrome: {
     runtime: {
-      getManifest() { return { version: "0.3.6" }; },
+      getManifest() { return { version: "0.3.7" }; },
       connect() {
         return {
           onDisconnect: { addListener(callback) { disconnectListener = callback; } },
@@ -55,13 +59,14 @@ const context = vm.createContext({
 vm.runInContext(readFileSync(new URL("runner.js", directory), "utf8"), context, { filename: "runner.js" });
 await new Promise((resolve) => setTimeout(resolve, 0));
 
-assert.equal(version.textContent, "v0.3.6");
+assert.equal(version.textContent, "v0.3.7");
 assert.deepEqual(sentMessages, [{ type: "run_samples", tabId: 41 }]);
 assert.deepEqual(portMessages, [{ type: "heartbeat" }]);
 assert.equal(intervalCallbacks.length, 2);
 assert.equal(typeof intervalCallbacks[0], "function");
 assert.equal(typeof intervalCallbacks[1], "function");
 assert.equal(typeof disconnectListener, "function");
+assert.equal(typeof timeoutCallback, "function");
 await intervalCallbacks[1]();
 assert.deepEqual(sentMessages, [
   { type: "run_samples", tabId: 41 },
