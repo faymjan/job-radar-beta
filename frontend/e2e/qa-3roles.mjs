@@ -1,12 +1,12 @@
 // JobRadar beta-readiness: 3-role × (desktop + mobile) public-page QA.
-// SPA is served by Vite on 5173; login + API by backend on 38080.
+// SPA is served by Vite on 18294; login + API by backend on 38081.
 // Cookie is host-scoped (127.0.0.1) so it is shared across both ports.
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright'
 
-const LOGIN_URL = process.env.JOBRADAR_QA_LOGIN_URL || 'http://127.0.0.1:38080/login'
-const APP_URL = process.env.JOBRADAR_QA_APP_URL || 'http://127.0.0.1:5173'
+const LOGIN_URL = process.env.JOBRADAR_QA_LOGIN_URL || 'http://127.0.0.1:38081/login'
+const APP_URL = process.env.JOBRADAR_QA_APP_URL || 'http://127.0.0.1:18294'
 
 const accounts = [
   { key: 'normal', email: process.env.QA_NORMAL_EMAIL || process.env.JR_ACCEPTANCE_USER_EMAIL, password: process.env.QA_NORMAL_PASSWORD || process.env.JOBRADAR_ACCEPTANCE_USER_PASSWORD, expectGovernance: false },

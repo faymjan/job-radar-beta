@@ -125,11 +125,13 @@ def normalize_storage_fields(payload, current=None):
     evidence_url = str(value("enterprise_nature_evidence_url") or "").strip()
     if evidence_url and not is_http_url(evidence_url):
         evidence_url = ""
+    evidence_type = normalize_evidence_type(
+        value("enterprise_nature_evidence_type")) or None
     return {
         "enterprise_nature": normalize_nature(
             value("enterprise_nature", "UNKNOWN")),
-        "enterprise_nature_evidence_type": normalize_evidence_type(
-            value("enterprise_nature_evidence_type")),
+        # PostgreSQL constrains this nullable column to known evidence values.
+        "enterprise_nature_evidence_type": evidence_type,
         "enterprise_nature_evidence_url": evidence_url,
         "enterprise_nature_evidence_detail": str(
             value("enterprise_nature_evidence_detail") or "").strip()[:1000],

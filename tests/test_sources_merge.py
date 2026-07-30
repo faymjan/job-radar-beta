@@ -88,6 +88,31 @@ def main():
     cf5 = json.loads(dl5["changed_fields"]) if dl5 else {}
     check("position" not in cf5, f"5) 空格差不触发 changed(position 不在 diff, 实际 diff keys={list(cf5.keys())})")
 
+    # 6) 同一 canonical job 的重复 source occurrence 采用确定性代表值。
+    duplicate = {
+        **base_job,
+        "job_id": "j_srcmerge_duplicate",
+        "company": "Adidas",
+        "position": "GBS Trainee",
+        "source_job_id": "wps:occ:z",
+        "sources": ["wps"],
+    }
+    check(store.upsert_job(duplicate) == "new", "6) 首个 source occurrence 入库")
+    check(store.upsert_job({
+        **duplicate, "company": "adidas", "source_job_id": "wps:occ:a",
+    }) == "changed", "6) 更小稳定 ID 成为 canonical 代表")
+    check(store.upsert_job(duplicate) == "unchanged",
+          "6) 较大 occurrence 重放不触发 changed")
+    check(store.upsert_job({
+        **duplicate, "company": "adidas", "source_job_id": "wps:occ:a",
+    }) == "unchanged", "6) 完整重复批次保持幂等")
+    duplicate_row = db.execute(
+        "SELECT company,source_job_id FROM jobs WHERE job_id='j_srcmerge_duplicate'"
+    ).fetchone()
+    check(dict(duplicate_row) == {
+        "company": "Adidas", "source_job_id": "wps:occ:a",
+    }, f"6) canonical 代表稳定(实际 {dict(duplicate_row)})")
+
     print()
     if fails:
         print(f"== 验收存在 {len(fails)} 项未通过 ==")

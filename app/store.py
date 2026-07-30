@@ -4628,6 +4628,15 @@ def upsert_job(j, changed_fields=None, record_diff=True, source_records=None,
             c.commit()
             c.close()
         return "new"
+    # Multiple source rows can resolve to one canonical job. Keep representative
+    # identity/display fields deterministic so row order cannot create changes.
+    if (f_company and cur["company"]
+            and _norm_ws(f_company).casefold()
+            == _norm_ws(cur["company"]).casefold()):
+        f_company = cur["company"]
+    current_source_job_id = str(cur["source_job_id"] or "").strip()
+    if current_source_job_id and f_source_job_id:
+        f_source_job_id = min(current_source_job_id, f_source_job_id)
     # 同源同步没有企业性质字段时，不能把已有的来源明示/同公司一致性结果清空，
     # 也不应把“空值同步”误报为岗位变更。来源原始空值仍由 job_source_records 如实保留。
     if not f_industry and (cur["industry"] or "").strip():

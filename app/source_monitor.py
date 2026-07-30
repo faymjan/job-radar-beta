@@ -367,10 +367,24 @@ def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
         (idempotency_key, run_id, request_hash, now),
     )
     authority = db.execute(
-        """SELECT authority_run_id,request_hash FROM source_monitor_idempotency
+        """SELECT authority_run_id,request_hash,state FROM source_monitor_idempotency
              WHERE idempotency_key=?""", (idempotency_key,)).fetchone()
     if authority and authority["request_hash"] != request_hash:
         raise ValueError("idempotency_key_conflict")
+    if (authority and authority["authority_run_id"] != run_id
+            and authority["state"] in {"FAILED", "DEGRADED"}):
+        db.execute(
+            """UPDATE source_monitor_idempotency
+                 SET authority_run_id=?,state='CLAIMED',claimed_at=?,completed_at=NULL
+                 WHERE idempotency_key=? AND authority_run_id=?
+                   AND state IN ('FAILED','DEGRADED')""",
+            (run_id, now, idempotency_key, authority["authority_run_id"]),
+        )
+        authority = db.execute(
+            """SELECT authority_run_id,request_hash,state
+                 FROM source_monitor_idempotency WHERE idempotency_key=?""",
+            (idempotency_key,),
+        ).fetchone()
     duplicate = (
         {"run_id": authority["authority_run_id"]}
         if authority and authority["authority_run_id"] != run_id else None)
@@ -416,6 +430,16 @@ def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
             _text(sheet.get("sheetId") or sheet.get("providerSheetId") or sheet.get("id"))
             for sheet in sheets
         }
+        superseded_ids = {
+            _text(value) for value in document.get("supersededSheetIds") or []
+            if _text(value)
+        } & set(existing)
+        for provider_sheet_id in superseded_ids:
+            db.execute(
+                """UPDATE source_sheets SET enabled=?,health_state='SUPERSEDED',
+                     updated_at=? WHERE sheet_key=?""",
+                (False, now, existing[provider_sheet_id]["sheet_key"]),
+            )
         document_blocked = not discovery_complete
         if not discovery_complete:
             alerts.append(_alert(
@@ -423,7 +447,9 @@ def _run_manifest(manifest, publisher, trigger_kind, actor_user_id, db,
                 "document discovery did not prove a complete Sheet list", doc_key))
         else:
             _resolve_alerts(db, doc_key)
-        missing = sorted(set(existing) - discovered_ids) if discovery_complete else []
+        missing = sorted(
+            set(existing) - discovered_ids - superseded_ids
+        ) if discovery_complete else []
         for provider_sheet_id in missing:
             document_blocked = True
             alerts.append(_alert(
@@ -981,13 +1007,16 @@ def monitor_capture(source, captured, actor_user_id=None, trigger_kind="browser"
 
 
 def monitor_manual_jobs(source_id, jobs, filename, source_file_hash,
-                        actor_user_id=None):
+                        actor_user_id=None, discovery_complete=False,
+                        sheet_id="manual-upload", sheet_name=""):
     source = next((row for row in store.get_source_management_rows()
                    if row["sourceId"] == source_id), None)
     if not source:
         raise ValueError("unknown_source")
     manifest = {
-        "idempotencyKey": "manual:" + source_id + ":" + source_file_hash,
+        "idempotencyKey": (
+            "manual-full:" if discovery_complete else "manual:"
+        ) + source_id + ":" + source_file_hash,
         "documents": [{
             "sourceId": source_id,
             "provider": source.get("provider") or "manual",
@@ -996,12 +1025,16 @@ def monitor_manual_jobs(source_id, jobs, filename, source_file_hash,
             "title": source.get("name") or filename or source_id,
             "requiresAuthorization": bool(source.get("requiresLogin")),
             "actorUserId": actor_user_id,
-            # A manual file is a safe source-scoped fallback, not proof that
-            # every provider Sheet was enumerated in this run.
-            "discoveryComplete": False,
+            "supersededSheetIds": (
+                ["manual-upload"] if discovery_complete
+                and sheet_id != "manual-upload" else []
+            ),
+            # Manual uploads stay partial unless their caller has independently
+            # verified that the file is the provider's complete workbook.
+            "discoveryComplete": bool(discovery_complete),
             "sheets": [{
-                "sheetId": "manual-upload",
-                "name": filename or "manual-upload",
+                "sheetId": sheet_id or "manual-upload",
+                "name": sheet_name or filename or "manual-upload",
                 "kind": "jobs", "fetchStatus": "ok", "complete": True,
                 "physicalRows": len(jobs), "records": jobs,
                 "sourceFileHash": source_file_hash,

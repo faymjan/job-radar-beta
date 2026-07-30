@@ -340,7 +340,9 @@ def import_authorized_source_payload(source_id, payload, actor_user_id=None, ori
         source_filename=f"{source_id}-{origin}")
 
 
-def import_authorized_source_export(source_id, raw_bytes, filename="", actor_user_id=None):
+def import_authorized_source_export(source_id, raw_bytes, filename="", actor_user_id=None,
+                                    *, discovery_complete=False,
+                                    sheet_id="manual-upload", sheet_name=""):
     """Import an explicit authorized export as a real source snapshot.
 
     The operation is source-scoped: it updates rows present in the export,
@@ -353,7 +355,9 @@ def import_authorized_source_export(source_id, raw_bytes, filename="", actor_use
     import source_monitor
     return source_monitor.monitor_manual_jobs(
         source_id, jobs, filename or f"{source_id}-manual-export",
-        hashlib.sha256(raw_bytes).hexdigest(), actor_user_id=actor_user_id)
+        hashlib.sha256(raw_bytes).hexdigest(), actor_user_id=actor_user_id,
+        discovery_complete=discovery_complete, sheet_id=sheet_id,
+        sheet_name=sheet_name)
 
 def collect(snapshot_tag=None):
     """每日采集监控: 读取全部登记来源 → 差异 → 全量重评 → shadow 推送。

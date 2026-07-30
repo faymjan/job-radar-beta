@@ -93,6 +93,14 @@ def find(payload, job_id):
 def main():
     process = None
     try:
+        unknown_fields = enterprise_access.normalize_storage_fields({})
+        assert unknown_fields["enterprise_nature"] == "UNKNOWN"
+        assert unknown_fields["enterprise_nature_evidence_type"] is None
+        invalid_fields = enterprise_access.normalize_storage_fields({
+            "enterprise_nature_evidence_type": "untrusted_guess",
+        })
+        assert invalid_fields["enterprise_nature_evidence_type"] is None
+
         store.init_db()
         password = "ForeignAccess!2026"
         password_hash, salt = auth.hash_password(password)

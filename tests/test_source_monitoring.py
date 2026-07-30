@@ -135,6 +135,24 @@ def main():
             assert retry["status"] == "IDEMPOTENT_NOOP"
             assert len(publisher.calls) == calls_before
 
+            # A failed publish can reclaim the same delivery after the defect is fixed.
+            retryable = copy.deepcopy(first)
+            retryable["idempotencyKey"] = "run-publish-retry"
+
+            def failed_publisher(*_args, **_kwargs):
+                raise RuntimeError("temporary publish defect")
+
+            failed = source_monitor.run_manifest(
+                retryable, publisher=failed_publisher)
+            assert failed["status"] == "DEGRADED"
+            recovered = source_monitor.run_manifest(
+                retryable, publisher=publisher)
+            assert recovered["status"] == "COMPLETED"
+            assert recovered["publishedSheets"] == 1
+            recovered_noop = source_monitor.run_manifest(
+                retryable, publisher=publisher)
+            assert recovered_noop["status"] == "IDEMPOTENT_NOOP"
+
             # Row coordinates can move without changing identity or content.
             reordered = copy.deepcopy(first)
             reordered["idempotencyKey"] = "run-reordered"

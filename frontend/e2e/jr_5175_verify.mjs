@@ -1,10 +1,10 @@
 import { chromium } from 'playwright'
 
 const targets = [
-  ['根路径 /', 'http://127.0.0.1:5175/'],
-  ['岗位库 /jobs-next', 'http://127.0.0.1:5175/jobs-next'],
-  ['公司库 /jobs-next/companies', 'http://127.0.0.1:5175/jobs-next/companies'],
-  ['治理后台 /jobs-next/admin/company-governance', 'http://127.0.0.1:5175/jobs-next/admin/company-governance'],
+  ['根路径 /', 'http://127.0.0.1:18294/'],
+  ['岗位库 /jobs-next', 'http://127.0.0.1:18294/jobs-next'],
+  ['公司库 /jobs-next/companies', 'http://127.0.0.1:18294/jobs-next/companies'],
+  ['治理后台 /jobs-next/admin/company-governance', 'http://127.0.0.1:18294/jobs-next/admin/company-governance'],
 ]
 
 const browser = await chromium.launch({
