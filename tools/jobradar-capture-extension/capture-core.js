@@ -8,7 +8,7 @@
   const COLUMN_KEY = /^(?:column|col|column_index|columnIndex|column_number|columnNumber|ci)$/i;
   const RECORD_KEY = /^(?:source_record_key|record_key|recordKey|record_id|recordId|row_id|rowId)$/i;
   const SHEET_KEY = /^(?:sheet_id|sheetId|table_id|tableId|view_id|viewId|sheet_key|sheetKey)$/i;
-  const TRACKING_HOST = /(?:analytics|doubleclick|googletagmanager|sentry|trace|track|collect|report|monitor)/i;
+  const TRACKING_HOST = /(?:analytics|doubleclick|googletagmanager|sentry|trace|track|collect|report|monitor|aegis|telemetry|idqqimg)/i;
   const AUTHENTICATION_TARGET = /(?:login|signin|passport|account|oauth|sso|authorize)/i;
   const SENSITIVE_QUERY = /^(?:auth|authorization|access_token|token|csrf|xsrf|session|sid|ticket|code|signature|sign|secret|credential|passport|trace|track|device|user|account)$/i;
   const HTTP_URL = /https?:\/\/[^\s<>"'`\\]+/gi;
@@ -160,7 +160,14 @@
       if (Array.isArray(item.value)) {
         item.value.slice(0, 50000).forEach((child, index) => {
           if (child && typeof child === "object") {
-            queue.push({ value: child, path: `${item.path}[${index}]`, depth: item.depth + 1, context: item.context });
+            queue.push({
+              value: child,
+              path: `${item.path}[${index}]`,
+              depth: item.depth + 1,
+              context: item.context,
+              array_name: item.array_name,
+              array_index: index,
+            });
           } else if (typeof child === "string") {
             for (const rawUrl of urlsFromString(child)) {
               found.push(normalizeLinkCandidate({ raw_url: rawUrl, extraction_path: `${item.path}[${index}]` }, item.context));
@@ -172,6 +179,14 @@
       if (!item.value || typeof item.value !== "object" || item.depth > 12) continue;
 
       const context = { ...item.context };
+      if (item.array_index !== undefined) {
+        if (/(?:records?|rows?|items?)/i.test(item.array_name || "")) {
+          context.original_row = context.original_row || String(item.array_index + 1);
+        }
+        if (/(?:fields?|cells?)/i.test(item.array_name || "")) {
+          context.original_column = context.original_column || String(item.array_index + 1);
+        }
+      }
       const row = firstScalar(item.value, ROW_KEY);
       const column = firstScalar(item.value, COLUMN_KEY);
       const recordKey = firstScalar(item.value, RECORD_KEY);
@@ -186,7 +201,8 @@
         if (SENSITIVE_KEY.test(key)) continue;
         const path = `${item.path}.${key}`;
         if (typeof child === "string") {
-          const candidates = URL_KEY.test(key) ? urlsFromString(child) : [];
+          const structuredString = /^\s*[\[{]/.test(child);
+          const candidates = structuredString || /^html$/i.test(key) ? [] : urlsFromString(child);
           if (/^(?:content|value|text|rich_text|richText|formula|display)$/i.test(key)) {
             candidates.push(...urlsFromString(child));
           }
@@ -200,7 +216,7 @@
           }
           if (/^\s*[\[{]/.test(child) && child.length <= 5000000 && item.depth < 12) {
             try {
-              queue.push({ value: JSON.parse(child), path: `${path}<json>`, depth: item.depth + 1, context });
+              queue.push({ value: JSON.parse(child), path: `${path}<json>`, depth: item.depth + 1, context, array_name: key });
             } catch {}
           }
           const anchorPattern = /<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gis;
@@ -223,7 +239,7 @@
             }, htmlContext));
           }
         } else if (child && typeof child === "object") {
-          queue.push({ value: child, path, depth: item.depth + 1, context });
+          queue.push({ value: child, path, depth: item.depth + 1, context, array_name: key });
         }
       }
     }

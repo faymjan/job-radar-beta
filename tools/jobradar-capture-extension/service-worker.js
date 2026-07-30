@@ -394,19 +394,32 @@ const MAIN_WORLD_LINK_PROBE = `(() => {
     let descriptors;
     try { descriptors = Object.getOwnPropertyDescriptors(value); } catch { continue; }
     const context = { ...item.context };
+    const recordPath = item.path.match(/\.recordMap\.([^\.]+)$/);
+    if (recordPath) {
+      context.source_record_key = context.source_record_key || recordPath[1];
+      if (item.array_index !== undefined) context.original_row = context.original_row || String(item.array_index + 1);
+    }
+    const fieldPath = item.path.match(/\.recordMap\.[^\.]+\.([^\.]+)$/);
+    if (fieldPath) context.original_column = context.original_column || fieldPath[1];
     context.original_row = scalar(descriptors, rowKey) ?? context.original_row;
     context.original_column = scalar(descriptors, columnKey) ?? context.original_column;
     context.source_record_key = scalar(descriptors, recordKey) ?? context.source_record_key;
     context.source_sheet_key = scalar(descriptors, sheetKey) ?? context.source_sheet_key;
     const nearbyText = scalar(descriptors, textKey) || "";
-    for (const [key, descriptor] of Object.entries(descriptors)) {
+    for (const [descriptorIndex, [key, descriptor]] of Object.entries(descriptors).entries()) {
       if (sensitive.test(key) || !("value" in descriptor)) continue;
       const child = descriptor.value;
       const path = item.path + "." + key;
       if (urlKey.test(key) && acceptableUrl(child)) {
         push({ raw_url: child, link_text: nearbyText, ...context, extraction_path: path });
       } else if (child && typeof child === "object") {
-        candidates.push({ value: child, path, depth: item.depth + 1, context });
+        const childContext = { ...context };
+        const childItem = { value: child, path, depth: item.depth + 1, context: childContext };
+        if (item.path.endsWith(".recordMap")) {
+          childItem.record_key = key;
+          childItem.array_index = descriptorIndex;
+        }
+        candidates.push(childItem);
       }
     }
   }
