@@ -106,4 +106,28 @@ assert.equal(wps.links.length, 2);
 assert.equal(wps.links[0].original_row, "12");
 assert.equal(wps.links[0].original_column, "6");
 assert.equal(wps.links[1].source_record_key, "wps-row-12");
+
+const nestedTencent = core.extractLinks({
+  data: JSON.stringify({
+    related_sheet: JSON.stringify({
+      rows: [{ rowIndex: 42, cells: [{ columnIndex: 6, recordId: "nested-row-42", value: [
+        { text: "嵌套投递", href: "https://jobs.example.cn/nested/42?token=remove" },
+      ] }] }],
+    }),
+  }),
+}, { source_document_key: "nested-doc", source_sheet_key: "nested-sheet" });
+assert.equal(nestedTencent.links.length, 1);
+assert.equal(nestedTencent.links[0].link_text, "嵌套投递");
+assert.equal(nestedTencent.links[0].original_row, "42");
+assert.equal(nestedTencent.links[0].original_column, "6");
+assert.equal(nestedTencent.links[0].source_record_key, "nested-row-42");
+
+const htmlFeishu = core.extractLinks({
+  html: '<tr data-row-index="17" data-record-id="html-row-17"><td data-column-index="4"><a href="https://jobs.example.cn/html/17?authorization=remove">HTML 投递</a></td></tr>',
+}, { source_document_key: "html-doc", source_sheet_key: "html-table" });
+assert.equal(htmlFeishu.links.length, 1);
+assert.equal(htmlFeishu.links[0].original_row, "17");
+assert.equal(htmlFeishu.links[0].original_column, "4");
+assert.equal(htmlFeishu.links[0].source_record_key, "html-row-17");
+assert.doesNotMatch(JSON.stringify({ nestedTencent, htmlFeishu }), /token=|authorization=/i);
 console.log("capture-core hyperlink gates passed");

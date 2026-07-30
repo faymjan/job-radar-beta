@@ -110,6 +110,10 @@ function safeShape(value) {
     for (const [key, child] of Object.entries(current)) {
       if (SENSITIVE_KEY.test(key)) continue;
       const path = `${item.path}.${key}`;
+      if (typeof child === "string" && /^html$/i.test(key)) {
+        const htmlRows = (child.match(/<(?:tr)\b|data-row-index\s*=|data-record-id\s*=/gi) || []).length;
+        if (htmlRows) rowEstimate = Math.max(rowEstimate || 0, htmlRows);
+      }
       if (schemaPaths.length < 240 && item.depth < 8) {
         schemaPaths.push({
           path,
@@ -255,7 +259,7 @@ async function attachAndReload(tabId, tabUrl) {
     attached: true,
     startedAt: new Date().toISOString(),
     responses: [],
-    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {} },
+    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 },
     socketIds: new Set(),
     errors: [],
     pendingCaptures: new Set(),
@@ -298,7 +302,7 @@ async function publishRunFailure(tabId, error) {
     provider: null,
     startedAt: new Date().toISOString(),
     responses: [],
-    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {} },
+    websocket: { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 },
     errors: [{ error: safeError(error) }],
     run: {
       kind: "three_provider_samples",
@@ -342,15 +346,19 @@ const MAIN_WORLD_LINK_PROBE = `(() => {
     links.push(entry);
   };
   for (const anchor of Array.from(document.querySelectorAll("a[href], [data-href], [data-url]")).slice(0, 20000)) {
-    const cell = anchor.closest("[data-row-index], [data-row], [row], [data-record-id], [data-cell]");
+    const cell = anchor.closest("[data-row-index], [data-row], [row], [aria-rowindex], [data-grid-row-index], [data-record-id], [data-record-key], [data-row-id], [data-cell]");
     const rawUrl = anchor.getAttribute("href") || anchor.getAttribute("data-href") || anchor.getAttribute("data-url");
     push({
       raw_url: rawUrl,
       link_text: (anchor.textContent || anchor.getAttribute("aria-label") || anchor.getAttribute("title") || "").trim(),
-      original_row: cell?.getAttribute("data-row-index") || cell?.getAttribute("data-row") || cell?.getAttribute("row") || null,
-      original_column: cell?.getAttribute("data-column-index") || cell?.getAttribute("data-col") || cell?.getAttribute("column") || null,
-      source_record_key: cell?.getAttribute("data-record-id") || cell?.getAttribute("data-row-id") || null,
-      source_sheet_key: cell?.getAttribute("data-sheet-id") || cell?.getAttribute("data-table-id") || null,
+      original_row: cell?.getAttribute("data-row-index") || cell?.getAttribute("data-row") || cell?.getAttribute("aria-rowindex")
+        || cell?.getAttribute("data-grid-row-index") || cell?.getAttribute("row") || null,
+      original_column: cell?.getAttribute("data-column-index") || cell?.getAttribute("data-col") || cell?.getAttribute("aria-colindex")
+        || cell?.getAttribute("data-grid-column-index") || cell?.getAttribute("column") || null,
+      source_record_key: cell?.getAttribute("data-record-id") || cell?.getAttribute("data-record-key")
+        || cell?.getAttribute("data-row-id") || null,
+      source_sheet_key: cell?.getAttribute("data-sheet-id") || cell?.getAttribute("data-table-id")
+        || cell?.getAttribute("data-view-id") || null,
       extraction_path: "main:dom",
     });
   }
@@ -411,7 +419,7 @@ async function extractMainWorldLinks(session, target) {
   return { links: [...deduped.values()], visited_nodes: raw.visited_nodes || 0 };
 }
 
-function rowCompleteness(responses, links, declaredRows) {
+function rowCompleteness(responses, links, declaredRows, extraSignals = []) {
   const signals = [];
   for (const response of responses) {
     const shape = response.shape || {};
@@ -425,6 +433,7 @@ function rowCompleteness(responses, links, declaredRows) {
     const row = Number(link.original_row);
     if (Number.isFinite(row)) signals.push(row);
   }
+  for (const value of extraSignals) if (Number.isFinite(value)) signals.push(value);
   const physicalRowEstimate = signals.length ? Math.max(...signals) : null;
   return {
     declared_rows: declaredRows,
@@ -506,7 +515,7 @@ async function navigateForCapture(session, target) {
     source_sheet_key: target.sourceSheetKey,
   };
   session.responses = [];
-  session.websocket = { sockets: 0, frames: 0, bytes: 0, opcodes: {} };
+  session.websocket = { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 };
   session.websocketLinks = [];
   session.socketIds.clear();
   session.errors = [];
@@ -535,7 +544,9 @@ async function navigateForCapture(session, target) {
     ancestor_document_ids: [target.sourceDocumentKey],
     captured_at: new Date().toISOString(),
   });
-  const completeness = rowCompleteness(responses, links, target.declaredRows);
+  const completenessSignals = Number.isFinite(session.websocket.row_estimate)
+    ? [session.websocket.row_estimate] : [];
+  const completeness = rowCompleteness(responses, links, target.declaredRows, completenessSignals);
   const completeLineageLinks = links.filter((item) => item.link_text && item.link_url
     && item.source_document_key && item.source_sheet_key && item.original_row !== null
     && item.original_column !== null && item.source_record_key);
@@ -652,7 +663,17 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
         ? new TextDecoder("utf-8", { fatal: false }).decode(decodeBody({ body: payload, base64Encoded: true }))
         : payload;
       let value = { content: decoded };
-      try { value = JSON.parse(decoded); } catch {}
+      try {
+        value = JSON.parse(decoded);
+        session.websocket.json_frames += 1;
+        const frameShape = safeShape(value);
+        const frameSignals = [frameShape.rowEstimate, ...Object.values(frameShape.numericSignals || {})
+          .flatMap((signals) => signals)];
+        const rowEstimate = frameSignals.filter((item) => Number.isFinite(item));
+        if (rowEstimate.length) session.websocket.row_estimate = Math.max(
+          session.websocket.row_estimate || 0, ...rowEstimate,
+        );
+      } catch {}
       const extraction = CaptureCore.extractLinks(value, session.currentLinkSource || {});
       const existing = new Map(session.websocketLinks.map((item) => [item.link_record_key, item]));
       for (const link of extraction.links) existing.set(link.link_record_key, link);

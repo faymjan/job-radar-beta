@@ -13,6 +13,16 @@
   const SENSITIVE_QUERY = /^(?:auth|authorization|access_token|token|csrf|xsrf|session|sid|ticket|code|signature|sign|secret|credential|passport|trace|track|device|user|account)$/i;
   const HTTP_URL = /https?:\/\/[^\s<>"'`\\]+/gi;
 
+  function lastHtmlAttribute(fragment, names) {
+    let result = null;
+    for (const name of names) {
+      const pattern = new RegExp(`(?:${name})\\s*=\\s*["']([^"']+)["']`, "gi");
+      let match;
+      while ((match = pattern.exec(fragment)) !== null) result = match[1];
+    }
+    return result;
+  }
+
   function firstScalar(object, matcher) {
     if (!object || typeof object !== "object") return null;
     for (const [key, value] of Object.entries(object)) {
@@ -188,14 +198,29 @@
               extraction_path: path,
             }, context));
           }
+          if (/^\s*[\[{]/.test(child) && child.length <= 5000000 && item.depth < 12) {
+            try {
+              queue.push({ value: JSON.parse(child), path: `${path}<json>`, depth: item.depth + 1, context });
+            } catch {}
+          }
           const anchorPattern = /<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gis;
           let anchor;
           while ((anchor = anchorPattern.exec(child)) !== null) {
+            const nearbyHtml = child.slice(Math.max(0, anchor.index - 8000), anchor.index + anchor[0].length);
+            const htmlContext = { ...context };
+            htmlContext.original_row = htmlContext.original_row
+              || lastHtmlAttribute(nearbyHtml, ["data-row-index", "data-row", "aria-rowindex", "row-index"]);
+            htmlContext.original_column = htmlContext.original_column
+              || lastHtmlAttribute(nearbyHtml, ["data-column-index", "data-col", "aria-colindex", "column-index"]);
+            htmlContext.source_record_key = htmlContext.source_record_key
+              || lastHtmlAttribute(nearbyHtml, ["data-record-id", "data-record-key", "data-row-id"]);
+            htmlContext.source_sheet_key = htmlContext.source_sheet_key
+              || lastHtmlAttribute(nearbyHtml, ["data-sheet-id", "data-table-id", "data-view-id"]);
             found.push(normalizeLinkCandidate({
               raw_url: anchor[1],
               link_text: anchor[2].replace(/<[^>]+>/g, " "),
               extraction_path: path,
-            }, context));
+            }, htmlContext));
           }
         } else if (child && typeof child === "object") {
           queue.push({ value: child, path, depth: item.depth + 1, context });
