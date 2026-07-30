@@ -494,12 +494,9 @@ async function attachAndReload(tabId, tabUrl) {
 async function ensureCaptureSession(tabId, tabUrl) {
   let session = sessions.get(tabId);
   if (session?.attached) {
-    try {
-      await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
-      return session;
-    } catch {
-      session.attached = false;
-    }
+    // Reuse the live debugger binding. Probing Runtime.enable here can hang
+    // when Chrome has another in-flight debugger command for the same tab.
+    return session;
   }
   sessions.delete(tabId);
   await attachAndReload(tabId, tabUrl);
@@ -576,6 +573,22 @@ async function publishRunFailure(tabId, error, runId = null) {
 async function executeSampleRun(message, runId) {
   let captureTabId = message.tabId;
   try {
+    await chrome.storage.session.set({ [storageKey(message.tabId)]: {
+      attached: false,
+      provider: null,
+      startedAt: new Date().toISOString(),
+      responses: [],
+      errors: [],
+      run: {
+        id: runId,
+        kind: "three_provider_samples",
+        status: "starting",
+        current: null,
+        results: [],
+      },
+      discoveryQueue: publicDiscoveryQueue(CaptureCore.createDiscoveryQueue(3)),
+      credential_data_persisted: false,
+    } });
     const captureTarget = await withTimeout(
       resolveCaptureTarget(message.tabId),
       15000,
@@ -583,6 +596,18 @@ async function executeSampleRun(message, runId) {
     );
     captureTabId = captureTarget.tabId;
     if (activeSampleRun?.id === runId) activeSampleRun.tabId = captureTarget.tabId;
+    await chrome.storage.session.set({ [storageKey(captureTabId)]: {
+      ...(await chrome.storage.session.get(storageKey(message.tabId)))[storageKey(message.tabId)],
+      provider: providerFor(captureTarget.url),
+      run: {
+        id: runId,
+        kind: "three_provider_samples",
+        status: "attaching",
+        current: null,
+        results: [],
+      },
+      credential_data_persisted: false,
+    } });
     const session = await withTimeout(
       ensureCaptureSession(captureTarget.tabId, captureTarget.url),
       30000,

@@ -88,7 +88,7 @@ const context = vm.createContext({
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
       onConnect: { addListener(callback) { listeners.runtimeConnect = callback; } },
       getURL(path) { return `chrome-extension://jobradar/${path}`; },
-      getManifest() { return { version: "0.3.8" }; },
+      getManifest() { return { version: "0.3.9" }; },
     },
     tabs: {
       create(value) {
@@ -128,7 +128,7 @@ assert.equal(typeof listeners.runtimeMessage, "function");
 assert.equal(typeof context.JobRadarCaptureCore.extractLinks, "function");
 
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "utf8"));
-assert.equal(manifest.version, "0.3.8");
+assert.equal(manifest.version, "0.3.9");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
 assert.match(workerSource, /runSampleQueue\(session, runId\),/);
@@ -157,7 +157,7 @@ listeners.runtimeMessage({ type: "launch_samples", tabId: 41 }, {}, (value) => {
   launchResponse = value;
 });
 await new Promise((resolve) => setTimeout(resolve, 0));
-assert.deepEqual(JSON.parse(JSON.stringify(launchResponse)), { launched: true, version: "0.3.8" });
+assert.deepEqual(JSON.parse(JSON.stringify(launchResponse)), { launched: true, version: "0.3.9" });
 assert.match(createdTabs.at(-1).url, /runner\.html\?tabId=41$/);
 
 await vm.runInContext(
