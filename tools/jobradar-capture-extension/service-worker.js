@@ -522,6 +522,18 @@ function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+async function withTimeout(promise, milliseconds, errorCode) {
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(errorCode)), milliseconds);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 const MAIN_WORLD_LINK_PROBE = `(() => {
   const sensitive = /(?:auth|cookie|csrf|xsrf|token|session|account|user|member|tenant|trace|track|device|passport|header|nonce|secret|credential|storage)/i;
   const urlKey = /^(?:url|uri|href|link|hyperlink|target|target_url|targetUrl|link_url|linkUrl|jump_url|jumpUrl|redirect_url|redirectUrl)$/i;
@@ -842,7 +854,11 @@ async function navigateForCapture(session, target) {
   let wpsWorkbook = { available: false, sheets: [], links: [] };
   if (target.provider === "wps") {
     try {
-      wpsWorkbook = await extractWpsWorkbook(session, target);
+      wpsWorkbook = await withTimeout(
+        extractWpsWorkbook(session, target),
+        45000,
+        "wps_open_api_timeout_45s",
+      );
     } catch (error) {
       session.errors.push({ path: "wps_open_api_probe", error: safeError(error) });
     }

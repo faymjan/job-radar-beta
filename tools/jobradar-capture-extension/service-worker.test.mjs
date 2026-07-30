@@ -226,4 +226,8 @@ assert.equal(capturedAfterRetry[0].tencentBusiness.link_count, 1);
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_row, "42");
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].original_column, "6");
 assert.equal(capturedAfterRetry[0].linkExtraction.links[0].source_record_key, "jbc2ep:r42");
+await assert.rejects(
+  vm.runInContext('withTimeout(new Promise(() => {}), 10, "bounded_timeout")', context),
+  /bounded_timeout/,
+);
 console.log("service-worker registration and permission gates passed");
