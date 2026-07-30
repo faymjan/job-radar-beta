@@ -2,6 +2,7 @@ importScripts("capture-core.js");
 
 const sessions = new Map();
 const CaptureCore = globalThis.JobRadarCaptureCore;
+let activeSampleRun = null;
 
 const SAMPLE_TARGETS = [
   {
@@ -88,6 +89,12 @@ async function getResponseBodyWithRetry(source, requestId) {
     }
   }
   throw lastError || new Error("response_body_unavailable");
+}
+
+function responseBelongsToCurrentRun(session, eventRunId) {
+  if (sessions.get(session.tabId) !== session) return false;
+  if (eventRunId === null) return true;
+  return session.run?.id === eventRunId && activeSampleRun?.id === eventRunId;
 }
 
 function protobufVarint(bytes, startOffset) {
@@ -476,6 +483,23 @@ async function attachAndReload(tabId, tabUrl) {
   return { attached: true, provider };
 }
 
+async function ensureCaptureSession(tabId, tabUrl) {
+  let session = sessions.get(tabId);
+  if (session?.attached) {
+    try {
+      await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
+      return session;
+    } catch {
+      session.attached = false;
+    }
+  }
+  sessions.delete(tabId);
+  await attachAndReload(tabId, tabUrl);
+  session = sessions.get(tabId);
+  if (!session) throw new Error("capture_session_not_created");
+  return session;
+}
+
 async function resolveCaptureTarget(requestedTabId) {
   try {
     const requested = await chrome.tabs.get(requestedTabId);
@@ -826,7 +850,8 @@ async function verifyFirstLink(session, target, links) {
   return verification;
 }
 
-async function navigateForCapture(session, target) {
+async function navigateForCapture(session, target, runId) {
+  if (session.run?.id !== runId || activeSampleRun?.id !== runId) throw new Error("stale_sample_run");
   session.provider = target.provider;
   session.currentTarget = target.id;
   session.currentLinkSource = {
@@ -843,6 +868,7 @@ async function navigateForCapture(session, target) {
   await publishState(session);
   await chrome.debugger.sendCommand({ tabId: session.tabId }, "Page.navigate", { url: target.url });
   await delay(SAMPLE_WAIT_MS);
+  if (session.run?.id !== runId || activeSampleRun?.id !== runId) throw new Error("stale_sample_run");
   await Promise.allSettled([...session.pendingCaptures]);
   const responses = session.responses.filter((item) => item.targetId === target.id);
   let mainWorld = { links: [], visited_nodes: 0 };
@@ -923,8 +949,9 @@ async function navigateForCapture(session, target) {
   await publishState(session);
 }
 
-async function runSampleQueue(session) {
+async function runSampleQueue(session, runId) {
   session.run = {
+    id: runId,
     kind: "three_provider_samples",
     status: "running",
     startedAt: new Date().toISOString(),
@@ -933,7 +960,7 @@ async function runSampleQueue(session) {
   };
   for (const target of SAMPLE_TARGETS) {
     try {
-      await navigateForCapture(session, target);
+      await navigateForCapture(session, target, runId);
     } catch (error) {
       session.run.results.push({
         id: target.id,
@@ -963,9 +990,11 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (method === "Network.responseReceived" && responseProvider && allowedResponse(responseProvider, params.response.url)) {
     const path = new URL(params.response.url).pathname;
     const eventTargetId = session.currentTarget || null;
+    const eventRunId = session.run?.id || null;
     const eventLinkSource = { ...(session.currentLinkSource || {}) };
     const pendingCapture = getResponseBodyWithRetry(source, params.requestId)
       .then(async (bodyResult) => {
+        if (!responseBelongsToCurrentRun(session, eventRunId)) return null;
         session.responses.push({
           provider: responseProvider,
           targetId: eventTargetId,
@@ -1049,14 +1078,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (message.type === "run_samples") {
+      if (activeSampleRun) {
+        sendResponse({
+          completed: false,
+          accepted: false,
+          status: "sample_capture_already_running",
+          runId: activeSampleRun.id,
+          tabId: activeSampleRun.tabId,
+        });
+        return;
+      }
+      const runId = `sample:${Date.now()}:${message.tabId}`;
+      activeSampleRun = { id: runId, tabId: message.tabId, startedAt: new Date().toISOString() };
       try {
         const captureTarget = await resolveCaptureTarget(message.tabId);
-        let session = sessions.get(captureTarget.tabId);
-        if (!session) {
-          await attachAndReload(captureTarget.tabId, captureTarget.url);
-          session = sessions.get(captureTarget.tabId);
-        }
-        await runSampleQueue(session);
+        activeSampleRun.tabId = captureTarget.tabId;
+        const session = await ensureCaptureSession(captureTarget.tabId, captureTarget.url);
+        await runSampleQueue(session, runId);
         sendResponse({
           completed: true,
           passed: Boolean(session.run?.passed),
@@ -1070,6 +1108,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           tabId: message.tabId,
           error: safeError(error),
         });
+      } finally {
+        if (activeSampleRun?.id === runId) activeSampleRun = null;
       }
       return;
     }

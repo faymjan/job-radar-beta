@@ -111,8 +111,10 @@ const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "u
 assert.equal(manifest.version, "0.3.4");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
-assert.match(workerSource, /await runSampleQueue\(session\)/);
+assert.match(workerSource, /await runSampleQueue\(session, runId\)/);
 assert.doesNotMatch(workerSource, /runSampleQueue\(session\)\.catch/);
+assert.match(workerSource, /sample_capture_already_running/);
+assert.match(workerSource, /ensureCaptureSession/);
 
 await vm.runInContext(
   'attachAndReload(41, "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK")',
@@ -121,6 +123,43 @@ await vm.runInContext(
 const liveQueue = vm.runInContext("sessions.get(41).discoveryQueue", context);
 assert.equal(typeof liveQueue.target_keys, "object");
 assert.deepEqual(Object.keys(liveQueue.target_keys), []);
+const ensuredSession = await vm.runInContext(
+  'ensureCaptureSession(41, "https://docs.qq.com/sheet/DQUNxdHRXcndkeHFK")',
+  context,
+);
+assert.equal(ensuredSession, liveQueue ? vm.runInContext("sessions.get(41)", context) : null);
+assert.equal(vm.runInContext("activeSampleRun", context), null);
+assert.equal(vm.runInContext("responseBelongsToCurrentRun(sessions.get(41), null)", context), true);
+for (const runId of ["T0", "F0", "W0"]) {
+  context.currentRunIdForTest = runId;
+  vm.runInContext(`
+    sessions.get(41).run = { id: currentRunIdForTest };
+    activeSampleRun = { id: currentRunIdForTest, tabId: 41 };
+  `, context);
+  assert.equal(vm.runInContext(
+    "responseBelongsToCurrentRun(sessions.get(41), currentRunIdForTest)",
+    context,
+  ), true);
+}
+assert.equal(vm.runInContext(
+  'responseBelongsToCurrentRun(sessions.get(41), "T0")',
+  context,
+), false);
+vm.runInContext("sessions.get(41).run = null; activeSampleRun = null", context);
+vm.runInContext('activeSampleRun = { id: "sample:existing:41", tabId: 41 }', context);
+let duplicateRunResponse;
+listeners.runtimeMessage({ type: "run_samples", tabId: 41 }, {}, (value) => {
+  duplicateRunResponse = value;
+});
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.deepEqual(JSON.parse(JSON.stringify(duplicateRunResponse)), {
+  completed: false,
+  accepted: false,
+  status: "sample_capture_already_running",
+  runId: "sample:existing:41",
+  tabId: 41,
+});
+vm.runInContext("activeSampleRun = null", context);
 
 const sampleLinks = [
   context.JobRadarCaptureCore.normalizeLinkCandidate({
