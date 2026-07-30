@@ -88,7 +88,7 @@ const context = vm.createContext({
       onMessage: { addListener(callback) { listeners.runtimeMessage = callback; } },
       onConnect: { addListener(callback) { listeners.runtimeConnect = callback; } },
       getURL(path) { return `chrome-extension://jobradar/${path}`; },
-      getManifest() { return { version: "0.3.5" }; },
+      getManifest() { return { version: "0.3.6" }; },
     },
     tabs: {
       create(value) {
@@ -98,6 +98,10 @@ const context = vm.createContext({
     },
     storage: {
       session: {
+        get(key) {
+          const latest = storageWrites.at(-1) || {};
+          return Promise.resolve({ [key]: latest[key] });
+        },
         set(value) {
           storageWrites.push(JSON.parse(JSON.stringify(value)));
           return Promise.resolve();
@@ -124,7 +128,7 @@ assert.equal(typeof listeners.runtimeMessage, "function");
 assert.equal(typeof context.JobRadarCaptureCore.extractLinks, "function");
 
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", directory), "utf8"));
-assert.equal(manifest.version, "0.3.5");
+assert.equal(manifest.version, "0.3.6");
 assert.deepEqual(manifest.permissions, ["activeTab", "debugger", "storage"]);
 const workerSource = readFileSync(new URL("service-worker.js", directory), "utf8");
 assert.match(workerSource, /runSampleQueue\(session, runId\),/);
@@ -133,6 +137,8 @@ assert.match(workerSource, /sample_capture_already_running/);
 assert.match(workerSource, /ensureCaptureSession/);
 assert.match(workerSource, /sample_queue_timeout_180s/);
 assert.match(workerSource, /jobradar-sample-runner/);
+assert.match(workerSource, /sample_capture_started/);
+assert.match(workerSource, /abort_samples/);
 
 const heartbeatMessages = [];
 let heartbeatListener;
@@ -149,7 +155,7 @@ listeners.runtimeMessage({ type: "launch_samples", tabId: 41 }, {}, (value) => {
   launchResponse = value;
 });
 await new Promise((resolve) => setTimeout(resolve, 0));
-assert.deepEqual(JSON.parse(JSON.stringify(launchResponse)), { launched: true, version: "0.3.5" });
+assert.deepEqual(JSON.parse(JSON.stringify(launchResponse)), { launched: true, version: "0.3.6" });
 assert.match(createdTabs.at(-1).url, /runner\.html\?tabId=41$/);
 
 await vm.runInContext(

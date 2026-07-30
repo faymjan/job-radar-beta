@@ -8,22 +8,24 @@ const version = { textContent: "" };
 const sentMessages = [];
 const portMessages = [];
 let disconnectListener;
-let intervalCallback;
+const intervalCallbacks = [];
 
 const context = vm.createContext({
   URLSearchParams,
   location: { search: "?tabId=41" },
   setInterval(callback) {
-    intervalCallback = callback;
-    return 7;
+    intervalCallbacks.push(callback);
+    return intervalCallbacks.length;
   },
   clearInterval() {},
+  setTimeout() { return 9; },
+  clearTimeout() {},
   document: {
     querySelector(selector) { return selector === "#status" ? status : version; },
   },
   chrome: {
     runtime: {
-      getManifest() { return { version: "0.3.5" }; },
+      getManifest() { return { version: "0.3.6" }; },
       connect() {
         return {
           onDisconnect: { addListener(callback) { disconnectListener = callback; } },
@@ -33,7 +35,18 @@ const context = vm.createContext({
       },
       sendMessage(value) {
         sentMessages.push(JSON.parse(JSON.stringify(value)));
-        return Promise.resolve({ completed: true, passed: false, tabId: 41 });
+        if (value.type === "run_samples") {
+          return Promise.resolve({
+            completed: false,
+            accepted: true,
+            status: "sample_capture_started",
+            runId: "sample:runner:41",
+            tabId: 41,
+          });
+        }
+        return Promise.resolve({
+          run: { id: "sample:runner:41", completedAt: "2026-07-30T09:00:00Z" },
+        });
       },
     },
   },
@@ -42,10 +55,17 @@ const context = vm.createContext({
 vm.runInContext(readFileSync(new URL("runner.js", directory), "utf8"), context, { filename: "runner.js" });
 await new Promise((resolve) => setTimeout(resolve, 0));
 
-assert.equal(version.textContent, "v0.3.5");
+assert.equal(version.textContent, "v0.3.6");
 assert.deepEqual(sentMessages, [{ type: "run_samples", tabId: 41 }]);
 assert.deepEqual(portMessages, [{ type: "heartbeat" }]);
-assert.equal(typeof intervalCallback, "function");
+assert.equal(intervalCallbacks.length, 2);
+assert.equal(typeof intervalCallbacks[0], "function");
+assert.equal(typeof intervalCallbacks[1], "function");
 assert.equal(typeof disconnectListener, "function");
-assert.match(status.textContent, /"completed": true/);
+await intervalCallbacks[1]();
+assert.deepEqual(sentMessages, [
+  { type: "run_samples", tabId: 41 },
+  { type: "status", tabId: 41 },
+]);
+assert.match(status.textContent, /"status": "completed"/);
 console.log("runner keepalive lifecycle passed");

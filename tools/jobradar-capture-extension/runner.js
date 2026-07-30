@@ -1,6 +1,7 @@
 const status = document.querySelector("#status");
 const version = document.querySelector("#version");
 const sourceTabId = Number(new URLSearchParams(location.search).get("tabId"));
+const RUNNER_TIMEOUT_MS = 210000;
 
 function show(value) {
   status.textContent = JSON.stringify(value, null, 2);
@@ -21,13 +22,40 @@ async function run() {
   }, 20000);
   port.postMessage({ type: "heartbeat" });
   show({ status: "running", sourceTabId, version: extensionVersion });
+  let runId = null;
+  let finished = false;
+  const startedAt = Date.now();
+  const poll = async () => {
+    try {
+      const state = await chrome.runtime.sendMessage({ type: "status", tabId: sourceTabId });
+      if (state.run?.id) runId = runId || state.run.id;
+      show({ status: state.run?.completedAt ? "completed" : "running", version: extensionVersion, state });
+      if (state.run?.completedAt) finished = true;
+    } catch (error) {
+      show({ status: "runner_status_failed", error: String(error?.message || error), version: extensionVersion });
+    }
+  };
+  const pollTimer = setInterval(poll, 5000);
+  const timeoutTimer = setTimeout(async () => {
+    if (finished || Date.now() - startedAt < RUNNER_TIMEOUT_MS) return;
+    try {
+      await chrome.runtime.sendMessage({ type: "abort_samples", tabId: sourceTabId, runId });
+    } catch (error) {
+      show({ status: "runner_abort_failed", error: String(error?.message || error), version: extensionVersion });
+    }
+  }, RUNNER_TIMEOUT_MS);
   try {
     const result = await chrome.runtime.sendMessage({ type: "run_samples", tabId: sourceTabId });
-    completed = true;
-    show(result);
+    if (result?.runId) runId = result.runId;
+    show({ status: result?.accepted ? "accepted" : result?.status || "rejected", version: extensionVersion, result });
   } finally {
-    clearInterval(heartbeat);
-    try { port.disconnect(); } catch {}
+    clearTimeout(timeoutTimer);
+    if (finished) {
+      clearInterval(pollTimer);
+      clearInterval(heartbeat);
+      completed = true;
+      try { port.disconnect(); } catch {}
+    }
   }
 }
 

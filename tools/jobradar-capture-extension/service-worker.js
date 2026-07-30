@@ -529,8 +529,12 @@ async function resolveCaptureTarget(requestedTabId) {
 
 async function publishRunFailure(tabId, error, runId = null) {
   const session = sessions.get(tabId);
+  const stored = await chrome.storage.session.get(storageKey(tabId));
+  const persisted = stored[storageKey(tabId)] || {};
+  const persistedCurrent = !runId || persisted.run?.id === runId ? persisted : {};
   const errorCode = safeError(error);
-  const existingResults = new Map((session?.run?.results || []).map((item) => [item.id, item]));
+  const existingResults = new Map([...(session?.run?.results || []), ...(persistedCurrent.run?.results || [])]
+    .map((item) => [item.id, item]));
   const results = SAMPLE_TARGETS.map((target) => existingResults.get(target.id) || ({
     id: target.id,
     provider: target.provider,
@@ -540,17 +544,18 @@ async function publishRunFailure(tabId, error, runId = null) {
     errors: [{ error: session?.run?.current === target.id ? errorCode : `not_attempted_after_${errorCode}` }],
     capturedAt: new Date().toISOString(),
   }));
-  const discoveryQueue = session?.discoveryQueue || CaptureCore.createDiscoveryQueue(3);
+  const discoveryQueue = session?.discoveryQueue || persistedCurrent.discoveryQueue || CaptureCore.createDiscoveryQueue(3);
   if (session?.run?.id === runId) session.run.id = `aborted:${runId}`;
   if (sessions.get(tabId) === session) sessions.delete(tabId);
   const safeState = {
     attached: false,
-    provider: session?.provider || null,
-    startedAt: session?.startedAt || new Date().toISOString(),
-    responses: (session?.responses || []).slice(-100),
+    provider: session?.provider || persistedCurrent.provider || null,
+    startedAt: session?.startedAt || persistedCurrent.startedAt || new Date().toISOString(),
+    responses: (session?.responses || persistedCurrent.responses || []).slice(-100),
     websocket: session?.websocket
+      || persistedCurrent.websocket
       || { sockets: 0, frames: 0, bytes: 0, opcodes: {}, row_estimate: null, json_frames: 0 },
-    errors: [...(session?.errors || []).slice(-19), { error: errorCode }],
+    errors: [...(session?.errors || persistedCurrent.errors || []).slice(-19), { error: errorCode }],
     run: {
       id: runId,
       kind: "three_provider_samples",
@@ -566,6 +571,25 @@ async function publishRunFailure(tabId, error, runId = null) {
   };
   await chrome.storage.session.set({ [storageKey(tabId)]: safeState });
   await chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?tabId=${tabId}`), active: true });
+}
+
+async function executeSampleRun(message, runId) {
+  let captureTabId = message.tabId;
+  try {
+    const captureTarget = await resolveCaptureTarget(message.tabId);
+    captureTabId = captureTarget.tabId;
+    if (activeSampleRun?.id === runId) activeSampleRun.tabId = captureTarget.tabId;
+    const session = await ensureCaptureSession(captureTarget.tabId, captureTarget.url);
+    await withTimeout(
+      runSampleQueue(session, runId),
+      SAMPLE_RUN_TIMEOUT_MS,
+      "sample_queue_timeout_180s",
+    );
+  } catch (error) {
+    await publishRunFailure(captureTabId, error, runId);
+  } finally {
+    if (activeSampleRun?.id === runId) activeSampleRun = null;
+  }
 }
 
 function delay(milliseconds) {
@@ -1138,33 +1162,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       const runId = `sample:${Date.now()}:${message.tabId}`;
       activeSampleRun = { id: runId, tabId: message.tabId, startedAt: new Date().toISOString() };
-      let captureTabId = message.tabId;
-      try {
-        const captureTarget = await resolveCaptureTarget(message.tabId);
-        captureTabId = captureTarget.tabId;
-        activeSampleRun.tabId = captureTarget.tabId;
-        const session = await ensureCaptureSession(captureTarget.tabId, captureTarget.url);
-        await withTimeout(
-          runSampleQueue(session, runId),
-          SAMPLE_RUN_TIMEOUT_MS,
-          "sample_queue_timeout_180s",
-        );
-        sendResponse({
-          completed: true,
-          passed: Boolean(session.run?.passed),
-          tabId: captureTarget.tabId,
-        });
-      } catch (error) {
-        await publishRunFailure(captureTabId, error, runId);
-        sendResponse({
-          completed: true,
-          passed: false,
-          tabId: captureTabId,
-          error: safeError(error),
-        });
-      } finally {
-        if (activeSampleRun?.id === runId) activeSampleRun = null;
+      void executeSampleRun(message, runId);
+      sendResponse({
+        completed: false,
+        accepted: true,
+        status: "sample_capture_started",
+        runId,
+        tabId: message.tabId,
+      });
+      return;
+    }
+    if (message.type === "abort_samples") {
+      const stored = await chrome.storage.session.get(storageKey(message.tabId));
+      const persisted = stored[storageKey(message.tabId)] || {};
+      if (persisted.run?.completedAt && (!message.runId || persisted.run.id === message.runId)) {
+        sendResponse({ completed: true, status: "sample_capture_already_finished", runId: persisted.run.id });
+        return;
       }
+      if (activeSampleRun && message.runId && activeSampleRun.id !== message.runId) {
+        sendResponse({ completed: false, status: "sample_capture_already_running", runId: activeSampleRun.id });
+        return;
+      }
+      if (activeSampleRun?.id === message.runId) activeSampleRun = null;
+      await publishRunFailure(
+        message.tabId,
+        new Error("runner_timeout_210s"),
+        message.runId || persisted.run?.id || null,
+      );
+      sendResponse({ completed: true, status: "sample_capture_aborted", runId: message.runId || null });
       return;
     }
     if (message.type === "status") {
