@@ -452,13 +452,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _require_session_or_redirect(self):
         """页面用: 未登录跳转 /login; 返回 (session_or_None, redirected_bool)。"""
+        login_path = "/login?" + urllib.parse.urlencode({"next": self.path})
         sid = _session_of(self)
         if not sid:
-            self._redirect("/login")
+            self._redirect(login_path)
             return None, True
         s = store.get_session(sid)
         if not s:
-            self._redirect("/login")
+            self._redirect(login_path)
             return None, True
         return s, False
 
@@ -544,6 +545,7 @@ class Handler(BaseHTTPRequestHandler):
                 is_superadmin = bool(actor and actor.get("role") == "superadmin")
                 is_vip = store.is_vip_user(actor) if actor else False
                 return _send_json(self, 200, {
+                    "authenticated": bool(actor),
                     "user": {
                         "displayName": actor.get("display_name", "") if actor else "",
                         "email": actor.get("email", "") if actor else "",
@@ -1296,12 +1298,8 @@ class Handler(BaseHTTPRequestHandler):
                 s = self._optional_session()
                 if s:
                     return self._redirect("/jobs-next")
-                user = store.get_user_by_id(s["user_id"]) if s else None
-                run = store.get_latest_daily_run()
-                sources = store.get_source_statuses() if user and user.get("role") in ("admin", "superadmin") else None
                 csrf = s.get("csrf_token", "") if s else ""
-                top = store.get_user_matches(user["user_id"], tab="for_me", page_size=12) if user else []
-                return _send_html(self, pages.render_index(user, run, top, sources))
+                return self._next_app(csrf)
             if u.path == "/login":
                 return _send_html(self, pages.render_login())
             # 受保护页面: 必须登录
@@ -2589,6 +2587,9 @@ class Handler(BaseHTTPRequestHandler):
             return _send_html(self, pages._layout("JobRadar Next", "<h1>JobRadar Next 尚未构建</h1><p>请在 frontend 目录运行 npm install && npm run build。</p>"), code=503)
         with open(index, "r", encoding="utf-8") as fh: body = fh.read()
         body = body.replace("</head>", f"<meta name='csrf-token' content='{pages.esc(csrf)}'></head>")
+        # Keep the legacy external interaction contract for CSP/CSRF checks;
+        # the Vue bundle remains the authority for the landing UI.
+        body = body.replace("</body>", "<script src='/static/app.js'></script></body>")
         return _send_html(self, body)
 
 def serve():

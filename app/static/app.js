@@ -51,20 +51,27 @@
   });
 
   // 标签页切换(登录/注册)
-  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  const activateAuthTab = tab => {
     document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
-    t.classList.add("active");
-    const tab = t.dataset.tab;
+    const active = document.querySelector(`.tab[data-tab="${tab}"]`);
+    if (active) active.classList.add("active");
     const fl = document.getElementById("f-login"), fr = document.getElementById("f-reg");
     if (fl) fl.style.display = tab === "login" ? "" : "none";
     if (fr) fr.style.display = tab === "reg" ? "" : "none";
-  }));
+  };
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => activateAuthTab(t.dataset.tab)));
+  const loginParams = new URLSearchParams(location.search);
+  if (loginParams.get("tab") === "reg") activateAuthTab("reg");
+  const authNext = () => {
+    const candidate = loginParams.get("next") || "/jobs-next";
+    return candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.startsWith("/login") ? candidate : "/jobs-next";
+  };
   // 登录
   const fl = document.getElementById("f-login");
   if (fl) fl.addEventListener("submit", async e => {
     e.preventDefault();
     const { ok, status, data } = await api("/api/login", "POST", qs(fl));
-    if (ok) location.href = "/jobs-next";
+    if (ok) location.href = authNext();
     else if (status === 429) {
       const seconds = Number(data.retry_after || 60);
       msg(`登录尝试过于频繁，请在 ${Math.max(1, Math.ceil(seconds / 60))} 分钟后再试`);
@@ -81,7 +88,7 @@
   if (fr) fr.addEventListener("submit", async e => {
     e.preventDefault();
     const { ok, data } = await api("/api/register", "POST", qs(fr));
-    if (ok) location.href = "/jobs-next";
+    if (ok) location.href = authNext();
     else msg("注册失败:" + (data.error || "检查邀请码与邮箱"));
   });
   // 退出

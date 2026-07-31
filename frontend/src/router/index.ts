@@ -1,5 +1,5 @@
-import { createRouter, createWebHistory, type RouteRecordRedirectOption, type RouteRecordRaw } from 'vue-router'
-import { getSessionRole } from '../api/client'
+import { createRouter, createWebHistory, type NavigationGuard, type RouteRecordRedirectOption, type RouteRecordRaw } from 'vue-router'
+import { getSessionRole, isSessionAuthenticated, redirectToLogin } from '../api/client'
 import JobsPage from '../features/jobs/JobsPage.vue'
 import JobDetailPage from '../features/jobs/JobDetailPage.vue'
 import OpeningReviewPage from '../features/jobs/OpeningReviewPage.vue'
@@ -32,16 +32,17 @@ const requireSuperadmin = () =>
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', component: LandingPage },
-  { path: '/jobs-next', component: JobsPage },
-  { path: '/jobs-next/companies', component: CompaniesPage },
+  { path: '/jobs-next', component: JobsPage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/companies', component: CompaniesPage, meta: { requiresAuth: true } },
   { path: '/jobs-next/companies/watch', redirect: redirectWithState('/jobs-next/account/companies') },
-  { path: '/jobs-next/companies/:key', component: CompanyDetailPage },
-  { path: '/jobs-next/recommendations', component: RecommendationsPage },
-  { path: '/jobs-next/profile', component: ProfilePage },
-  { path: '/jobs-next/resumes', component: ResumesPage },
+  { path: '/jobs-next/companies/:key', component: CompanyDetailPage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/recommendations', component: RecommendationsPage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/profile', component: ProfilePage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/resumes', component: ResumesPage, meta: { requiresAuth: true } },
   {
     path: '/jobs-next/account',
     component: AccountPage,
+    meta: { requiresAuth: true },
     redirect: to => ({
       path: to.hash === '#membership-plans'
         ? '/jobs-next/account/membership'
@@ -72,15 +73,25 @@ export const routes: RouteRecordRaw[] = [
   { path: '/jobs-next/tools', redirect: redirectWithState('/jobs-next/profile') },
   { path: '/jobs-next/tools/profile', redirect: redirectWithState('/jobs-next/profile') },
   { path: '/jobs-next/tools/resumes', redirect: redirectWithState('/jobs-next/resumes') },
-  { path: '/jobs-next/job/:id', component: JobDetailPage },
-  { path: '/jobs-next/review', component: OpeningReviewPage },
+  { path: '/jobs-next/job/:id', component: JobDetailPage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/review', component: OpeningReviewPage, meta: { requiresAuth: true } },
   { path: '/:pathMatch(.*)*', redirect: '/jobs-next' },
 ]
 
-export default createRouter({
+const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(_to, _from, saved) {
     return saved || { top: 0 }
   },
 })
+
+export const authenticationGuard: NavigationGuard = to => {
+  if (!to.matched.some(record => record.meta.requiresAuth) || isSessionAuthenticated()) return true
+  redirectToLogin(to.fullPath)
+  return false
+}
+
+router.beforeEach(authenticationGuard)
+
+export default router

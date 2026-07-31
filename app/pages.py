@@ -53,7 +53,7 @@ def _watermark(user):
     tag = short_uid(uid)
     return f"<div class='watermark' aria-hidden='true'>{label} · #{tag} · 仅受邀账号可见</div>"
 
-def _layout(title, body, user=None, csrf="", current=""):
+def _layout(title, body, user=None, csrf="", current="", body_class=""):
     uname = esc(user["display_name"]) if user else ""
     is_admin = bool(user and user.get("role") in ("admin", "superadmin"))
     nav = ""
@@ -72,7 +72,10 @@ def _layout(title, body, user=None, csrf="", current=""):
           </div>
         </div>"""
     else:
-        nav = "<nav class='nav'><a href='/login'>登录 / 注册</a></nav>"
+        nav = """<nav class='nav public-nav' aria-label='公开导航'>
+          <a href='/jobs-next'>岗位库</a><a href='/jobs-next/companies'>公司库</a>
+          <a href='/jobs-next/recommendations'>为我精选</a><a href='/jobs-next/profile'>求职画像</a>
+        </nav><div class='public-actions'><a href='/login'>登录</a><a class='register-link' href='/login?tab=reg'>邀请码注册</a></div>"""
     return f"""<!DOCTYPE html>
 <html lang='zh-CN'><head>
 <meta charset='utf-8'>
@@ -82,7 +85,7 @@ def _layout(title, body, user=None, csrf="", current=""):
 <title>{esc(title)} · job-radar-beta</title>
 <script src='/static/theme-init.js'></script>
 <link rel='stylesheet' href='/static/style.css'>
-</head><body>
+</head><body class='{esc(body_class)}'>
 <a class='skip-link' href='#main-content'>跳到主内容</a>
 <header class='top'><a class='brand' href='/' aria-label='所向有信首页'><span class='brand-mark' aria-hidden='true'>向</span><span>所向有信</span></a>{nav}<button class='theme-toggle' id='theme-toggle' type='button' aria-label='切换深浅主题' title='切换深浅主题'><span aria-hidden='true'>◐</span></button><button class='menu-toggle' type='button' aria-label='打开菜单' aria-expanded='false'>☰</button></header>
 <main class='container' id='main-content'>{body}</main>
@@ -219,15 +222,16 @@ def render_index(user, today_run, top_matches, sources=None):
 
 def render_login(error=""):
     body = f"""
-    <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>所向有信 · PRIVATE BETA</p><h1>让每一条岗位信息<br>都有清晰去处</h1><p>整理校招岗位，统一字段、筛选、匹配与投递跟进。</p><ul><li>岗位与公司分列展示</li><li>关键条件清晰易读</li><li>个人投递数据按账号隔离</li></ul></div>
-    <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>向</span><div><h2>欢迎回来</h2><p>登录后继续管理你的求职进度</p></div></div>
+    <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>所向有信 · 全网岗位工作台</p><h1>把招聘信息整理成<br>可以行动的下一步</h1><p>逐岗拆分来源信息，统一筛选、匹配与投递跟进，让你的求职判断始终有据可查。</p><ul><li><b>岗位清楚</b><span>职责、地点、届别与截止时间逐项可读</span></li><li><b>推荐有据</b><span>结合确认过的画像，不用虚构分数代替事实</span></li><li><b>记录独立</b><span>收藏、材料和投递进度按账号隔离</span></li></ul></div>
+    <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>向</span><div><h2>欢迎回来</h2><p>登录后继续你的求职工作流</p></div></div>
       <div id='msg' class='msg'>{esc(error)}</div>
       <div class='tabs' role='tablist'><button class='tab active' data-tab='login' role='tab'>已有账号</button><button class='tab' data-tab='reg' role='tab'>邀请码注册</button></div>
-      <form id='f-login' class='auth-form'><label>邮箱<input name='email' type='email' autocomplete='email' required></label><label>密码<input name='password' type='password' autocomplete='current-password' required></label><button class='btn' type='submit'>登录</button></form>
-      <form id='f-reg' class='auth-form' style='display:none'><label>邀请码<input name='invite_code' required></label><label>邮箱<input name='email' type='email' autocomplete='email' required></label><label>显示名<input name='display_name' autocomplete='name' required></label><label>设置密码<input name='password' type='password' autocomplete='new-password' required minlength='8'></label><button class='btn' type='submit'>注册并设置密码</button></form>
+      <form id='f-login' class='auth-form'><label>邮箱<input name='email' type='email' autocomplete='email' placeholder='name@example.com' required></label><label>密码<input name='password' type='password' autocomplete='current-password' placeholder='输入账号密码' required></label><button class='btn' type='submit'>登录开始使用</button></form>
+      <form id='f-reg' class='auth-form' style='display:none'><label>邀请码<input name='invite_code' placeholder='输入收到的邀请码' required></label><label>邮箱<input name='email' type='email' autocomplete='email' placeholder='name@example.com' required></label><label>显示名<input name='display_name' autocomplete='name' placeholder='用于工作台显示' required></label><label>设置密码<input name='password' type='password' autocomplete='new-password' placeholder='至少 8 位' required minlength='8'></label><button class='btn' type='submit'>创建独立求职空间</button></form>
+      <p class='auth-note'>登录即表示你将进入独立账号空间，个人画像与投递记录不会与其他账号共享。</p>
     </div></section>
     """
-    return _layout("登录", body)
+    return _layout("登录", body, body_class="auth-body")
 
 def render_jobs(user, jobs, page=1, total=0, page_size=20, filters=None):
     pager_html = _pager("/jobs", page, total, page_size, filters)

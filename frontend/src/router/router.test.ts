@@ -1,18 +1,47 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const session = vi.hoisted(() => ({ role: 'user' }))
+const session = vi.hoisted(() => ({ role: 'user', authenticated: true }))
+const redirect = vi.hoisted(() => vi.fn())
 vi.mock('../api/client', async importOriginal => ({
   ...await importOriginal<typeof import('../api/client')>(),
   getSessionRole: () => session.role,
+  isSessionAuthenticated: () => session.authenticated,
+  redirectToLogin: redirect,
 }))
 
-import { routes } from './index'
+import { authenticationGuard, routes } from './index'
 
-const makeRouter = () => createRouter({ history: createMemoryHistory(), routes })
+const makeRouter = () => {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  router.beforeEach(authenticationGuard)
+  return router
+}
 
 describe('router', () => {
-  session.role = 'user'
+  beforeEach(() => {
+    session.role = 'user'
+    session.authenticated = true
+    redirect.mockClear()
+  })
+
+  it('keeps the public landing page available without a session', async () => {
+    session.authenticated = false
+    const router = makeRouter()
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(redirect).not.toHaveBeenCalled()
+    session.authenticated = true
+  })
+
+  it('sends a protected route to login and preserves the full target', async () => {
+    session.authenticated = false
+    const router = makeRouter()
+    await router.push('/jobs-next/recommendations?sort=match#results')
+    expect(redirect).toHaveBeenCalledWith('/jobs-next/recommendations?sort=match#results')
+    expect(router.currentRoute.value.path).toBe('/')
+    session.authenticated = true
+  })
 
   it('opens the jobs workspace directly', async () => {
     const router = makeRouter()

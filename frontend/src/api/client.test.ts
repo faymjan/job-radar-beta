@@ -7,7 +7,9 @@ import {
   getSessionEmail,
   getSessionMembershipTier,
   getSessionRole,
+  isSessionAuthenticated,
   isVipSession,
+  loginPathForTarget,
   setLoginRedirectForTest,
   toQuery,
 } from './client'
@@ -15,6 +17,12 @@ import {
 describe('api client', () => {
   it('serializes non-empty query values', () => {
     expect(toQuery({ keyword: 'Vue', empty: '', page: 2, none: null })).toBe('keyword=Vue&page=2')
+  })
+
+  it('builds a login URL that preserves only safe internal targets', () => {
+    expect(loginPathForTarget('/jobs-next/recommendations?sort=match')).toBe('/login?next=%2Fjobs-next%2Frecommendations%3Fsort%3Dmatch')
+    expect(loginPathForTarget('https://example.com')).toBe('/login?next=%2Fjobs-next')
+    expect(loginPathForTarget('//example.com')).toBe('/login?next=%2Fjobs-next')
   })
 
   it('bootstraps independent role and membership capabilities', async () => {
@@ -27,7 +35,18 @@ describe('api client', () => {
     expect(getSessionEmail()).toBe('admin@example.test')
     expect(getSessionRole()).toBe('admin')
     expect(getSessionMembershipTier()).toBe('vip')
+    expect(isSessionAuthenticated()).toBe(true)
     expect(isVipSession()).toBe(true)
+  })
+
+  it('keeps an anonymous public session mounted without treating it as signed in', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      authenticated: false,
+      csrfToken: '',
+      user: { displayName: '', email: '', role: 'user', membershipTier: 'free' },
+    }), { status: 200 })))
+    await bootstrapSession()
+    expect(isSessionAuthenticated()).toBe(false)
   })
 
   it.each(['admin', 'superadmin'])('treats an active %s as entitled independently of membership tier', async role => {
@@ -43,7 +62,7 @@ describe('api client', () => {
     setLoginRedirectForTest(redirect)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'no_session' }), { status: 401 })))
     await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'authentication_required' })
-    expect(redirect).toHaveBeenCalledOnce()
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fjobs-next')
   })
 
   it('preserves an explicit session_invalid response', async () => {
@@ -52,7 +71,7 @@ describe('api client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'session_invalid', message: '会话已失效' } }), { status: 401 })))
     await expect(api('/api/v2/jobs')).rejects.toMatchObject({ status: 401, code: 'session_invalid', message: '会话已失效' })
     expect(redirect).toHaveBeenCalledOnce()
-    expect(redirect).toHaveBeenCalledWith('/login')
+    expect(redirect).toHaveBeenCalledWith('/login?next=%2Fjobs-next')
   })
 
   it('reports a 403 as a permission problem without redirecting', async () => {
