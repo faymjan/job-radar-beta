@@ -23,10 +23,14 @@ uploads/*
 backups/*
 !backups/.gitkeep
 
+# Local JobRadar runtime state: PostgreSQL clusters, backups, recovery copies,
+# logs, PIDs, caches, and short-lived import artifacts must never enter Git.
+.runtime/
+.tmp/
+
 *.db
 *.sqlite
 *.sqlite3
 
 *.tar.gz
 *.tar.gz.sha256
-
