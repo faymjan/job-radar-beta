@@ -288,10 +288,26 @@ def compact_backfill(result):
             if key not in ("changes", "assessments")}
 
 
+def materialize_company_entities(store, graduate_data):
+    """Build source-backed employer entities before canonical job fusion."""
+    assets = store.refresh_company_source_assets()
+    entities = graduate_data.seed_employers()
+    if not entities.get("enabled"):
+        raise RuntimeError("employer_entity_mapping_disabled")
+    mappings = graduate_data.seed_source_mappings()
+    return assets, entities, mappings
+
+
+def materialization_gate_failures(after):
+    required = ("employers", "canonical_jobs", "canonical_links")
+    return {f"{key}_empty": True for key in required if int(after.get(key) or 0) <= 0}
+
+
 def run_pipeline(manifest, grouped, pass_number):
     import company_public_quality
     import data_fusion
     import db
+    import graduate_data
     import hybrid_jobs
     import source_registry
     import store
@@ -347,7 +363,8 @@ def run_pipeline(manifest, grouped, pass_number):
     identities = backfill_source_identities(store, grouped)
     openings = tasks.normalize_openings_after_ingest()
     source_assets = source_registry.discover_from_existing_jobs()
-    company_assets = store.refresh_company_source_assets()
+    company_assets, employer_entities, employer_source_mappings = (
+        materialize_company_entities(store, graduate_data))
     fusion = data_fusion.run_fusion(company_limit=0, job_limit=0)
     deadlines = store.recompute_deadlines()
     initial_summaries = store.refresh_company_public_summaries(limit=0)
@@ -389,6 +406,7 @@ def run_pipeline(manifest, grouped, pass_number):
                      if key not in ("lineage_expected",) and value != 0}
     if after["source_records"] != EXPECTED_JOBS:
         gate_failures["source_record_count"] = after["source_records"]
+    gate_failures.update(materialization_gate_failures(after))
     if passwords_before != passwords_after:
         gate_failures["password_fingerprints_changed"] = True
     if tier_rerun["changedTotal"]:
@@ -422,6 +440,8 @@ def run_pipeline(manifest, grouped, pass_number):
         },
         "source_assets": source_assets.get("assets"),
         "company_assets": company_assets,
+        "employer_entities": employer_entities,
+        "employer_source_mappings": employer_source_mappings,
         "initial_company_summaries": initial_summaries,
         "company_summaries": summaries,
         "company_quality": compact_backfill(quality),

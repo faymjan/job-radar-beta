@@ -91,6 +91,59 @@ def test_identity_resolver_uses_persisted_body_fingerprint_inputs():
     assert "body = job_body_fingerprint(raw_position, raw_location, requirements)" in source
 
 
+def test_company_entities_are_materialized_before_fusion():
+    calls = []
+
+    class Store:
+        @staticmethod
+        def refresh_company_source_assets():
+            calls.append("assets")
+            return {"total": 2}
+
+    class GraduateData:
+        @staticmethod
+        def seed_employers():
+            calls.append("entities")
+            return {"enabled": True, "examined": 2, "inserted": 2}
+
+        @staticmethod
+        def seed_source_mappings():
+            calls.append("mappings")
+            return {"examined": 2, "inserted": 2}
+
+    assets, entities, mappings = IMPORT.materialize_company_entities(
+        Store, GraduateData)
+    assert calls == ["assets", "entities", "mappings"]
+    assert assets["total"] == entities["examined"] == mappings["examined"] == 2
+
+
+def test_company_materialization_cannot_silently_publish_empty_catalogs():
+    assert IMPORT.materialization_gate_failures({
+        "employers": 1, "canonical_jobs": 1, "canonical_links": 1}) == {}
+    assert IMPORT.materialization_gate_failures({
+        "employers": 0, "canonical_jobs": 0, "canonical_links": 0}) == {
+            "employers_empty": True,
+            "canonical_jobs_empty": True,
+            "canonical_links_empty": True,
+        }
+
+
+def test_disabled_employer_mapping_fails_closed():
+    class Store:
+        refresh_company_source_assets = staticmethod(lambda: {"total": 1})
+
+    class GraduateData:
+        seed_employers = staticmethod(lambda: {"enabled": False, "inserted": 0})
+        seed_source_mappings = staticmethod(lambda: {})
+
+    try:
+        IMPORT.materialize_company_entities(Store, GraduateData)
+    except RuntimeError as exc:
+        assert str(exc) == "employer_entity_mapping_disabled"
+    else:
+        raise AssertionError("disabled employer mapping was accepted")
+
+
 if __name__ == "__main__":
     test_database_guards_are_exact()
     test_account_fingerprint_is_stable_and_non_reversible()
