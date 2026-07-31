@@ -156,7 +156,7 @@ def backfill_source_identities(store, grouped):
     inserted = updated = skipped = 0
     try:
         for source_id in sorted(grouped):
-            for job in grouped[source_id]["jobs"]:
+            for row_number, job in enumerate(grouped[source_id]["jobs"], start=1):
                 source_record_key = store.stable_source_record_key(source_id, job)
                 existing = connection.execute(
                     """SELECT source_record_key,canonical_job_id,content_hash,match_type,
@@ -198,6 +198,28 @@ def backfill_source_identities(store, grouped):
                                 WHERE source_id=? AND job_id=?
                                 ORDER BY source_record_key LIMIT 1""",
                             (source_id, str(job["job_id"])),
+                        ).fetchone()
+                    if not row:
+                        # The durable upsert may have resolved this incoming
+                        # row to a canonical job before the compatibility
+                        # table was written. Reuse the project's exact
+                        # identity resolver; do not invent a fuzzy match.
+                        resolved_job_id = store.resolve_upsert_job_id(
+                            job, connection=connection)
+                        if resolved_job_id and resolved_job_id != str(job.get("job_id") or ""):
+                            row = connection.execute(
+                                """SELECT job_id FROM jobs WHERE job_id=?""",
+                                (resolved_job_id,),
+                            ).fetchone()
+                    if not row:
+                        row = connection.execute(
+                            """SELECT job_id FROM job_source_records
+                                WHERE source_id=? AND import_batch_id=?
+                                  AND source_row_number=?
+                                ORDER BY source_record_key LIMIT 1""",
+                            (source_id,
+                             stable_import_batch_id(source_id, grouped[source_id]["_batch_id"]),
+                             row_number),
                         ).fetchone()
                     if not row:
                         raise RuntimeError(
@@ -292,6 +314,7 @@ def run_pipeline(manifest, grouped, pass_number):
     imported_at = manifest["generated_at"]
     for source_id in sorted(grouped):
         group = grouped[source_id]
+        group["_batch_id"] = manifest["batch_id"]
         try:
             if group["jobs"]:
                 imports.append(tasks.import_authorized_source_jobs(

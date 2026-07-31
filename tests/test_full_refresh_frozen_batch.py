@@ -80,6 +80,7 @@ def test_identity_backfill_allows_merged_source_rows():
     source = (ROOT / "scripts/phase1/import_frozen_fresh_batch.py").read_text(
         encoding="utf-8")
     assert "WHERE source_id=? AND job_id=?" in source
+    assert "store.resolve_upsert_job_id" in source
     assert "source_identity_missing_compatibility_row" in source
 
 
