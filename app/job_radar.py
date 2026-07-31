@@ -3,6 +3,9 @@
 
 用法:
   python job_radar.py serve                 # 启动 HTTP 服务(需 SESSION/SIGN/CSRF 密钥)
+  python job_radar.py migrate               # 仅执行数据库 migration
+  python job_radar.py bootstrap             # 显式导入 baseline（不会由 serve 自动执行）
+  python job_radar.py refresh-derived-data  # 显式刷新岗位/公司派生数据
   python job_radar.py initdb                # 仅建库
   python job_radar.py collect [--seed path] # 每日采集/差异/评分/shadow推送
   python job_radar.py create-invite EMAIL   # 生成一次性邀请码(首批账号)
@@ -43,6 +46,9 @@ def main():
     sub = ap.add_subparsers(dest="cmd")
 
     sub.add_parser("serve")
+    sub.add_parser("migrate")
+    sub.add_parser("bootstrap")
+    sub.add_parser("refresh-derived-data")
     sub.add_parser("initdb")
     p_collect = sub.add_parser("collect"); p_collect.add_argument("--seed", default=None)
     sub.add_parser("recompute-deadlines")
@@ -182,12 +188,30 @@ def main():
 
     if cmd == "serve":
         config.require_secrets()
-        store.init_db()
-        store.flag_web_clue_jobs()
-        # VIP 推荐使用岗位级目标；启动时仅在岗位版本指纹变化后重建保守拆分索引。
-        store.ensure_opening_candidates()
         import server
         server.serve()
+        return
+
+    if cmd == "migrate":
+        config.require_secrets()
+        print("migrate:", store.migrate_db())
+        return
+
+    if cmd == "bootstrap":
+        config.require_secrets()
+        store.migrate_db()
+        import tasks
+        new_n, unchanged_n, skipped = tasks.import_baseline()
+        print(f"bootstrap: new={new_n} unchanged={unchanged_n} skipped_removed={skipped}")
+        return
+
+    if cmd == "refresh-derived-data":
+        config.require_secrets()
+        store.migrate_db()
+        store.flag_web_clue_jobs()
+        store.ensure_opening_candidates()
+        summaries = store.refresh_company_public_summaries(limit=0)
+        print("refresh-derived-data:", summaries)
         return
 
     if cmd == "sync-cron":
@@ -567,7 +591,7 @@ def main():
 
     if cmd == "import-baseline":
         config.require_secrets()
-        store.init_db()
+        store.migrate_db()
         import tasks
         new_n, unchanged_n, skipped = tasks.import_baseline(args.path)
         store.ensure_opening_candidates()

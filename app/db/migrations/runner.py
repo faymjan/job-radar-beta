@@ -140,6 +140,40 @@ def migration_status(connection):
     return status
 
 
+def migration_status_read_only(connection):
+    """Return migration status without creating or updating the ledger.
+
+    ``serve`` uses this guard so an unprepared database is rejected rather than
+    being repaired as a side effect of starting HTTP.  A missing ledger is
+    represented as all migrations pending; callers can safely close the
+    connection and run the explicit ``migrate`` command.
+    """
+    try:
+        applied = {
+            row["version"]: row for row in connection.execute(
+                "SELECT version,name,checksum,applied_at FROM schema_migrations"
+            ).fetchall()
+        }
+    except Exception:
+        applied = {}
+    status = []
+    for module in _modules():
+        row = applied.get(module.VERSION)
+        checksum = module.checksum()
+        state = "PENDING"
+        if row:
+            state = "APPLIED" if row["checksum"] == checksum else "CHECKSUM_MISMATCH"
+        status.append({
+            "version": module.VERSION,
+            "name": module.NAME,
+            "checksum": checksum,
+            "state": state,
+            "applied_at": row["applied_at"] if row else None,
+            "destructive": bool(module.IS_DESTRUCTIVE),
+        })
+    return status
+
+
 def apply_migrations(connection, allow_destructive=False):
     ensure_ledger(connection)
     connection.execute("SELECT pg_advisory_xact_lock(?)", (0x4A6F625261646172,))

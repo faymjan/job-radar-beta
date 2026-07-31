@@ -738,6 +738,27 @@ def init_db():
     c.commit(); c.close()
     refresh_company_public_summaries()
 
+
+def migrate_db():
+    """Apply schema migrations only; never import or refresh business data."""
+    if db.database_backend(DB_PATH) == "sqlite":
+        # SQLite compatibility fixtures still use the historical schema builder.
+        # Formal PostgreSQL runtime uses the branch below, which is migration-only.
+        init_db()
+        return {"backend": "sqlite", "applied": []}
+    from db.migrations.runner import apply_migrations, migration_status
+    connection = conn()
+    try:
+        applied = apply_migrations(connection)
+        status = migration_status(connection)
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return {"backend": "postgresql", "applied": applied,
+            "pending": [item["version"] for item in status if item["state"] != "APPLIED"]}
+
 def set_meta(key, value):
     c = conn()
     c.execute("""INSERT INTO system_meta(key,value) VALUES(?,?)

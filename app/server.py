@@ -14,6 +14,7 @@ import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashli
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access
+from db.migrations.runner import migration_status_read_only
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
 _PROFILE_ANALYSIS_LOCK = threading.RLock()
@@ -2592,6 +2593,36 @@ class Handler(BaseHTTPRequestHandler):
         body = body.replace("</body>", "<script src='/static/app.js'></script></body>")
         return _send_html(self, body)
 
+def check_schema_compatibility():
+    """Read-only startup guard; preparation belongs to explicit CLI commands."""
+    connection = store.conn()
+    try:
+        if connection.backend == "postgresql":
+            rows = connection.execute("""
+                SELECT table_name FROM information_schema.tables
+                 WHERE table_schema='public'
+                   AND table_name IN ('schema_migrations','system_meta','users','jobs')
+            """).fetchall()
+        else:
+            rows = connection.execute("""
+                SELECT name AS table_name FROM sqlite_master
+                 WHERE type='table' AND name IN ('schema_migrations','system_meta','users','jobs')
+            """).fetchall()
+        present = {row["table_name"] for row in rows}
+        required = {"schema_migrations", "system_meta", "users", "jobs"}
+        migration_state = migration_status_read_only(connection)
+    finally:
+        connection.close()
+    missing = sorted(required - present)
+    pending = [item["version"] for item in migration_state if item["state"] != "APPLIED"]
+    if missing or pending:
+        raise RuntimeError(
+            "database_schema_not_ready:" + json.dumps(
+                {"missing_tables": missing, "pending_migrations": pending},
+                ensure_ascii=False, sort_keys=True))
+    return {"status": "ready", "migrations": len(migration_state)}
+
+
 def serve():
     config.require_secrets()
     # Fail-fast: production must keep Secure cookies. SECURE_COOKIE=0 is a
@@ -2601,17 +2632,8 @@ def serve():
             "SECURE_COOKIE=0 is not allowed in production (JOBRADAR_ENVIRONMENT=production). "
             "Use SECURE_COOKIE=1 or set JOBRADAR_ENVIRONMENT=development for local HTTP."
         )
-    store.init_db()
-    # 首次启动: 若岗位池为空且存在真实基线文件, 自动导入(只建基线, 不计入今日新增)
-    if store.count_jobs() == 0 and os.path.isfile(config.BASELINE_PATH):
-        try:
-            import tasks
-            new_n, unchanged_n, skipped = tasks.import_baseline()
-            print(f"[job-radar-beta] 自动导入真实基线池: new={new_n} unchanged={unchanged_n} skipped={skipped}", flush=True)
-        except Exception as e:
-            print(f"[job-radar-beta] 基线导入跳过(将需手动 import-baseline): {e}", flush=True)
-    # 旧库与基线数据统一回填招聘信息结构类型；统计单位仍是“条招聘信息”。
-    store.flag_web_clue_jobs()
+    compatibility = check_schema_compatibility()
     srv = ThreadingHTTPServer((config.APP_BIND_HOST, config.APP_PORT), Handler)
-    print(f"[job-radar-beta] serving on {config.APP_BIND_HOST}:{config.APP_PORT} db={config.DB_PATH}", flush=True)
+    print(f"[job-radar-beta] serving on {config.APP_BIND_HOST}:{config.APP_PORT} "
+          f"db={config.DB_PATH} schema={compatibility['status']}", flush=True)
     srv.serve_forever()
