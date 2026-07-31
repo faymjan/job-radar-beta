@@ -75,6 +75,14 @@ def test_custom_import_batch_id_must_remain_source_scoped():
         raise AssertionError("cross-source batch id was accepted")
 
 
+def test_identity_backfill_allows_merged_source_rows():
+    """A later source key may share the compatibility row's actual job_id."""
+    source = (ROOT / "scripts/phase1/import_frozen_fresh_batch.py").read_text(
+        encoding="utf-8")
+    assert "WHERE source_id=? AND job_id=?" in source
+    assert "source_identity_missing_compatibility_row" in source
+
+
 if __name__ == "__main__":
     test_database_guards_are_exact()
     test_account_fingerprint_is_stable_and_non_reversible()

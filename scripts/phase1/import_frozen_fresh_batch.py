@@ -187,9 +187,21 @@ def backfill_source_identities(store, grouped):
                             WHERE source_id=? AND source_record_key=?""",
                         (source_id, source_record_key),
                     ).fetchone()
+                    # A source can contain multiple structured rows that
+                    # normalize to one canonical job.  The compatibility
+                    # table intentionally keeps the first source key for
+                    # that job, so resolve later identities by their
+                    # incoming job id when the exact stable key is absent.
+                    if not row and job.get("job_id"):
+                        row = connection.execute(
+                            """SELECT job_id FROM job_source_records
+                                WHERE source_id=? AND job_id=?
+                                ORDER BY source_record_key LIMIT 1""",
+                            (source_id, str(job["job_id"])),
+                        ).fetchone()
                     if not row:
                         raise RuntimeError(
-                            f"source_identity_missing_compatibility_row:{source_id}:{source_record_key}")
+                            f"source_identity_missing_compatibility_row:{source_id}:{source_record_key}:{job.get('job_id') or ''}")
                     canonical_job_id = row["job_id"]
                 store.upsert_source_record_identity(
                     source_id, source_record_key, job.get("job_id") or canonical_job_id,
