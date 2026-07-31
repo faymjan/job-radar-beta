@@ -84,6 +84,13 @@ def test_identity_backfill_allows_merged_source_rows():
     assert "source_identity_missing_compatibility_row" in source
 
 
+def test_identity_resolver_uses_persisted_body_fingerprint_inputs():
+    source = (ROOT / "app/store.py").read_text(encoding="utf-8")
+    assert "raw_position = _identity_text" in source
+    assert "raw_location = _identity_text" in source
+    assert "body = job_body_fingerprint(raw_position, raw_location, requirements)" in source
+
+
 if __name__ == "__main__":
     test_database_guards_are_exact()
     test_account_fingerprint_is_stable_and_non_reversible()

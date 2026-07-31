@@ -3876,10 +3876,10 @@ def resolve_upsert_job_id(source_job, connection=None):
     c = connection or conn()
     incoming_id = str((source_job or {}).get("job_id") or "")
     company = _identity_text((source_job or {}).get("company"))
-    position = opening_normalization.normalize_position(
-        _identity_text((source_job or {}).get("position")))
-    location = normalize_job_location(
-        _identity_text((source_job or {}).get("location")))
+    raw_position = _identity_text((source_job or {}).get("position"))
+    raw_location = _identity_text((source_job or {}).get("location"))
+    position = opening_normalization.normalize_position(raw_position)
+    location = normalize_job_location(raw_location)
     requirements = _identity_text((source_job or {}).get("requirements"))
     apply_url = str((source_job or {}).get("apply_url") or "").strip()
     canonical_url = canonical_job_url(
@@ -3888,7 +3888,11 @@ def resolve_upsert_job_id(source_job, connection=None):
         (source_job or {}).get("company_domain") or company_domain(apply_url))
     requisition_id = _identity_text(
         (source_job or {}).get("requisition_id"), remove_whitespace=True)
-    body = job_body_fingerprint(position, location, requirements)
+    # ``upsert_job`` persists the body fingerprint from the cleaned source
+    # fields, while normalized position/location are separate identity
+    # columns. Keep this resolver on the same raw-field fingerprint contract
+    # so a confirmed URL match is not missed after normalization.
+    body = job_body_fingerprint(raw_position, raw_location, requirements)
     identity = None
     if canonical_url or (domain and requisition_id):
         identity = c.execute(
