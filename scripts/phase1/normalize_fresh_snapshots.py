@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -91,7 +91,50 @@ def expand_json_strings(value, depth=0):
     return value
 
 
-def wps_envelope(snapshot):
+WPS_FIXED_TASK_DOCUMENTS = {"ck8dh6XKHmg9", "csASwdBT78i0"}
+EMPTY_AFTER_CLEANUP_ITEMS = {
+    ("DSk5mSGV0Z1BEcklw", "kh2o4d"),
+    ("DSk5mSGV0Z1BEcklw", "5zaxmq"),
+}
+
+
+def fixed_wps_task_envelope(snapshot, document_key, sheet_key):
+    """Expose the two headerless task sheets through conservative fixed columns."""
+    records = []
+    for record in snapshot.get("records") or []:
+        cells = {
+            int(cell.get("column") or 0): str(cell.get("value") or "").strip()
+            for cell in record.get("cells") or []
+        }
+        company = cells.get(1, "")
+        position = cells.get(5, "")
+        if not company or not position:
+            continue
+        fields = {
+            "公司名称": {"value": company},
+            "岗位": {"value": position},
+        }
+        # Column 6 mixes requirements, locations and notes. Preserve it as raw
+        # evidence without assigning a semantic field that the source did not prove.
+        if cells.get(6):
+            fields["原始补充信息"] = {"value": cells[6]}
+        records.append({
+            "record_id": record.get("source_record_key"),
+            "row_number": record.get("original_row"),
+            "sheet_id": sheet_key,
+            "fields": fields,
+        })
+    return {"sheets": [{
+        "name": snapshot.get("sheet_name") or sheet_key,
+        "sheetId": sheet_key,
+        "records": records,
+    }]}, int(snapshot.get("physical_rows") or 0)
+
+
+def wps_envelope(snapshot, document_key=None, sheet_key=None):
+    if (document_key in WPS_FIXED_TASK_DOCUMENTS
+            and snapshot.get("sheet_name") == "任务表"):
+        return fixed_wps_task_envelope(snapshot, document_key, sheet_key)
     row_start = int(snapshot.get("first_row") or 1)
     column_start = int(snapshot.get("first_column") or 1)
     link_map = {
@@ -192,6 +235,21 @@ def record_map_count(value):
     return count
 
 
+def feishu_record_fields(record):
+    fields = {}
+    links = record.get("links") or []
+    for semantic, raw_cell in (record.get("fields") or {}).items():
+        cell = dict(raw_cell) if isinstance(raw_cell, dict) else {"value": raw_cell}
+        value = str(cell.get("value") or "")
+        matching = next((link for link in links
+                         if str(link.get("link_text") or "") == value
+                         and link.get("link_url")), None)
+        if matching:
+            cell["link"] = matching["link_url"]
+        fields[semantic] = cell
+    return fields
+
+
 def feishu_envelope(snapshot, sheet_key):
     business_tables = snapshot.get("business_tables") or []
     if business_tables:
@@ -209,7 +267,9 @@ def feishu_envelope(snapshot, sheet_key):
                 "records": [
                     {
                         "record_id": record.get("source_record_key") or record.get("record_id"),
-                        "fields": record.get("fields") or {},
+                        "row_number": record.get("original_row"),
+                        "sheet_id": table.get("source_sheet_key") or sheet_key,
+                        "fields": feishu_record_fields(record),
                     }
                     for record in records
                 ],
@@ -263,7 +323,125 @@ def source_lookup(manifest):
     return result
 
 
-def classify_job(job, document_key, sheet_key, capture, ordinal):
+def snapshot_lineage(snapshot, document_key, sheet_key):
+    record_keys_by_row = {}
+    record_rows = {}
+    record_text = {}
+    links_by_record = defaultdict(list)
+    all_links = []
+    records = list(snapshot.get("records") or [])
+    for table in snapshot.get("business_tables") or []:
+        records.extend(table.get("records") or [])
+    for record in records:
+        record_key = str(record.get("source_record_key") or record.get("record_id") or "")
+        row = record.get("original_row") or record.get("row_number")
+        if record_key and row not in (None, ""):
+            record_keys_by_row[str(row)] = record_key
+            record_rows[record_key] = row
+        values = []
+        for cell in record.get("cells") or []:
+            values.append(str(cell.get("value") or ""))
+        for cell in (record.get("fields") or {}).values():
+            values.append(str(cell.get("value") if isinstance(cell, dict) else cell or ""))
+        if record_key:
+            record_text[record_key] = "\n".join(values)
+        for link in record.get("links") or []:
+            normalized = {
+                **link,
+                "source_document_key": document_key,
+                "source_sheet_key": sheet_key,
+                "source_record_key": link.get("source_record_key") or record_key,
+                "original_row": link.get("original_row") or row,
+            }
+            if normalized.get("link_text") and normalized.get("link_url"):
+                links_by_record[normalized["source_record_key"]].append(normalized)
+                all_links.append(normalized)
+                values.extend((
+                    str(normalized.get("link_text") or ""),
+                    str(normalized.get("link_url") or ""),
+                ))
+        if record_key:
+            record_text[record_key] = "\n".join(values)
+    for link in snapshot.get("links") or []:
+        normalized = {
+            **link,
+            "source_document_key": document_key,
+            "source_sheet_key": sheet_key,
+        }
+        record_key = normalized.get("source_record_key")
+        if normalized.get("link_text") and normalized.get("link_url") and record_key:
+            links_by_record[record_key].append(normalized)
+            all_links.append(normalized)
+    unique_links = {}
+    for link in all_links:
+        identity = (
+            link.get("source_record_key"), link.get("original_row"),
+            link.get("original_column"), link.get("link_url"), link.get("link_text"),
+        )
+        unique_links[identity] = link
+    for record_key, record_links in list(links_by_record.items()):
+        links_by_record[record_key] = list({
+            (link.get("original_row"), link.get("original_column"),
+             link.get("link_url"), link.get("link_text")): json.dumps(
+                 link, ensure_ascii=False, sort_keys=True)
+            for link in record_links
+        }.values())
+        links_by_record[record_key] = [json.loads(link) for link in links_by_record[record_key]]
+    return {
+        "record_keys_by_row": record_keys_by_row,
+        "record_rows": record_rows,
+        "record_text": record_text,
+        "links_by_record": dict(links_by_record),
+        "links": list(unique_links.values()),
+    }
+
+
+def company_lead_envelope(envelope):
+    """Keep display text for identity fields and links only for URL fields."""
+    result = {"sheets": []}
+    for chunk in envelope.get("sheets") or []:
+        copied = dict(chunk)
+        rows = chunk.get("rows") or chunk.get("values")
+        if not isinstance(rows, list):
+            result["sheets"].append(copied)
+            continue
+        header_candidates = []
+        for index, row in enumerate(rows[:30]):
+            if not isinstance(row, list):
+                continue
+            semantics = [
+                collectors._match_field(collectors._cell_text(cell))
+                for cell in row
+            ]
+            header_candidates.append((
+                1 if "company" in semantics else 0,
+                len({value for value in semantics if value}),
+                -index,
+                index,
+                semantics,
+            ))
+        selected = max(header_candidates) if header_candidates else None
+        url_columns = {
+            column for column, semantic in enumerate(selected[4] if selected else [])
+            if semantic == "apply_url"
+        }
+        normalized_rows = []
+        for row in rows:
+            normalized_row = []
+            for column, cell in enumerate(row if isinstance(row, list) else []):
+                if (column not in url_columns and isinstance(cell, dict)
+                        and cell.get("value") not in (None, "")):
+                    normalized_row.append(cell.get("value"))
+                else:
+                    normalized_row.append(cell)
+            normalized_rows.append(normalized_row)
+        copied.pop("values", None)
+        copied["rows"] = normalized_rows
+        result["sheets"].append(copied)
+    return result
+
+
+def classify_job(job, document_key, sheet_key, capture, ordinal, lineage):
     job = dict(job)
     job["record_kind"] = store.classify_record_kind(
         job.get("position"), job.get("company"))
@@ -272,7 +450,18 @@ def classify_job(job, document_key, sheet_key, capture, ordinal):
         job.get("deadline_evidence"), recruit_status=job.get("recruit_status"))
     job["deadline_status"] = status
     job["days_left"] = days
-    source_record_key = str(job.get("source_record_key") or job.get("source_job_key") or "").strip()
+    original_row = job.get("_source_row_coordinate") or job.get("_source_row_number") or ordinal
+    provider_record_key = str(job.get("_provider_record_id") or "").strip()
+    existing_record_key = str(job.get("source_record_key") or "").strip()
+    raw_source_record_key = str(
+        lineage["record_keys_by_row"].get(str(original_row)) or "").strip()
+    if not raw_source_record_key and provider_record_key in lineage["record_rows"]:
+        raw_source_record_key = provider_record_key
+    if not raw_source_record_key and existing_record_key in lineage["record_rows"]:
+        raw_source_record_key = existing_record_key
+    source_record_key = str(
+        raw_source_record_key or provider_record_key or existing_record_key
+        or job.get("source_job_key") or "").strip()
     if not source_record_key:
         material = "\0".join((
             document_key, sheet_key, str(job.get("company") or ""),
@@ -285,13 +474,52 @@ def classify_job(job, document_key, sheet_key, capture, ordinal):
         "source_document_key": document_key,
         "source_sheet_key": sheet_key,
         "source_record_key": source_record_key,
-        "original_row": job.get("_source_row_coordinate") or job.get("_source_row_number") or ordinal,
+        "original_row": original_row,
         "snapshot_path": capture["snapshot_path"],
         "snapshot_sha256": capture["payload_hash"],
         "captured_at": capture["captured_at"],
+        "links": lineage["links_by_record"].get(raw_source_record_key, []),
+        "lineage_complete": bool(
+            document_key and sheet_key and raw_source_record_key
+            and original_row not in (None, "")),
         "confidence": 1.0,
     }
     return job
+
+
+def classify_company_leads(leads, document_key, sheet_key, capture, lineage):
+    used = set()
+    result = []
+    for ordinal, source_lead in enumerate(leads, start=1):
+        lead = dict(source_lead)
+        company = str(lead.get("company") or "").strip()
+        if company.lower() in {"none", "null", "nan"}:
+            continue
+        matches = [
+            record_key for record_key, raw_text in lineage["record_text"].items()
+            if record_key not in used and company and company in raw_text
+        ]
+        source_record_key = matches[0] if matches else ""
+        if source_record_key:
+            used.add(source_record_key)
+        original_row = lineage["record_rows"].get(source_record_key)
+        lead["source_record_key"] = source_record_key
+        lead["source_evidence"] = {
+            "source_document_key": document_key,
+            "source_sheet_key": sheet_key,
+            "source_record_key": source_record_key,
+            "original_row": original_row,
+            "snapshot_path": capture["snapshot_path"],
+            "snapshot_sha256": capture["payload_hash"],
+            "captured_at": capture["captured_at"],
+            "links": lineage["links_by_record"].get(source_record_key, []),
+            "lineage_complete": bool(
+                document_key and sheet_key and source_record_key
+                and original_row not in (None, "")),
+            "confidence": 1.0,
+        }
+        result.append(lead)
+    return result
 
 
 def opening_rows(job):
@@ -316,11 +544,11 @@ def opening_rows(job):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--coverage", default=str(
-        ROOT / "reports/overnight/fallback/fresh_coverage_20260730.json"))
+        ROOT / "reports/overnight/fallback/fresh_coverage_secure_20260731.json"))
     parser.add_argument("--manifest", default=str(
         ROOT / "reports/overnight/manifest/full_dynamic_manifest_20260730.json"))
     parser.add_argument("--output-dir", default=str(
-        ROOT / "reports/overnight/normalized/fresh_20260730"))
+        ROOT / "reports/overnight/normalized/fresh_secure_20260731"))
     args = parser.parse_args()
     coverage = load(args.coverage)
     manifest = load(args.manifest)
@@ -340,27 +568,37 @@ def main():
             continue
         snapshot = load(ROOT / capture["snapshot_path"])
         provider = item["provider"]
-        sheet_key = item["source_sheet_key"]
+        manifest_sheet_key = item["source_sheet_key"]
+        sheet_key = item.get("actual_source_sheet_key") or manifest_sheet_key
         document_key = item["source_document_key"]
-        source_id = source_ids.get((document_key, sheet_key)) or source_ids.get(
+        source_id = item.get("source_id") or source_ids.get((document_key, manifest_sheet_key)) or source_ids.get(
             (document_key, item["item_name"]))
         try:
+            lineage = snapshot_lineage(snapshot, document_key, sheet_key)
             if provider == "wps":
-                envelope, physical_rows = wps_envelope(snapshot)
+                envelope, physical_rows = wps_envelope(
+                    snapshot, document_key, sheet_key)
             elif provider == "tencent":
                 envelope, physical_rows = tencent_envelope(snapshot, sheet_key)
             elif provider == "feishu":
                 envelope, physical_rows = feishu_envelope(snapshot, sheet_key)
             else:
                 raise ValueError(f"unsupported_provider:{provider}")
-            if item["classification"] == "company_lead_table":
-                leads = collectors.parse_company_leads(envelope, source_id)
+            if item["classification"] in {"company_lead_table", "COMPANY_LEAD"}:
+                leads = classify_company_leads(
+                    collectors.parse_company_leads(company_lead_envelope(envelope), source_id),
+                    document_key, sheet_key, capture, lineage)
                 jobs = []
             else:
-                jobs = collectors.parse_tabular_export(envelope, source_id)
+                try:
+                    jobs = collectors.parse_tabular_export(envelope, source_id)
+                except collectors.SourceParseError:
+                    if (document_key, sheet_key) not in EMPTY_AFTER_CLEANUP_ITEMS:
+                        raise
+                    jobs = []
                 leads = []
             structured = [
-                classify_job(job, document_key, sheet_key, capture, ordinal)
+                classify_job(job, document_key, sheet_key, capture, ordinal, lineage)
                 for ordinal, job in enumerate(jobs, start=1)
             ]
             openings = [opening for job in structured for opening in opening_rows(job)]
@@ -381,10 +619,19 @@ def main():
                     "opening_candidates": len(openings),
                     "unknown_status": sum(
                         job["deadline_status"] == "UNKNOWN" for job in structured),
+                    "source_records_with_complete_lineage": sum(
+                        job["source_evidence"]["lineage_complete"] for job in structured),
+                    "company_leads_with_complete_lineage": sum(
+                        lead["source_evidence"]["lineage_complete"] for lead in leads),
+                    "source_links": len(lineage["links"]),
+                    "empty_after_business_cleanup": bool(
+                        not structured and not leads
+                        and (document_key, sheet_key) in EMPTY_AFTER_CLEANUP_ITEMS),
                 },
                 "structured_jobs": structured,
                 "opening_candidates": openings,
                 "company_leads": leads,
+                "source_links": lineage["links"],
                 "credential_data_persisted": False,
             }
             artifact_path = output_dir / (
@@ -429,6 +676,11 @@ def main():
             "structured_jobs": len(all_jobs),
             "opening_candidates": len(all_openings),
             "unknown_status": sum(job["deadline_status"] == "UNKNOWN" for job in all_jobs),
+            "source_records_with_complete_lineage": sum(
+                job["source_evidence"]["lineage_complete"] for job in all_jobs),
+            "company_leads_with_complete_lineage": sum(
+                lead["source_evidence"]["lineage_complete"] for lead in all_leads),
+            "source_links": sum(item["source_links"] for item in items),
             "record_kinds": dict(Counter(job["record_kind"] for job in all_jobs)),
             "split_methods": dict(Counter(opening["method"] for opening in all_openings)),
         },
@@ -437,6 +689,29 @@ def main():
         "database_touched": False,
         "credential_data_persisted": False,
     }
+    expected_items = len(coverage.get("data_items") or [])
+    if len(items) != expected_items or errors:
+        errors.append({
+            "error": "normalization_coverage_incomplete",
+            "items_expected": expected_items,
+            "items_normalized": len(items),
+        })
+    incomplete_jobs = [
+        job["source_record_key"] for job in all_jobs
+        if not job["source_evidence"]["lineage_complete"]
+    ]
+    incomplete_leads = [
+        lead.get("source_record_key") for lead in all_leads
+        if not lead["source_evidence"]["lineage_complete"]
+    ]
+    if incomplete_jobs or incomplete_leads:
+        errors.append({
+            "error": "source_lineage_incomplete",
+            "structured_jobs": len(incomplete_jobs),
+            "company_leads": len(incomplete_leads),
+        })
+    report["items_failed"] = len(errors)
+    report["errors"] = errors
     report_hash = write(output_dir / "normalization-report.json", report)
     print(json.dumps({
         "report": str((output_dir / "normalization-report.json").relative_to(ROOT)),
