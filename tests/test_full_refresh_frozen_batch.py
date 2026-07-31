@@ -1,0 +1,83 @@
+"""DB-free guards for the frozen full-refresh reset/import tools."""
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name, relative):
+    spec = importlib.util.spec_from_file_location(name, ROOT / relative)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+RESET = load("full_refresh_reset", "scripts/phase1/reset_full_refresh_test_db.py")
+IMPORT = load("frozen_batch_import", "scripts/phase1/import_frozen_fresh_batch.py")
+
+
+def test_database_guards_are_exact():
+    target = "postgresql://127.0.0.1:55441/jobradar_full_refresh_20260730_test"
+    local = "postgresql://127.0.0.1:55441/jobradar_local"
+    assert RESET.guarded_url(target, RESET.TARGET_DATABASE).port == 55441
+    assert RESET.guarded_url(local, RESET.SOURCE_DATABASE).port == 55441
+    assert IMPORT.guarded_target(target) == IMPORT.DATABASE
+    for rejected in (
+        "postgresql://127.0.0.1:5432/jobradar_full_refresh_20260730_test",
+        "postgresql://0.0.0.0:55441/jobradar_full_refresh_20260730_test",
+        "postgresql://127.0.0.1:55441/jobradar_local",
+        "sqlite:///jobradar_full_refresh_20260730_test",
+    ):
+        try:
+            IMPORT.guarded_target(rejected)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"unsafe target accepted: {rejected}")
+
+
+def test_account_fingerprint_is_stable_and_non_reversible():
+    row = {"email": "user@example.test", "user_id": "u1",
+           "pwd_hash": "secret-hash", "pwd_salt": "secret-salt"}
+    actual = RESET.fingerprint(row)
+    expected = hashlib.sha256(
+        b"user@example.test\x00u1\x00secret-hash\x00secret-salt").hexdigest()[:32]
+    assert actual == expected
+    assert "secret" not in actual
+
+
+def test_frozen_artifacts_group_to_expected_identity_counts():
+    frozen = ROOT / "reports/overnight/frozen/full-refresh-20260731-e3f2b74c5ebf-11e2fabe2a2a0613.json"
+    if not frozen.exists():
+        return
+    manifest = json.loads(frozen.read_text(encoding="utf-8"))
+    groups = IMPORT.load_artifacts(manifest)
+    assert sum(len(group["jobs"]) for group in groups.values()) == 67135
+    assert sum(len(group["leads"]) for group in groups.values()) == 3823
+    assert IMPORT.stable_import_batch_id("td1", manifest["batch_id"]) == (
+        "td1:frozen:" + manifest["batch_id"])
+
+
+def test_custom_import_batch_id_must_remain_source_scoped():
+    import sys
+    sys.path.insert(0, str(ROOT / "app"))
+    import tasks
+    try:
+        tasks.import_authorized_source_jobs(
+            "td1", [], import_batch_id="other:frozen:batch")
+    except ValueError as exc:
+        assert str(exc) == "invalid_import_batch_id"
+    else:
+        raise AssertionError("cross-source batch id was accepted")
+
+
+if __name__ == "__main__":
+    test_database_guards_are_exact()
+    test_account_fingerprint_is_stable_and_non_reversible()
+    test_frozen_artifacts_group_to_expected_identity_counts()
+    test_custom_import_batch_id_must_remain_source_scoped()
+    print("[OK] frozen full-refresh reset/import guards")

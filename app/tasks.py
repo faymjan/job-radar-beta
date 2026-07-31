@@ -182,7 +182,8 @@ def parse_authorized_source_export(source_id, raw_bytes, filename=""):
 def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="cloud",
                                   normalize_openings=True, source_filename="",
                                   raw_record_count=None, source_metadata=None,
-                                  absence_eligible=False):
+                                  absence_eligible=False, import_batch_id=None,
+                                  imported_at=None):
     """Import normalized jobs from one authorized source through the durable pipeline."""
     if source_id not in ALLOWED_SOURCES:
         raise ValueError("unknown_source")
@@ -192,8 +193,10 @@ def import_authorized_source_jobs(source_id, jobs, actor_user_id=None, origin="c
         str(origin or "cloud").replace(" ", "_")[:24] + "_"
         + datetime.datetime.now(TZ).strftime("%Y%m%dT%H%M%S%f")
     )
-    import_batch_id = f"{source_id}:{snapshot_tag}"
-    imported_at = store.now_iso()
+    import_batch_id = str(import_batch_id or f"{source_id}:{snapshot_tag}").strip()
+    if not import_batch_id.startswith(f"{source_id}:"):
+        raise ValueError("invalid_import_batch_id")
+    imported_at = str(imported_at or store.now_iso()).strip()
     effective_filename = (
         str(source_filename or "").strip()
         or f"{source_id}-{str(origin or 'cloud').strip() or 'cloud'}")
