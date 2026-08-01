@@ -172,6 +172,13 @@ def main():
         check(overseas is not None
               and "英语当前较弱" in overseas["decision_dimensions"]["feasibility"]["explanation"],
               "英语较弱只进入现实可行性提升项，不淘汰海外岗位")
+        overseas_legacy_languages = scoring.score_vip_target(
+            job("overseas-legacy", "海外解决方案顾问", "国际客户、英语沟通和海外出差"),
+            profile(languages=["英语：较弱"]), recommendation_mode="AI_DISCOVERY")
+        check(overseas_legacy_languages is not None
+              and "英语当前较弱" in overseas_legacy_languages[
+                  "decision_dimensions"]["feasibility"]["explanation"],
+              "历史列表型语言画像与当前字典型画像使用同一只读评分语义")
 
         exploratory_job = job("developer", "软件开发工程师", "Python、系统设计与团队协作")
         conservative = scoring.score_vip_target(

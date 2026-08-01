@@ -373,7 +373,14 @@ def _decision_dimensions(job, profile, match, direction_score, exploratory):
     elif exploratory:
         feasibility_notes.append("风险偏好尚未确认，本轮不扩大探索范围")
     job_text = " ".join(str(job.get(key) or "") for key in ("position", "requirements", "location")).lower()
-    english = str((profile.get("languages") or {}).get("英语") or "")
+    languages = profile.get("languages") or {}
+    if isinstance(languages, dict):
+        english = str(languages.get("英语") or languages.get("English") or "")
+    elif isinstance(languages, (list, tuple, set)):
+        english = " ".join(str(value) for value in languages
+                           if re.search(r"英语|english", str(value), re.I))
+    else:
+        english = str(languages)
     if re.search(r"海外|国际|global|english|英语", job_text, re.I) and re.search(r"弱|一般|基础", english):
         feasibility -= 10; feasibility_notes.append("英语当前较弱，作为现实提升项而非淘汰条件")
     info_score = 90 if (job.get("requirements") or "").strip() else 45
