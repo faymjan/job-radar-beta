@@ -24,6 +24,30 @@ import store
 
 def main():
     try:
+        class EmptyRows:
+            @staticmethod
+            def fetchall():
+                return []
+
+        class FakePostgresConnection:
+            backend = "postgresql"
+
+            def __init__(self):
+                self.parameter_counts = []
+
+            def execute(self, statement, params=()):
+                self.parameter_counts.append(len(params))
+                assert statement.count("?") == len(params)
+                return EmptyRows()
+
+        large_connection = FakePostgresConnection()
+        data_fusion._fetch_rows_for_job_ids(
+            large_connection,
+            "SELECT job_id FROM jobs WHERE job_id IN ({placeholders})",
+            [f"job-{index}" for index in range(70000)],
+        )
+        assert large_connection.parameter_counts == [50000, 20000]
+
         store.init_db()
         company = "融合测试科技"
         employer_id = store.company_key(company)

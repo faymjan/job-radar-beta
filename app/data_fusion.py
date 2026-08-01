@@ -488,6 +488,20 @@ def _upsert_canonical(c, canonical_id, employer_id, records, now, official_ids):
     return quality
 
 
+def _fetch_rows_for_job_ids(c, query_template, job_ids):
+    """Fetch a large job-id set without exceeding backend bind limits."""
+    batch_size = 50000 if c.backend == "postgresql" else 900
+    rows = []
+    for offset in range(0, len(job_ids), batch_size):
+        batch = job_ids[offset:offset + batch_size]
+        placeholders = ",".join("?" for _ in batch)
+        rows.extend(c.execute(
+            query_template.format(placeholders=placeholders),
+            tuple(batch),
+        ).fetchall())
+    return rows
+
+
 def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
     """Run raw backfill and canonical fusion.
 
@@ -505,19 +519,19 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
         return {"raw": {k: v for k, v in raw_result.items() if k != "raw_ids"},
                 "pilot": {"companies": 0, "jobs": 0, "sourceRecords": 0},
                 "protectedJobsBefore": before_jobs, "protectedJobsAfter": before_jobs}
-    placeholders = ",".join("?" for _ in pilot_job_ids)
-    source_rows = c.execute(
-        f"""SELECT r.*,j.company AS job_company,j.position AS job_position,j.location AS job_location,
+    source_rows = _fetch_rows_for_job_ids(
+        c,
+        """SELECT r.*,j.company AS job_company,j.position AS job_position,j.location AS job_location,
                     j.requirements AS job_requirements,j.apply_url AS job_apply_url,
                     j.notice_url AS job_notice_url,j.deadline_at AS job_deadline_at,
                     j.deadline_raw AS job_deadline_raw,j.batch AS job_batch,
                     j.company_nature AS job_company_nature,j.requisition_id,j.source_job_id,
                     j.first_seen_at AS job_first_seen_at,j.last_change_at AS job_last_change_at
                FROM job_source_records r JOIN jobs j ON j.job_id=r.job_id
-              WHERE j.job_id IN ({placeholders})
-              ORDER BY j.job_id,r.source_id""",
-        tuple(pilot_job_ids),
-    ).fetchall()
+              WHERE j.job_id IN ({placeholders})""",
+        pilot_job_ids,
+    )
+    source_rows.sort(key=lambda row: (row["job_id"], row["source_id"]))
     official_ids = _official_source_ids(c)
     now = store.now_iso()
     rows_by_canonical = defaultdict(list)
@@ -527,8 +541,8 @@ def run_fusion(company_limit=100, job_limit=5000, report_dir=None):
         for row in c.execute("SELECT * FROM fusion_source_job_record").fetchall()
     }
     raw_lookup = raw_result["raw_ids"]
-    job_rows = {row["job_id"]: row for row in c.execute(
-        f"SELECT * FROM jobs WHERE job_id IN ({placeholders})", tuple(pilot_job_ids)).fetchall()}
+    job_rows = {row["job_id"]: row for row in _fetch_rows_for_job_ids(
+        c, "SELECT * FROM jobs WHERE job_id IN ({placeholders})", pilot_job_ids)}
     mapped_companies = {}
     inserted_mappings = 0
     possible_matches = 0
