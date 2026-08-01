@@ -22,6 +22,8 @@ USER_DISPLAY_STATUS_VERSION = "job-display-v1"
 GRADUATE_ELIGIBILITY_VERSION = "graduate-eligibility-v2"
 
 _REGION_SPLIT = re.compile(r"[/、,，;；|｜\n]+")
+_INTERNAL_OPTION_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])opt[A-Za-z0-9]{6,}(?![A-Za-z0-9])")
 _MISSING = frozenset((
     "", "未知", "未公开", "待确认", "待补充", "暂无", "无", "n/a", "na",
     "null", "none", "unknown", "全国", "远程", "remote", "全国/远程",
@@ -40,6 +42,27 @@ _LOCATION_ALIASES = {
 def normalize_text(value: object) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize(
         "NFKC", str(value if value is not None else ""))).strip()
+
+
+def sanitize_public_text(value: object) -> str:
+    """Remove opaque spreadsheet option IDs from user-facing facts.
+
+    Supported table providers encode select values as tokens such as
+    ``optSmOjrzQ``.  Those tokens are lineage facts, not business values, and
+    must never reach the public API.  Lowercase words beginning with ``opt``
+    remain untouched so ordinary English text is not damaged.
+    """
+    text = normalize_text(value)
+
+    def replace(match: re.Match[str]) -> str:
+        suffix = match.group(0)[3:]
+        if any(char.isupper() or char.isdigit() for char in suffix):
+            return ""
+        return match.group(0)
+
+    text = _INTERNAL_OPTION_TOKEN.sub(replace, text)
+    text = re.sub(r"(?:\s*[、,，;；|｜/]\s*){2,}", "、", text)
+    return text.strip(" \t\r\n、,，;；|｜/")
 
 
 def _values(value: object) -> list[object]:
@@ -67,7 +90,7 @@ def normalize_regions(value: object) -> list[str]:
     """Return deterministic recruitment/job regions, never a company address."""
     result = set()
     for item in _values(value):
-        text = normalize_text(item)
+        text = sanitize_public_text(item)
         for part in _REGION_SPLIT.split(text):
             part = normalize_text(part)
             if not part or part.casefold() in _MISSING:

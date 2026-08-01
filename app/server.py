@@ -69,6 +69,13 @@ def _job_public(job, include_internal=False, full_content_access=False):
         try: out["eligibility_evidence"] = json.loads(
             out.get("eligibility_evidence") or "{}")
         except Exception: out["eligibility_evidence"] = {}
+    # Spreadsheet select values can arrive as provider-internal ``opt...``
+    # identifiers.  Preserve them in source lineage, but never expose them as
+    # business facts.  Empty results intentionally remain missing so the
+    # public status contract reports that information still needs evidence.
+    for key in ("location", "location_zh", "batch", "employment_type"):
+        if key in out:
+            out[key] = public_contracts.sanitize_public_text(out.get(key))
     for key in ("accepts_current_students", "accepts_fresh_graduates",
                 "accepts_past_graduates"):
         if key in out and out[key] is not None:
@@ -103,7 +110,6 @@ def _job_public(job, include_internal=False, full_content_access=False):
     # is computed at the backend boundary so SQLite and PostgreSQL expose the
     # same value even when a migrated row has not yet been backfilled.
     if not str(out.get("user_display_status") or "").strip():
-        import public_contracts
         out["user_display_status"] = public_contracts.compute_user_display_status(
             out, out.get("qualification_status") or "UNCERTAIN")
     for key in ("eligibility_status", "fresh_graduate_status",

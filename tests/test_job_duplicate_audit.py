@@ -15,6 +15,11 @@ def main():
     assert public_contracts.normalize_location_alias("北京市") == "北京"
     assert public_contracts.normalize_location_alias("全国各地") == "全国"
     assert public_contracts.normalize_regions("北京、北京 上海 杭州") == ["上海", "北京", "杭州"]
+    assert public_contracts.sanitize_public_text("optbpPXqyG optzjDOEkv") == ""
+    assert public_contracts.sanitize_public_text("上海、optbpPXqyG、北京") == "上海、北京"
+    assert public_contracts.sanitize_public_text("optimization") == "optimization"
+    assert public_contracts.normalize_regions(
+        "上海 optbpPXqyG、北京 optzjDOEkv") == ["上海", "北京"]
     rows = [
         {"job_id": "a", "company_id": "co_1", "normalized_job_title": "算法工程师",
          "normalized_location": "北京", "normalized_recruitment_type": "atomic",
