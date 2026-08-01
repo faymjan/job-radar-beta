@@ -80,7 +80,19 @@ class Connection:
         if command in ("BEGIN", "BEGIN IMMEDIATE"):
             return self.begin(immediate=command.endswith("IMMEDIATE"))
         cursor = self._raw.cursor()
-        cursor.execute(self._compile(sql), tuple(params or ()))
+        try:
+            cursor.execute(self._compile(sql), tuple(params or ()))
+        except Exception as exc:
+            cursor.close()
+            # A cancelled PostgreSQL statement leaves its transaction unusable.
+            # Return that connection immediately instead of leaking one pool
+            # slot until the request process is restarted.
+            if self.backend == "postgresql" and getattr(exc, "sqlstate", "") == "57014":
+                try:
+                    self._raw.rollback()
+                finally:
+                    self.close()
+            raise
         self._last_rowcount = cursor.rowcount
         return Cursor(cursor, self.backend)
 

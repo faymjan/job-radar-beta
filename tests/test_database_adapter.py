@@ -10,7 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 
 from db.config import DatabaseConfigurationError, load_database_config, mask_database_url
-from db.connection import get_connection
+from db.connection import Connection, get_connection
+from db import postgres_backend
 from db.sql import SQLCompileError, compile_qmark_to_postgres
 
 
@@ -90,6 +91,50 @@ def test_sqlite_connection_and_rows():
             os.environ["DATABASE_BACKEND"] = saved_backend
 
 
+def test_postgres_query_cancellation_returns_pool_connection():
+    class QueryCanceled(Exception):
+        sqlstate = "57014"
+
+    class RawCursor:
+        def execute(self, _sql, _params):
+            raise QueryCanceled("statement timeout")
+
+        def close(self):
+            pass
+
+    class RawConnection:
+        def __init__(self):
+            self.rolled_back = False
+
+        def cursor(self):
+            return RawCursor()
+
+        def rollback(self):
+            self.rolled_back = True
+
+    class Config:
+        backend = "postgresql"
+
+    raw = RawConnection()
+    returned = []
+    original_checkin = postgres_backend.checkin
+    postgres_backend.checkin = lambda config, connection: returned.append(
+        (config, connection))
+    try:
+        connection = Connection(raw, Config())
+        try:
+            connection.execute("SELECT pg_sleep(?)", (30,))
+        except QueryCanceled:
+            pass
+        else:
+            raise AssertionError("query cancellation was swallowed")
+        assert raw.rolled_back is True
+        assert connection._closed is True
+        assert returned == [(connection.config, raw)]
+    finally:
+        postgres_backend.checkin = original_checkin
+
+
 def test_initial_migration_checksum():
     from db.migrations.postgres import v0001_initial
     assert v0001_initial.checksum() == (
@@ -126,6 +171,7 @@ if __name__ == "__main__":
     test_sql_compiler()
     test_configuration()
     test_sqlite_connection_and_rows()
+    test_postgres_query_cancellation_returns_pool_connection()
     test_initial_migration_checksum()
     test_postgresql_runtime_rejects_sqlite_backup()
     print("database adapter tests: ok")
