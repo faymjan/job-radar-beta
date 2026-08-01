@@ -73,9 +73,12 @@ def _job_public(job, include_internal=False, full_content_access=False):
     # identifiers.  Preserve them in source lineage, but never expose them as
     # business facts.  Empty results intentionally remain missing so the
     # public status contract reports that information still needs evidence.
-    for key in ("location", "location_zh", "batch", "employment_type"):
+    for key in ("company", "company_zh", "position", "position_zh",
+                "location", "location_zh", "batch", "employment_type"):
         if key in out:
             out[key] = public_contracts.sanitize_public_text(out.get(key))
+    if not str(out.get("company") or "").strip():
+        out["company"] = "企业未公开"
     for key in ("accepts_current_students", "accepts_fresh_graduates",
                 "accepts_past_graduates"):
         if key in out and out[key] is not None:

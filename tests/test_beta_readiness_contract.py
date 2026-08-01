@@ -107,7 +107,7 @@ def main():
         assert opportunities[0]["user_display_status"] == "OPEN"
         assert public_contracts.normalize_regions("上海 / 全国 / 远程") == ["上海"]
         token_job = server._job_public({
-            "job_id": "opaque-option-job", "company": "测试公司",
+            "job_id": "opaque-option-job", "company": "optDJ2ojo5",
             "position": "产品经理", "location": "optbpPXqyG optzjDOEkv",
             "location_zh": "optbpPXqyG", "batch": "optYyuDoPx",
             "employment_type": "optlX6LYuF", "requirements": "",
@@ -118,6 +118,7 @@ def main():
         assert token_job["location_zh"] == ""
         assert token_job["batch"] == ""
         assert token_job["employment_type"] == ""
+        assert token_job["company"] == "企业未公开"
         assert token_job["user_display_status"] == "NEEDS_INFORMATION"
         c.close()
         print("beta readiness contract: PASS")
