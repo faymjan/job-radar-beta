@@ -23,6 +23,7 @@ def enabled_for(actor=None, is_admin=False) -> bool:
 
 
 def _canonical_rows(job_ids):
+    job_ids = list(dict.fromkeys(str(value) for value in job_ids if str(value)))
     if not job_ids:
         return {}
     placeholders = ",".join("?" for _ in job_ids)
@@ -40,6 +41,7 @@ def _canonical_rows(job_ids):
                     ON match.canonical_job_id=fc.canonical_job_id
                  WHERE fc.production_job_id IS NOT NULL
                    AND TRIM(fc.production_job_id)<>''
+                   AND fc.production_job_id IN ({placeholders})
                 UNION ALL
                 SELECT fsr.canonical_job_id,jsr.job_id
                   FROM fusion_source_job_record fsr
@@ -50,6 +52,7 @@ def _canonical_rows(job_ids):
                    AND COALESCE(jsr.import_batch_id,'')=COALESCE(raw.batch_id,'')
                    AND jsr.source_row_number=raw.row_number
                  WHERE fsr.match_type IN ('EXACT_MATCH','HIGH_CONFIDENCE')
+                   AND jsr.job_id IN ({placeholders})
             ), confirmed_job_members_grouped AS (
                 SELECT canonical_job_id,job_id
                   FROM confirmed_job_members_raw
@@ -74,7 +77,7 @@ def _canonical_rows(job_ids):
               JOIN canonical_match_type match
                 ON match.canonical_job_id=fc.canonical_job_id
              WHERE members.job_id IN ({placeholders})""",
-        tuple(job_ids),
+        tuple(job_ids) * 3,
     ).fetchall()
     c.close()
     result = {}

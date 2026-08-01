@@ -80,6 +80,31 @@ def main():
         assert rows[0]["job_id"] == job_id
         assert meta["overlayCount"] == 1
 
+        captured = {}
+
+        class EmptyCursor:
+            def fetchall(self):
+                return []
+
+        class RecordingConnection:
+            def execute(self, sql, params=()):
+                captured["sql"] = sql
+                captured["params"] = tuple(params)
+                return EmptyCursor()
+
+            def close(self):
+                pass
+
+        original_conn = hybrid_jobs.store.conn
+        hybrid_jobs.store.conn = RecordingConnection
+        try:
+            assert hybrid_jobs._canonical_rows([job_id, job_id]) == {}
+        finally:
+            hybrid_jobs.store.conn = original_conn
+        assert "fc.production_job_id IN (?)" in captured["sql"]
+        assert "jsr.job_id IN (?)" in captured["sql"]
+        assert captured["params"] == (job_id, job_id, job_id)
+
         receipt = store.record_sync_upload_receipt(
             "idempotent-closeout", "client-a", "payload-a",
             "DRY_RUN", True, {"ok": True},
