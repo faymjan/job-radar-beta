@@ -1,0 +1,1958 @@
+{
+  "schemaVersion": "jobradar.p0-public-quality-audit/v1",
+  "generatedAt": "2026-08-02T04:04:00.333472+08:00",
+  "mode": "read_only",
+  "database": {
+    "database": "jobradar_local",
+    "host": "127.0.0.1/32",
+    "port": 55441,
+    "read_only": "on"
+  },
+  "git": {
+    "branch": "codex/full-refresh-20260730",
+    "head": "1cb8cac40ed75943a5288647eb09c7bd70b29f11"
+  },
+  "tableCounts": {
+    "jobs": 76953,
+    "job_source_records": 78938,
+    "job_openings": 82292,
+    "fusion_canonical_jobs": 57503,
+    "fusion_source_job_record": 79013,
+    "employer_entities": 29575,
+    "company_public_summaries": 29391
+  },
+  "frozenBaseline": {
+    "head": "1cb8cac40ed75943a5288647eb09c7bd70b29f11",
+    "branch": "codex/full-refresh-20260730",
+    "ahead": 0,
+    "behind": 0,
+    "trackedChanges": [
+      " M reports/employer_merge_candidates.csv",
+      " M reports/job_deduplication_report.csv",
+      " M reports/source_overlap_analysis.csv"
+    ],
+    "untrackedChanges": [
+      "reports/maintenance/",
+      "reports/overnight/",
+      "reports/p0-public-quality-audit-before.json",
+      "reports/p0-public-quality-audit-before.md",
+      "reports/p0p1_postgres_migration_dry_run.json",
+      "reports/screenshots/ui-public-20260731/",
+      "reports/screenshots/visual-polish-20260729/",
+      "scripts/audit_p0_public_quality.py"
+    ],
+    "servicePids": {
+      "55441": [
+        3332
+      ],
+      "38081": [
+        81741
+      ],
+      "18294": [
+        61229
+      ]
+    },
+    "fixedAccounts": [
+      {
+        "email": "286512146@qq.com",
+        "role": "user",
+        "membership_tier": "free",
+        "pwd_hash_secondary_fingerprint": "5b70476f4f6e6e788ec9bab033fe0c6c"
+      },
+      {
+        "email": "chowyeeh@qq.com",
+        "role": "user",
+        "membership_tier": "vip",
+        "pwd_hash_secondary_fingerprint": "d8df0fd6855df719cf8ba093bd3daf56"
+      },
+      {
+        "email": "faymeg@qq.com",
+        "role": "superadmin",
+        "membership_tier": "vip",
+        "pwd_hash_secondary_fingerprint": "df4923dc0fada1e9a119d945338f96e2"
+      }
+    ],
+    "apiProjectionTotals": {
+      "jobs": 48448,
+      "companies": 29391
+    },
+    "latestValidLocalBackup": {
+      "path": ".runtime/backups/jobradar_local-before-full-refresh-sync-20260801T140052Z.dump",
+      "bytes": 51805476,
+      "sha256": "e5429e36a78cec8cef460c01bd6f431377c5aac84a4433554e3c5288b620078f",
+      "tocEntries": 472,
+      "tocHeader": [
+        ";",
+        "; Archive created at 2026-08-01 22:01:42 CST",
+        ";     dbname: jobradar_local",
+        ";     TOC Entries: 476",
+        ";     Compression: gzip",
+        ";     Dump Version: 1.16-0",
+        ";     Format: CUSTOM",
+        ";     Integer: 4 bytes",
+        ";     Offset: 8 bytes",
+        ";     Dumped from database version: 18.4 (Homebrew)",
+        ";     Dumped by pg_dump version: 18.4 (Homebrew)",
+        ";"
+      ]
+    }
+  },
+  "jobs": {
+    "totals": {
+      "publicJobs": 48448,
+      "activePublicJobs": 41663
+    },
+    "duplicates": {
+      "exactPublicCard": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "sameCompanyTitleLocationBatchApply": {
+        "groups": 1,
+        "rows": 2,
+        "extraRows": 1
+      },
+      "canonicalMergedStillRepeated": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "possibleMatchMultiplePublicRows": {
+        "groups": 102,
+        "rows": 519
+      },
+      "samples": {
+        "exactPublicCard": [],
+        "semantic": [
+          {
+            "key": [
+              "渝欧跨境",
+              "al+新零售运营管培生",
+              "重庆",
+              "春招",
+              "yuoukuajing.jobs.feishu.cn/035834"
+            ],
+            "ids": [
+              "j_7fb38eb54d0132d81ceb8ce3e68f66d5d4417ecd",
+              "j_91a272d0553bcf1d94d86543c4e323cf4ed7876a"
+            ],
+            "size": 2
+          }
+        ],
+        "canonical": []
+      }
+    },
+    "companyPlaceholders": {
+      "counts": {
+        "企业未公开": 1
+      },
+      "uniquePlaceholderTexts": 1,
+      "jobsWithSourceCompanyName": 0,
+      "jobsTrulyWithoutTrustedCompanyName": 1,
+      "distinctUnderlyingCompanyCandidates": 0,
+      "samples": []
+    },
+    "quality": {
+      "titleMissing": 0,
+      "sourceAndLineageMissing": 0,
+      "severelyBlank": 0,
+      "internalTokenRows": 9717,
+      "invalidOrMissingApplyUrl": 19961,
+      "homepageOnlyApplyUrl": 4039,
+      "unknownIncorrectlyOpen": 0,
+      "closedOrExpiredIncorrectlyOpen": 0,
+      "sourceFieldAvailableButPublicMissing": {
+        "apply_url": 16226,
+        "deadline_at": 10234,
+        "location": 6
+      },
+      "sourceBackfillCandidateRows": 26269,
+      "samples": {
+        "severelyBlank": [],
+        "internal": [
+          {
+            "jobId": "j_0090308377e0c9fa41059d94bfb58b30b7e10d62",
+            "fields": {
+              "location": "optkJoTOiR optzp0F8ws optUtuf4SX",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_00a01b70f57f0b200b8702f6c359feda7d64b7d2",
+            "fields": {
+              "location": "optbpPXqyG optzjDOEkv",
+              "batch": "optGtWVZ6j"
+            }
+          },
+          {
+            "jobId": "j_00a171e38d313023102e105f43bd8a1baf501cf2",
+            "fields": {
+              "company": "opt0I2WFv9",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_00a1b5a9395d08601168fdd91fe9413de4e158ef",
+            "fields": {
+              "company": "optPYzFTNx optT7GRvh3",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_00e2a7be095540f68b792ab4abc48f47a89fab5f",
+            "fields": {
+              "location": "opty4dUDob",
+              "batch": "optg28ugRL"
+            }
+          },
+          {
+            "jobId": "j_00f94357d10d4315b7fa74bdcecdb4b43b6d5145",
+            "fields": {
+              "location": "optRb0Q43O",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_013b5c82dc90a6026e0073b70648134d041ffecf",
+            "fields": {
+              "location": "optUBvG8Lj optLe3n4lG",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0145b3d67a3815bf6330bdc23158c6c25e415a9e",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_01531b90a12c0842a7b2394f193380281b558946",
+            "fields": {
+              "location": "opt85gJnxd",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_0165d15ffd941e346a7cab7cf398cd4038c65ba3",
+            "fields": {
+              "batch": "optpb3Ml04"
+            }
+          },
+          {
+            "jobId": "j_0176b446dcf7001f342a46e2526552b602ec8e28",
+            "fields": {
+              "location": "optrS1LxkI",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_0189d8ec34292675f614c77fcd2ddff15afaeace",
+            "fields": {
+              "location": "optwd29Ghe",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_01948c288157d1e2691f6764bd7206a321bc939c",
+            "fields": {
+              "location": "optcdPpZnk",
+              "batch": "optpw9NeFm"
+            }
+          },
+          {
+            "jobId": "j_01949faf7d43ffeb0a9cf6592cb3978f7a85ed35",
+            "fields": {
+              "location": "optPYwX9Nd",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_01d346a2ba9b892f4540a93580fdf1996b7643a8",
+            "fields": {
+              "company": "optT7GRvh3",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0225bcc36af2406471b4c5027e0cc5ea2ff9d216",
+            "fields": {
+              "location": "opt85gJnxd",
+              "batch": "opt13NcBiq"
+            }
+          },
+          {
+            "jobId": "j_02304c3fc5606e4de90fce23cb38e6c311e6cdf6",
+            "fields": {
+              "location": "optzWgSUNY",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_024743f23bb432bf1f5d0dcc299c9622deda77bb",
+            "fields": {
+              "location": "optQiKsArN",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0264b612dcf458638bacd558df67ae9b8590920b",
+            "fields": {
+              "location": "optKban4Ma optzskeDsA optMtCeh8z optWOdEidU optEidkvEs opt9XXe95g",
+              "batch": "opt6RyhDcw"
+            }
+          },
+          {
+            "jobId": "j_02659a7682d74a749093fcd1e511a76f516e5fc1",
+            "fields": {
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0286a057e6076a9732ba7e4f5ae9a098732698ae",
+            "fields": {
+              "location": "optqKkwJIZ",
+              "batch": "opt13NcBiq"
+            }
+          },
+          {
+            "jobId": "j_0299a84b3afab01a3c29284cc9c171df182be5d0",
+            "fields": {
+              "company": "optLmgnDb4",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_029f64b96e4b62c3803ed096b35fc3a7a9d1eebb",
+            "fields": {
+              "location": "optUSNyFiM",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_02e7e1c7389f1b3883428e276cb27419e0f60df7",
+            "fields": {
+              "location": "optbpPXqyG optQiKsArN",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_030cff097e1ad25be66315e8f6ac5494fe119a29",
+            "fields": {
+              "location": "optzjDOEkv",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0343d1dc86b4775d94f0e44e66bc30220ddc4209",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_0350764d767aecb8783fbdcdad55e8fcccc3dea2",
+            "fields": {
+              "company": "opt0I2WFv9",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_03f644d74adf6166e025abc3922a0a1eae456b01",
+            "fields": {
+              "location": "optMtCeh8z",
+              "batch": "optpw9NeFm"
+            }
+          },
+          {
+            "jobId": "j_049618f9796ee885c8b915f83a2775f9702c32d3",
+            "fields": {
+              "location": "optUSNyFiM optiOxViUH optTzOJ3x7 optWfBwrK6 optTRYu3Qo optTKBJld0 optZBXsb0L optKOC8iBM optBOInRc2 optLjHPyf7 optvCcSj8l optG1yRFXh optMSdiwFh optWL1h2rw",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_04ab83c6d80ecf975c5da54bdfded530d56c586a",
+            "fields": {
+              "location": "optfk7vzdB",
+              "batch": "opt6RyhDcw"
+            }
+          },
+          {
+            "jobId": "j_04b08b026a61d6c7a650a78b3a2343e764e8954e",
+            "fields": {
+              "location": "opttXm1K6e",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_04c6de5ddb83e6fae003083ff3e193304e3e5e66",
+            "fields": {
+              "batch": "optpb3Ml04"
+            }
+          },
+          {
+            "jobId": "j_053aaf2d5d025cff5130e6179053ef72d9fee388",
+            "fields": {
+              "location": "opt9n2gIbl",
+              "batch": "opt13NcBiq"
+            }
+          },
+          {
+            "jobId": "j_0591dca93eefa3079b8993de94e8eed1ce526d4d",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_05cac650593b96736efa7a2c0f24c712f27c2969",
+            "fields": {
+              "location": "optdzN25wD",
+              "batch": "optsbxnXug"
+            }
+          },
+          {
+            "jobId": "j_05dc52d40b104eb1d55348bd3b01b28e7522a930",
+            "fields": {
+              "location": "opt4b5GCoT",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_05fa2bfce2ea8fcf9bf1eb1c52dafad68bf32b98",
+            "fields": {
+              "company": "optnflxyu3 optLmgnDb4",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_060021fb98e45dfdefec1e2a70f24eaa5beb7337",
+            "fields": {
+              "location": "opt4PURf3F",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0640b934f6b4b13b3c90e3f351e0ca5751e0384e",
+            "fields": {
+              "location": "opt4b5GCoT",
+              "batch": "optzEDgb1Z"
+            }
+          },
+          {
+            "jobId": "j_064b5c74d0f92846fa7f8f7f467d58633caeeee0",
+            "fields": {
+              "location": "optmfzpdiC",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_0653bdd60cd22288a7e542456144d1b60d72c4bb",
+            "fields": {
+              "batch": "opt4xjJid3 optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_06831eb82c6706d5bbc8d9617b357a55ade98ee1",
+            "fields": {
+              "location": "optG1YrZuK",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_069817df0e5eb23f44615edd7ffaf618817e30ce",
+            "fields": {
+              "location": "opt80vaWUl optUqh1GHB optceXKGHI opttFRwiYQ optHoz36Q0 optpAGhevJ optgVDoQFY opt4FOb60Q optw4xS1Df optwd29Ghe optjGnqVCW optNCV3Rdu optmbv9HJ2 optxppDTVt optzWgSUNY optNu4JLv0 optNJJILAv",
+              "batch": "optPHrOrYn"
+            }
+          },
+          {
+            "jobId": "j_069c6c30e350445534972dd0a203b7fe5695b7f5",
+            "fields": {
+              "location": "optzjDOEkv optSmOjrzQ",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_06a0f03a2ec883553b238ce1a2c861322f566253",
+            "fields": {
+              "location": "optKban4Ma opt9CSGqzL optzskeDsA optrdmzqxJ optlrDdhZD optx4v82x8 opt9XXe95g optu2pPc2R optGKtXViS",
+              "batch": "opteMYFIC1"
+            }
+          },
+          {
+            "jobId": "j_06c4e0223fd7ce6ed317ee063d0e39859b4fc9a6",
+            "fields": {
+              "company": "opt0I2WFv9 optZFL2mqB",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_06de7aa8cdaf85e74fdc15838a9ad078780ea17d",
+            "fields": {
+              "company": "optPYzFTNx optR2Apkzo",
+              "batch": "optEfYS2gf optE7tZg05"
+            }
+          },
+          {
+            "jobId": "j_070312423b313498b99092ea3cb5b85852a67d9e",
+            "fields": {
+              "location": "optdHrBdYK",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_07087b7bb958a148b0dc42d7f32bdf38ca5b725b",
+            "fields": {
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_07187523bd50e7ab30099d48ed01816584934db1",
+            "fields": {
+              "company": "opt0I2WFv9 optZFL2mqB",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0726e533459aec47602590819758e1d74158ee84",
+            "fields": {
+              "location": "optLLS5A8H",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0786a54e653dec411e4e02083530a7b925404539",
+            "fields": {
+              "location": "optzjDOEkv optLrsYAaB optUqh1GHB optceXKGHI opttFRwiYQ optFwkS9p0",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_07adb25adcd34cc767b859c445e64175a8a27a96",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_07dbde868fd77ad27b4ce3b7bd884e4b97f0a91c",
+            "fields": {
+              "location": "opte4nfEZd",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_07f5db3063919c1b2bce876fc05396db5bee5f09",
+            "fields": {
+              "company": "optnflxyu3",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_080a69750406f480ae82dbaecb401359a2dc7303",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_08a44c1c85e5df010cf2647386cdabb83937d7e1",
+            "fields": {
+              "location": "optzjDOEkv opty35HA9B optSmOjrzQ",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_08b13ac5ba499ac96037c3cb02edb2b811ab5f33",
+            "fields": {
+              "batch": "optpb3Ml04"
+            }
+          },
+          {
+            "jobId": "j_08b28e4fadcb837edcb0f139d53d121759ee59b6",
+            "fields": {
+              "location": "optiwIKp5P",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_08f70bc2443f4eedccda1ea85f0c8d1e2ef8378f",
+            "fields": {
+              "batch": "optpb3Ml04"
+            }
+          },
+          {
+            "jobId": "j_08fb9a1ee1f8caaa37af02dde19499e43524668e",
+            "fields": {
+              "location": "optrq28PR1",
+              "batch": "optGtWVZ6j"
+            }
+          },
+          {
+            "jobId": "j_090a70e91b88b467cb77145d8228bb822d0b047d",
+            "fields": {
+              "location": "optzjDOEkv optbpPXqyG",
+              "batch": "optGtWVZ6j"
+            }
+          },
+          {
+            "jobId": "j_0922f18786ae61834063b3e5bced22a271d419d3",
+            "fields": {
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_092f149c6da5da32bf3a3fba50b5f8c48ec36e39",
+            "fields": {
+              "location": "optzjDOEkv",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0951e3203eb95d156050ac2acef40f7a4feb3853",
+            "fields": {
+              "location": "optpL0Wty3",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_09d8a312a8d68c37dfa4b1c64491e626c8b30377",
+            "fields": {
+              "location": "opt26e6YfD optIe6tVn2 optCMJoDnl",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_09e59f871e67ccac4141a52269e4b4519e8837e9",
+            "fields": {
+              "location": "optfz4Hi3i",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_09f2a48c9eaa1824a4a5209113eda67acaf63f7a",
+            "fields": {
+              "location": "optfVaNaG3",
+              "batch": "optpw9NeFm"
+            }
+          },
+          {
+            "jobId": "j_0a05238d7efeab019cb6fb516ad1e24555bc6e2f",
+            "fields": {
+              "location": "optkJoTOiR",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_0a55ff717cf6eb728fb5eafc26f524214fe0a01c",
+            "fields": {
+              "location": "optkJoTOiR",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_0a68699bc8670aba6580a3c1cc1d0927e80420f7",
+            "fields": {
+              "location": "optbpPXqyG",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0a6b16a93ca52566fd9a18af383ec2a18819f0e7",
+            "fields": {
+              "company": "optWUbVp6V",
+              "batch": "optEfYS2gf optUrcyULD"
+            }
+          },
+          {
+            "jobId": "j_0a8b20269269ee8ccb09ee8460dfb117d0b17c95",
+            "fields": {
+              "location": "optrfbUCOH",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_0a8c81548b1183c85ceeb84775e429d9f48b87a5",
+            "fields": {
+              "location": "opty35HA9B",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0aa3452a337af77b789f47c010e07af77d873920",
+            "fields": {
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0ab349dbc388db44b0d853abacd0ad93740d483c",
+            "fields": {
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0abcef13b271982b29276c2f67ad50298fae4a8d",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_0ac1c3f6d450e1a8578dbcff6f8660733ffd1e2e",
+            "fields": {
+              "location": "optLLS5A8H",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0acc5432404cce3930190c1c325e06ba83d8cfa5",
+            "fields": {
+              "location": "optamH8Fco",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_0ad16c5fba514279295ab6183fd18d1286b92577",
+            "fields": {
+              "location": "optW22bqV3",
+              "batch": "opt13NcBiq"
+            }
+          },
+          {
+            "jobId": "j_0b01d239d0457c3d1388427042042267cb3ffb0e",
+            "fields": {
+              "company": "opt0I2WFv9",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0b4b272d7cc5c3097fee7d40e936292de5a7cf01",
+            "fields": {
+              "location": "optzjDOEkv optgVDoQFY opty35HA9B optjGnqVCW",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0b6244da8dbdf5579efb7368dce5a45cfd2bf21d",
+            "fields": {
+              "location": "optbPhqYzM",
+              "batch": "opt13NcBiq"
+            }
+          },
+          {
+            "jobId": "j_0b6dc7da6e66c8c337c8d9bd84830b50824e16e7",
+            "fields": {
+              "location": "optrS1LxkI",
+              "batch": "optYUgUt3Z"
+            }
+          },
+          {
+            "jobId": "j_0bb1726f4e1a85346ee6af0ac4be2c0e59cc2ff7",
+            "fields": {
+              "location": "optu2pPc2R",
+              "batch": "optpw9NeFm"
+            }
+          },
+          {
+            "jobId": "j_0bbe37e17b316a3947b65480fc40e9928626f785",
+            "fields": {
+              "batch": "optpb3Ml04"
+            }
+          },
+          {
+            "jobId": "j_0bc70a68e54e631705c74db4662bc0c8f0c16406",
+            "fields": {
+              "location": "optQiKsArN",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0bf023e4199ffd6ef58dcc23ec75da3f9449f8f2",
+            "fields": {
+              "location": "optmpBJh30 optPYwX9Nd optQiKsArN",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0c2dcd93fe801a0ce743402f9ff6190167a3eb3a",
+            "fields": {
+              "batch": "optEfYS2gf optfs8itE5"
+            }
+          },
+          {
+            "jobId": "j_0c3c800b8e6689d5662d10f43601ca696bd672dd",
+            "fields": {
+              "location": "optSmOjrzQ",
+              "batch": "opt5GQj37u"
+            }
+          },
+          {
+            "jobId": "j_0c3d6dc18532b2b46a7ce0863ad0a175a4f9f485",
+            "fields": {
+              "location": "optkJoTOiR optPG9vZYN optLAMyGwY optJYdqLzb opt25Vvl4D",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_0c451213359eda0801574e8ff9d31af513aeb2bf",
+            "fields": {
+              "location": "optNChr3c7",
+              "batch": "optRQgB2GS"
+            }
+          },
+          {
+            "jobId": "j_0c45812ac833115d9d0110f49711b6d9650f3e24",
+            "fields": {
+              "company": "optPYzFTNx",
+              "batch": "optEfYS2gf"
+            }
+          },
+          {
+            "jobId": "j_0c5fdac33b95919a12178ffa6293b3a022e1c397",
+            "fields": {
+              "batch": "optyhyMaAP optlX6LYuF"
+            }
+          },
+          {
+            "jobId": "j_0cd3af1e5c53adecc1b8f4a2b643995315175b8f",
+            "fields": {
+              "location": "optVGPMT3w optT78M1lC optWTvIqKh optG0CF5TF optCeYXzSh",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0d1bc3b357b9e593d6514e12bec7d22161c8fcd9",
+            "fields": {
+              "location": "optnCfxGUT",
+              "batch": "optzEDgb1Z"
+            }
+          },
+          {
+            "jobId": "j_0d43a74545c9527607a8c2935f6c1747f21dedde",
+            "fields": {
+              "location": "optq8NDzWV",
+              "batch": "optzEDgb1Z"
+            }
+          },
+          {
+            "jobId": "j_0d7793fc0fd5653ab69d361d0e8d9a1e8cc183cf",
+            "fields": {
+              "location": "optbpPXqyG optTLG55lP opth6PLjw2 optfMWq9Ir optdbajS8n opte2TxTG4 optpAGhevJ optNCV3Rdu optMLjJYh2 opt6nOfTBR optIvk65Cy optgygeHRU optcOzQWM4 optjHTGuFe optcgLs4pT optQqv74LT optBgjWuhn opt0BvoBtJ",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0d8b2b348618c6b77d02458d736f1d48028f2759",
+            "fields": {
+              "location": "optbpPXqyG",
+              "batch": "optYyuDoPx"
+            }
+          },
+          {
+            "jobId": "j_0ded2d03f5b37cabb7a869391d431a2840a5a7ec",
+            "fields": {
+              "company": "optnhNHhWU",
+              "batch": "optEfYS2gf"
+            }
+          }
+        ],
+        "recoverable": [
+          {
+            "jobId": "j_000a485b2719d488daf08372c158faf4c7547dfd",
+            "fields": {
+              "apply_url": [
+                "http://文末邮箱投递",
+                "{'value': '兴牛资本', 'link': 'https://mp.weixin.qq.com/s/Ku4Jsg0OLbOkwH0tCvvXGw'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_000f00c094bd14ac6ddab0a0435bc0ab62d02687",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00119d80d37786efebfc9ce38788f643aad1f78b",
+            "fields": {
+              "apply_url": [
+                "2025年6月广东深圳中学面向2025年应届毕业生招聘教师10人公告(深圳场)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0032e782f26a80cd1df5c87e53391c9fc0acd62c",
+            "fields": {
+              "apply_url": [
+                "https://frsh.zhiye.com/campus/detail?jobAdId=80c48e8f-df62-45de-93e9-3fb78277dbb5",
+                "{'value': '优衣库', 'link': 'https://mp.weixin.qq.com/s/0wtk-NtmZVXYWh6PASXg4Q'}",
+                "{'value': '优衣库', 'link': 'https://mp.weixin.qq.com/s/lCQfFvjb7WiTvB5d5IxCqg'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00514eedaf7a7c6d38d439bd2ab63ade91220b3c",
+            "fields": {
+              "apply_url": [
+                "{'value': '象屿集团', 'link': 'https://mp.weixin.qq.com/s/LcqdB8KkLm2e1CenaDsZvg'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_005cbdb8609c97afecc172a5e71764f00b135b9b",
+            "fields": {
+              "apply_url": [
+                "2025河南中豫国际港务集团有限公司二季度招聘35人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0073a1542f4fce9956c8ac2387efb38ccf47a587",
+            "fields": {
+              "apply_url": [
+                "{'value': '联宝科技AI专项', 'link': 'https://mp.weixin.qq.com/s/N6Lk-Ds6kP_F1B69jIh04g'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_007ddb610e06ccbaa1f8b64f825d1030d471190e",
+            "fields": {
+              "apply_url": [
+                "https://mp.weixin.qq.com/s/Gi9PMpPfRRatPtzdAgOHzQ",
+                "{'value': '公告', 'link': 'https://mp.weixin.qq.com/s/Gi9PMpPfRRatPtzdAgOHzQ'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00848a0154ad05052c8c6ba272344a0c023d415b",
+            "fields": {
+              "apply_url": [
+                "2025吉林大学第二医院聘用制财务系列人员招聘3人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00908b0563ec51e6246c1c836d981685337df0c7",
+            "fields": {
+              "apply_url": [
+                "2025上海大学招聘岗位2人公告(第四批)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00a1d926388babc6e62024f5d4d06641a0bf0352",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00a2087d030b0d437fcf490369becdffaff99273",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00c5a1b62463f3e9db980557b42772c7ab2a078d",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00d67a0cc7af693ab993ecf158e39eb816826a29",
+            "fields": {
+              "apply_url": [
+                "2025福建三明泰宁县图书馆招聘见习大学生2人的公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00ea82e4372bec6e43e392d16e466f76d2118153",
+            "fields": {
+              "apply_url": [
+                "https://prophet.cn/work/case-studies/?utm_source=social&utm_medium=wechat&utm_campaign=&sessionid=",
+                "{'value': 'Prophet铂慧', 'link': 'https://mp.weixin.qq.com/s/a8jZF_2b_seoo0AhqYN3HA'}",
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00f8943ed2de43937d2f10d533fc9ee9452586c2",
+            "fields": {
+              "apply_url": [
+                "2025年湖南新五丰招聘郴州高管公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_00fefdfe4af1ff78c8583b3feba2b95f345f1b3e",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0110820886fc073a2fc43b66a07af433a782d606",
+            "fields": {
+              "apply_url": [
+                "2025上海松江区天马山学校招聘实习教师公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_011b57e1cdb0b80d1d11ec5755ae03c399ebb913",
+            "fields": {
+              "apply_url": [
+                "2025江苏南京江北新区第二批招聘教师49人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0121619666f97f6629c01cfb2a6d34eb0b160fa0",
+            "fields": {
+              "apply_url": [
+                "2025广东中山职业技术学院第二期招聘事业单位人员5人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_012528d876ca2c0d530663cbd7dbe2908b885747",
+            "fields": {
+              "apply_url": [
+                "滨海县 2025 年公开招聘教师公告(第三批)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_013e862c57409e4fd4f1ea1bc1b0ac454b557d2b",
+            "fields": {
+              "apply_url": [
+                "2025湖南省人力资源和社会保障厅所属事业单位高层次人才招聘2人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01407509f9450d83000993984450d9c032a1ce5e",
+            "fields": {
+              "apply_url": [
+                "新干县2025年选调县外公办高中教师公告-14人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01486bc73f3aa79b038d087947deac28b40cd800",
+            "fields": {
+              "apply_url": [
+                "招10人!玉树河湟中学面向社会公开招聘临聘教师的通告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_014bf013ea054b6c92fdf8f471608af0e548062d",
+            "fields": {
+              "apply_url": [
+                "2025广西防城港市生态环境局招聘1人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_014d3ccfc652b7c06777e679955285b39fd4bf2a",
+            "fields": {
+              "apply_url": [
+                "{'value': '卡地亚', 'link': 'https://mp.weixin.qq.com/s/XejXoKMAjGVZzFC84HqsMg'}",
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_014e45bbf9261590f6721c4e6fa25a96401e7aa6",
+            "fields": {
+              "apply_url": [
+                "2025云南省红河州个旧市医共体蔓耗分院编外工作人员招聘公告(1人)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_015690b04d299a2b1388f49902e40eddb6e1b776",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01615572768fda6a598c03cc2ad332303be0c155",
+            "fields": {
+              "deadline_at": [
+                "尽快投递",
+                "招满为止",
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0167f4c9a8e19429dd48040b37abf650b7bf6efe",
+            "fields": {
+              "apply_url": [
+                "{'value': '锦江国际集团', 'link': 'https://mp.weixin.qq.com/s/GkN5SquBJeaJ49HWSkx1cQ'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_016b26345978683b5797d21903949e3e8c1fab4b",
+            "fields": {
+              "apply_url": [
+                "2025浦发银行天津分行厅堂辅助业务岗(北方人力外包项目) 6特别]提醒: 本公告内-容来源(于\"淘宝~店铺;“ 求-职-驿站” 及]公%众号]“ offer学社驿站%”, 请)广$大\"网<友谨<慎~辨别, 避免_上<当`受骗&, 盗[版@表,格后;续必*会断`更, 正~版表格`每?天?18 点=准时更-新"
+              ]
+            }
+          },
+          {
+            "jobId": "j_017714da9da366a9c16f731aee2835f823900770",
+            "fields": {
+              "apply_url": [
+                "2025昌平区机关事业单位第二批招录政务实习人员58人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01778ab2857959b9316278ec42eb3e45503edda4",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_017fb68723313dc7fb8cf309554e56433df53d64",
+            "fields": {
+              "apply_url": [
+                "{'value': '中国石化', 'link': 'https://mp.weixin.qq.com/s/jbWT2FgdMqUlt1SBhruZsA'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0181e6ff76397c7c725a9023eb658bf586bfddb4",
+            "fields": {
+              "apply_url": [
+                "2025广东罗定市委巡察服务保障中心选调人员3人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01869fbbbd1a0a5ac606aab02109ae4004b6d7bc",
+            "fields": {
+              "apply_url": [
+                "2025年合肥市童享时光湖南路幼儿园招聘教师4人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0186c1fef4b8e6ea9d8b1de53ffc72268340957b",
+            "fields": {
+              "apply_url": [
+                "https://mp.weixin.qq.com/s/bya42Q0L2V7KTGH6GjUO0g?from=singlemessage&isappinstalled=0&scene=1&clicktime=1760429186&enterid=1760429186&click_id=10",
+                "{'value': '托普云农', 'link': 'https://mp.weixin.qq.com/s/bya42Q0L2V7KTGH6GjUO0g?from=singlemessage&isappinstalled=0&enterid=1760429186'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_018f41c6be008c0678caef0d4551b9737e5f4233",
+            "fields": {
+              "apply_url": [
+                "{'value': 'UA尤安设计', 'link': 'https://mp.weixin.qq.com/s/NzWetFLCXZlnsqUKGCtQmA'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01a328541b8ff845fffc4e06d1ab09df640e6a50",
+            "fields": {
+              "apply_url": [
+                "{'value': '航天科技集团', 'link': 'https://mp.weixin.qq.com/s/oQykGGBgJP5mNZhuJYE5kQ'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01a6d0bbdb8885efa3581e8cecc51bc7ceb038d2",
+            "fields": {
+              "apply_url": [
+                "{'value': '中国信科集团', 'link': 'https://mp.weixin.qq.com/s/Ar2Pzue6KiUF7ivc0d0NoQ'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01bbc7172d2c033f5c57d03a94de1464964848f3",
+            "fields": {
+              "deadline_at": [
+                "尽快投递",
+                "招满即停"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01c980e4ccdbf833ccf6eb132f337efde34adcd4",
+            "fields": {
+              "apply_url": [
+                "2025 年余姚市急救中心第一次招聘编外工作人员公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01cc9d2c18e85d1d970008aacc25d1b9115a43d8",
+            "fields": {
+              "apply_url": [
+                "2025年吉林银行吉农贷客户经理常态化社会招聘公告-若干人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01cd48f2dc6c926abe54dd09721b60319ce9ccab",
+            "fields": {
+              "apply_url": [
+                "2025四川成都市双流区妇幼保健院上半年编外人员招聘4人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01d7df67e8b7be5cd98239900293914f4f1cd9e6",
+            "fields": {
+              "apply_url": [
+                "2025年南平市富建水利水电勘察设计有限公司公开招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01d996676f73a0c6da544c5751087b7c25b43f32",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01eb8f8d9545da8abb87bec233dedcd56ec3dc38",
+            "fields": {
+              "apply_url": [
+                "紫金县2025年秋季公开招聘教师公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_01f6748c0429b3b654a7316ebde8589824c0f7e0",
+            "fields": {
+              "deadline_at": [
+                "招满即停"
+              ]
+            }
+          },
+          {
+            "jobId": "j_020545f9f693b29e99004ea04a361c417d22dcd4",
+            "fields": {
+              "apply_url": [
+                "2025广东东莞市康复医院招聘第二批编外人员34人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_020a18be773e5396afdca35539b96c5a63e94d0a",
+            "fields": {
+              "apply_url": [
+                "2025湖北伍家台茶业集团有限公司招聘1人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0218beb7e585597cf1c4676a93f80d2ee3ec9b45",
+            "fields": {
+              "apply_url": [
+                "2025云南省西双版纳州勐海县勐往乡人民政府招聘编外岗位公告(1人)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02388710fa11ec327517a260301b326da16664b8",
+            "fields": {
+              "deadline_at": [
+                "3.31",
+                "尽快投递",
+                "招满即停",
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_023c4e67a2952c79bc85da6925e56773576b29e9",
+            "fields": {
+              "apply_url": [
+                "2025重庆银行社会招`聘_关注微信公主号:offer学社雷_达[,获取正版秋招表格,每天18点准时更新~"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02481c859cb2e749ed13aa18412e39e0b7c97fa5",
+            "fields": {
+              "apply_url": [
+                "2025安徽安庆望江县皖水公司下属企业招聘笔试通知"
+              ]
+            }
+          },
+          {
+            "jobId": "j_025060adaecc46770918d8f5dda81e07aab61d9d",
+            "fields": {
+              "apply_url": [
+                "2025广东河源市连平县事业单位招聘110人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0265ff7523899bdcc3ea3da6b1f17fd7b976ae64",
+            "fields": {
+              "deadline_at": [
+                "尽快投递"
+              ]
+            }
+          },
+          {
+            "jobId": "j_026d9ef57ef54f4dfc1f2025461c0f038768c9cc",
+            "fields": {
+              "apply_url": [
+                "2025-07-07 广州医科大学附属第五医院 2025 年人才招聘计划(七)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0272f47efef8413d54d97573b629e87aef0767e0",
+            "fields": {
+              "apply_url": [
+                "2025年西安市第一实验学校教师招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_027c43189c1afef4fe744d0da914dbe73c9f6736",
+            "fields": {
+              "apply_url": [
+                "{'value': 'https://mp.weixin.qq.com/s/WsTGzlEBFeFWOqbxQGGGgg', 'link': 'https://mp.weixin.qq.com/s/WsTGzlEBFeFWOqbxQGGGgg'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02811a0b7f2374aceb7f3362e3f03fb448385102",
+            "fields": {
+              "deadline_at": [
+                "招满即止"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0288b8b7a9b32bea66d885e815b2d4fba3fbe025",
+            "fields": {
+              "apply_url": [
+                "贵州企业招聘:2025国元农业保险股份有限公司贵州分公司社会招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_029dd84c18d6b57e42b7950177f234d6e5f4cac4",
+            "fields": {
+              "apply_url": [
+                "浙江南湖数据发展集团有限公司面向社会公开招聘工作人员的公告-1"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02a5342ff501bcd0087be562d47be5924062b449",
+            "fields": {
+              "apply_url": [
+                "三台县2025年四川省属公费师范毕业生直接考核招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02afe66bd32aad041bcb50183f754e0729e6c76c",
+            "fields": {
+              "apply_url": [
+                "https://jxjk.zhaopin.com/jobs/index.html",
+                "{'value': '江西金控', 'link': 'https://mp.weixin.qq.com/s/zCbFUSv9W-EuG6sMksH4PA'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02b7578066a7b03a5ceaff8373f2c0f95d6cd27d",
+            "fields": {
+              "deadline_at": [
+                "招满即停"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02b7c7fe885e28d83dfde66975ca63ea0a4c293f",
+            "fields": {
+              "apply_url": [
+                "浙江国企招聘-2025宁波市鄞城资产管理有限公司招聘1名非核定工作人员公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02b91e73c3db2f2b0842d94c7c882b8043ff8235",
+            "fields": {
+              "apply_url": [
+                "2025学年上海市闵行区浦江第二中学教师招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02ba0976780bfa5b2517487cebe0b68cbe807a75",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02bc2ca4f732009719c56f3d372640fc9a8838c8",
+            "fields": {
+              "apply_url": [
+                "宁波市江北区自然资源和规划局招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02cbf4ff4d225c2e5d7e93fbadf68d1e311e0c9d",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02d4fbe55cc90928823c621ebf34ab34b36f3b32",
+            "fields": {
+              "deadline_at": [
+                "招满即停"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02e2562f9ee6776bf094f4a46893d0aeb7d5281f",
+            "fields": {
+              "apply_url": [
+                "2025广西桂林市交通技工学校教师招聘7人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02e6fe6c4ceefd118cea050029474a89765b8147",
+            "fields": {
+              "apply_url": [
+                "遂宁市河东新区公办中小学招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02ed997da918bc442c01ee48f1def55090804af2",
+            "fields": {
+              "apply_url": [
+                "2025上海音乐学院招聘10人公告",
+                "上海音乐学院2025年公开招聘10名工作人员公告-10人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_02fe719b9891d0decc64f0784f31ec578f57dd5c",
+            "fields": {
+              "apply_url": [
+                "2025湖南长沙环境保护职业技术学院招聘8人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0305eecd6ce12f5b46801b7d9da4060e740f2930",
+            "fields": {
+              "deadline_at": [
+                "招满即停"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03065f0a1e0f4d8789336cb5eb23a2c01fd0ead8",
+            "fields": {
+              "apply_url": [
+                "2025年6月浙江杭州市西湖区教育局所属事业单位招聘教师39人公告(2024学年第二批次)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03189d6ce39f33da1810162e0f9c9e07f479bde2",
+            "fields": {
+              "apply_url": [
+                "2025云南省文山州马关县马白镇人民政府招聘编外人员公告(1人)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03300ca79414c9f77149e5d5af108038819d1db6",
+            "fields": {
+              "apply_url": [
+                "四川省能源地质调查研究所2025年公开考核招聘工作人员的公告(2人)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03397f5ec4945bd5db473eea858f4767a36aaf6f",
+            "fields": {
+              "apply_url": [
+                "{'value': '中国民生银行', 'link': 'https://mp.weixin.qq.com/s/L4nrI7iT6Gn_fKT3YP4gjw'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_033abccd463642b4c65529c0cc077fa22bb8209a",
+            "fields": {
+              "apply_url": [
+                "{'value': '噢易云', 'link': 'https://mp.weixin.qq.com/s/DVju3tGDWI9YTOn6GVXQwQ'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_033ba07ba6ab9f1a36b58eca3ea2a11d0a569d30",
+            "fields": {
+              "apply_url": [
+                "2025山东日照新岚山人力资源有限公司诚`聘项目工作人员2人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_033f236af6dc7c7d0cc97f74f085ab67d8049d46",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03527c403ac4ff8c7e8531a2e723d946f3d0cb35",
+            "fields": {
+              "apply_url": [
+                "2025福建三明市财政局直属事业单位选聘2人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_035657ebff22f72dea096ba70e6f1a0fd7e31a2b",
+            "fields": {
+              "apply_url": [
+                "2025年湖南湘西自治州招聘教师121人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_035ed7f5f10c86d24f66d4793a826fb38d22e24e",
+            "fields": {
+              "apply_url": [
+                "2025山东滨州市鲁中职业学院招聘教师24人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_0364b952ce78ebd30ee0c520c3d1b89620ff4903",
+            "fields": {
+              "apply_url": [
+                "2025年威海产业投资集团有限公司人才征募简章(5人)"
+              ]
+            }
+          },
+          {
+            "jobId": "j_037bfceb019d1663f54e7d16ad7fcf937deda8c2",
+            "fields": {
+              "apply_url": [
+                "{'value': '湖南省农村信用社(农村商业银行)', 'link': 'https://mp.weixin.qq.com/s/ykH_OTKur3ZUvwkR_Dd2yg'}",
+                "点击查看"
+              ]
+            }
+          },
+          {
+            "jobId": "j_038ac7b58f4c4d091d1f6b0883a2a8775293334e",
+            "fields": {
+              "apply_url": [
+                "2025年黄山市人民医院招聘2人公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_038e69282562fd954b0590897da9d61e4a414b8b",
+            "fields": {
+              "apply_url": [
+                "关于巴州区城区公办中小学校 2025 年面向区内农村公办学校公开选调教师的公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03ad39308c0df6f5019ebb0f70f169a11b4f7290",
+            "fields": {
+              "apply_url": [
+                "2025年度库伦旗教体系统公开招聘工作人员公告-32人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03c5f0873c1d139383885d891dc645f95bbf2eeb",
+            "fields": {
+              "apply_url": [
+                "{'value': '贝恩公司大中华区', 'link': 'https://mp.weixin.qq.com/s/BaRVQ1cvSSRbd8MIshi21A'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03c71e97ee9be1ed4c80dcda7c44973265cfb1ce",
+            "fields": {
+              "apply_url": [
+                "2025四川绵阳市中山长虹电器有限公司人才 征 募仓储管理岗位1人-"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03c81ec965d84856cb5a33c004c783afaeb14fd2",
+            "fields": {
+              "apply_url": [
+                "晋江市市政工程建设有限公司权属公司公开招聘项目制工作人员公告-2人"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03d85f0248b6523b75699a2ecbcf8cd5df5ff0f1",
+            "fields": {
+              "apply_url": [
+                "{'value': '公告', 'link': 'https://mp.weixin.qq.com/s/6A-d3l3cqv9EVL538m9Gdg'}"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03e71a9eecc9bde57d0cce390283245d498d568f",
+            "fields": {
+              "apply_url": [
+                "石棉县教育局关于2025年考核招聘四川省公费师范毕业生的公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03ee4ba130c56848a1a6ec377f80ec05be2ae81d",
+            "fields": {
+              "deadline_at": [
+                "尽快投递"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03f5e9f5d9306fd6663ce45ae3487af121f8a44c",
+            "fields": {
+              "apply_url": [
+                "2025浙江宁波仁爱教育集团编外合同制教师招聘公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03f9237eae84d94f724822eb4e8dda444cba0ba0",
+            "fields": {
+              "apply_url": [
+                "2025中国农业银行陕西省分行实习生招募公告"
+              ]
+            }
+          },
+          {
+            "jobId": "j_03fc34dd8175d02a27fbd73743cebb9ef5ed5696",
+            "fields": {
+              "apply_url": [
+                "点击查看"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "companies": {
+    "totals": {
+      "entities": 29575,
+      "publicCompanies": 29391,
+      "companySummaries": 29391
+    },
+    "duplicates": {
+      "exactDisplayName": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "normalizedDisplayName": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "sameNameCareersEntryJobSet": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "fullyIdenticalPublicCompany": {
+        "groups": 0,
+        "rows": 0,
+        "extraRows": 0
+      },
+      "duplicateSummaryText": {
+        "groups": 353,
+        "rows": 1841,
+        "extraRows": 1488
+      },
+      "sameNameDifferentEvidenceGroups": 0,
+      "samples": {
+        "fullyIdentical": [],
+        "sameNameEntryJobs": [],
+        "sameNameDifferent": []
+      }
+    },
+    "details": {
+      "duplicateJobIds": 0,
+      "companiesWithDuplicateJobIds": 0,
+      "sameEntityDifferentNameCandidates": 29,
+      "emptyCompanies": 0,
+      "internalNameRows": 216,
+      "summaryRowsWithRepeatedText": 1841
+    },
+    "companyNameSemantics": {
+      "placeholderRows": 0,
+      "placeholderWithSourceName": 0,
+      "trulyWithoutTrustedName": 0,
+      "distinctPlaceholderEntities": 0,
+      "sourceNamedSamples": [],
+      "searchFieldsBefore": [
+        "employer_entities.canonical_name",
+        "employer_entities.industry"
+      ],
+      "displayFieldsBefore": [
+        "employer_entities.canonical_name"
+      ],
+      "aliasOrSourceNamesIndexedBefore": false,
+      "placeholderIsStructuredStatusBefore": false
+    },
+    "jingdong": [
+      {
+        "companyId": "co_0fa87b699dbcc93401",
+        "rawName": "京东-HR岗位专场",
+        "displayName": "京东-HR岗位专场",
+        "officialDomain": "campus.jd.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://campus.jd.com/api/wx/position/index?type=present",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_2e59f5805a47f674dc",
+        "rawName": "京东【TET】",
+        "displayName": "京东【TET】",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_410890ae13bcf8b69b",
+        "rawName": "京东国际物流",
+        "displayName": "京东国际物流",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "https://mp.weixin.qq.com/s/kTUNvMkOamn6x4lNrsOmHQ",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "name contains evidence of a distinct business/subsidiary subject"
+      },
+      {
+        "companyId": "co_4d74f6079b465e3790",
+        "rawName": "京东2026年TGT",
+        "displayName": "京东2026年TGT",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "",
+        "jobCount": 8,
+        "jobSetHash": "5d03e974a71df5d8d52c7851fe6fc627",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_58019565e435942e31",
+        "rawName": "京东JD YOUNG实习生",
+        "displayName": "京东JD YOUNG实习生",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_5b4c1fb7a952442930",
+        "rawName": "京东-TGT顶尖青年技术天才计划",
+        "displayName": "京东-TGT顶尖青年技术天才计划",
+        "officialDomain": "campus.jd.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://campus.jd.com/,https://campus.jd.com/home,https://mp.weixin.qq.com/s/-ougNQS5dyN6M-yhZ2YhDg",
+        "jobCount": 16,
+        "jobSetHash": "2f2a3c026a01a69db394f5f2518c29e6",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_644aa501fe5c0e88d0",
+        "rawName": "京东-TET管理培训生",
+        "displayName": "京东-TET管理培训生",
+        "officialDomain": "campus.jd.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://campus.jd.com/,https://campus.jd.com/api/wx/position/index?type=present,https://mp.weixin.qq.com/s/BAk0Wn1Uy2I9CSIfevy68g,https://mp.weixin.qq.com/s/k_Pa5Cx3DGtb9ObHXwlGzw",
+        "jobCount": 4,
+        "jobSetHash": "ecb4a0caf7205ba849a3c7cfd6793469",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_69c48083088c758eef",
+        "rawName": "京东欧洲线上零售业务Joybuy",
+        "displayName": "京东欧洲线上零售业务Joybuy",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "name contains evidence of a distinct business/subsidiary subject"
+      },
+      {
+        "companyId": "co_6b6333b885fb16870a",
+        "rawName": "京东五星电器",
+        "displayName": "京东五星电器",
+        "officialDomain": "mp.weixin.qq.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://mp.weixin.qq.com/s/IRnX6WC1yaeKacDZJyde1w",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "name contains evidence of a distinct business/subsidiary subject"
+      },
+      {
+        "companyId": "co_7f944f1cb30d593804",
+        "rawName": "京东【新锐之星】",
+        "displayName": "京东【新锐之星】",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_9d8009d885530f1cc1",
+        "rawName": "京东-TET管理培训生-提前批",
+        "displayName": "京东-TET管理培训生-提前批",
+        "officialDomain": "campus.jd.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://campus.jd.com/",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_a4881354a1ba8ec151",
+        "rawName": "京东零售",
+        "displayName": "京东零售",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "https://mp.weixin.qq.com/s/EwrS1Qz5UP1fIEL-Q_CQAA",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "name contains evidence of a distinct business/subsidiary subject"
+      },
+      {
+        "companyId": "co_b0922629ca466d9381",
+        "rawName": "京东",
+        "displayName": "京东",
+        "officialDomain": "文中查看投递方式",
+        "careersEntry": "",
+        "sourceEvidence": "https://campus.jd.com/,https://campus.jd.com/api/wx/position/index?type=present,https://mp.weixin.qq.com/s/-EDSsmkEuhS5NbDqtC7OFg,https://mp.weixin.qq.com/s/-ougNQS5dyN6M-yhZ2YhDg,https://mp.weixin.qq.com/s/14Q81oSWS8j0QgmJ8D6iPQ,https://mp.weixin.qq.com/s/2ALmuZqNGDZCBTJLgelTRQ,https://mp.weixin.qq.com/s/6-JyCDrz6YDYx4Q1Cs-_UQ,https://mp.weixin.qq.com/s/6Z3U2v5ArsDwf0iSaoc60A,https://mp.weixin.qq.com/s/BAk0Wn1Uy2I9CSIfevy68g,https://mp.weixin.qq.com/s/DABR84j6WfuGo-iUkUTqHw,https://mp.weixin.qq.com/s/F7Y2UKP-jxOk2xKlEnZsFQ,https://mp.weixin.qq.com/s/MufMA-h3C1TjTkBftpdttQ,https://mp.weixin.qq.com/s/NgTAgWL4CV9oBShMJijduw,https://mp.weixin.qq.com/s/R7FNlYjWWpPbjhNpxtwgZg,https://mp.weixin.qq.com/s/R7VFEl7TuEJPEkwUcAIO8g,https://mp.weixin.qq.com/s/V_eOAi6R-J3KCoGgaC6cAg,https://mp.weixin.qq.com/s/_HY5kyQxXlK000pxf3jaZg,https://mp.weixin.qq.com/s/at9c2aa4eb5mAH3uEymXBA,https://mp.weixin.qq.com/s/bWq-qyTwEITJJ5xQqmAceA,https://mp.weixin.qq.com/s/fJ7CwPCvLBKdnS3BBu2i4Q,https://mp.weixin.qq.com/s/l3JXTnOCd5rUhCpUmX7RJw,https://mp.weixin.qq.com/s/l94x8p9Z3jyAthBhtk1p5A,https://mp.weixin.qq.com/s/l94x8p9Z3jyAthBhtk1p5A?scene=1&click_id=3,https://mp.weixin.qq.com/s/oZHfMz095y0BoJVafRKDsw,https://mp.weixin.qq.com/s/xZv5TQ8gsN0KJi3fCVXm0w,https://mp.weixin.qq.com/s/xrTJaUyHSFISTkDi2QPSHQ,https://mp.weixin.qq.com/s/zJzenE59fYOPnjXpWzzOOA,https://wjx.top/vm/rMUAmMN.aspx,https://文中查看投递方式/",
+        "jobCount": 27,
+        "jobSetHash": "a87ef99f17850a602b5dbec9c27c9764",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "group-level name backed by its own source/job set"
+      },
+      {
+        "companyId": "co_c48e1a44c437ac6122",
+        "rawName": "京东-TGT",
+        "displayName": "京东-TGT",
+        "officialDomain": "",
+        "careersEntry": "",
+        "sourceEvidence": "https://mp.weixin.qq.com/s/8RnEKDtoc6Z1kagp58ieCw,https://mp.weixin.qq.com/s/msASJbNYXmAye0Jh6D3dfA",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_d79eeff8d7b9e54610",
+        "rawName": "京东-外卖方向岗位扩招",
+        "displayName": "京东-外卖方向岗位扩招",
+        "officialDomain": "passport.jd.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://passport.jd.com/new/login.aspx?ReturnUrl=https%3A%2F%2Fcampus.jd.com%2F%23%2Fnews%3Fkey%3D2",
+        "jobCount": 0,
+        "jobSetHash": "",
+        "confirmedDuplicate": false,
+        "decision": "review",
+        "reason": "recruitment project/campaign label; job set differs, so no forced entity merge"
+      },
+      {
+        "companyId": "co_f615139f4732d10ed6",
+        "rawName": "京东JD",
+        "displayName": "京东JD",
+        "officialDomain": "mp.weixin.qq.com",
+        "careersEntry": "",
+        "sourceEvidence": "https://mp.weixin.qq.com/s/at9c2aa4eb5mAH3uEymXBA",
+        "jobCount": 2,
+        "jobSetHash": "42c553abf9d8db1a84052614dd18bd63",
+        "confirmedDuplicate": false,
+        "decision": "keep",
+        "reason": "group-level name backed by its own source/job set"
+      }
+    ]
+  },
+  "pagination": {
+    "jobIdsUniqueAcrossFullProjection": true,
+    "companyIdsUniqueAcrossFullProjection": true,
+    "jobStableTieBreaker": "job_id",
+    "companyStableTieBreaker": "company,company_key"
+  }
+}

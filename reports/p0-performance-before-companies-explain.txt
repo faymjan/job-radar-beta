@@ -1,0 +1,309 @@
+Limit  (cost=312266.29..312266.39 rows=40 width=877) (actual time=716.814..716.826 rows=40.00 loops=1)
+  Output: e.employer_id, e.canonical_name, (COALESCE(NULLIF(e.industry, ''::text), ''::text)), (COALESCE(NULLIF(e.ownership_type, ''::text), ''::text)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(jobs.visible_job_count, '0'::bigint)), (COALESCE(jobs.historical_job_count, '0'::bigint)), (COALESCE(jobs.urgent_count, '0'::bigint)), jobs.locations, jobs.last_updated, w.updated_at, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, (CASE WHEN (COALESCE(jobs.active_job_count, '0'::bigint) > 0) THEN 1 ELSE 0 END), (COALESCE(bp.priority, 0)), bp.rationale, bp.source, (COALESCE(e.profile_completeness_score, '0'::numeric)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(e.source_reliability_score, '0'::numeric)), (COALESCE((s.last_verified_at)::text, e.company_location_verified_at, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, ''::text)), s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, (count(*) OVER w1), (CASE WHEN (w.user_id IS NOT NULL) THEN 1 ELSE 0 END)
+  Buffers: shared hit=137937 read=157194, temp read=19815 written=17978
+  CTE base_opportunities
+    ->  Append  (cost=1.90..166481.46 rows=46096 width=1296) (actual time=0.038..218.547 rows=57096.00 loops=1)
+          Buffers: shared hit=52689 read=75154, temp read=6886 written=6886
+          ->  Subquery Scan on "*SELECT* 1"  (cost=1.90..94767.11 rows=1837 width=1096) (actual time=0.038..59.042 rows=12494.00 loops=1)
+                Output: "*SELECT* 1".job_id, "*SELECT* 1".root_job_id, "*SELECT* 1".job_key, "*SELECT* 1".company, "*SELECT* 1"."position", "*SELECT* 1".location, "*SELECT* 1".industry, "*SELECT* 1".batch, "*SELECT* 1".jiebie_years, "*SELECT* 1".requirements, "*SELECT* 1".apply_url, "*SELECT* 1".apply_instruction, "*SELECT* 1".notice_url, "*SELECT* 1".deadline_status, "*SELECT* 1".days_left, "*SELECT* 1".deadline_at, "*SELECT* 1".deadline_raw, "*SELECT* 1".deadline_evidence, "*SELECT* 1".job_version, "*SELECT* 1".first_seen_at, "*SELECT* 1".last_change_at, "*SELECT* 1".sources, "*SELECT* 1".user_display_status, "*SELECT* 1".data_quality, "*SELECT* 1".recruit_status, "*SELECT* 1".job_collection, "*SELECT* 1".record_kind, "*SELECT* 1".company_nature, "*SELECT* 1".industry_basis, "*SELECT* 1".company_nature_basis, "*SELECT* 1".enterprise_nature, "*SELECT* 1".enterprise_nature_evidence_type, "*SELECT* 1".enterprise_nature_evidence_url, "*SELECT* 1".enterprise_nature_evidence_detail, "*SELECT* 1".enterprise_nature_evidence_captured_at, "*SELECT* 1".enterprise_nature_evidence_confidence, "*SELECT* 1".enterprise_nature_rule_version, NULL::text, "*SELECT* 1".recommendation_target, "*SELECT* 1".opening_quality, "*SELECT* 1".opening_confidence, "*SELECT* 1".position_scope, "*SELECT* 1".information_status, "*SELECT* 1".information_reason
+                Buffers: shared hit=44330 read=32788
+                ->  Nested Loop Anti Join  (cost=1.90..94744.15 rows=1837 width=1124) (actual time=0.036..57.304 rows=12494.00 loops=1)
+                      Output: jobs_1.job_id, jobs_1.job_id, jobs_1.job_key, CASE WHEN (TRIM(BOTH FROM COALESCE(jobs_1.company, ''::text)) = ''::text) THEN '企业未公开'::text ELSE jobs_1.company END, jobs_1."position", jobs_1.location, jobs_1.industry, jobs_1.batch, jobs_1.jiebie_years, jobs_1.requirements, jobs_1.apply_url, jobs_1.apply_instruction, jobs_1.notice_url, jobs_1.deadline_status, jobs_1.days_left, jobs_1.deadline_at, jobs_1.deadline_raw, jobs_1.deadline_evidence, jobs_1.job_version, jobs_1.first_seen_at, jobs_1.last_change_at, jobs_1.sources, jobs_1.user_display_status, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN '真实招聘信息已保留，岗位范围待继续细分'::text ELSE jobs_1.data_quality END, jobs_1.recruit_status, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 1 ELSE 0 END, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 'collection'::text ELSE 'atomic'::text END, jobs_1.company_nature, jobs_1.industry_basis, jobs_1.company_nature_basis, jobs_1.enterprise_nature, jobs_1.enterprise_nature_evidence_type, jobs_1.enterprise_nature_evidence_url, jobs_1.enterprise_nature_evidence_detail, jobs_1.enterprise_nature_evidence_captured_at, jobs_1.enterprise_nature_evidence_confidence, jobs_1.enterprise_nature_rule_version, NULL::text, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 'scope'::text ELSE 'atomic'::text END, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 'pending_split'::text ELSE 'verified_record'::text END, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 0.0 ELSE 1.0 END, jobs_1."position", CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN 'position_scope_published'::text ELSE 'partially_public'::text END, CASE WHEN (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1) THEN '上游已公开多个岗位方向，正在按原文证据继续拆分'::text ELSE '企业未公开的字段正在持续核验'::text END
+                      Join Filter: (migration_baseline.job_id = jobs_1.job_id)
+                      Buffers: shared hit=44330 read=32788
+                      ->  Nested Loop Anti Join  (cost=0.42..90944.06 rows=1837 width=736) (actual time=0.029..53.524 rows=12494.00 loops=1)
+                            Output: jobs_1.job_id, jobs_1.job_key, jobs_1.company, jobs_1."position", jobs_1.location, jobs_1.industry, jobs_1.batch, jobs_1.jiebie_years, jobs_1.requirements, jobs_1.apply_url, jobs_1.apply_instruction, jobs_1.notice_url, jobs_1.deadline_status, jobs_1.days_left, jobs_1.deadline_at, jobs_1.deadline_raw, jobs_1.deadline_evidence, jobs_1.job_version, jobs_1.first_seen_at, jobs_1.last_change_at, jobs_1.sources, jobs_1.user_display_status, jobs_1.position_is_multi_scope, jobs_1.data_quality, jobs_1.recruit_status, jobs_1.company_nature, jobs_1.industry_basis, jobs_1.company_nature_basis, jobs_1.enterprise_nature, jobs_1.enterprise_nature_evidence_type, jobs_1.enterprise_nature_evidence_url, jobs_1.enterprise_nature_evidence_detail, jobs_1.enterprise_nature_evidence_captured_at, jobs_1.enterprise_nature_evidence_confidence, jobs_1.enterprise_nature_rule_version
+                            Buffers: shared hit=44330 read=32788
+                            ->  Seq Scan on public.jobs jobs_1  (cost=0.00..69393.94 rows=2395 width=736) (actual time=0.019..24.841 rows=12521.00 loops=1)
+                                  Output: jobs_1.job_id, jobs_1.job_key, jobs_1.company, jobs_1."position", jobs_1.location, jobs_1.industry, jobs_1.batch, jobs_1.jiebie_years, jobs_1.requirements, jobs_1.apply_url, jobs_1.apply_instruction, jobs_1.notice_url, jobs_1.deadline_status, jobs_1.days_left, jobs_1.deadline_at, jobs_1.deadline_raw, jobs_1.deadline_evidence, jobs_1.job_version, jobs_1.first_seen_at, jobs_1.last_change_at, jobs_1.sources, jobs_1.user_display_status, jobs_1.position_is_multi_scope, jobs_1.data_quality, jobs_1.recruit_status, jobs_1.company_nature, jobs_1.industry_basis, jobs_1.company_nature_basis, jobs_1.enterprise_nature, jobs_1.enterprise_nature_evidence_type, jobs_1.enterprise_nature_evidence_url, jobs_1.enterprise_nature_evidence_detail, jobs_1.enterprise_nature_evidence_captured_at, jobs_1.enterprise_nature_evidence_confidence, jobs_1.enterprise_nature_rule_version
+                                  Filter: ((COALESCE((jobs_1.position_is_single)::integer, is_single_position(jobs_1."position")) = 1) OR (jobs_1.data_quality = 'verified_public_platform_single_job'::text) OR (COALESCE((jobs_1.position_is_multi_scope)::integer, is_explicit_multi_position_scope(jobs_1."position")) = 1))
+                                  Rows Removed by Filter: 64432
+                                  Buffers: shared hit=946 read=28240
+                            ->  Index Scan using idx_openings_parent on public.job_openings child  (cost=0.42..16.98 rows=2 width=43) (actual time=0.002..0.002 rows=0.00 loops=12521)
+                                  Output: child.opening_id, child.parent_job_id, child.company, child."position", child.normalized_position, child.location, child.industry, child.batch, child.jiebie_years, child.requirements, child.apply_url, child.deadline_status, child.deadline_at, child.extraction_method, child.extraction_version, child.confidence, child.evidence, child.duplicate_key, child.review_status, child.reviewed_by, child.reviewed_at, child.created_at, child.updated_at
+                                  Index Cond: (child.parent_job_id = jobs_1.job_id)
+                                  Filter: ((child.review_status = ANY ('{structured,verified}'::text[])) AND (TRIM(BOTH FROM COALESCE(child."position", ''::text)) <> ''::text))
+                                  Rows Removed by Filter: 1
+                                  Index Searches: 12521
+                                  Buffers: shared hit=43384 read=4548
+                      ->  Materialize  (cost=1.49..15.87 rows=1 width=32) (actual time=0.000..0.000 rows=0.00 loops=12494)
+                            Output: migration_baseline.job_id
+                            Storage: Memory  Maximum Storage: 17kB
+                            ->  Hash Join  (cost=1.49..15.87 rows=1 width=32) (actual time=0.002..0.003 rows=0.00 loops=1)
+                                  Output: migration_baseline.job_id
+                                  Inner Unique: true
+                                  Hash Cond: (migration_baseline.company_id = migration.company_id)
+                                  ->  Seq Scan on public.company_migration_job_baselines migration_baseline  (cost=0.00..14.38 rows=2 width=64) (actual time=0.002..0.002 rows=0.00 loops=1)
+                                        Output: migration_baseline.company_id, migration_baseline.job_id, migration_baseline.was_legacy_present, migration_baseline.deadline_status, migration_baseline.days_left, migration_baseline.recruit_status, migration_baseline.captured_at, migration_baseline.introduced_by_snapshot_id
+                                        Filter: (migration_baseline.was_legacy_present = 0)
+                                  ->  Hash  (cost=1.27..1.27 rows=17 width=32) (never executed)
+                                        Output: migration.company_id
+                                        ->  Seq Scan on public.company_source_migrations migration  (cost=0.00..1.27 rows=17 width=32) (never executed)
+                                              Output: migration.company_id
+                                              Filter: (migration.migration_state <> ALL ('{OFFICIAL_PRIMARY,FALLBACK_ACTIVE,ROLLBACK_REQUIRED}'::text[]))
+          ->  Hash Join  (cost=37531.44..71483.87 rows=44259 width=1164) (actual time=75.956..157.520 rows=44602.00 loops=1)
+                Output: o.opening_id, p.job_id, p.job_key, COALESCE(NULLIF(o.company, ''::text), NULLIF(p.company, ''::text), '企业未公开'::text), o."position", COALESCE(NULLIF(o.location, ''::text), p.location), COALESCE(NULLIF(o.industry, ''::text), p.industry), COALESCE(NULLIF(o.batch, ''::text), p.batch), COALESCE(NULLIF(o.jiebie_years, ''::text), p.jiebie_years), COALESCE(NULLIF(o.requirements, ''::text), p.requirements), COALESCE(NULLIF(o.apply_url, ''::text), p.apply_url), p.apply_instruction, p.notice_url, COALESCE(NULLIF(o.deadline_status, ''::text), p.deadline_status), p.days_left, COALESCE(NULLIF(o.deadline_at, ''::text), p.deadline_at), p.deadline_raw, p.deadline_evidence, p.job_version, p.first_seen_at, p.last_change_at, p.sources, NULL::text, '已从招聘信息拆分为独立岗位'::text, p.recruit_status, 0, 'atomic'::text, p.company_nature, p.industry_basis, p.company_nature_basis, p.enterprise_nature, p.enterprise_nature_evidence_type, p.enterprise_nature_evidence_url, p.enterprise_nature_evidence_detail, p.enterprise_nature_evidence_captured_at, p.enterprise_nature_evidence_confidence, p.enterprise_nature_rule_version, o.parent_job_id, 'opening'::text, CASE WHEN (o.review_status = 'verified'::text) THEN 'verified'::text ELSE 'structured'::text END, o.confidence, p."position", 'partially_public'::text, '已按原招聘信息拆分为单岗位；未公开字段持续核验'::text
+                Inner Unique: true
+                Hash Cond: (o.parent_job_id = p.job_id)
+                Buffers: shared hit=8359 read=42366, temp read=6886 written=6886
+                ->  Seq Scan on public.job_openings o  (cost=0.00..22979.11 rows=44259 width=251) (actual time=0.019..30.871 rows=44602.00 loops=1)
+                      Output: o.opening_id, o.company, o."position", o.location, o.industry, o.batch, o.jiebie_years, o.requirements, o.apply_url, o.deadline_status, o.deadline_at, o.parent_job_id, o.review_status, o.confidence
+                      Filter: ((o.review_status = ANY ('{structured,verified}'::text[])) AND (TRIM(BOTH FROM COALESCE(o."position", ''::text)) <> ''::text))
+                      Rows Removed by Filter: 37690
+                      Buffers: shared hit=7310 read=14229
+                ->  Hash  (cost=29955.53..29955.53 rows=76953 width=680) (actual time=75.710..75.710 rows=76953.00 loops=1)
+                      Output: p.job_id, p.job_key, p.company, p.location, p.industry, p.batch, p.jiebie_years, p.requirements, p.apply_url, p.apply_instruction, p.notice_url, p.deadline_status, p.days_left, p.deadline_at, p.deadline_raw, p.deadline_evidence, p.job_version, p.first_seen_at, p.last_change_at, p.sources, p.recruit_status, p.company_nature, p.industry_basis, p.company_nature_basis, p.enterprise_nature, p.enterprise_nature_evidence_type, p.enterprise_nature_evidence_url, p.enterprise_nature_evidence_detail, p.enterprise_nature_evidence_captured_at, p.enterprise_nature_evidence_confidence, p.enterprise_nature_rule_version, p."position"
+                      Buckets: 16384  Batches: 8  Memory Usage: 6793kB
+                      Buffers: shared hit=1049 read=28137, temp written=5607
+                      ->  Seq Scan on public.jobs p  (cost=0.00..29955.53 rows=76953 width=680) (actual time=0.011..27.561 rows=76953.00 loops=1)
+                            Output: p.job_id, p.job_key, p.company, p.location, p.industry, p.batch, p.jiebie_years, p.requirements, p.apply_url, p.apply_instruction, p.notice_url, p.deadline_status, p.days_left, p.deadline_at, p.deadline_raw, p.deadline_evidence, p.job_version, p.first_seen_at, p.last_change_at, p.sources, p.recruit_status, p.company_nature, p.industry_basis, p.company_nature_basis, p.enterprise_nature, p.enterprise_nature_evidence_type, p.enterprise_nature_evidence_url, p.enterprise_nature_evidence_detail, p.enterprise_nature_evidence_captured_at, p.enterprise_nature_evidence_confidence, p.enterprise_nature_rule_version, p."position"
+                            Buffers: shared hit=1049 read=28137
+  CTE confirmed_job_members_grouped
+    ->  HashAggregate  (cost=86822.54..86842.00 rows=1946 width=79) (actual time=128.879..130.678 rows=29918.00 loops=1)
+          Output: confirmed_canonicals.canonical_job_id, confirmed_canonicals.production_job_id, min((0))
+          Group Key: confirmed_canonicals.canonical_job_id, confirmed_canonicals.production_job_id
+          Batches: 1  Memory Usage: 4377kB
+          Buffers: shared hit=84551 read=70348
+          ->  Append  (cost=19430.34..86676.59 rows=19460 width=79) (actual time=34.065..124.116 rows=31792.00 loops=1)
+                Buffers: shared hit=84551 read=70348
+                ->  Subquery Scan on confirmed_canonicals  (cost=19430.34..19817.72 rows=19369 width=79) (actual time=34.064..35.196 rows=12162.00 loops=1)
+                      Output: confirmed_canonicals.canonical_job_id, confirmed_canonicals.production_job_id, 0
+                      Buffers: shared hit=4297 read=12420
+                      ->  HashAggregate  (cost=19430.34..19624.03 rows=19369 width=75) (actual time=34.064..34.764 rows=12162.00 loops=1)
+                            Output: fc.canonical_job_id, fc.production_job_id
+                            Group Key: fc.canonical_job_id, fc.production_job_id
+                            Batches: 1  Memory Usage: 1817kB
+                            Buffers: shared hit=4297 read=12420
+                            ->  Hash Join  (cost=8063.73..19333.49 rows=19369 width=75) (actual time=16.729..31.214 rows=19683.00 loops=1)
+                                  Output: fc.canonical_job_id, fc.production_job_id
+                                  Inner Unique: true
+                                  Hash Cond: (fsr.canonical_job_id = fc.canonical_job_id)
+                                  Buffers: shared hit=4297 read=12420
+                                  ->  Seq Scan on public.fusion_source_job_record fsr  (cost=0.00..11218.66 rows=19466 width=32) (actual time=0.012..10.251 rows=19683.00 loops=1)
+                                        Output: fsr.source_record_id, fsr.raw_record_id, fsr.source_id, fsr.canonical_job_id, fsr.raw_title, fsr.raw_description, fsr.raw_url, fsr.content_hash, fsr.source_last_seen_at, fsr.match_type, fsr.match_confidence, fsr.match_evidence, fsr.created_at, fsr.updated_at
+                                        Filter: (fsr.match_type = ANY ('{EXACT_MATCH,HIGH_CONFIDENCE}'::text[]))
+                                        Rows Removed by Filter: 59330
+                                        Buffers: shared hit=1225 read=9006
+                                  ->  Hash  (cost=7348.55..7348.55 rows=57215 width=75) (actual time=16.708..16.709 rows=57503.00 loops=1)
+                                        Output: fc.canonical_job_id, fc.production_job_id
+                                        Buckets: 65536  Batches: 1  Memory Usage: 6521kB
+                                        Buffers: shared hit=3072 read=3414
+                                        ->  Seq Scan on public.fusion_canonical_jobs fc  (cost=0.00..7348.55 rows=57215 width=75) (actual time=0.003..13.214 rows=57503.00 loops=1)
+                                              Output: fc.canonical_job_id, fc.production_job_id
+                                              Filter: ((fc.production_job_id IS NOT NULL) AND (TRIM(BOTH FROM fc.production_job_id) <> ''::text))
+                                              Buffers: shared hit=3072 read=3414
+                ->  Nested Loop  (cost=42096.94..66761.57 rows=91 width=79) (actual time=36.243..87.837 rows=19630.00 loops=1)
+                      Output: fsr_1.canonical_job_id, jsr.job_id, CASE WHEN (jsr.job_id = fc_1.production_job_id) THEN 0 ELSE 1 END
+                      Inner Unique: true
+                      Buffers: shared hit=80254 read=57928
+                      ->  Hash Join  (cost=42096.52..66588.02 rows=91 width=75) (actual time=36.233..62.041 rows=19630.00 loops=1)
+                            Output: fsr_1.canonical_job_id, jsr.job_id
+                            Hash Cond: ((jsr.source_id = raw.source_id) AND (COALESCE(jsr.import_batch_id, ''::text) = COALESCE(raw.batch_id, ''::text)) AND (jsr.source_row_number = raw.row_number))
+                            Buffers: shared hit=1734 read=57928
+                            ->  Seq Scan on public.job_source_records jsr  (cost=0.00..20938.38 rows=78938 width=116) (actual time=0.040..8.798 rows=78938.00 loops=1)
+                                  Output: jsr.source_id, jsr.job_id, jsr.source_record_key, jsr.content_hash, jsr.source_updated_at, jsr.last_uploaded_by, jsr.revision_number, jsr.company, jsr."position", jsr.location, jsr.industry, jsr.company_nature, jsr.batch, jsr.jiebie_years, jsr.requirements, jsr.apply_url, jsr.notice_url, jsr.deadline_at, jsr.deadline_raw, jsr.recruit_status, jsr.apply_instruction, jsr.first_seen_at, jsr.last_seen_at, jsr.import_batch_id, jsr.source_filename, jsr.source_row_number, jsr.imported_at, jsr.provenance_quality, jsr.raw_json
+                                  Buffers: shared hit=105 read=20044
+                            ->  Hash  (cost=41755.87..41755.87 rows=19466 width=104) (actual time=36.182..36.182 rows=19683.00 loops=1)
+                                  Output: fsr_1.canonical_job_id, raw.source_id, raw.batch_id, raw.row_number
+                                  Buckets: 32768  Batches: 1  Memory Usage: 2758kB
+                                  Buffers: shared hit=1629 read=37884
+                                  ->  Hash Join  (cost=11461.99..41755.87 rows=19466 width=104) (actual time=11.711..34.022 rows=19683.00 loops=1)
+                                        Output: fsr_1.canonical_job_id, raw.source_id, raw.batch_id, raw.row_number
+                                        Inner Unique: true
+                                        Hash Cond: (raw.raw_record_id = fsr_1.raw_record_id)
+                                        Buffers: shared hit=1629 read=37884
+                                        ->  Seq Scan on public.raw_job_source_record raw  (cost=0.00..30083.48 rows=80148 width=104) (actual time=0.011..13.069 rows=80148.00 loops=1)
+                                              Output: raw.raw_record_id, raw.source_id, raw.batch_id, raw.source_file_name, raw.sheet_name, raw.row_number, raw.raw_company_name, raw.raw_company_alias, raw.raw_job_title, raw.raw_job_description, raw.raw_requirement, raw.raw_location, raw.raw_salary, raw.raw_url, raw.raw_apply_url, raw.raw_publish_time, raw.raw_deadline, raw.raw_tags, raw.raw_payload, raw.import_time, raw.content_hash, raw.first_seen_at, raw.last_seen_at
+                                              Buffers: shared hit=306 read=28976
+                                        ->  Hash  (cost=11218.66..11218.66 rows=19466 width=65) (actual time=11.619..11.619 rows=19683.00 loops=1)
+                                              Output: fsr_1.canonical_job_id, fsr_1.raw_record_id
+                                              Buckets: 32768  Batches: 1  Memory Usage: 2121kB
+                                              Buffers: shared hit=1323 read=8908
+                                              ->  Seq Scan on public.fusion_source_job_record fsr_1  (cost=0.00..11218.66 rows=19466 width=65) (actual time=0.012..10.290 rows=19683.00 loops=1)
+                                                    Output: fsr_1.canonical_job_id, fsr_1.raw_record_id
+                                                    Filter: (fsr_1.match_type = ANY ('{EXACT_MATCH,HIGH_CONFIDENCE}'::text[]))
+                                                    Rows Removed by Filter: 59330
+                                                    Buffers: shared hit=1323 read=8908
+                      ->  Index Scan using fusion_canonical_jobs_pkey on public.fusion_canonical_jobs fc_1  (cost=0.41..1.90 rows=1 width=75) (actual time=0.001..0.001 rows=1.00 loops=19630)
+                            Output: fc_1.canonical_job_id, fc_1.canonical_employer_id, fc_1.canonical_title, fc_1.department, fc_1.job_family, fc_1.location, fc_1.employment_type, fc_1.job_description, fc_1.requirement, fc_1.salary, fc_1.application_url, fc_1.official_url, fc_1.source_count, fc_1.quality_score, fc_1.quality_level, fc_1.first_seen_at, fc_1.last_seen_at, fc_1.job_status, fc_1.production_job_id, fc_1.created_at, fc_1.updated_at
+                            Index Cond: (fc_1.canonical_job_id = fsr_1.canonical_job_id)
+                            Index Searches: 19630
+                            Buffers: shared hit=78520
+  CTE visible_confirmed_members
+    ->  Hash Join  (cost=1204.00..1248.17 rows=10 width=68) (actual time=442.389..449.762 rows=7650.00 loops=1)
+          Output: grouped.canonical_job_id, grouped.job_id, grouped.member_priority
+          Inner Unique: true
+          Hash Cond: (confirmed_job_members_grouped.job_id = base_opportunities_1.root_job_id)
+          Buffers: shared hit=137236 read=145499, temp read=6886 written=13845
+          ->  Hash Join  (cost=162.34..206.48 rows=10 width=100) (actual time=143.243..148.261 rows=29774.00 loops=1)
+                Output: grouped.canonical_job_id, grouped.job_id, grouped.member_priority, confirmed_job_members_grouped.job_id
+                Inner Unique: true
+                Hash Cond: (grouped.job_id = confirmed_job_members_grouped.job_id)
+                Buffers: shared hit=84551 read=70348
+                ->  CTE Scan on confirmed_job_members_grouped grouped  (cost=0.00..38.92 rows=1946 width=68) (actual time=128.880..129.524 rows=29918.00 loops=1)
+                      Output: grouped.canonical_job_id, grouped.job_id, grouped.member_priority
+                      Storage: Memory  Maximum Storage: 3295kB
+                      Buffers: shared hit=84551 read=70348
+                ->  Hash  (cost=162.33..162.33 rows=1 width=32) (actual time=14.359..14.360 rows=29774.00 loops=1)
+                      Output: confirmed_job_members_grouped.job_id
+                      Buckets: 32768 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 2437kB
+                      ->  GroupAggregate  (cost=145.23..162.33 rows=1 width=32) (actual time=8.568..12.985 rows=29774.00 loops=1)
+                            Output: confirmed_job_members_grouped.job_id
+                            Group Key: confirmed_job_members_grouped.job_id
+                            Filter: (count(DISTINCT confirmed_job_members_grouped.canonical_job_id) = 1)
+                            Rows Removed by Filter: 72
+                            ->  Sort  (cost=145.23..150.10 rows=1946 width=64) (actual time=8.566..9.355 rows=29918.00 loops=1)
+                                  Output: confirmed_job_members_grouped.job_id, confirmed_job_members_grouped.canonical_job_id
+                                  Sort Key: confirmed_job_members_grouped.job_id, confirmed_job_members_grouped.canonical_job_id
+                                  Sort Method: quicksort  Memory: 3573kB
+                                  ->  CTE Scan on confirmed_job_members_grouped  (cost=0.00..38.92 rows=1946 width=64) (actual time=0.001..5.214 rows=29918.00 loops=1)
+                                        Output: confirmed_job_members_grouped.job_id, confirmed_job_members_grouped.canonical_job_id
+                                        Storage: Memory  Maximum Storage: 3295kB
+          ->  Hash  (cost=1039.16..1039.16 rows=200 width=32) (actual time=299.143..299.144 rows=21641.00 loops=1)
+                Output: base_opportunities_1.root_job_id
+                Buckets: 32768 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 1842kB
+                Buffers: shared hit=52685 read=75151, temp read=6886 written=13845
+                ->  HashAggregate  (cost=1037.16..1039.16 rows=200 width=32) (actual time=297.274..298.140 rows=21641.00 loops=1)
+                      Output: base_opportunities_1.root_job_id
+                      Group Key: base_opportunities_1.root_job_id
+                      Batches: 1  Memory Usage: 2089kB
+                      Buffers: shared hit=52685 read=75151, temp read=6886 written=13845
+                      ->  CTE Scan on base_opportunities base_opportunities_1  (cost=0.00..921.92 rows=46096 width=32) (actual time=0.000..289.585 rows=57096.00 loops=1)
+                            Output: base_opportunities_1.job_id, base_opportunities_1.root_job_id, base_opportunities_1.job_key, base_opportunities_1.company, base_opportunities_1."position", base_opportunities_1.location, base_opportunities_1.industry, base_opportunities_1.batch, base_opportunities_1.jiebie_years, base_opportunities_1.requirements, base_opportunities_1.apply_url, base_opportunities_1.apply_instruction, base_opportunities_1.notice_url, base_opportunities_1.deadline_status, base_opportunities_1.days_left, base_opportunities_1.deadline_at, base_opportunities_1.deadline_raw, base_opportunities_1.deadline_evidence, base_opportunities_1.job_version, base_opportunities_1.first_seen_at, base_opportunities_1.last_change_at, base_opportunities_1.sources, base_opportunities_1.user_display_status, base_opportunities_1.data_quality, base_opportunities_1.recruit_status, base_opportunities_1.job_collection, base_opportunities_1.record_kind, base_opportunities_1.company_nature, base_opportunities_1.industry_basis, base_opportunities_1.company_nature_basis, base_opportunities_1.enterprise_nature, base_opportunities_1.enterprise_nature_evidence_type, base_opportunities_1.enterprise_nature_evidence_url, base_opportunities_1.enterprise_nature_evidence_detail, base_opportunities_1.enterprise_nature_evidence_captured_at, base_opportunities_1.enterprise_nature_evidence_confidence, base_opportunities_1.enterprise_nature_rule_version, base_opportunities_1.parent_job_id, base_opportunities_1.recommendation_target, base_opportunities_1.opening_quality, base_opportunities_1.opening_confidence, base_opportunities_1.position_scope, base_opportunities_1.information_status, base_opportunities_1.information_reason
+                            Storage: Disk  Maximum Storage: 55675kB
+                            Buffers: shared hit=52685 read=75151, temp read=6886 written=13845
+  CTE canonical_job_representatives
+    ->  Subquery Scan on ranked_canonical_members  (cost=0.37..0.72 rows=1 width=64) (actual time=8.918..10.091 rows=4251.00 loops=1)
+          Output: ranked_canonical_members.canonical_job_id, ranked_canonical_members.job_id
+          Filter: (ranked_canonical_members.member_rank = 1)
+          ->  WindowAgg  (cost=0.37..0.59 rows=10 width=76) (actual time=8.917..9.931 rows=4251.00 loops=1)
+                Output: visible_confirmed_members.canonical_job_id, visible_confirmed_members.job_id, row_number() OVER w1, visible_confirmed_members.member_priority
+                Window: w1 AS (PARTITION BY visible_confirmed_members.canonical_job_id ORDER BY visible_confirmed_members.member_priority, visible_confirmed_members.job_id ROWS UNBOUNDED PRECEDING)
+                Run Condition: (row_number() OVER w1 <= 1)
+                Storage: Memory  Maximum Storage: 17kB
+                ->  Sort  (cost=0.37..0.39 rows=10 width=68) (actual time=8.912..9.056 rows=7650.00 loops=1)
+                      Output: visible_confirmed_members.canonical_job_id, visible_confirmed_members.job_id, visible_confirmed_members.member_priority
+                      Sort Key: visible_confirmed_members.canonical_job_id, visible_confirmed_members.member_priority, visible_confirmed_members.job_id
+                      Sort Method: quicksort  Memory: 910kB
+                      ->  CTE Scan on visible_confirmed_members  (cost=0.00..0.20 rows=10 width=68) (actual time=0.000..8.024 rows=7650.00 loops=1)
+                            Output: visible_confirmed_members.canonical_job_id, visible_confirmed_members.job_id, visible_confirmed_members.member_priority
+                            Storage: Memory  Maximum Storage: 841kB
+  ->  Sort  (cost=57693.86..57762.93 rows=27629 width=877) (actual time=716.811..716.817 rows=80.00 loops=1)
+        Output: e.employer_id, e.canonical_name, (COALESCE(NULLIF(e.industry, ''::text), ''::text)), (COALESCE(NULLIF(e.ownership_type, ''::text), ''::text)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(jobs.visible_job_count, '0'::bigint)), (COALESCE(jobs.historical_job_count, '0'::bigint)), (COALESCE(jobs.urgent_count, '0'::bigint)), jobs.locations, jobs.last_updated, w.updated_at, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, (CASE WHEN (COALESCE(jobs.active_job_count, '0'::bigint) > 0) THEN 1 ELSE 0 END), (COALESCE(bp.priority, 0)), bp.rationale, bp.source, (COALESCE(e.profile_completeness_score, '0'::numeric)), (COALESCE(jobs.active_job_count, '0'::bigint)), (COALESCE(e.source_reliability_score, '0'::numeric)), (COALESCE((s.last_verified_at)::text, e.company_location_verified_at, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, ''::text)), s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, (count(*) OVER w1), (CASE WHEN (w.user_id IS NOT NULL) THEN 1 ELSE 0 END)
+        Sort Key: e.canonical_name, e.employer_id
+        Sort Method: top-N heapsort  Memory: 170kB
+        Buffers: shared hit=137937 read=157194, temp read=19815 written=17978
+        ->  WindowAgg  (cost=56336.25..56682.37 rows=27629 width=877) (actual time=699.004..709.153 rows=29391.00 loops=1)
+              Output: e.employer_id, e.canonical_name, COALESCE(NULLIF(e.industry, ''::text), ''::text), COALESCE(NULLIF(e.ownership_type, ''::text), ''::text), COALESCE(jobs.active_job_count, '0'::bigint), COALESCE(jobs.active_job_count, '0'::bigint), COALESCE(jobs.visible_job_count, '0'::bigint), COALESCE(jobs.historical_job_count, '0'::bigint), COALESCE(jobs.urgent_count, '0'::bigint), jobs.locations, jobs.last_updated, w.updated_at, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, CASE WHEN (COALESCE(jobs.active_job_count, '0'::bigint) > 0) THEN 1 ELSE 0 END, COALESCE(bp.priority, 0), bp.rationale, bp.source, COALESCE(e.profile_completeness_score, '0'::numeric), COALESCE(jobs.active_job_count, '0'::bigint), COALESCE(e.source_reliability_score, '0'::numeric), COALESCE((s.last_verified_at)::text, e.company_location_verified_at, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, ''::text), s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, count(*) OVER w1, CASE WHEN (w.user_id IS NOT NULL) THEN 1 ELSE 0 END
+              Window: w1 AS ()
+              Storage: Disk  Maximum Storage: 18644kB
+              Buffers: shared hit=137937 read=157194, temp read=19815 written=17978
+              ->  Hash Left Join  (cost=35403.47..55991.65 rows=27629 width=863) (actual time=599.702..680.940 rows=29391.00 loops=1)
+                    Output: e.employer_id, e.canonical_name, e.industry, e.ownership_type, jobs.active_job_count, jobs.visible_job_count, jobs.historical_job_count, jobs.urgent_count, jobs.locations, jobs.last_updated, w.updated_at, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, bp.priority, bp.rationale, bp.source, e.profile_completeness_score, e.source_reliability_score, s.last_verified_at, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, w.user_id
+                    Inner Unique: true
+                    Hash Cond: (e.employer_id = bp.company_key)
+                    Buffers: shared hit=137937 read=157194, temp read=15645 written=15646
+                    ->  Nested Loop Left Join  (cost=35398.64..55914.28 rows=27629 width=802) (actual time=599.691..678.844 rows=29391.00 loops=1)
+                          Output: e.employer_id, e.canonical_name, e.industry, e.ownership_type, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, e.profile_completeness_score, e.source_reliability_score, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, jobs.active_job_count, jobs.visible_job_count, jobs.historical_job_count, jobs.urgent_count, jobs.locations, jobs.last_updated, w.updated_at, w.user_id, s.last_verified_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai
+                          Inner Unique: true
+                          Join Filter: (w.company_key = e.employer_id)
+                          Buffers: shared hit=137933 read=157194, temp read=15645 written=15646
+                          ->  Hash Left Join  (cost=35398.64..55498.81 rows=27629 width=738) (actual time=599.681..676.216 rows=29391.00 loops=1)
+                                Output: e.employer_id, e.canonical_name, e.industry, e.ownership_type, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, e.profile_completeness_score, e.source_reliability_score, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, jobs.active_job_count, jobs.visible_job_count, jobs.historical_job_count, jobs.urgent_count, jobs.locations, jobs.last_updated, s.last_verified_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai
+                                Inner Unique: true
+                                Hash Cond: (e.employer_id = jobs.employer_id)
+                                Filter: (((e.public_tier_rule_version = 'company-tier-v1'::text) AND (e.public_tier = ANY ('{A,B,C}'::text[]))) OR ((e.public_tier_rule_version <> 'company-tier-v1'::text) AND ((e.public_quality_status = 'PUBLIC_READY'::text) OR ((TRIM(BOTH FROM COALESCE(e.company_location, ''::text)) <> ''::text) AND (e.company_location_type = ANY ('{HEADQUARTERS,REGISTERED_OFFICE}'::text[])) AND (TRIM(BOTH FROM COALESCE(e.company_location_source, ''::text)) <> ''::text)) OR ((COALESCE(jobs.active_job_count, '0'::bigint) > 0) AND (TRIM(BOTH FROM COALESCE(e.recruitment_regions, ''::text)) <> ALL ('{"",[],"null"}'::text[]))))))
+                                Buffers: shared hit=137932 read=157194, temp read=15645 written=15646
+                                ->  Hash Left Join  (cost=2798.30..22825.45 rows=27802 width=660) (actual time=6.939..77.622 rows=29391.00 loops=1)
+                                      Output: e.employer_id, e.canonical_name, e.industry, e.ownership_type, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, e.profile_completeness_score, e.source_reliability_score, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, e.public_tier_rule_version, e.public_tier, s.last_verified_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai
+                                      Inner Unique: true
+                                      Hash Cond: (e.employer_id = s.company_key)
+                                      Buffers: shared hit=686 read=11692, temp read=1233 written=1233
+                                      ->  Seq Scan on public.employer_entities e  (cost=0.00..15850.16 rows=27802 width=417) (actual time=0.041..55.375 rows=29391.00 loops=1)
+                                            Output: e.employer_id, e.canonical_name, e.industry, e.ownership_type, e.public_quality_status, e.public_quality_reasons, e.public_quality_evidence, e.company_location, e.company_location_type, e.company_location_source, e.company_location_verified_at, e.recruitment_regions, e.profile_completeness_score, e.source_reliability_score, e.public_tier_updated_at, e.public_quality_updated_at, e.updated_at, e.public_tier_rule_version, e.public_tier
+                                            Filter: ((e.canonical_name !~~* '$%'::text) AND (e.canonical_name !~~* '%@%'::text) AND (e.canonical_name <> e.employer_id) AND (e.employer_status = 'ACTIVE'::text) AND (e.mapping_status = 'MAPPED'::text) AND (e.public_quality_status <> ALL ('{INVALID_PLACEHOLDER,IDENTITY_CONFLICT,DISABLED}'::text[])) AND (TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)) <> ''::text) AND (lower(e.canonical_name) !~~* 'http%'::text) AND (lower(e.canonical_name) !~~* 'www.%'::text) AND ((e.public_quality_rule_version <> 'company-public-v2'::text) OR (e.public_quality_status = ANY ('{PUBLIC_READY,LOCATION_PENDING}'::text[]))) AND (lower(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text))) !~~* 'sha1:%'::text) AND (lower(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text))) !~~* 'sha256:%'::text) AND (lower(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text))) !~~* 'md5:%'::text) AND ((length(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text))) <> 36) OR (substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 9, 1) <> '-'::text) OR (substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 14, 1) <> '-'::text) OR (substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 19, 1) <> '-'::text) OR (substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 24, 1) <> '-'::text)) AND ((length(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text))) < 15) OR ((lower(substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 1, 3)) <> 'co_'::text) AND (lower(substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 1, 4)) <> 'emp_'::text) AND (lower(substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 1, 8)) <> 'company_'::text) AND (lower(substr(TRIM(BOTH FROM COALESCE(e.canonical_name, ''::text)), 1, 7)) <> 'entity_'::text))))
+                                            Rows Removed by Filter: 184
+                                            Buffers: shared hit=338 read=10965
+                                      ->  Hash  (cost=1368.91..1368.91 rows=29391 width=265) (actual time=6.892..6.892 rows=29391.00 loops=1)
+                                            Output: s.last_verified_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, s.company_key
+                                            Buckets: 32768  Batches: 2  Memory Usage: 4233kB
+                                            Buffers: shared hit=348 read=727, temp written=477
+                                            ->  Seq Scan on public.company_public_summaries s  (cost=0.00..1368.91 rows=29391 width=265) (actual time=0.004..2.134 rows=29391.00 loops=1)
+                                                  Output: s.last_verified_at, s.summary_text, s.summary_source, s.source_url, s.source_record, s.generated_at, s.confidence, s.generated_by_ai, s.company_key
+                                                  Buffers: shared hit=348 read=727
+                                ->  Hash  (cost=32597.84..32597.84 rows=200 width=128) (actual time=592.736..592.738 rows=11470.00 loops=1)
+                                      Output: jobs.active_job_count, jobs.visible_job_count, jobs.historical_job_count, jobs.urgent_count, jobs.locations, jobs.last_updated, jobs.employer_id
+                                      Buckets: 16384 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 1785kB
+                                      Buffers: shared hit=137246 read=145502, temp read=14412 written=14413
+                                      ->  Subquery Scan on jobs  (cost=19943.12..32597.84 rows=200 width=128) (actual time=566.008..591.721 rows=11470.00 loops=1)
+                                            Output: jobs.active_job_count, jobs.visible_job_count, jobs.historical_job_count, jobs.urgent_count, jobs.locations, jobs.last_updated, jobs.employer_id
+                                            Buffers: shared hit=137246 read=145502, temp read=14412 written=14413
+                                            ->  GroupAggregate  (cost=19943.12..32595.84 rows=200 width=192) (actual time=566.007..591.276 rows=11470.00 loops=1)
+                                                  Output: (company_key(base_opportunities.company)), count(*), sum(CASE WHEN (COALESCE(base_opportunities.deadline_status, 'UNKNOWN'::text) = ANY ('{OPEN,CLOSING_SOON,DUE_TODAY,ROLLING}'::text[])) THEN 1 ELSE 0 END), sum(CASE WHEN (COALESCE(base_opportunities.deadline_status, 'UNKNOWN'::text) = ANY ('{EXPIRED,OFFICIAL_CLOSED}'::text[])) THEN 1 ELSE 0 END), sum(CASE WHEN (base_opportunities.deadline_status = ANY ('{CLOSING_SOON,DUE_TODAY}'::text[])) THEN 1 ELSE 0 END), NULL::text, NULL::text, group_concat(DISTINCT base_opportunities.location), max(base_opportunities.last_change_at)
+                                                  Group Key: (company_key(base_opportunities.company))
+                                                  Buffers: shared hit=137246 read=145502, temp read=14412 written=14413
+                                                  ->  Sort  (cost=19943.12..20056.64 rows=45408 width=128) (actual time=565.992..568.219 rows=48447.00 loops=1)
+                                                        Output: (company_key(base_opportunities.company)), base_opportunities.deadline_status, base_opportunities.location, base_opportunities.last_change_at
+                                                        Sort Key: (company_key(base_opportunities.company)), base_opportunities.location
+                                                        Sort Method: external merge  Disk: 4528kB
+                                                        Buffers: shared hit=137243 read=145502, temp read=14412 written=14413
+                                                        ->  Hash Left Join  (cost=0.33..13480.17 rows=45408 width=128) (actual time=454.884..554.821 rows=48447.00 loops=1)
+                                                              Output: company_key(base_opportunities.company), base_opportunities.deadline_status, base_opportunities.location, base_opportunities.last_change_at
+                                                              Hash Cond: (base_opportunities.root_job_id = representative.job_id)
+                                                              Buffers: shared hit=137240 read=145502, temp read=13846 written=13846
+                                                              ->  Hash Anti Join  (cost=0.29..1955.58 rows=45408 width=160) (actual time=454.461..476.583 rows=48447.00 loops=1)
+                                                                    Output: base_opportunities.company, base_opportunities.deadline_status, base_opportunities.location, base_opportunities.last_change_at, base_opportunities.root_job_id
+                                                                    Hash Cond: (base_opportunities.root_job_id = member.job_id)
+                                                                    Join Filter: (selected.job_id <> base_opportunities.root_job_id)
+                                                                    Rows Removed by Join Filter: 14553
+                                                                    Buffers: shared hit=137240 read=145502, temp read=13846 written=13846
+                                                                    ->  CTE Scan on base_opportunities  (cost=0.00..1267.64 rows=45636 width=160) (actual time=0.041..14.324 rows=57095.00 loops=1)
+                                                                          Output: base_opportunities.job_id, base_opportunities.root_job_id, base_opportunities.job_key, base_opportunities.company, base_opportunities."position", base_opportunities.location, base_opportunities.industry, base_opportunities.batch, base_opportunities.jiebie_years, base_opportunities.requirements, base_opportunities.apply_url, base_opportunities.apply_instruction, base_opportunities.notice_url, base_opportunities.deadline_status, base_opportunities.days_left, base_opportunities.deadline_at, base_opportunities.deadline_raw, base_opportunities.deadline_evidence, base_opportunities.job_version, base_opportunities.first_seen_at, base_opportunities.last_change_at, base_opportunities.sources, base_opportunities.user_display_status, base_opportunities.data_quality, base_opportunities.recruit_status, base_opportunities.job_collection, base_opportunities.record_kind, base_opportunities.company_nature, base_opportunities.industry_basis, base_opportunities.company_nature_basis, base_opportunities.enterprise_nature, base_opportunities.enterprise_nature_evidence_type, base_opportunities.enterprise_nature_evidence_url, base_opportunities.enterprise_nature_evidence_detail, base_opportunities.enterprise_nature_evidence_captured_at, base_opportunities.enterprise_nature_evidence_confidence, base_opportunities.enterprise_nature_rule_version, base_opportunities.parent_job_id, base_opportunities.recommendation_target, base_opportunities.opening_quality, base_opportunities.opening_confidence, base_opportunities.position_scope, base_opportunities.information_status, base_opportunities.information_reason
+                                                                          Filter: ((base_opportunities.company <> '企业未公开'::text) AND (TRIM(BOTH FROM COALESCE(base_opportunities.company, ''::text)) <> ''::text))
+                                                                          Rows Removed by Filter: 1
+                                                                          Storage: Disk  Maximum Storage: 55675kB
+                                                                          Buffers: shared hit=4 read=3, temp read=6960 written=1
+                                                                    ->  Hash  (cost=0.28..0.28 rows=1 width=64) (actual time=454.418..454.419 rows=7650.00 loops=1)
+                                                                          Output: member.job_id, selected.job_id
+                                                                          Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 946kB
+                                                                          Buffers: shared hit=137236 read=145499, temp read=6886 written=13845
+                                                                          ->  Hash Join  (cost=0.03..0.28 rows=1 width=64) (actual time=452.975..454.037 rows=7650.00 loops=1)
+                                                                                Output: member.job_id, selected.job_id
+                                                                                Hash Cond: (member.canonical_job_id = selected.canonical_job_id)
+                                                                                Buffers: shared hit=137236 read=145499, temp read=6886 written=13845
+                                                                                ->  CTE Scan on visible_confirmed_members member  (cost=0.00..0.20 rows=10 width=64) (actual time=442.390..442.585 rows=7650.00 loops=1)
+                                                                                      Output: member.canonical_job_id, member.job_id, member.member_priority
+                                                                                      Storage: Memory  Maximum Storage: 841kB
+                                                                                      Buffers: shared hit=137236 read=145499, temp read=6886 written=13845
+                                                                                ->  Hash  (cost=0.02..0.02 rows=1 width=64) (actual time=10.583..10.583 rows=4251.00 loops=1)
+                                                                                      Output: selected.canonical_job_id, selected.job_id
+                                                                                      Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 509kB
+                                                                                      ->  CTE Scan on canonical_job_representatives selected  (cost=0.00..0.02 rows=1 width=64) (actual time=8.918..10.429 rows=4251.00 loops=1)
+                                                                                            Output: selected.canonical_job_id, selected.job_id
+                                                                                            Storage: Memory  Maximum Storage: 496kB
+                                                              ->  Hash  (cost=0.02..0.02 rows=1 width=32) (actual time=0.393..0.393 rows=4251.00 loops=1)
+                                                                    Output: representative.job_id
+                                                                    Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 376kB
+                                                                    ->  CTE Scan on canonical_job_representatives representative  (cost=0.00..0.02 rows=1 width=32) (actual time=0.000..0.195 rows=4251.00 loops=1)
+                                                                          Output: representative.job_id
+                                                                          Storage: Memory  Maximum Storage: 496kB
+                          ->  Materialize  (cost=0.00..1.03 rows=1 width=96) (actual time=0.000..0.000 rows=0.00 loops=29391)
+                                Output: w.updated_at, w.user_id, w.company_key
+                                Storage: Memory  Maximum Storage: 17kB
+                                Buffers: shared hit=1
+                                ->  Seq Scan on public.company_watches w  (cost=0.00..1.02 rows=1 width=96) (actual time=0.008..0.008 rows=0.00 loops=1)
+                                      Output: w.updated_at, w.user_id, w.company_key
+                                      Filter: (w.user_id = 'benchmark-ordinary-user'::text)
+                                      Rows Removed by Filter: 2
+                                      Buffers: shared hit=1
+                    ->  Hash  (cost=4.37..4.37 rows=37 width=83) (actual time=0.009..0.010 rows=37.00 loops=1)
+                          Output: bp.priority, bp.rationale, bp.source, bp.company_key
+                          Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                          Buffers: shared hit=4
+                          ->  Seq Scan on public.company_brand_priorities bp  (cost=0.00..4.37 rows=37 width=83) (actual time=0.004..0.007 rows=37.00 loops=1)
+                                Output: bp.priority, bp.rationale, bp.source, bp.company_key
+                                Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=119
+Planning Time: 1.358 ms
+Execution Time: 719.118 ms
