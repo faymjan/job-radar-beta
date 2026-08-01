@@ -5437,6 +5437,15 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
         LEFT JOIN employer_entities job_company
           ON job_company.employer_id=company_key(opp.company)""" + match_join
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+    meaningful_total_filters = any(
+        value for key, value in filters.items()
+        if key not in ("_uid", "sort", "record_kind"))
+    cached_unfiltered_total = None
+    if not meaningful_total_filters:
+        cached_stats, cached_freshness = peek_cached_job_catalog_stats(hybrid=hybrid)
+        if (not cached_freshness.get("stale")
+                and (cached_stats or {}).get("visibleRows") is not None):
+            cached_unfiltered_total = int(cached_stats["visibleRows"])
     china_location_order = (
         "COALESCE(opp.location,'') ~ '[一-鿿]'"
         if db.database_backend(DB_PATH) == "postgresql"
@@ -5487,11 +5496,14 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
            information_quality_score + " DESC,COALESCE(opp.last_change_at,opp.first_seen_at,'') DESC,opp.job_id) AS company_quality_rank," +
            "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability," +
            "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 END AS direct_apply_available" +
-           ",COUNT(*) OVER() AS __catalog_total" + from_sql + where_sql)
+           ("" if cached_unfiltered_total is not None
+            else ",COUNT(*) OVER() AS __catalog_total") + from_sql + where_sql)
     sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["quality"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
                      cte_params + from_params + params + [page_size, (page - 1) * page_size]).fetchall()
-    if rows:
+    if cached_unfiltered_total is not None:
+        total = cached_unfiltered_total
+    elif rows:
         total = int(rows[0]["__catalog_total"] or 0)
     else:
         # An out-of-range page still reports the real total.  Normal page loads
