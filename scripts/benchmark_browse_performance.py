@@ -67,7 +67,10 @@ def run_endpoint(store, endpoint, page, mode, cold_connection=False):
         started = time.perf_counter()
         if endpoint == "jobs":
             items, total, resolved_page, page_size = store.search_job_opportunities(
-                {}, page, 40, hybrid=True)
+                {}, page, 40, hybrid=True, list_view=(mode == "after"))
+            if mode == "after":
+                import server
+                items = [server._job_public(item, list_view=True) for item in items]
             payload = {
                 "items": items, "page": resolved_page, "pageSize": page_size,
                 "total": total,

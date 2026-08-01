@@ -5265,7 +5265,8 @@ def _opportunity_cte(hybrid=False):
     )"""
 
 
-def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False):
+def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
+                             list_view=False):
     """面向求职者的岗位机会视图。
 
     展示约束：全部直接单岗位和全部已结构化/核验的拆分岗位都进入岗位库。
@@ -5408,10 +5409,9 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False)
     if filters.get("_uid"):
         match_join = " LEFT JOIN user_job_matches um ON um.user_id=? AND um.job_id=opp.root_job_id"
         from_params.append(filters["_uid"])
-    # Every enrichment relation is logically one row per public job, but old
-    # imports can contain historical duplicates.  Collapse each relation at
-    # the SQL boundary so a one-to-many JOIN can never inflate company detail
-    # pages, API totals, or pagination.
+    # Collapse each enrichment relation before joining. PostgreSQL otherwise
+    # chooses tens of thousands of nested primary-key probes for the Hybrid
+    # opportunity CTE, which is substantially slower on the full catalog.
     from_sql = """ FROM opportunities opp
         LEFT JOIN (
           SELECT * FROM (
@@ -6559,7 +6559,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     jobs, total, page, page_size = search_job_opportunities(
         {"_company_exact": key, "sort": "complete",
          "deadline_status": "OPEN,CLOSING_SOON,DUE_TODAY,ROLLING,UNKNOWN"},
-        page, page_size, hybrid=hybrid)
+        page, page_size, hybrid=hybrid, list_view=True)
     return {"company": company, "items": jobs, "page": page, "pageSize": page_size,
             "total": total, "totalPages": max(1, (total + page_size - 1) // page_size)}
 
@@ -7328,6 +7328,21 @@ def get_application_status_map(uid):
     rows = c.execute("SELECT job_id,status FROM applications WHERE user_id=?", (uid,)).fetchall()
     c.close()
     return {r["job_id"]: r["status"] for r in rows}
+
+
+def get_application_statuses_for_jobs(uid, job_ids):
+    """Fetch application state only for the current public page."""
+    ids = list(dict.fromkeys(str(job_id) for job_id in job_ids if job_id))
+    if not ids:
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    c = conn()
+    rows = c.execute(
+        f"SELECT job_id,status FROM applications WHERE user_id=? AND job_id IN ({placeholders})",
+        [uid] + ids,
+    ).fetchall()
+    c.close()
+    return {row["job_id"]: row["status"] for row in rows}
 
 # ============ 今日更新 / 每日运行 ============
 def get_today_diffs(hybrid=False):

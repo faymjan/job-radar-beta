@@ -47,7 +47,22 @@ def _infer_job_direction(job):
             return label, True
     return "综合岗位", True
 
-def _job_public(job, include_internal=False, full_content_access=False):
+_JOB_LIST_PUBLIC_FIELDS = frozenset({
+    "job_id", "company", "position", "user_display_status", "company_zh",
+    "position_zh", "location_zh", "enterprise_nature", "content_access",
+    "basic_summary", "position_scope", "location", "industry", "company_nature",
+    "facts_verified", "information_status", "information_reason", "needs_information",
+    "qualification_status", "qualification_unknown", "status_unknown", "direction",
+    "batch", "jiebie_years", "deadline_status", "days_left", "deadline_at",
+    "record_kind", "recommendation_target", "opening_quality", "opening_confidence",
+    "information_completeness", "source_reliability", "direct_apply_available",
+    "salary_text", "education_text", "experience_text", "employment_type", "skills",
+    "date_posted", "valid_through", "enriched_at", "last_change_at",
+    "graduation_cohort_year", "recruitment_cohort_labels", "translation_available",
+})
+
+
+def _job_public(job, include_internal=False, full_content_access=False, list_view=False):
     """Stable v2 representation; never includes user data from another account."""
     if not job: return None
     out = dict(job)
@@ -144,6 +159,9 @@ def _job_public(job, include_internal=False, full_content_access=False):
                     "enterprise_nature_evidence_confidence",
                     "enterprise_nature_rule_version"):
             out.pop(key, None)
+    if list_view:
+        out = {key: value for key, value in out.items()
+               if key in _JOB_LIST_PUBLIC_FIELDS}
     return out
 
 def _jobs_public(items, include_internal=False, full_content_access=False):
@@ -993,21 +1011,23 @@ class Handler(BaseHTTPRequestHandler):
                         import hybrid_jobs
                         if hybrid_jobs.enabled_for(actor, is_admin=is_superadmin):
                             jobs, total, page, page_size, hybrid_meta = hybrid_jobs.search_job_opportunities(
-                                filters, page, page_size)
+                                filters, page, page_size, list_view=True)
                         else:
                             jobs, total, page, page_size = store.search_job_opportunities(
-                                filters, page, page_size)
+                                filters, page, page_size, list_view=True)
                             hybrid_meta = {"enabled": False}
                     else:
                         jobs, total, page, page_size = store.search_jobs(filters, page, page_size)
                         hybrid_meta = {"enabled": False}
-                    app_map = store.get_application_status_map(uid)
-                    match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in jobs]) if is_vip else {}
+                    page_job_ids = [row["job_id"] for row in jobs]
+                    app_map = store.get_application_statuses_for_jobs(uid, page_job_ids)
+                    match_map = store.get_user_matches_for_jobs(uid, page_job_ids) if is_vip else {}
                     items = []
                     for row in jobs:
                         item = _job_public(
                             row, include_internal=is_admin,
-                            full_content_access=is_vip)
+                            full_content_access=is_vip,
+                            list_view=opportunity_scope)
                         item["applicationStatus"] = app_map.get(row["job_id"], "")
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         items.append(item)

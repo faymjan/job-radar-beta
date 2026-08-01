@@ -135,9 +135,9 @@ def overlay_rows(rows):
     }
 
 
-def search_job_opportunities(filters=None, page=1, page_size=None):
+def search_job_opportunities(filters=None, page=1, page_size=None, list_view=False):
     rows, total, page, page_size = store.search_job_opportunities(
-        filters, page, page_size, hybrid=True)
+        filters, page, page_size, hybrid=True, list_view=list_view)
     overlaid, meta = overlay_rows(rows)
     meta["total"] = total
     meta["enabled"] = True

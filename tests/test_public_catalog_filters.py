@@ -139,6 +139,30 @@ def main():
         assert int(quality[0]["information_completeness"]) > int(
             quality[-1]["information_completeness"])
 
+        compact, compact_total, _, _ = store.search_job_opportunities(
+            {}, page=1, page_size=20, list_view=True)
+        assert compact_total == quality_total
+        assert [item["job_id"] for item in compact] == [
+            item["job_id"] for item in quality]
+        assert all("job_id" in item and "position" in item for item in compact)
+
+        connection = store.conn()
+        connection.execute(
+            "INSERT INTO applications(user_id,job_id,status,created_at,updated_at) "
+            "VALUES(?,?,?,?,?)",
+            ("page-user", "filter-shanghai-complete", "intended", same, same),
+        )
+        connection.execute(
+            "INSERT INTO applications(user_id,job_id,status,created_at,updated_at) "
+            "VALUES(?,?,?,?,?)",
+            ("page-user", "filter-beijing-old", "ignored", same, same),
+        )
+        connection.commit()
+        connection.close()
+        assert store.get_application_statuses_for_jobs(
+            "page-user", ["filter-shanghai-complete"]
+        ) == {"filter-shanghai-complete": "intended"}
+
         first_run = [item["job_id"] for item in store.search_job_opportunities(
             {"sort": "complete"}, page=1, page_size=2)[0]]
         second_run = [item["job_id"] for item in store.search_job_opportunities(

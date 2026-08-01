@@ -24,7 +24,7 @@ const deadlineLabel = computed(() => deadlineLabels[props.job.deadline_status ||
 const pendingNotice = computed(() => {
   const status = displayStatusInfo(props.job)
   if (status && !['closing-soon', 'expired', 'closed'].includes(status.tone)) return status.text
-  if (!props.job.apply_url && !props.job.apply_instruction) return '投递入口核实中'
+  if (!props.job.direct_apply_available) return '投递入口核实中'
   if (props.job.deadline_status === 'UNKNOWN' && !status) return '招聘状态待确认'
   return ''
 })

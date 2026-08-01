@@ -120,6 +120,20 @@ def main():
         assert token_job["employment_type"] == ""
         assert token_job["company"] == "企业未公开"
         assert token_job["user_display_status"] == "NEEDS_INFORMATION"
+        compact_job = server._job_public({
+            "job_id": "compact-list-job", "company": name,
+            "position": "数据工程师", "location": "上海",
+            "requirements": "不应进入列表响应的完整岗位正文",
+            "eligibility_evidence": '{"internal":"source evidence"}',
+            "apply_url": "https://example.test/private-list-field",
+            "deadline_status": "OPEN", "opening_quality": "verified_record",
+            "direct_apply_available": 1,
+        }, list_view=True)
+        assert compact_job["job_id"] == "compact-list-job"
+        assert compact_job["direct_apply_available"] == 1
+        assert "requirements" not in compact_job
+        assert "eligibility_evidence" not in compact_job
+        assert "apply_url" not in compact_job
         c.close()
         print("beta readiness contract: PASS")
         return 0
