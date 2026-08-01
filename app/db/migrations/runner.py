@@ -10,6 +10,13 @@ class MigrationError(RuntimeError):
     pass
 
 
+def _accepted_checksums(module):
+    accepted = getattr(module, "accepted_checksums", None)
+    if accepted is None:
+        return {module.checksum()}
+    return set(accepted())
+
+
 _DOLLAR_START = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$")
 
 
@@ -128,7 +135,7 @@ def migration_status(connection):
         checksum = module.checksum()
         state = "PENDING"
         if row:
-            state = "APPLIED" if row["checksum"] == checksum else "CHECKSUM_MISMATCH"
+            state = "APPLIED" if row["checksum"] in _accepted_checksums(module) else "CHECKSUM_MISMATCH"
         status.append({
             "version": module.VERSION,
             "name": module.NAME,
@@ -162,7 +169,7 @@ def migration_status_read_only(connection):
         checksum = module.checksum()
         state = "PENDING"
         if row:
-            state = "APPLIED" if row["checksum"] == checksum else "CHECKSUM_MISMATCH"
+            state = "APPLIED" if row["checksum"] in _accepted_checksums(module) else "CHECKSUM_MISMATCH"
         status.append({
             "version": module.VERSION,
             "name": module.NAME,
@@ -188,7 +195,7 @@ def apply_migrations(connection, allow_destructive=False):
             checksum = module.checksum()
             current = existing.get(module.VERSION)
             if current:
-                if current["checksum"] != checksum:
+                if current["checksum"] not in _accepted_checksums(module):
                     raise MigrationError(
                         f"migration {module.VERSION} checksum changed after application")
                 continue

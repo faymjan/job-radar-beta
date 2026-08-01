@@ -9,6 +9,14 @@ VERSION = "0001"
 NAME = "initial_jobradar_schema"
 IS_DESTRUCTIVE = False
 
+# v0001 was applied to the first PostgreSQL local cluster before the
+# source-record identity DDL was moved into its numbered follow-up migration.
+# Keep this one audited legacy value readable without weakening drift checks
+# for any other checksum.
+LEGACY_CHECKSUMS = frozenset({
+    "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015",
+})
+
 
 def _schema_path():
     return os.path.abspath(os.path.join(
@@ -194,3 +202,8 @@ def sql():
 
 def checksum():
     return hashlib.sha256(sql().encode("utf-8")).hexdigest()
+
+
+def accepted_checksums():
+    """Checksums that prove this migration was applied safely."""
+    return frozenset({checksum(), *LEGACY_CHECKSUMS})

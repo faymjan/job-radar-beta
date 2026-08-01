@@ -93,8 +93,13 @@ def test_sqlite_connection_and_rows():
 def test_initial_migration_checksum():
     from db.migrations.postgres import v0001_initial
     assert v0001_initial.checksum() == (
-        "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015"
+        "70764596abca97a6065436e80901ba6c387f3781206a3491f4368d58b055b25a"
     )
+    assert (
+        "77200a63834c9dfa9316655c34ae4568c29ad4df48e0ee6d10835ddae00b4015"
+        in v0001_initial.accepted_checksums()
+    )
+    assert "unknown-checksum" not in v0001_initial.accepted_checksums()
 
 
 def test_postgresql_runtime_rejects_sqlite_backup():
