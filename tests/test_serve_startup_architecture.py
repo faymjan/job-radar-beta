@@ -19,13 +19,15 @@ import server  # noqa: E402
 class _Connection:
     backend = "postgresql"
 
-    def __init__(self, table_rows, migration_rows=()):
+    def __init__(self, table_rows, migration_rows=(), backend="postgresql"):
+        self.backend = backend
         self.table_rows = table_rows
         self.migration_rows = migration_rows
         self.closed = False
 
     def execute(self, statement, params=()):
-        if "information_schema.tables" in str(statement):
+        if ("information_schema.tables" in str(statement)
+                or "sqlite_master" in str(statement)):
             rows = [{"table_name": value} for value in self.table_rows]
         elif "schema_migrations" in str(statement):
             rows = list(self.migration_rows)
@@ -64,6 +66,19 @@ class StartupArchitectureTests(unittest.TestCase):
             self.assertEqual(
                 server.check_schema_compatibility(),
                 {"status": "ready", "migrations": 1},
+            )
+        self.assertTrue(connection.closed)
+
+    def test_prepared_sqlite_schema_does_not_require_postgres_migration_ledger(self):
+        connection = _Connection(
+            ("system_meta", "users", "jobs"), backend="sqlite")
+        with mock.patch.object(server.store, "conn", return_value=connection), \
+                mock.patch.object(
+                    server, "migration_status_read_only",
+                    side_effect=AssertionError("SQLite must not read PostgreSQL migrations")):
+            self.assertEqual(
+                server.check_schema_compatibility(),
+                {"status": "ready", "migrations": 0},
             )
         self.assertTrue(connection.closed)
 

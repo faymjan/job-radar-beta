@@ -17,23 +17,31 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
 sys.path.insert(0, str(APP))
-RUNTIME_DATA_DIR = ROOT / ".runtime" / "full-refresh-test"
 HOST = "127.0.0.1"
 PORT = 55441
 DATABASE = "jobradar_full_refresh_20260730_test"
+LOCAL_DATABASE = "jobradar_local"
 EXPECTED_JOBS = 67135
 EXPECTED_LEADS = 3823
 FIXED_EMAILS = ("286512146@qq.com", "chowyeeh@qq.com", "faymeg@qq.com")
 
 
-def guarded_target(database_url):
+def guarded_target(database_url, allow_jobradar_local=False):
     parsed = urlsplit(str(database_url or "").strip())
     database = unquote(parsed.path.rsplit("/", 1)[-1]).strip()
+    allowed_databases = {DATABASE}
+    if allow_jobradar_local:
+        allowed_databases.add(LOCAL_DATABASE)
     if (parsed.scheme not in ("postgres", "postgresql")
             or parsed.hostname != HOST or parsed.port != PORT
-            or database != DATABASE):
+            or database not in allowed_databases):
         raise ValueError("refusing_database_outside_frozen_full_refresh_scope")
     return database
+
+
+def runtime_data_dir(database):
+    suffix = "local-sync" if database == LOCAL_DATABASE else "test"
+    return ROOT / ".runtime" / f"full-refresh-{suffix}"
 
 
 def stable_import_batch_id(source_id, batch_id):
@@ -303,7 +311,7 @@ def materialization_gate_failures(after):
     return {f"{key}_empty": True for key in required if int(after.get(key) or 0) <= 0}
 
 
-def run_pipeline(manifest, grouped, pass_number):
+def run_pipeline(manifest, grouped, pass_number, expected_database=DATABASE):
     import company_public_quality
     import data_fusion
     import db
@@ -317,7 +325,7 @@ def run_pipeline(manifest, grouped, pass_number):
     connection = db.get_connection()
     identity = dict(connection.execute(
         "SELECT current_database() database,inet_server_port() port").fetchone())
-    if identity != {"database": DATABASE, "port": PORT}:
+    if identity != {"database": expected_database, "port": PORT}:
         raise RuntimeError(f"database_identity_mismatch:{identity}")
     applied = apply_migrations(connection)
     migrations = migration_status(connection)
@@ -461,19 +469,29 @@ def main():
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--pass-number", type=int, choices=(1, 2), required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--allow-jobradar-local-sync", action="store_true",
+        help="Explicitly allow the frozen batch to update jobradar_local on 127.0.0.1:55441",
+    )
     args = parser.parse_args()
-    guarded_target(args.database_url)
+    target_database = guarded_target(
+        args.database_url,
+        allow_jobradar_local=args.allow_jobradar_local_sync,
+    )
     os.environ.update({
         "DATABASE_BACKEND": "postgresql", "DATABASE_URL": args.database_url,
         "DB_STATEMENT_TIMEOUT": "900000",
         # Keep importer-side reports/cache state inside the project runtime
         # boundary; the PostgreSQL database remains the sole durable target.
-        "JOBRADAR_DATA_DIR": str(RUNTIME_DATA_DIR),
+        "JOBRADAR_DATA_DIR": str(runtime_data_dir(target_database)),
         "ENABLE_HYBRID_JOB_READ": "1",
     })
     manifest = verify_and_load_manifest(Path(args.manifest))
     grouped = load_artifacts(manifest)
-    payload = run_pipeline(manifest, grouped, args.pass_number)
+    payload = run_pipeline(
+        manifest, grouped, args.pass_number,
+        expected_database=target_database,
+    )
     output = Path(args.output).resolve()
     if ROOT not in output.parents:
         raise SystemExit("output_outside_workspace")

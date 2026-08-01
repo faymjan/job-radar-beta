@@ -26,6 +26,8 @@ def test_database_guards_are_exact():
     assert RESET.guarded_url(target, RESET.TARGET_DATABASE).port == 55441
     assert RESET.guarded_url(local, RESET.SOURCE_DATABASE).port == 55441
     assert IMPORT.guarded_target(target) == IMPORT.DATABASE
+    assert IMPORT.guarded_target(
+        local, allow_jobradar_local=True) == IMPORT.LOCAL_DATABASE
     for rejected in (
         "postgresql://127.0.0.1:5432/jobradar_full_refresh_20260730_test",
         "postgresql://0.0.0.0:55441/jobradar_full_refresh_20260730_test",
@@ -38,6 +40,21 @@ def test_database_guards_are_exact():
             pass
         else:
             raise AssertionError(f"unsafe target accepted: {rejected}")
+
+    for rejected in (
+        "postgresql://127.0.0.1:5432/jobradar_local",
+        "postgresql://0.0.0.0:55441/jobradar_local",
+        "postgresql://127.0.0.1:55441/another_database",
+    ):
+        try:
+            IMPORT.guarded_target(rejected, allow_jobradar_local=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"unsafe local-sync target accepted: {rejected}")
+
+    assert IMPORT.runtime_data_dir(IMPORT.DATABASE).name == "full-refresh-test"
+    assert IMPORT.runtime_data_dir(IMPORT.LOCAL_DATABASE).name == "full-refresh-local-sync"
 
 
 def test_account_fingerprint_is_stable_and_non_reversible():

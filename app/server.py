@@ -2603,14 +2603,19 @@ def check_schema_compatibility():
                  WHERE table_schema='public'
                    AND table_name IN ('schema_migrations','system_meta','users','jobs')
             """).fetchall()
+            required = {"schema_migrations", "system_meta", "users", "jobs"}
+            migration_state = migration_status_read_only(connection)
         else:
             rows = connection.execute("""
                 SELECT name AS table_name FROM sqlite_master
-                 WHERE type='table' AND name IN ('schema_migrations','system_meta','users','jobs')
+                 WHERE type='table' AND name IN ('system_meta','users','jobs')
             """).fetchall()
+            # SQLite remains the self-contained compatibility/test backend.
+            # Its explicit initdb path applies schema.sql directly and does
+            # not use the PostgreSQL schema_migrations ledger.
+            required = {"system_meta", "users", "jobs"}
+            migration_state = []
         present = {row["table_name"] for row in rows}
-        required = {"schema_migrations", "system_meta", "users", "jobs"}
-        migration_state = migration_status_read_only(connection)
     finally:
         connection.close()
     missing = sorted(required - present)
