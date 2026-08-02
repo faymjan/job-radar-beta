@@ -91,6 +91,17 @@ def main():
             "deadline_at": "2027-12-31T23:59:59+08:00",
             "sources": ["beta-scope-source"],
         }) == "new"
+        assert store.upsert_job({
+            "job_id": "beta-scope-job-multi-location",
+            "company": "招聘地区公司",
+            "position": "数据产品经理",
+            "location": "深圳 / 杭州",
+            "requirements": "负责多地产品招聘",
+            "apply_url": "https://example.test/apply-multi",
+            "deadline_status": "OPEN",
+            "deadline_at": "2027-12-31T23:59:59+08:00",
+            "sources": ["beta-scope-source"],
+        }) == "new"
 
         connection = store.conn()
         quality = company_public_quality.backfill(
@@ -162,6 +173,14 @@ def main():
             "beta-user", recruitment_region="北京", page=1, page_size=20)
         assert recruitment_total == 1
         assert [item["company_key"] for item in recruitment_items] == [region_id]
+        city_alias_items, city_alias_total, _, _ = store.list_companies(
+            "beta-user", recruitment_region="深圳市", page=1, page_size=20)
+        assert city_alias_total == 1
+        assert [item["company_key"] for item in city_alias_items] == [region_id]
+        province_items, province_total, _, _ = store.list_companies(
+            "beta-user", recruitment_region="广东省", page=1, page_size=20)
+        assert province_total == 1
+        assert [item["company_key"] for item in province_items] == [region_id]
         cross_region_items, cross_region_total, _, _ = store.list_companies(
             "beta-user", recruitment_region="北京,杭州", page=1, page_size=20)
         assert cross_region_total == 1
@@ -169,8 +188,8 @@ def main():
         region = store.get_company_catalog("beta-user", region_id)
         assert region and region["company"]["company_location"] == ""
         assert region["company"]["location_type"] == ""
-        assert region["company"]["recruitment_regions"] == ["北京"]
-        assert region["total"] == 1
+        assert region["company"]["recruitment_regions"] == ["北京", "杭州", "深圳"]
+        assert region["total"] == 2
         assert store.get_company_catalog("beta-user", zero_pending_id) is None
         assert store.get_company_catalog("beta-user", "co_invalid") is None
         assert store.get_company_catalog("beta-user", "co_conflict_a") is None

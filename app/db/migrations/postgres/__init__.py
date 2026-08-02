@@ -21,4 +21,8 @@ MIGRATIONS = (
     "v0019_company_profile_evidence",
     "v0020_foreign_enterprise_vip_access",
     "v0021_source_monitoring_integrity",
+    "v0022_job_location_terms",
+    "v0023_province_location_terms",
+    "v0024_location_term_boundaries",
+    "v0025_rebuild_location_boundary_rows",
 )

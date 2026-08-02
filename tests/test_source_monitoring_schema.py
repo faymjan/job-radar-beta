@@ -24,7 +24,7 @@ def expect_integrity_error(action):
 
 
 def main():
-    assert MIGRATIONS[-1] == "v0021_source_monitoring_integrity"
+    assert "v0021_source_monitoring_integrity" in MIGRATIONS
     migration_sql = v0021_source_monitoring_integrity.sql()
     assert "NOT VALID" in migration_sql
     assert migration_sql.count("VALIDATE CONSTRAINT") == 3

@@ -51,6 +51,7 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "job_id", "company", "position", "user_display_status", "company_zh",
     "position_zh", "location_zh", "enterprise_nature", "content_access",
     "basic_summary", "position_scope", "location", "industry", "company_nature",
+    "parent_job_id",
     "facts_verified", "information_status", "information_reason", "needs_information",
     "qualification_status", "qualification_unknown", "status_unknown", "direction",
     "batch", "jiebie_years", "deadline_status", "days_left", "deadline_at",
@@ -836,12 +837,17 @@ class Handler(BaseHTTPRequestHandler):
                     requested_company_name_status = q.get("companyNameStatus", [""])[0]
                     if not requested_company_name_status and q.get("status", [""])[0] in ("name_pending", "entity_review"):
                         requested_company_name_status = "NAME_PENDING" if q.get("status", [""])[0] == "name_pending" else "ENTITY_REVIEW"
+                    def _query_csv(key):
+                        return ",".join(value.strip() for value in q.get(key, [])
+                                        if str(value).strip())
+                    requested_company_location = _query_csv("companyLocation")
+                    requested_recruitment_region = _query_csv("recruitmentRegion")
                     items, total, page, page_size = store.list_companies(
                         uid, keyword=q.get("keyword", [""])[0],
                         industry=q.get("industry", [""])[0],
                         company_nature=q.get("companyNature", [""])[0],
-                        company_location=q.get("companyLocation", [""])[0],
-                        recruitment_region=q.get("recruitmentRegion", [""])[0],
+                        company_location=requested_company_location,
+                        recruitment_region=requested_recruitment_region,
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         page=page, page_size=page_size, sort=q.get("sort", ["quality"])[0],
                         status=q.get("status", ["all"])[0], hybrid=hybrid_enabled,
@@ -869,8 +875,8 @@ class Handler(BaseHTTPRequestHandler):
                     summary = payload.get("summary") or {}
                     unfiltered_companies = not any((
                         q.get("keyword", [""])[0], q.get("industry", [""])[0],
-                        q.get("companyNature", [""])[0], q.get("companyLocation", [""])[0],
-                        q.get("recruitmentRegion", [""])[0],
+                        q.get("companyNature", [""])[0], requested_company_location,
+                        requested_recruitment_region,
                         q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         q.get("companyNameStatus", [""])[0],
                         q.get("status", ["all"])[0] != "all",

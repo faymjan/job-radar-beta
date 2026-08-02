@@ -13,6 +13,7 @@ import public_contracts
 import db
 import opening_ai
 import opening_normalization
+import location_terms
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 DB_PATH = config.DB_PATH
@@ -173,6 +174,19 @@ def conn():
             ("company_key", 1, company_key),
         ),
     )
+
+
+def _location_terms_index_available(connection):
+    """Return whether the additive PostgreSQL location relation is installed."""
+    if db.database_backend(DB_PATH) != "postgresql":
+        return False
+    try:
+        row = connection.execute(
+            "SELECT to_regclass('public.job_location_terms') AS relation"
+        ).fetchone()
+    except Exception:
+        return False
+    return bool(row and row["relation"])
 
 
 POSITION_CLASSIFICATION_VERSION = "position-class-v1"
@@ -5085,7 +5099,7 @@ def search_jobs(filters=None, page=1, page_size=None):
     c.close()
     return [dict(r) for r in rows], total, page, page_size
 
-def _opportunity_cte(hybrid=False):
+def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
     """Build the public opportunity set once for jobs, employers and audits.
 
     Confirmed fusion membership is derived from preserved raw provenance.  A
@@ -5093,7 +5107,37 @@ def _opportunity_cte(hybrid=False):
     publishable, so deduplication can never hide a canonical group whose stored
     production representative is still a governance-only record.
     """
-    base = """WITH base_opportunities AS (
+    location_terms = tuple(str(value) for value in (location_terms or ()) if str(value))
+    location_literals = ",".join(
+        "'" + value.replace("'", "''") + "'" for value in location_terms)
+    location_filter_cte = ""
+    location_jobs_join = ""
+    location_openings_join = ""
+    location_jobs_where = ""
+    location_openings_where = ""
+    if location_terms and location_indexed:
+        location_filter_cte = f"""location_filter_ids AS (
+        SELECT DISTINCT job_id
+          FROM job_location_terms
+         WHERE location_term IN ({location_literals})
+    ), """
+        location_jobs_join = "JOIN location_filter_ids location_filter ON location_filter.job_id=jobs.job_id"
+        location_openings_join = "JOIN location_filter_ids location_filter ON location_filter.job_id=o.opening_id"
+    elif location_terms:
+        job_clauses = []
+        opening_clauses = []
+        for value in location_terms:
+            literal = "'%' || '" + value.replace("'", "''") + "' || '%'"
+            job_clauses.append(
+                "(jobs.location LIKE " + literal + " OR EXISTS (SELECT 1 FROM job_translations jt "
+                "WHERE jt.job_id=jobs.job_id AND jt.location_zh LIKE " + literal + "))")
+            opening_clauses.append(
+                "(o.location LIKE " + literal + " OR p.location LIKE " + literal + " OR EXISTS "
+                "(SELECT 1 FROM job_translations jt WHERE jt.job_id=o.opening_id "
+                "AND jt.location_zh LIKE " + literal + "))")
+        location_jobs_where = "AND (" + " OR ".join(job_clauses) + ")"
+        location_openings_where = "AND (" + " OR ".join(opening_clauses) + ")"
+    base = f"""WITH {location_filter_cte}base_opportunities AS (
         SELECT jobs.job_id,jobs.job_id AS root_job_id,jobs.job_key,
                CASE WHEN TRIM(COALESCE(jobs.company,''))='' THEN '企业未公开' ELSE jobs.company END AS company,
                jobs.position AS position,
@@ -5133,6 +5177,7 @@ def _opportunity_cte(hybrid=False):
                     THEN '上游已公开多个岗位方向，正在按原文证据继续拆分'
                     ELSE '企业未公开的字段正在持续核验' END AS information_reason
         FROM jobs
+        {location_jobs_join}
         WHERE NOT EXISTS (
             SELECT 1 FROM job_openings child
             WHERE child.parent_job_id=jobs.job_id
@@ -5154,6 +5199,7 @@ def _opportunity_cte(hybrid=False):
                OR jobs.data_quality='verified_public_platform_single_job'
                OR COALESCE(jobs.position_is_multi_scope,
                            is_explicit_multi_position_scope(jobs.position))=1)
+          {location_jobs_where}
         UNION ALL
         SELECT o.opening_id AS job_id,p.job_id AS root_job_id,p.job_key,
                COALESCE(NULLIF(o.company,''),NULLIF(p.company,''),'企业未公开') AS company,
@@ -5182,9 +5228,11 @@ def _opportunity_cte(hybrid=False):
                'partially_public' AS information_status,
                '已按原招聘信息拆分为单岗位；未公开字段持续核验' AS information_reason
         FROM job_openings o
+        {location_openings_join}
         JOIN jobs p ON p.job_id=o.parent_job_id
         WHERE o.review_status IN ('structured','verified')
           AND TRIM(COALESCE(o.position,''))<>''
+          {location_openings_where}
     )"""
     if not hybrid:
         return base + ", opportunities AS (SELECT base_opportunities.*,NULL AS hybrid_canonical_job_id FROM base_opportunities)"
@@ -5281,7 +5329,16 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     page_size = max(1, min(int(page_size), config.ABUSE_PAGE_SIZE))
     page = max(1, int(page))
     c = conn()
-    opportunity_cte = _opportunity_cte(hybrid=hybrid)
+    requested_location_terms = location_terms.expand_location_filter(
+        filters.get("location")) if filters.get("location") else ()
+    location_indexed = bool(
+        requested_location_terms
+        and location_terms.all_terms_are_indexed(requested_location_terms)
+        and _location_terms_index_available(c))
+    opportunity_cte = _opportunity_cte(
+        hybrid=hybrid,
+        location_terms=requested_location_terms,
+        location_indexed=location_indexed)
     cte_params = []
     where, params = [
         "opp.opening_quality<>'unpublished'",
@@ -5299,15 +5356,22 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         where.append("company_key(opp.company)=?")
         params.append(str(filters["_company_exact"]))
     if filters.get("location"):
-        locations = [value.strip() for value in re.split(
-            r"[,，、;；|｜]+", str(filters["location"])) if value.strip()]
-        if locations:
-            clauses = []
-            for location in locations[:20]:
-                clauses.append("(opp.location LIKE ? OR t.location_zh LIKE ?)")
-                value = "%" + location + "%"
-                params += [value, value]
-            where.append("(" + " OR ".join(clauses) + ")")
+        if requested_location_terms:
+            if location_indexed:
+                literals = ",".join(
+                    "'" + value.replace("'", "''") + "'"
+                    for value in requested_location_terms)
+                where.append(
+                    "EXISTS (SELECT 1 FROM job_location_terms location_filter "
+                    "WHERE location_filter.job_id=opp.job_id "
+                    "AND location_filter.location_term IN (" + literals + "))")
+            else:
+                clauses = []
+                for location in requested_location_terms:
+                    clauses.append("(opp.location LIKE ? OR t.location_zh LIKE ?)")
+                    value = "%" + location + "%"
+                    params += [value, value]
+                where.append("(" + " OR ".join(clauses) + ")")
     if filters.get("position"):
         value = "%" + filters["position"] + "%"
         where.append("(opp.position LIKE ? OR opp.industry LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
@@ -5362,10 +5426,30 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         else:
             where.append("EXISTS(SELECT 1 FROM applications a WHERE a.user_id=? AND a.job_id=opp.job_id AND a.status=?)")
             params += [filters["_uid"], filters["app_status"]]
-    enrichment_fields = """e.description AS enriched_requirements,e.salary_text,e.education_text,
-        e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
-        CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
-        e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error"""
+    if list_view:
+        # The catalog API immediately projects the row through
+        # ``_JOB_LIST_PUBLIC_FIELDS``. Keep the database row narrow on this hot
+        # path so window/sort work does not carry unused governance columns.
+        opportunity_fields = """opp.job_id,opp.root_job_id,opp.job_key,opp.company,
+            opp.position,opp.location,opp.industry,opp.batch,opp.jiebie_years,
+            opp.requirements,opp.apply_url,opp.deadline_status,opp.days_left,
+            opp.deadline_at,opp.first_seen_at,opp.last_change_at,opp.sources,
+            opp.user_display_status,opp.data_quality,opp.recruit_status,
+            opp.company_nature,opp.industry_basis,opp.company_nature_basis,
+            opp.enterprise_nature,opp.parent_job_id,opp.recommendation_target,
+            opp.opening_quality,opp.opening_confidence,opp.position_scope,
+            opp.information_status,opp.information_reason"""
+        enrichment_fields = """e.description AS enriched_requirements,e.salary_text,
+            e.education_text,e.experience_text,e.employment_type,e.skills,
+            e.date_posted,e.valid_through,
+            CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
+            e.status AS enrichment_status,e.error_code AS enrichment_error"""
+    else:
+        opportunity_fields = "opp.*"
+        enrichment_fields = """e.description AS enriched_requirements,e.salary_text,e.education_text,
+            e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
+            CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at,
+            e.source_url AS enrichment_source_url,e.status AS enrichment_status,e.error_code AS enrichment_error"""
     translation_fields = """t.company_zh,t.position_zh,t.location_zh,t.requirements_zh,t.translation_mode"""
     visibility_fields = """CASE WHEN TRIM(COALESCE(opp.company,'')) IN ('','企业未公开')
             OR TRIM(COALESCE(opp.location,''))=''
@@ -5485,7 +5569,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         # explicit quality and deadline gates above it.
         "recommended": completeness_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
     }
-    sql = (opportunity_cte + " SELECT opp.*," + enrichment_fields + "," +
+    sql = (opportunity_cte + " SELECT " + opportunity_fields + "," + enrichment_fields + "," +
            translation_fields + "," + visibility_fields + "," +
            completeness_score + " AS information_completeness," +
            "ROW_NUMBER() OVER(PARTITION BY company_key(opp.company) ORDER BY " +
@@ -5985,8 +6069,8 @@ def get_company_visibility_audit():
         "definition": "有上游招聘记录不等于已有独立岗位；只有岗位名和企业证据足够明确的记录进入公司库，未公开岗位名的公司继续保留在治理层等待来源补充。",
     }
 
-def _employer_catalog_cte(hybrid=False):
-    return _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
+def _employer_catalog_cte(hybrid=False, location_terms=(), location_indexed=False):
+    base = _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
     company_job_aggregates AS (
         SELECT company_key(company) AS employer_id,
                COUNT(*) AS visible_job_count,
@@ -6001,6 +6085,55 @@ def _employer_catalog_cte(hybrid=False):
           FROM company_jobs
          GROUP BY company_key(company)
     )"""
+    return base + _company_location_filter_cte(location_terms, location_indexed)
+
+
+def _company_location_filter_cte(location_terms=(), location_indexed=False):
+    """Return a company match CTE using the same public job-location facts.
+
+    Company cards expose recruitment regions derived from public opportunities.
+    This relation deliberately joins those same opportunity rows instead of
+    using an employer address or a truncated display string.  The indexed path
+    is used by PostgreSQL after v0022; SQLite and unknown free text retain the
+    bounded LIKE/translation fallback used by older local fixtures.
+    """
+    terms = tuple(str(value).strip() for value in (location_terms or ())
+                  if str(value).strip())
+    if not terms:
+        return ""
+    literals = ",".join("'" + value.replace("'", "''") + "'" for value in terms)
+    if location_indexed:
+        return """,
+    company_location_matches AS (
+        SELECT DISTINCT company_key(cj.company) AS employer_id
+          FROM company_jobs cj
+          JOIN job_location_terms location_filter
+            ON location_filter.job_id=cj.job_id
+         WHERE location_filter.location_term IN (""" + literals + ")\n    )"
+    clauses = []
+    for value in terms:
+        literal = "'%' || '" + value.replace("'", "''") + "' || '%'"
+        clauses.append(
+            "(cj.location LIKE " + literal + " OR EXISTS (SELECT 1 FROM job_translations jt "
+            "WHERE jt.job_id=cj.job_id AND jt.location_zh LIKE " + literal + "))"
+        )
+    return """,
+    company_location_matches AS (
+        SELECT DISTINCT company_key(cj.company) AS employer_id
+          FROM company_jobs cj
+         WHERE """ + " OR ".join(clauses) + "\n    )"
+
+
+def _public_recruitment_regions(stored_value="", job_locations=(), limit=0):
+    """Expose only locations reproducible from current public opportunities.
+
+    ``employer_entities.recruitment_regions`` remains a migration/governance
+    field. It may contain stale source rows and therefore cannot add a public
+    card location that the public opportunity relation cannot reproduce.
+    """
+    del stored_value
+    values = public_contracts.normalize_regions(job_locations)
+    return values[:int(limit)] if limit else values
 
 
 def _public_company_location_fields(item):
@@ -6378,11 +6511,11 @@ def refresh_company_public_summaries(limit=0):
     for row in rows:
         item = dict(row)
         stored_regions = public_contracts.normalize_regions(item.get("recruitment_regions"))
-        if not stored_regions:
-            stored_regions = public_contracts.normalize_regions(
-                [value.strip() for value in str(item.get("locations") or "").split(",")
-                 if value.strip()])
-        item["recruitment_regions"] = stored_regions
+        job_regions = public_contracts.normalize_regions(
+            [value.strip() for value in str(item.get("locations") or "").split(",")
+             if value.strip()])
+        item["recruitment_regions"] = _public_recruitment_regions(
+            stored_regions, job_regions)
         summary, evidence = _company_summary_from_catalog_facts(item)
         last_verified = (item.get("company_location_verified_at")
                          or item.get("last_updated") or ts)
@@ -6449,15 +6582,12 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         if values:
             where.append("(" + " OR ".join("e.company_location LIKE ?" for _ in values) + ")")
             params += ["%" + value + "%" for value in values]
+    requested_recruitment_terms = location_terms.expand_location_filter(
+        recruitment_region) if recruitment_region else ()
     if recruitment_region:
-        values = [value.strip() for value in re.split(
-            r"[,，、;；|｜]+", str(recruitment_region)) if value.strip()][:20]
-        if values:
-            clauses = []
-            for value in values:
-                clauses.append("(e.recruitment_regions LIKE ? OR jobs.locations LIKE ?)")
-                params += ["%" + value + "%", "%" + value + "%"]
-            where.append("(" + " OR ".join(clauses) + ")")
+        if requested_recruitment_terms:
+            where.append("EXISTS (SELECT 1 FROM company_location_matches location_filter "
+                         "WHERE location_filter.employer_id=e.employer_id)")
     if watched_only or status == "watched":
         where.append("w.user_id IS NOT NULL")
     elif status == "active":
@@ -6471,7 +6601,16 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id
         LEFT JOIN company_brand_priorities bp ON bp.company_key=e.employer_id"""
     c = conn()
-    cte = _employer_catalog_cte(hybrid=hybrid)
+    # Unknown free text and SQLite fixtures retain the compatibility fallback;
+    # formal PostgreSQL filters use the indexed derived relation.
+    recruitment_region_indexed = bool(
+        requested_recruitment_terms
+        and location_terms.all_terms_are_indexed(requested_recruitment_terms)
+        and _location_terms_index_available(c))
+    cte = _employer_catalog_cte(
+        hybrid=hybrid,
+        location_terms=requested_recruitment_terms,
+        location_indexed=recruitment_region_indexed)
     last_verified_sql = (
         "COALESCE(CAST(s.last_verified_at AS TEXT),"
         "CAST(e.company_location_verified_at AS TEXT),"
@@ -6572,8 +6711,8 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
                 value = value.strip()
                 if value and value not in locations:
                     locations.append(value)
-        item["recruitment_regions"] = public_contracts.normalize_regions(
-            stored_regions or locations)[:8]
+        item["recruitment_regions"] = _public_recruitment_regions(
+            stored_regions, locations, limit=8)
         item["job_locations"] = list(item["recruitment_regions"])
         # Compatibility alias for existing clients. New public UI must use the
         # explicitly named recruitment_regions field.
@@ -6776,7 +6915,8 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     stored_regions = public_contracts.normalize_regions(company.pop("recruitment_regions", ""))
     recruitment_regions = [value.strip() for value in
                            str(company.pop("locations") or "").split(",") if value.strip()]
-    recruitment_regions = (stored_regions or public_contracts.normalize_regions(recruitment_regions))[:12]
+    recruitment_regions = _public_recruitment_regions(
+        stored_regions, recruitment_regions, limit=12)
     company["recruitment_regions"] = recruitment_regions
     company["job_locations"] = list(recruitment_regions)
     company["locations"] = list(recruitment_regions)

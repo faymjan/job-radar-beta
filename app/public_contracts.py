@@ -10,6 +10,8 @@ import json
 import re
 import unicodedata
 
+import location_terms as public_location_terms
+
 
 LOCATION_TYPES = frozenset(("HEADQUARTERS", "REGISTERED_OFFICE"))
 USER_DISPLAY_STATUSES = frozenset((
@@ -37,6 +39,22 @@ _LOCATION_ALIASES = {
     "全国各地": "全国", "全国地区": "全国", "全国": "全国",
     "全国/远程": "全国", "远程": "远程", "remote": "远程",
 }
+_KNOWN_PROVINCES = {province for province, _ in public_location_terms.LOCATION_GROUPS}
+_KNOWN_CITIES = {
+    city for _, cities in public_location_terms.LOCATION_GROUPS for city in cities
+}
+_PROVINCE_CANONICAL = {}
+for _province in _KNOWN_PROVINCES:
+    _PROVINCE_CANONICAL[_province] = _province
+    for _suffix in ("省", "市", "自治区"):
+        _alias = _province.removesuffix(_suffix)
+        if _alias:
+            _PROVINCE_CANONICAL[_alias] = _province
+_KNOWN_LOCATION_TEXT = tuple(sorted(
+    _KNOWN_PROVINCES | _KNOWN_CITIES | set(_PROVINCE_CANONICAL),
+    key=lambda item: (-len(item), item),
+))
+_INTERNAL_LOCATION_TOKEN = re.compile(r"^opt[A-Za-z0-9]{6,}$", re.IGNORECASE)
 
 
 def normalize_text(value: object) -> str:
@@ -99,9 +117,29 @@ def normalize_regions(value: object) -> list[str]:
             # only on whitespace here; punctuation remains handled above.
             pieces = [piece for piece in re.split(r"\s+", part) if piece] or [part]
             for piece in pieces:
+                if _INTERNAL_LOCATION_TOKEN.fullmatch(piece):
+                    continue
                 alias = normalize_location_alias(piece)
-                if alias:
+                if alias in _KNOWN_CITIES:
                     result.add(alias)
+                    continue
+                if alias in _PROVINCE_CANONICAL:
+                    result.add(_PROVINCE_CANONICAL[alias])
+                    continue
+                city_alias = alias.removesuffix("市")
+                if city_alias in _KNOWN_CITIES:
+                    result.add(city_alias)
+                    continue
+                extracted = set()
+                matched_texts = []
+                for known in _KNOWN_LOCATION_TEXT:
+                    if known in alias and not any(known in longer for longer in matched_texts):
+                        canonical = _PROVINCE_CANONICAL.get(known, known)
+                        canonical = normalize_location_alias(canonical)
+                        if canonical in _KNOWN_CITIES or canonical in _KNOWN_PROVINCES:
+                            extracted.add(canonical)
+                            matched_texts.append(known)
+                result.update(extracted)
     return sorted(result, key=lambda item: (item.casefold(), item))
 
 

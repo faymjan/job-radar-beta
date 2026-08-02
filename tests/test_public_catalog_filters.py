@@ -100,6 +100,16 @@ def main():
         assert {item["job_id"] for item in selected} == {
             "filter-shanghai-complete", "filter-hangzhou-remote"}
 
+        province, province_total, _, _ = store.search_job_opportunities(
+            {"location": "浙江省"}, page=1, page_size=20)
+        assert province_total == 1 and province[0]["job_id"] == "filter-hangzhou-remote"
+        city_multi, city_multi_total, _, _ = store.search_job_opportunities(
+            {"location": "杭州,宁波"}, page=1, page_size=20)
+        assert city_multi_total == 1 and city_multi[0]["job_id"] == "filter-hangzhou-remote"
+        empty_location, empty_total, _, _ = store.search_job_opportunities(
+            {"location": "不存在测试地区"}, page=1, page_size=20)
+        assert empty_total == 0 and empty_location == []
+
         remote, total, _, _ = store.search_job_opportunities(
             {"remote": "true"}, page=1, page_size=20)
         assert total == 1 and remote[0]["job_id"] == "filter-hangzhou-remote"
