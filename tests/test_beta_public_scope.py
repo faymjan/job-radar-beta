@@ -104,6 +104,15 @@ def main():
         }) == "new"
 
         connection = store.conn()
+        connection.execute(
+            """INSERT INTO job_translations(
+                 job_id,source_hash,company_zh,position_zh,location_zh,
+                 requirements_zh,translation_mode,updated_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            ("beta-scope-job", "translation-source", "招聘地区公司",
+             "软件工程师", "北京 / 东京", "负责软件研发", "glossary", now),
+        )
+        connection.commit()
         quality = company_public_quality.backfill(
             connection, execute=True, now=now,
             bump_generation=store.bump_catalog_data_generation)
@@ -173,6 +182,11 @@ def main():
             "beta-user", recruitment_region="北京", page=1, page_size=20)
         assert recruitment_total == 1
         assert [item["company_key"] for item in recruitment_items] == [region_id]
+        translated_items, translated_total, _, _ = store.list_companies(
+            "beta-user", recruitment_region="东京", page=1, page_size=20)
+        assert translated_total == 1
+        assert translated_items[0]["company_key"] == region_id
+        assert "东京" in translated_items[0]["recruitment_regions"]
         city_alias_items, city_alias_total, _, _ = store.list_companies(
             "beta-user", recruitment_region="深圳市", page=1, page_size=20)
         assert city_alias_total == 1
@@ -188,7 +202,7 @@ def main():
         region = store.get_company_catalog("beta-user", region_id)
         assert region and region["company"]["company_location"] == ""
         assert region["company"]["location_type"] == ""
-        assert region["company"]["recruitment_regions"] == ["北京", "杭州", "深圳"]
+        assert region["company"]["recruitment_regions"] == ["东京", "北京", "杭州", "深圳"]
         assert region["total"] == 2
         assert store.get_company_catalog("beta-user", zero_pending_id) is None
         assert store.get_company_catalog("beta-user", "co_invalid") is None

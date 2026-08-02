@@ -5297,18 +5297,20 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
           FROM ranked_canonical_members
          WHERE member_rank=1
     ),
+    excluded_confirmed_members AS (
+        SELECT DISTINCT member.job_id
+          FROM visible_confirmed_members member
+          JOIN canonical_job_representatives selected
+            ON selected.canonical_job_id=member.canonical_job_id
+         WHERE selected.job_id<>member.job_id
+    ),
     opportunities AS (
         SELECT base_opportunities.*,representative.canonical_job_id AS hybrid_canonical_job_id
           FROM base_opportunities
           LEFT JOIN canonical_job_representatives representative
             ON representative.job_id=base_opportunities.root_job_id
-         WHERE NOT EXISTS (
-            SELECT 1
-              FROM visible_confirmed_members member
-              JOIN canonical_job_representatives selected
-                ON selected.canonical_job_id=member.canonical_job_id
-             WHERE member.job_id=base_opportunities.root_job_id
-               AND selected.job_id<>base_opportunities.root_job_id
+         WHERE base_opportunities.root_job_id NOT IN (
+            SELECT excluded.job_id FROM excluded_confirmed_members excluded
          )
     )"""
 
@@ -5491,28 +5493,14 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     # Collapse each enrichment relation before joining. PostgreSQL otherwise
     # chooses tens of thousands of nested primary-key probes for the Hybrid
     # opportunity CTE, which is substantially slower on the full catalog.
+    # All three auxiliary tables enforce a unique ``job_id``. Direct primary-
+    # key joins avoid materializing each table and rescanning it for every
+    # opportunity while preserving the exact one-row-per-job contract.
     from_sql = """ FROM opportunities opp
-        LEFT JOIN (
-          SELECT * FROM (
-            SELECT e0.*,ROW_NUMBER() OVER
-              (PARTITION BY e0.job_id ORDER BY e0.fetched_at DESC,e0.job_id) AS __rn
-            FROM job_enrichments e0
-          ) e1 WHERE e1.__rn=1
-        ) e ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
-        LEFT JOIN (
-          SELECT * FROM (
-            SELECT t0.*,ROW_NUMBER() OVER
-              (PARTITION BY t0.job_id ORDER BY t0.updated_at DESC,t0.job_id) AS __rn
-            FROM job_translations t0
-          ) t1 WHERE t1.__rn=1
-        ) t ON t.job_id=opp.job_id
-        LEFT JOIN (
-          SELECT * FROM (
-            SELECT g0.*,ROW_NUMBER() OVER
-              (PARTITION BY g0.job_id ORDER BY g0.updated_at DESC,g0.job_id) AS __rn
-            FROM job_graduate_eligibility g0
-          ) g1 WHERE g1.__rn=1
-        ) g ON g.job_id=opp.root_job_id
+        LEFT JOIN job_enrichments e
+          ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
+        LEFT JOIN job_translations t ON t.job_id=opp.job_id
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
         LEFT JOIN employer_entities job_company
           ON job_company.employer_id=company_key(opp.company)"""
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
@@ -6080,9 +6068,13 @@ def _employer_catalog_cte(hybrid=False, location_terms=(), location_indexed=Fals
                               IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS historical_job_count,
                SUM(CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
                MIN(industry) AS job_industry,MIN(company_nature) AS job_company_nature,
-               GROUP_CONCAT(DISTINCT location) AS locations,
+               COALESCE(GROUP_CONCAT(DISTINCT company_jobs.location),'') || ',' ||
+               COALESCE(GROUP_CONCAT(DISTINCT NULLIF(location_translation.location_zh,'')),'')
+                 AS locations,
                MAX(last_change_at) AS last_updated
           FROM company_jobs
+          LEFT JOIN job_translations location_translation
+            ON location_translation.job_id=company_jobs.job_id
          GROUP BY company_key(company)
     )"""
     return base + _company_location_filter_cte(location_terms, location_indexed)
