@@ -18,7 +18,7 @@ import Pagination from './Pagination.vue'
 import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
-import { clearFilters, jobTarget, patchJobStatus } from './model'
+import { clearFilters, currentJobsResponse, jobTarget, patchJobStatus } from './model'
 import { isVipSession } from '../../api/client'
 
 const route = useRoute()
@@ -120,23 +120,27 @@ const jobsQuery = useQuery({
   queryFn: ({ signal }) => getJobs(browseFilters.value, signal),
   placeholderData: previous => previous,
 })
-watch([() => jobsQuery.data.value, () => jobsQuery.isFetching.value, () => jobsQuery.error.value], ([data, fetching, error]) => {
-  if (!fetching && !error && data && data.page === filters.value.page) displayData.value = data
+watch([() => jobsQuery.data.value, () => jobsQuery.error.value], ([data, error]) => {
+  const current = currentJobsResponse(data, error, filters.value.page)
+  if (current) displayData.value = current
 }, { immediate: true })
+const primaryJobsReady = computed(() => jobsQuery.isSuccess.value)
 const filterOptionsQuery = useQuery({
   queryKey: ['job-filter-options'],
   queryFn: ({ signal }) => getJobFilters(signal),
+  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
 })
 const companyCountQuery = useQuery({
   queryKey: ['companies-count'],
   queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
+  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
 })
 const catalogStatsQuery = useQuery({
   queryKey: computed(() => ['job-catalog-stats', displayData.value?.dataGeneration || '0']),
   queryFn: ({ signal }) => getJobCatalogStats(signal),
-  enabled: computed(() => jobsQuery.isSuccess.value),
+  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
 })
 const catalogStats = computed(() => catalogStatsQuery.data.value?.catalogStats)

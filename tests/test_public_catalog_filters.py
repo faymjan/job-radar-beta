@@ -163,6 +163,38 @@ def main():
             "page-user", ["filter-shanghai-complete"]
         ) == {"filter-shanghai-complete": "intended"}
 
+        store.upsert_match("page-user", "filter-shenzhen-incomplete", {
+            "eligible": 1,
+            "eligibility": "eligible",
+            "eligibility_basis": "test",
+            "overall_score": 100,
+            "career_score": 100,
+            "bg_score": 100,
+            "pref_score": 100,
+            "capability_fit": "strong",
+            "capability_evidence": {},
+            "preference_fit": "strong",
+            "preference_evidence": {},
+            "action_suggestion": "test",
+            "info_confidence": "high",
+            "rec_level": "A",
+            "reasons": [],
+            "gaps": [],
+            "scored_at": same,
+        }, 1, 1, 1)
+        anonymous_order = [item["job_id"] for item in store.search_job_opportunities(
+            {"sort": "quality"}, page=1, page_size=20)[0]]
+        authenticated_order = [item["job_id"] for item in store.search_job_opportunities(
+            {"sort": "quality", "_uid": "page-user"}, page=1, page_size=20)[0]]
+        assert authenticated_order == anonymous_order
+        assert authenticated_order[-1] == "filter-shenzhen-incomplete"
+        assert store.get_user_matches_for_jobs(
+            "page-user", authenticated_order
+        )["filter-shenzhen-incomplete"]["overall_score"] == 100
+        intended, intended_total, _, _ = store.search_job_opportunities(
+            {"app_status": "intended", "_uid": "page-user"}, page=1, page_size=20)
+        assert intended_total == 1 and intended[0]["job_id"] == "filter-shanghai-complete"
+
         first_run = [item["job_id"] for item in store.search_job_opportunities(
             {"sort": "complete"}, page=1, page_size=2)[0]]
         second_run = [item["job_id"] for item in store.search_job_opportunities(

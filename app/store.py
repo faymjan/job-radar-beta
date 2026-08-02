@@ -5404,11 +5404,6 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         COALESCE(g.eligibility_evidence,'{}') AS eligibility_evidence,
         COALESCE(g.eligibility_result,'UNKNOWN') AS eligibility_result,
         COALESCE(g.eligibility_reason,'') AS eligibility_reason"""
-    match_join = ""
-    from_params = []
-    if filters.get("_uid"):
-        match_join = " LEFT JOIN user_job_matches um ON um.user_id=? AND um.job_id=opp.root_job_id"
-        from_params.append(filters["_uid"])
     # Collapse each enrichment relation before joining. PostgreSQL otherwise
     # chooses tens of thousands of nested primary-key probes for the Hybrid
     # opportunity CTE, which is substantially slower on the full catalog.
@@ -5435,7 +5430,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
           ) g1 WHERE g1.__rn=1
         ) g ON g.job_id=opp.root_job_id
         LEFT JOIN employer_entities job_company
-          ON job_company.employer_id=company_key(opp.company)""" + match_join
+          ON job_company.employer_id=company_key(opp.company)"""
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     meaningful_total_filters = any(
         value for key, value in filters.items()
@@ -5476,18 +5471,19 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         "CASE WHEN TRIM(COALESCE(opp.last_change_at,opp.first_seen_at,''))<>'' THEN 4 ELSE 0 END",
     ])
     completeness_score = information_quality_score
-    match_order = "COALESCE(um.overall_score,0) DESC," if filters.get("_uid") else ""
+    # Catalog order is public and stable across accounts. Personalized scores
+    # are enriched only for the bounded page after this query returns.
     sort_sql = {
         "deadline": "CASE WHEN opp.days_left IS NULL THEN 1 ELSE 0 END,opp.days_left ASC,opp.job_id",
         "updated": "opp.last_change_at DESC,opp.job_id",
-        "quality": match_order + "CAST((" + information_quality_score + ") / 10 AS INTEGER) DESC,company_quality_rank," + information_quality_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 WHEN opp.deadline_status='UNKNOWN' THEN 1 ELSE 2 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 WHEN opp.opening_quality='structured' THEN 1 ELSE 2 END,CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,COALESCE(opp.last_change_at,opp.first_seen_at,'') DESC,opp.job_id",
-        "complete": match_order + information_quality_score + " DESC,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,opp.last_change_at DESC,CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END,opp.job_id",
+        "quality": "CAST((" + information_quality_score + ") / 10 AS INTEGER) DESC,company_quality_rank," + information_quality_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 WHEN opp.deadline_status='UNKNOWN' THEN 1 ELSE 2 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 WHEN opp.opening_quality='structured' THEN 1 ELSE 2 END,CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,COALESCE(opp.last_change_at,opp.first_seen_at,'') DESC,opp.job_id",
+        "complete": information_quality_score + " DESC,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,opp.last_change_at DESC,CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 0 ELSE 1 END,opp.job_id",
         "company": "opp.company,opp.position,opp.job_id",
         # Within the same publication/quality tier, the stable job hash spreads
         # employers instead of filling the first page with one freshly-synced ATS
         # board.  This keeps pagination deterministic while still preserving the
         # explicit quality and deadline gates above it.
-        "recommended": match_order + completeness_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
+        "recommended": completeness_score + " DESC,CASE WHEN opp.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 ELSE 1 END,CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 0 ELSE 1 END,CASE WHEN opp.batch LIKE '%校招%' OR opp.batch LIKE '%实习%' OR opp.batch LIKE '%春招%' OR opp.batch LIKE '%秋招%' OR opp.batch LIKE '%管培%' OR COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR e.employment_type='实习' THEN 0 ELSE 1 END,CASE WHEN " + china_location_order + " OR opp.location LIKE '%中国%' OR opp.location LIKE '%China%' THEN 0 ELSE 1 END,opp.opening_confidence DESC,opp.last_change_at DESC,opp.job_id",
     }
     sql = (opportunity_cte + " SELECT opp.*," + enrichment_fields + "," +
            translation_fields + "," + visibility_fields + "," +
@@ -5500,7 +5496,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
             else ",COUNT(*) OVER() AS __catalog_total") + from_sql + where_sql)
     sql += " ORDER BY " + sort_sql.get(filters.get("sort"), sort_sql["quality"])
     rows = c.execute(sql + " LIMIT ? OFFSET ?",
-                     cte_params + from_params + params + [page_size, (page - 1) * page_size]).fetchall()
+                     cte_params + params + [page_size, (page - 1) * page_size]).fetchall()
     if cached_unfiltered_total is not None:
         total = cached_unfiltered_total
     elif rows:
@@ -5509,7 +5505,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         # An out-of-range page still reports the real total.  Normal page loads
         # avoid this second CTE entirely.
         total = c.execute(opportunity_cte + " SELECT COUNT(*)" + from_sql + where_sql,
-                          cte_params + from_params + params).fetchone()[0]
+                          cte_params + params).fetchone()[0]
     c.close()
     items = []
     for row in rows:
