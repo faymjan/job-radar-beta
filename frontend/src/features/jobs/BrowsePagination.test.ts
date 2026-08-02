@@ -98,6 +98,26 @@ beforeEach(() => {
 })
 
 describe('browse page pagination', () => {
+  it('keeps auxiliary catalog requests behind the primary job response', async () => {
+    const first = deferred<ReturnType<typeof jobResponse>>()
+    api.getJobs.mockReturnValue(first.promise)
+    api.getCompanies.mockResolvedValue(companyResponse(1))
+    const { wrapper } = await mountPage(JobsPage, '/jobs-next?view=table')
+    await flushPromises()
+    expect(wrapper.text()).toContain('initial loading')
+    expect(api.getJobs).toHaveBeenCalledTimes(1)
+    expect(api.getJobFilters).not.toHaveBeenCalled()
+    expect(api.getCompanies).not.toHaveBeenCalled()
+    expect(api.getJobCatalogStats).not.toHaveBeenCalled()
+
+    first.resolve(jobResponse(1))
+    await flushPromises()
+    expect(wrapper.text()).toContain('job-1')
+    expect(api.getJobFilters).toHaveBeenCalledTimes(1)
+    expect(api.getCompanies).toHaveBeenCalledTimes(1)
+    expect(api.getJobCatalogStats).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps locked foreign jobs in the catalog and preserves API totals', async () => {
     api.getJobs.mockResolvedValue({
       items: [

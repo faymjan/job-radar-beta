@@ -1,0 +1,180 @@
+{
+  "generatedAt": "2026-08-02T18:45:00+08:00",
+  "scope": [
+    "company-search-semantics",
+    "job-catalog-first-screen-performance"
+  ],
+  "database": "jobradar_local@127.0.0.1:55441",
+  "publicJobs": 48448,
+  "publicCompanies": 29391,
+  "searchCheckpoint": {
+    "commit": "812d2cae31fe9b665785f65bf474f5aa0023e846",
+    "trustedNameForms": 29739,
+    "verifiedAliases": 29398,
+    "ambiguityCandidates": 2810,
+    "top20NonJdSamples": {
+      "unrelatedStrongHits": 0,
+      "exactMisses": 0,
+      "relatedMisses": 0,
+      "duplicateCompanyIds": 0
+    },
+    "jingdongBefore": {
+      "total": 35,
+      "includedUnrelatedExamples": ["京东方", "南京东南"]
+    },
+    "jingdongAfter": {
+      "total": 3,
+      "displayNames": ["京东", "京东国际物流", "京东零售"],
+      "includesJingdongfang": false,
+      "includesNanjingDongnan": false
+    },
+    "p50Seconds": 0.80071,
+    "p95Seconds": 0.854949,
+    "maxSeconds": 0.874974,
+    "namePending": 146,
+    "entityReview": 46
+  },
+  "rootCause": {
+    "before": "Every authenticated public catalog request joined user_job_matches and prepended overall_score to quality, complete, and recommended ordering.",
+    "after": "Public catalog order is account-independent; per-user matches remain a bounded current-page enrichment query.",
+    "authenticatedStoreSecondsBefore": 10.265,
+    "authenticatedStoreSecondsAfterP50": 1.025592,
+    "speedupAtP50": 10.01
+  },
+  "databaseBenchmarkAfter": {
+    "samples": 8,
+    "authenticatedPage1": {
+      "p50Seconds": 1.025592,
+      "p95Seconds": 1.0887,
+      "maxSeconds": 1.0887,
+      "sqlCount": 3,
+      "sqlP50Seconds": 1.010441,
+      "rows": 40,
+      "duplicateIds": 0
+    },
+    "authenticatedPage2": {
+      "samples": 4,
+      "p50Seconds": 0.988094,
+      "p95Seconds": 1.012362,
+      "maxSeconds": 1.012362,
+      "rows": 40,
+      "duplicateIds": 0,
+      "crossPageDuplicateIds": 0
+    },
+    "anonymousAndAuthenticatedOrderEqual": true,
+    "explainAnalyze": {
+      "planningMilliseconds": 2.152,
+      "executionMilliseconds": 942.292,
+      "topNode": "Limit",
+      "sharedHitBlocks": 453978,
+      "tempReadBlocks": 27725,
+      "tempWrittenBlocks": 21137
+    },
+    "locationFilter": {
+      "status": "FAIL",
+      "result": "statement_timeout",
+      "timeoutSeconds": 15,
+      "scopeDecision": "Recorded as a later performance blocker; no filter SQL redesign was added to this first-screen-only checkpoint."
+    }
+  },
+  "apiContract": {
+    "listSqlCount": 5,
+    "listSqlBreakdown": [
+      "public opportunity list",
+      "cached catalog aggregate read",
+      "current-page Hybrid overlay",
+      "current-page application statuses",
+      "current-page VIP match enrichment"
+    ],
+    "nPlusOne": false,
+    "pagePayloadKiB": "62-64",
+    "payloadLimitKiB": 100,
+    "total": 48448,
+    "totalSource": "fresh cached aggregate for unfiltered catalog"
+  },
+  "browserBefore": {
+    "engine": "Chromium",
+    "firstCardMilliseconds": [11504, 13970, 10675],
+    "p50Milliseconds": 11504,
+    "p95Milliseconds": 13970,
+    "maxMilliseconds": 13970,
+    "skeletonMilliseconds": "100-140",
+    "horizontalOverflowPixels": 0
+  },
+  "browserAfter": {
+    "engine": "Chromium",
+    "desktopFullReloads": [
+      {
+        "context": "first request immediately after backend restart",
+        "skeletonMilliseconds": 289,
+        "firstCardMilliseconds": 2675,
+        "all40CardsMilliseconds": 2675
+      },
+      {
+        "context": "stable service full reload",
+        "skeletonMilliseconds": 141,
+        "firstCardMilliseconds": 1727,
+        "all40CardsMilliseconds": 1727
+      },
+      {
+        "context": "stable service full reload",
+        "skeletonMilliseconds": 98,
+        "firstCardMilliseconds": 1400,
+        "all40CardsMilliseconds": 1400
+      }
+    ],
+    "hotSpaReturnFirstCardMilliseconds": 119,
+    "cards": 40,
+    "total": 48448,
+    "horizontalOverflowPixels": 0,
+    "tableListToggle": "PASS",
+    "paginationKeepsPrevious40Cards": "PASS",
+    "applicationConsoleErrorsInFreshTab": 0,
+    "duplicatePrimaryRequests": 0,
+    "requestOrdering": [
+      "inline startup skeleton",
+      "session bootstrap",
+      "primary jobs request",
+      "first 40 cards render",
+      "filter metadata, company count, and catalog stats each start once",
+      "selected job detail enriches independently"
+    ]
+  },
+  "weakNetwork": {
+    "inlineSkeletonBeforeJavaScript": true,
+    "delayedPrimaryRequestTest": "PASS",
+    "auxiliaryCallsBeforePrimarySuccess": 0,
+    "auxiliaryCallsAfterPrimarySuccess": {
+      "jobFilters": 1,
+      "companyCount": 1,
+      "catalogStats": 1
+    },
+    "staleCurrentPageVisibleDuringRefresh": true,
+    "realFast3GThrottle": "UNVERIFIED_BROWSER_CAPABILITY"
+  },
+  "browserMatrix": {
+    "chromiumDesktop": "PASS",
+    "chromium390x844": "UNVERIFIED_VIEWPORT_OVERRIDE_NOT_APPLIED",
+    "webkitDesktop": "UNVERIFIED_ACCEPTANCE_CREDENTIALS_UNSET",
+    "webkit390x844": "UNVERIFIED_ACCEPTANCE_CREDENTIALS_UNSET"
+  },
+  "tests": {
+    "pythonCompile": "PASS",
+    "publicCatalogFilters": "PASS",
+    "frontendTests": "126/126 PASS",
+    "typescript": "PASS",
+    "productionBuild": "PASS",
+    "fullAcceptance": "UNVERIFIED_ORPHANED_EXEC_OUTPUT",
+    "fullAcceptanceNote": "The isolated acceptance run completed both baseline imports and reached API checks, but its detached tool stdout could not be recovered and the temporary directory remained. No PASS/FAIL claim is made and no third full run was started."
+  },
+  "performanceCheckpoint": "f597f29f461f719620a446d55e1dc428cb48e12d",
+  "gate": {
+    "companySearchSemantics": "PASS",
+    "authenticatedJobListP95Under1Point5Seconds": "PASS",
+    "stableColdFirstCardUnder2Seconds": "PASS",
+    "hotFirstCardUnder500Milliseconds": "PASS",
+    "allRequestedBrowserEnginesAndViewports": "BLOCKED",
+    "jobFilterP95Under1Second": "FAIL",
+    "betaDeployable": false
+  }
+}
