@@ -50,6 +50,7 @@ def main():
     sys.path.insert(0, APP)
     import company_public_quality as quality
     import config
+    import server
     import store
 
     try:
@@ -129,6 +130,13 @@ def main():
         assert connection.execute(
             "SELECT COUNT(*) FROM employer_public_quality_audit"
         ).fetchone()[0] == 13
+        connection.execute(
+            """INSERT INTO employer_aliases(
+                 alias_id,employer_id,alias_name,normalized_alias,created_at)
+               VALUES(?,?,?,?,?)""",
+            ("alias_co_ready_alt", "co_ready", "合格公司集团", "合格公司集团", now),
+        )
+        connection.commit()
         # An existing watch relation must not let a now-hidden technical
         # employer identity leak through the ordinary monitoring surface.
         connection.execute(
@@ -153,6 +161,19 @@ def main():
         assert details["company"]["recruitment_regions"] == []
         assert details["company"]["job_locations"] == []
         assert store.get_company_catalog(ordinary_user_id, "co_uuid") is None
+        pending, pending_total, _, _ = store.list_companies(
+            ordinary_user_id, company_name_status="NAME_PENDING", page=1, page_size=50)
+        assert pending_total == 9
+        assert all(item["company_name_status"] == "NAME_PENDING" for item in pending)
+        pending_public = server._company_public(pending[0])
+        assert pending_public["company"] == "公司名称待确认"
+        assert pending_public["company_name_status"] == "NAME_PENDING"
+        assert store.list_companies(
+            ordinary_user_id, keyword="公司名称待确认", page=1, page_size=50
+        )[1] == 0
+        alias_hits, alias_total, _, _ = store.list_companies(
+            ordinary_user_id, keyword="合格公司集团", page=1, page_size=50)
+        assert alias_total == 1 and alias_hits[0]["company_key"] == "co_ready"
         watched, watched_total, _, _ = store.list_companies(
             ordinary_user_id, watched_only=True, page=1, page_size=50)
         assert watched_total == 0 and watched == []

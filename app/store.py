@@ -6099,6 +6099,83 @@ def _company_identity_predicates(alias="e", include_non_public=False):
     return predicates
 
 
+_COMPANY_NAME_PLACEHOLDERS_SQL = (
+    "'','企业未公开','公司名称待确认','主体待确认','未知','未知公司',"
+    "'未命名公司','未公开','待确认','待补充','暂无','无','n/a','na',"
+    "'null','none','unknown','unnamed','company'"
+)
+
+
+def _company_name_pending_sql(alias="e"):
+    """Portable SQL predicate for names that cannot be shown as identity facts."""
+    prefix = str(alias).strip() + "."
+    name = "TRIM(COALESCE(" + prefix + "canonical_name,''))"
+    lower = "LOWER(" + name + ")"
+    return "(" + " OR ".join((
+        prefix + "public_quality_status IN ('INVALID_PLACEHOLDER','DISABLED')",
+        lower + " IN (" + _COMPANY_NAME_PLACEHOLDERS_SQL + ")",
+        lower + " LIKE 'http%'",
+        lower + " LIKE 'www.%'",
+        name + " LIKE '$%'",
+        name + " LIKE '%@%'",
+        name + "=" + prefix + "employer_id",
+        "(LENGTH(" + name + ")=36 AND SUBSTR(" + name + ",9,1)='-'"
+        " AND SUBSTR(" + name + ",14,1)='-' AND SUBSTR(" + name + ",19,1)='-'"
+        " AND SUBSTR(" + name + ",24,1)='-')",
+        "(LOWER(" + name + ") LIKE 'co_%' OR LOWER(" + name + ") LIKE 'emp_%'"
+        " OR LOWER(" + name + ") LIKE 'company_%' OR LOWER(" + name + ") LIKE 'entity_%')",
+        "LOWER(" + name + ") LIKE 'sha1:%'",
+        "LOWER(" + name + ") LIKE 'sha256:%'",
+        "LOWER(" + name + ") LIKE 'md5:%'",
+    )) + ")"
+
+
+def _company_name_status_sql(alias="e"):
+    prefix = str(alias).strip() + "."
+    return ("CASE WHEN " + prefix + "public_quality_status='IDENTITY_CONFLICT' THEN 'ENTITY_REVIEW'"
+            " WHEN " + _company_name_pending_sql(alias) + " THEN 'NAME_PENDING'"
+            " ELSE 'VERIFIED' END")
+
+
+def _company_entity_review_sql(alias="e"):
+    prefix = str(alias).strip() + "."
+    return prefix + "public_quality_status='IDENTITY_CONFLICT'"
+
+
+def _company_name_search_sql(keyword, alias="e"):
+    """Search canonical and verified source-derived names with one public vocabulary."""
+    term = "%" + str(keyword or "").strip().casefold() + "%"
+    values = [term, term]
+    name_expr = "LOWER(TRIM(COALESCE({}.{},'')))"
+    predicates = [name_expr.format(alias, "canonical_name") + " LIKE ?",
+                  name_expr.format(alias, "industry") + " LIKE ?"]
+    sources = (
+        ("employer_aliases", "employer_id", "alias_name",
+         "mapping_status='VERIFIED'"),
+        ("company_source_assets", "company_id", "company_name",
+         "identity_status NOT IN ('invalid','placeholder')"),
+        ("company_source_registry", "company_id", "company_name",
+         "review_status='verified'"),
+        ("company_source_evidence", "company_id", "company_name",
+         "confidence>=0.7"),
+    )
+    for table, id_column, name_column, extra in sources:
+        expr = "LOWER(TRIM(COALESCE(src.{} ,'')))".format(name_column)
+        trusted = (
+            "TRIM(COALESCE(src.{},''))<>'' AND LOWER(TRIM(COALESCE(src.{},'')))"
+            " NOT IN (" + _COMPANY_NAME_PLACEHOLDERS_SQL + ")"
+            " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'http%'"
+            " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'www.%'"
+            " AND TRIM(COALESCE(src.{},'')) NOT LIKE '$%'"
+        ).format(name_column, name_column, name_column, name_column, name_column)
+        predicates.append(
+            "EXISTS (SELECT 1 FROM " + table + " src WHERE src." + id_column
+            + "=" + alias + ".employer_id AND " + extra + " AND " + trusted
+            + " AND " + expr + " LIKE ?)")
+        values.append(term)
+    return "(" + " OR ".join(predicates) + ")", values
+
+
 def _company_location_ready_predicate(alias="e"):
     prefix = str(alias).strip() + "."
     return (
@@ -6143,7 +6220,8 @@ def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="
 
 
 def _company_summary_from_catalog_facts(item):
-    company = str(item.get("company") or item.get("canonical_name") or "").strip()
+    pending_name = str(item.get("company_name_status") or "").upper() == "NAME_PENDING"
+    company = "" if pending_name else str(item.get("company") or item.get("canonical_name") or "").strip()
     active_jobs = int(item.get("active_job_count") or item.get("job_count") or 0)
     regions = public_contracts.normalize_regions(
         item.get("recruitment_regions") or item.get("locations") or [])[:4]
@@ -6158,7 +6236,7 @@ def _company_summary_from_catalog_facts(item):
         label = "注册地" if location_type == "REGISTERED_OFFICE" else "公司所在地"
         text = f"公开资料显示{label}为{location}，当前暂无公开在招岗位。"
     else:
-        text = f"{company}当前暂无公开在招岗位。" if company else "当前暂无公开在招岗位。"
+        text = f"{company}当前暂无公开在招岗位。" if company else "公司主体名称待核验，当前暂无公开在招岗位。"
     evidence = {
         "activeJobCount": active_jobs,
         "recruitmentRegions": regions,
@@ -6219,17 +6297,39 @@ def refresh_company_public_summaries(limit=0):
 
 def list_companies(uid, keyword="", industry="", company_nature="", watched_only=False,
                    page=1, page_size=24, sort="quality", status="all", hybrid=False,
-                   include_non_public=False, company_location="", recruitment_region=""):
+                   include_non_public=False, company_location="", recruitment_region="",
+                   company_name_status=""):
     """List every active canonical employer, including zero-job entities."""
     page = max(1, int(page)); page_size = max(1, min(int(page_size), 50))
-    where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
+    requested_name_status = str(company_name_status or "").strip().upper()
+    if not requested_name_status and str(status or "").strip().lower() in ("name_pending", "entity_review"):
+        requested_name_status = "NAME_PENDING" if str(status).strip().lower() == "name_pending" else "ENTITY_REVIEW"
+        status = "all"
+    if requested_name_status not in ("", "VERIFIED", "NAME_PENDING", "ENTITY_REVIEW"):
+        requested_name_status = ""
+    # Placeholder copy is a structured state, never a free-text company search.
+    if keyword and str(keyword).strip().casefold() in {
+        "企业未公开", "公司名称待确认", "主体待确认", "未公开", "待确认",
+    }:
+        return [], 0, page, page_size
+    if requested_name_status == "NAME_PENDING":
+        where = _company_identity_predicates("e", include_non_public=True)
+        where.append(_company_name_pending_sql("e"))
+    elif requested_name_status == "ENTITY_REVIEW":
+        where = _company_identity_predicates("e", include_non_public=True)
+        where.append(_company_entity_review_sql("e"))
+    elif requested_name_status == "VERIFIED":
+        where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
+        where.append("NOT " + _company_name_pending_sql("e"))
+    else:
+        where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
     params = [uid]
     effective_industry = "COALESCE(NULLIF(e.industry,''),'')"
     effective_nature = "COALESCE(NULLIF(e.ownership_type,''),'')"
     if keyword:
-        where.append("(e.canonical_name LIKE ? OR " + effective_industry + " LIKE ?)")
-        term = "%" + str(keyword).strip() + "%"
-        params += [term, term]
+        search_sql, search_params = _company_name_search_sql(keyword, alias="e")
+        where.append(search_sql)
+        params += search_params
     if industry:
         where.append(effective_industry + " LIKE ?")
         params.append("%" + str(industry).strip() + "%")
@@ -6310,6 +6410,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         COALESCE(e.profile_completeness_score,0) AS company_quality_score,
         COALESCE(jobs.active_job_count,0) AS active_opening_count,
         COALESCE(e.source_reliability_score,0) AS official_source_reliability,
+        """ + _company_name_status_sql("e") + """ AS company_name_status,
         """ + last_verified_sql + """ AS last_verified_at,
         s.summary_text,s.summary_source,s.source_url AS summary_source_url,
         s.source_record AS summary_source_record,s.generated_at AS summary_generated_at,
@@ -6513,6 +6614,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         jobs.locations,jobs.last_updated,e.public_quality_status,e.public_quality_reasons,
         e.public_quality_evidence,e.company_location,e.company_location_type,
         e.company_location_source,e.company_location_verified_at,e.recruitment_regions,
+        """ + _company_name_status_sql("e") + """ AS company_name_status,
         s.summary_text,s.summary_source,s.source_url AS summary_source_url,
         s.source_record AS summary_source_record,s.generated_at AS summary_generated_at,
         s.confidence AS summary_confidence,s.generated_by_ai AS summary_generated_by_ai

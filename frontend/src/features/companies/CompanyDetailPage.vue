@@ -21,9 +21,13 @@ const page = computed(() => {
 const pageSize = 20
 const queryClient = useQueryClient()
 const ui = useUiStore()
+const companyNameStatus = computed(() => {
+  const value = String(route.query.companyNameStatus || '').toUpperCase()
+  return value === 'NAME_PENDING' || value === 'ENTITY_REVIEW' ? value : ''
+})
 const query = useQuery({
-  queryKey: computed(() => ['company', key.value, page.value]),
-  queryFn: ({ signal }) => getCompany(key.value, { page: page.value, pageSize }, signal),
+  queryKey: computed(() => ['company', key.value, page.value, companyNameStatus.value]),
+  queryFn: ({ signal }) => getCompany(key.value, { page: page.value, pageSize, ...(companyNameStatus.value ? { companyNameStatus: companyNameStatus.value } : {}) }, signal),
   placeholderData: previous => previous,
 })
 const company = computed(() => query.data.value?.company)
@@ -72,7 +76,8 @@ const goBack = () => {
         <div class="company-heading">
           <span class="section-label">用人单位</span>
           <h1>{{ companyName }}</h1>
-          <div v-if="company.industry || ownershipType || company.company_location" class="company-tags">
+          <div v-if="company.company_name_review_label || company.industry || ownershipType || company.company_location" class="company-tags">
+            <span v-if="company.company_name_review_label">{{ company.company_name_review_label }}</span>
             <span v-if="company.industry">{{ company.industry }}</span>
             <span v-if="ownershipType">{{ ownershipType }}</span>
             <span v-if="company.company_location"><MapPin :size="13" />{{ companyLocationLabel }}：{{ company.company_location }}<em v-if="locationVerified" class="location-verified">已核验</em></span>

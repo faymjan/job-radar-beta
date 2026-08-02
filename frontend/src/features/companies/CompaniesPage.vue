@@ -16,7 +16,7 @@ const queryClient = useQueryClient()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
-type CompanyStatus = 'all' | 'active' | 'inactive' | 'watched'
+type CompanyStatus = 'all' | 'active' | 'inactive' | 'watched' | 'name_pending' | 'entity_review'
 type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; industry:string; companyNature:string; companyLocation:string; recruitmentRegion:string; page:number; pageSize:number }
 const positiveInt = (value: unknown, fallback: number) => {
   const parsed = Number(value)
@@ -24,7 +24,7 @@ const positiveInt = (value: unknown, fallback: number) => {
 }
 const statusFromRoute = (value: unknown): CompanyStatus => {
   const parsed = String(value || 'all')
-  return ['all', 'active', 'inactive', 'watched'].includes(parsed) ? parsed as CompanyStatus : 'all'
+  return ['all', 'active', 'inactive', 'watched', 'name_pending', 'entity_review'].includes(parsed) ? parsed as CompanyStatus : 'all'
 }
 const stateFromRoute = (): CompanyRouteState => ({
   keyword: String(route.query.keyword || ''),
@@ -58,6 +58,8 @@ const companyStatuses = [
   { value: 'active', label: '当前有在招', icon: BriefcaseBusiness },
   { value: 'inactive', label: '暂无在招', icon: CircleOff },
   { value: 'watched', label: '我关注的公司', icon: BellRing },
+  { value: 'name_pending', label: '名称待核验', icon: CircleOff },
+  { value: 'entity_review', label: '主体待确认', icon: CircleOff },
 ] as const
 const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, industry: industry.value, companyNature: companyNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value }))
 const query = useQuery({
@@ -177,7 +179,7 @@ const watchMutation = useMutation({
 const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => sum + (char.codePointAt(0) || 0), 0) % 5}`
 // Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
 const companyName = (company: CompanySummary) => company.company_name || company.company
-const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
+const companyMeta = (company: CompanySummary) => [company.company_name_review_label, company.industry, company.ownership_type || company.company_nature].filter(Boolean)
 const companySummary = (company: CompanySummary) => {
   const summary = company.summary_text?.trim() || ''
   return /^(目前|当前)有\s*\d+\s*个公开招聘岗位(?:[，,。]|$)/.test(summary) ? '' : summary
@@ -269,7 +271,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
         </div>
         <footer>
           <small v-if="company.last_updated">最近更新 {{ company.last_updated.slice(0,10) }}</small>
-          <RouterLink :to="`/jobs-next/companies/${company.company_key}`">查看全部岗位 <ChevronRight :size="16" /></RouterLink>
+            <RouterLink :to="{ path: `/jobs-next/companies/${company.company_key}`, query: company.company_name_status && company.company_name_status !== 'VERIFIED' ? { companyNameStatus: company.company_name_status } : undefined }">查看全部岗位 <ChevronRight :size="16" /></RouterLink>
         </footer>
       </article>
     </section>

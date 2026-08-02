@@ -204,7 +204,21 @@ def _company_public(company):
         value = str(value or "").strip()
         return value or None
 
-    out["company_name"] = _text_or_none(out.get("company_name") or out.get("company"))
+    name_status = str(out.get("company_name_status") or "VERIFIED").strip().upper()
+    if name_status not in ("VERIFIED", "NAME_PENDING", "ENTITY_REVIEW"):
+        name_status = "VERIFIED"
+    out["company_name_status"] = name_status
+    if name_status == "NAME_PENDING":
+        # Technical identifiers remain lineage-only.  Pending entities can be
+        # inspected through the explicit status filter without leaking the raw
+        # canonical key as a company name.
+        out["company"] = "公司名称待确认"
+        out["company_name"] = "公司名称待确认"
+        out["summary_text"] = "公司主体名称待核验，公开招聘信息仍可查看。"
+    else:
+        out["company_name"] = _text_or_none(out.get("company_name") or out.get("company"))
+        if name_status == "ENTITY_REVIEW":
+            out["company_name_review_label"] = "主体待确认"
     out["industry"] = _text_or_none(out.get("industry"))
     out["ownership_type"] = _text_or_none(
         out.get("ownership_type") or out.get("company_nature"))
@@ -819,6 +833,9 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError: page_size = 24
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    requested_company_name_status = q.get("companyNameStatus", [""])[0]
+                    if not requested_company_name_status and q.get("status", [""])[0] in ("name_pending", "entity_review"):
+                        requested_company_name_status = "NAME_PENDING" if q.get("status", [""])[0] == "name_pending" else "ENTITY_REVIEW"
                     items, total, page, page_size = store.list_companies(
                         uid, keyword=q.get("keyword", [""])[0],
                         industry=q.get("industry", [""])[0],
@@ -827,7 +844,8 @@ class Handler(BaseHTTPRequestHandler):
                         recruitment_region=q.get("recruitmentRegion", [""])[0],
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         page=page, page_size=page_size, sort=q.get("sort", ["quality"])[0],
-                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled)
+                        status=q.get("status", ["all"])[0], hybrid=hybrid_enabled,
+                        company_name_status=requested_company_name_status)
                     payload = {"items":[_company_public(item) for item in items],
                                "page":page,"pageSize":page_size,
                                "total":total,"totalPages":max(1,(total+page_size-1)//page_size),
@@ -854,6 +872,7 @@ class Handler(BaseHTTPRequestHandler):
                         q.get("companyNature", [""])[0], q.get("companyLocation", [""])[0],
                         q.get("recruitmentRegion", [""])[0],
                         q.get("watched", ["0"])[0] in ("1", "true", "yes"),
+                        q.get("companyNameStatus", [""])[0],
                         q.get("status", ["all"])[0] != "all",
                     ))
                     public_company_total = summary.get("public_company_total")
@@ -894,13 +913,16 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError: page_size = 40
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    pending_company_detail = q.get("companyNameStatus", [""])[0].strip().upper() in ("NAME_PENDING", "ENTITY_REVIEW")
                     payload = store.get_company_catalog(
-                        uid, company_key, page, page_size, hybrid=hybrid_enabled)
+                        uid, company_key, page, page_size, hybrid=hybrid_enabled,
+                        include_non_public=pending_company_detail)
                     if not payload:
                         return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                     if hybrid_enabled:
                         payload["items"], _ = hybrid_jobs.overlay_rows(payload["items"])
-                    app_map = store.get_application_status_map(uid)
+                    page_job_ids = [row["job_id"] for row in payload["items"]]
+                    app_map = store.get_application_statuses_for_jobs(uid, page_job_ids)
                     match_map = store.get_user_matches_for_jobs(uid, [row["job_id"] for row in payload["items"]]) if is_vip else {}
                     public_jobs = []
                     for row in payload["items"]:
