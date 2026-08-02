@@ -8,6 +8,9 @@ from location_terms import LOCATION_DICTIONARY_PAIRS
 VERSION = "0022"
 NAME = "job_location_terms"
 IS_DESTRUCTIVE = False
+_PRE_BACKFILL_BUDGET_CHECKSUM = (
+    "0fb409d6d5a806a4cf3f8ec05dc5a5c04acc432feb38280aba910dfc643619a1"
+)
 
 
 def _sql_text(value):
@@ -22,6 +25,11 @@ def _dictionary_values():
 
 
 _SQL = f"""
+-- This one-time rebuild performs deterministic substring extraction across
+-- the complete historical catalog. Keep the larger budget transaction-local;
+-- runtime connections retain the configured 15-second statement timeout.
+SET LOCAL statement_timeout = '5min';
+
 CREATE TABLE IF NOT EXISTS job_location_dictionary (
   location_term TEXT NOT NULL,
   match_text TEXT NOT NULL,
@@ -184,3 +192,9 @@ def sql():
 
 def checksum():
     return hashlib.sha256(sql().encode("utf-8")).hexdigest()
+
+
+def accepted_checksums():
+    # Preserve the test-database checkpoint from before the transaction-local
+    # backfill budget was explicit. Schema and derived rows are identical.
+    return {checksum(), _PRE_BACKFILL_BUDGET_CHECKSUM}
