@@ -6142,14 +6142,25 @@ def _company_entity_review_sql(alias="e"):
     return prefix + "public_quality_status='IDENTITY_CONFLICT'"
 
 
-def _company_name_search_sql(keyword, alias="e"):
-    """Search canonical and verified source-derived names with one public vocabulary."""
-    term = "%" + str(keyword or "").strip().casefold() + "%"
-    values = [term, term]
-    name_expr = "LOWER(TRIM(COALESCE({}.{},'')))"
-    predicates = [name_expr.format(alias, "canonical_name") + " LIKE ?",
-                  name_expr.format(alias, "industry") + " LIKE ?"]
-    sources = (
+_COMPANY_ORGANIZATION_CONTINUATIONS_SQL = (
+    "'集团','控股','有限','股份','科技','物流','零售','国际','金融','数科','数字',"
+    "'贸易','汽车','工业','电器','医药','健康','银行','保险','证券','基金','航空',"
+    "'地产','能源','电子','通信','网络','软件','信息','智能','制造','实业','投资',"
+    "'资本','商业','服务','餐饮','教育','文化','传媒','咨询','研究','设计','工程',"
+    "'建设','供应'"
+)
+_COMPANY_SEARCH_SUFFIXES = (
+    "供应链", "有限公司", "集团", "控股", "科技", "物流", "零售", "国际",
+    "金融", "数科", "数字", "贸易", "汽车", "工业", "电器", "医药",
+    "健康", "银行", "保险", "证券", "基金", "航空", "地产", "能源",
+    "电子", "通信", "网络", "软件", "信息", "智能", "制造", "实业",
+    "投资", "资本", "商业", "服务", "餐饮", "教育", "文化", "传媒",
+    "咨询", "研究", "设计", "工程", "建设", "股份",
+)
+
+
+def _company_search_sources(alias="e"):
+    return (
         ("employer_aliases", "employer_id", "alias_name",
          "mapping_status='VERIFIED'"),
         ("company_source_assets", "company_id", "company_name",
@@ -6159,21 +6170,104 @@ def _company_name_search_sql(keyword, alias="e"):
         ("company_source_evidence", "company_id", "company_name",
          "confidence>=0.7"),
     )
-    for table, id_column, name_column, extra in sources:
-        expr = "LOWER(TRIM(COALESCE(src.{} ,'')))".format(name_column)
-        trusted = (
-            "TRIM(COALESCE(src.{},''))<>'' AND LOWER(TRIM(COALESCE(src.{},'')))"
-            " NOT IN (" + _COMPANY_NAME_PLACEHOLDERS_SQL + ")"
-            " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'http%'"
-            " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'www.%'"
-            " AND TRIM(COALESCE(src.{},'')) NOT LIKE '$%'"
-        ).format(name_column, name_column, name_column, name_column, name_column)
-        predicates.append(
-            "EXISTS (SELECT 1 FROM " + table + " src WHERE src." + id_column
-            + "=" + alias + ".employer_id AND " + extra + " AND " + trusted
-            + " AND " + expr + " LIKE ?)")
-        values.append(term)
-    return "(" + " OR ".join(predicates) + ")", values
+
+
+def _trusted_company_source_sql(name_column):
+    return (
+        "TRIM(COALESCE(src.{},''))<>'' AND LOWER(TRIM(COALESCE(src.{},'')))"
+        " NOT IN (" + _COMPANY_NAME_PLACEHOLDERS_SQL + ")"
+        " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'http%'"
+        " AND LOWER(TRIM(COALESCE(src.{},''))) NOT LIKE 'www.%'"
+        " AND TRIM(COALESCE(src.{},'')) NOT LIKE '$%'"
+    ).format(name_column, name_column, name_column, name_column, name_column)
+
+
+def _company_name_relation_sql(expr, keyword):
+    """Return exact/organization-boundary matching for one trusted name expression."""
+    term = unicodedata.normalize("NFKC", str(keyword or "")).strip().casefold()
+    exact_sql = expr + "=?"
+    exact_values = [term]
+    prefix_sql = (
+        "(" + expr + " LIKE ? AND SUBSTR(" + expr + ",LENGTH(?) + 1,2) IN ("
+        + _COMPANY_ORGANIZATION_CONTINUATIONS_SQL + "))"
+    )
+    prefix_values = [term + "%", term]
+    relation_parts = [exact_sql, prefix_sql]
+    relation_values = exact_values + prefix_values
+    # Queries such as "京东物流" also match a corporate modifier in the middle,
+    # for example "京东国际物流". The first continuation still has to be a
+    # recognized organization word, so "京东方科技" is not a match for it.
+    for suffix in _COMPANY_SEARCH_SUFFIXES:
+        if term.endswith(suffix) and len(term) > len(suffix):
+            brand = term[:-len(suffix)]
+            relation_parts.append(
+                "(" + expr + " LIKE ? AND SUBSTR(" + expr + ",LENGTH(?) + 1,2) IN ("
+                + _COMPANY_ORGANIZATION_CONTINUATIONS_SQL + ") AND " + expr + " LIKE ?)"
+            )
+            relation_values += [brand + "%", brand, "%" + suffix + "%"]
+            break
+    return "(" + " OR ".join(relation_parts) + ")", relation_values, exact_sql, exact_values
+
+
+def _company_name_search_sql(keyword, alias="e", strong=False):
+    """Build tiered public-name search SQL and a stable relevance order.
+
+    Strong search is limited to exact trusted names and reusable Chinese
+    organization-boundary relations. Ordinary substring/industry matching is
+    retained only as a fallback when the strong result set is empty.
+    """
+    term = unicodedata.normalize("NFKC", str(keyword or "")).strip().casefold()
+    contains = "%" + term + "%"
+    canonical = "LOWER(TRIM(COALESCE({}.canonical_name,'')))".format(alias)
+    canonical_relation, canonical_values, canonical_exact, canonical_exact_values = (
+        _company_name_relation_sql(canonical, term))
+    predicates = [canonical_relation if strong else canonical + " LIKE ?"]
+    values = list(canonical_values if strong else [contains])
+    source_relations = []
+    source_exacts = []
+    source_contains = []
+    source_relation_values = []
+    source_exact_values = []
+    source_contains_values = []
+    for table, id_column, name_column, extra in _company_search_sources(alias):
+        expr = "LOWER(TRIM(COALESCE(src.{},'')))".format(name_column)
+        trusted = _trusted_company_source_sql(name_column)
+        relation, relation_values, exact, exact_values = _company_name_relation_sql(expr, term)
+        prefix = ("EXISTS (SELECT 1 FROM " + table + " src WHERE src." + id_column
+                  + "=" + alias + ".employer_id AND " + extra + " AND " + trusted + " AND ")
+        source_relations.append(prefix + relation + ")")
+        source_exacts.append(prefix + exact + ")")
+        source_contains.append(prefix + expr + " LIKE ?)")
+        source_relation_values += relation_values
+        source_exact_values += exact_values
+        source_contains_values.append(contains)
+    if strong:
+        predicates += source_relations
+        values += source_relation_values
+    else:
+        predicates.append("LOWER(TRIM(COALESCE({}.industry,''))) LIKE ?".format(alias))
+        values.append(contains)
+        predicates += source_contains
+        values += source_contains_values
+    rank_parts = ["WHEN " + canonical_exact + " THEN 0"]
+    rank_values = list(canonical_exact_values)
+    rank_parts.append("WHEN (" + " OR ".join(source_exacts) + ") THEN 1")
+    rank_values += source_exact_values
+    rank_parts.append("WHEN " + canonical_relation + " THEN 2")
+    rank_values += canonical_values
+    rank_parts.append("WHEN (" + " OR ".join(source_relations) + ") THEN 3")
+    rank_values += source_relation_values
+    if not strong:
+        rank_parts.append("WHEN " + canonical + " LIKE ? THEN 4")
+        rank_values.append(contains)
+        rank_parts.append("WHEN (" + " OR ".join(source_contains) + ") THEN 5")
+        rank_values += source_contains_values
+    return (
+        "(" + " OR ".join(predicates) + ")",
+        values,
+        "CASE " + " ".join(rank_parts) + " ELSE 6 END",
+        rank_values,
+    )
 
 
 def _company_location_ready_predicate(alias="e"):
@@ -6326,10 +6420,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
     params = [uid]
     effective_industry = "COALESCE(NULLIF(e.industry,''),'')"
     effective_nature = "COALESCE(NULLIF(e.ownership_type,''),'')"
-    if keyword:
-        search_sql, search_params = _company_name_search_sql(keyword, alias="e")
-        where.append(search_sql)
-        params += search_params
+    search_keyword = str(keyword or "").strip()
     if industry:
         where.append(effective_industry + " LIKE ?")
         params.append("%" + str(industry).strip() + "%")
@@ -6391,7 +6482,7 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         "watched": "is_watched DESC," + quality_order,
         "jobs": "active_job_count DESC,last_updated DESC,company,company_key",
     }.get(sort, quality_order)
-    rows = c.execute(cte + """ SELECT e.employer_id AS company_key,
+    select_sql = cte + """ SELECT e.employer_id AS company_key,
         e.canonical_name AS company,""" + effective_industry + """ AS industry,
         """ + effective_nature + """ AS company_nature,
         COALESCE(jobs.active_job_count,0) AS job_count,
@@ -6417,13 +6508,41 @@ def list_companies(uid, keyword="", industry="", company_nature="", watched_only
         s.confidence AS summary_confidence,s.generated_by_ai AS summary_generated_by_ai,
         COUNT(*) OVER() AS __catalog_total,
         CASE WHEN w.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_watched
-        """ + from_sql + where_sql + " ORDER BY " + order_sql + " LIMIT ? OFFSET ?",
-        params + [page_size, (page - 1) * page_size]).fetchall()
-    if rows:
-        total = int(rows[0]["__catalog_total"] or 0)
+        """ + from_sql
+
+    def fetch_rows(search_spec=None):
+        effective_where = where_sql
+        effective_params = list(params)
+        effective_order = order_sql
+        order_params = []
+        if search_spec:
+            search_sql, search_params, relevance_sql, relevance_params = search_spec
+            effective_where += " AND " + search_sql
+            effective_params += search_params
+            effective_order = relevance_sql + "," + order_sql
+            order_params = relevance_params
+        result = c.execute(
+            select_sql + effective_where + " ORDER BY " + effective_order
+            + " LIMIT ? OFFSET ?",
+            effective_params + order_params + [page_size, (page - 1) * page_size],
+        ).fetchall()
+        if result:
+            result_total = int(result[0]["__catalog_total"] or 0)
+        else:
+            result_total = int(c.execute(
+                cte + " SELECT COUNT(*)" + from_sql + effective_where,
+                effective_params,
+            ).fetchone()[0] or 0)
+        return result, result_total
+
+    if search_keyword:
+        rows, total = fetch_rows(_company_name_search_sql(
+            search_keyword, alias="e", strong=True))
+        if total == 0:
+            rows, total = fetch_rows(_company_name_search_sql(
+                search_keyword, alias="e", strong=False))
     else:
-        total = c.execute(cte + " SELECT COUNT(*)" + from_sql + where_sql,
-                          params).fetchone()[0]
+        rows, total = fetch_rows()
     c.close()
     reputation_map = verified_company_reputations()
     items = []

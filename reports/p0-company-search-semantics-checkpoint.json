@@ -1,0 +1,172 @@
+{
+  "checkpoint": "company-search-semantics",
+  "database": "jobradar_local@127.0.0.1:55441",
+  "readOnly": true,
+  "warmup": {
+    "keyword": "京东",
+    "seconds": 0.842284,
+    "total": 3,
+    "page": 1,
+    "pageSize": 40,
+    "duplicateCompanyIds": 0,
+    "items": [
+      {
+        "companyId": "co_b0922629ca466d9381",
+        "name": "京东"
+      },
+      {
+        "companyId": "co_410890ae13bcf8b69b",
+        "name": "京东国际物流"
+      },
+      {
+        "companyId": "co_a4881354a1ba8ec151",
+        "name": "京东零售"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "keyword": "京东",
+      "seconds": 0.798344,
+      "total": 3,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_b0922629ca466d9381",
+          "name": "京东"
+        },
+        {
+          "companyId": "co_410890ae13bcf8b69b",
+          "name": "京东国际物流"
+        },
+        {
+          "companyId": "co_a4881354a1ba8ec151",
+          "name": "京东零售"
+        }
+      ]
+    },
+    {
+      "keyword": "京东方",
+      "seconds": 0.747887,
+      "total": 1,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_dd84b77277c44b3b34",
+          "name": "京东方"
+        }
+      ]
+    },
+    {
+      "keyword": "南京东南",
+      "seconds": 1.141946,
+      "total": 2,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_06098132e2011e2dfc",
+          "name": "南京东南国资投资集团有限责任公司"
+        },
+        {
+          "companyId": "co_9039f8a12329853748",
+          "name": "南京东南国资投资集团"
+        }
+      ]
+    },
+    {
+      "keyword": "京东物流",
+      "seconds": 0.793529,
+      "total": 1,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_410890ae13bcf8b69b",
+          "name": "京东国际物流"
+        }
+      ]
+    },
+    {
+      "keyword": "京东科技",
+      "seconds": 0.617813,
+      "total": 0,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": []
+    },
+    {
+      "keyword": "字节",
+      "seconds": 0.737599,
+      "total": 1,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_c114f750cfd86531cd",
+          "name": "字节"
+        }
+      ]
+    },
+    {
+      "keyword": "安永（EY）",
+      "seconds": 0.701557,
+      "total": 1,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": [
+        {
+          "companyId": "co_024b10cf89799f4756",
+          "name": "安永(EY)"
+        }
+      ]
+    },
+    {
+      "keyword": "企业未公开",
+      "seconds": 1.4e-05,
+      "total": 0,
+      "page": 1,
+      "pageSize": 40,
+      "duplicateCompanyIds": 0,
+      "items": []
+    }
+  ],
+  "benchmark": {
+    "keyword": "京东",
+    "runs": 20,
+    "p50Seconds": 0.780783,
+    "p95Seconds": 0.810578,
+    "maxSeconds": 0.81145,
+    "samplesSeconds": [
+      0.77857,
+      0.771239,
+      0.81145,
+      0.793835,
+      0.778965,
+      0.776412,
+      0.790983,
+      0.78089,
+      0.780676,
+      0.772942,
+      0.776453,
+      0.77291,
+      0.771819,
+      0.790222,
+      0.784984,
+      0.790907,
+      0.795588,
+      0.810578,
+      0.793918,
+      0.776184
+    ]
+  }
+}
