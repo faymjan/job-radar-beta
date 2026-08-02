@@ -6142,12 +6142,23 @@ def _company_entity_review_sql(alias="e"):
     return prefix + "public_quality_status='IDENTITY_CONFLICT'"
 
 
-_COMPANY_ORGANIZATION_CONTINUATIONS_SQL = (
-    "'集团','控股','有限','股份','科技','物流','零售','国际','金融','数科','数字',"
-    "'贸易','汽车','工业','电器','医药','健康','银行','保险','证券','基金','航空',"
-    "'地产','能源','电子','通信','网络','软件','信息','智能','制造','实业','投资',"
-    "'资本','商业','服务','餐饮','教育','文化','传媒','咨询','研究','设计','工程',"
-    "'建设','供应'"
+_COMPANY_ORGANIZATION_CONTINUATIONS = (
+    "集团", "控股", "有限", "股份", "科技", "物流", "零售", "国际", "金融",
+    "数科", "数字", "贸易", "汽车", "工业", "电器", "医药", "健康", "银行",
+    "保险", "证券", "基金", "航空", "地产", "能源", "电子", "通信", "网络",
+    "软件", "信息", "智能", "制造", "实业", "投资", "资本", "商业", "服务",
+    "餐饮", "教育", "文化", "传媒", "咨询", "研究", "设计", "工程", "建设",
+    "供应", "中国", "事业", "业务", "区域", "中心", "总部", "分公", "分行",
+    "支行", "北京", "上海", "天津", "重庆", "河北", "山西", "辽宁", "吉林",
+    "黑龙", "江苏", "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北",
+    "湖南", "广东", "海南", "四川", "贵州", "云南", "陕西", "甘肃", "青海",
+    "内蒙", "广西", "西藏", "宁夏", "新疆", "香港", "澳门", "华东", "华南",
+    "华北", "华中", "西南", "西北", "东北", "亚太", "全球",
+)
+_COMPANY_ORGANIZATION_CONTINUATIONS_SQL = ",".join(
+    "'" + value + "'" for value in _COMPANY_ORGANIZATION_CONTINUATIONS)
+_COMPANY_PARENTHETICAL_CONTINUATIONS_SQL = (
+    "'(中国','(集团','(全球','(亚太','（中国','（集团','（全球','（亚太'"
 )
 _COMPANY_SEARCH_SUFFIXES = (
     "供应链", "有限公司", "集团", "控股", "科技", "物流", "零售", "国际",
@@ -6182,29 +6193,38 @@ def _trusted_company_source_sql(name_column):
     ).format(name_column, name_column, name_column, name_column, name_column)
 
 
+def _company_organization_boundary_sql(expr):
+    return (
+        "(SUBSTR(" + expr + ",LENGTH(?) + 1,2) IN ("
+        + _COMPANY_ORGANIZATION_CONTINUATIONS_SQL + ") OR SUBSTR("
+        + expr + ",LENGTH(?) + 1,3) IN ("
+        + _COMPANY_PARENTHETICAL_CONTINUATIONS_SQL + "))"
+    )
+
+
 def _company_name_relation_sql(expr, keyword):
     """Return exact/organization-boundary matching for one trusted name expression."""
-    term = unicodedata.normalize("NFKC", str(keyword or "")).strip().casefold()
-    exact_sql = expr + "=?"
-    exact_values = [term]
+    raw_term = str(keyword or "").strip().casefold()
+    term = unicodedata.normalize("NFKC", raw_term)
+    exact_terms = list(dict.fromkeys((term, raw_term)))
+    exact_sql = "(" + " OR ".join(expr + "=?" for _ in exact_terms) + ")"
+    exact_values = exact_terms
     prefix_sql = (
-        "(" + expr + " LIKE ? AND SUBSTR(" + expr + ",LENGTH(?) + 1,2) IN ("
-        + _COMPANY_ORGANIZATION_CONTINUATIONS_SQL + "))"
+        "(" + expr + " LIKE ? AND " + _company_organization_boundary_sql(expr) + ")"
     )
-    prefix_values = [term + "%", term]
+    prefix_values = [term + "%", term, term]
     relation_parts = [exact_sql, prefix_sql]
     relation_values = exact_values + prefix_values
-    # Queries such as "京东物流" also match a corporate modifier in the middle,
-    # for example "京东国际物流". The first continuation still has to be a
-    # recognized organization word, so "京东方科技" is not a match for it.
+    # A suffix query may match the same corporate suffix after an intervening
+    # organization modifier. The boundary still excludes arbitrary substrings.
     for suffix in _COMPANY_SEARCH_SUFFIXES:
         if term.endswith(suffix) and len(term) > len(suffix):
             brand = term[:-len(suffix)]
             relation_parts.append(
-                "(" + expr + " LIKE ? AND SUBSTR(" + expr + ",LENGTH(?) + 1,2) IN ("
-                + _COMPANY_ORGANIZATION_CONTINUATIONS_SQL + ") AND " + expr + " LIKE ?)"
+                "(" + expr + " LIKE ? AND " + _company_organization_boundary_sql(expr)
+                + " AND " + expr + " LIKE ?)"
             )
-            relation_values += [brand + "%", brand, "%" + suffix + "%"]
+            relation_values += [brand + "%", brand, brand, "%" + suffix + "%"]
             break
     return "(" + " OR ".join(relation_parts) + ")", relation_values, exact_sql, exact_values
 

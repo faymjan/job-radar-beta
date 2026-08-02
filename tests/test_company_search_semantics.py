@@ -60,6 +60,33 @@ def main():
         employer("co_test_a", "测试公司甲", industry="测试行业")
         employer("co_test_b", "测试公司乙", industry="测试行业")
         employer("co_test_c", "测试公司丙", industry="测试行业")
+
+        ambiguity_cases = (
+            ("华为", "华为科技", "新华为民"),
+            ("联想", "联想集团", "畅联想象"),
+            ("百度", "百度科技", "千百度"),
+            ("腾讯", "腾讯科技", "腾腾讯息"),
+            ("美团", "美团零售", "美团结点"),
+            ("顺丰", "顺丰物流", "顺丰顺路"),
+            ("网易", "网易科技", "网易罗盘"),
+            ("携程", "携程国际", "携程式化"),
+            ("小米", "小米科技", "小米粒厂"),
+            ("格力", "格力电器", "格力芬社"),
+            ("海尔", "海尔集团", "海尔滨站"),
+            ("中兴", "中兴通信", "振中兴业"),
+            ("国航", "国航航空", "跨国航线"),
+            ("招银", "招银金融", "招银幕工"),
+            ("中国电信", "中国电信上海公司", "新中国电信号"),
+            ("工商银行", "工商银行北京分行", "非工商银行卡"),
+            ("国泰君安", "国泰君安华东区域", "新国泰君安保"),
+            ("招商证券", "招商证券深圳分公司", "云招商证券化"),
+            ("中建", "中建事业部", "新中建筑"),
+            ("中粮", "中粮（中国）有限公司", "华中粮仓"),
+        )
+        for index, (query, related, unrelated) in enumerate(ambiguity_cases):
+            employer(f"co_exact_{index}", query)
+            employer(f"co_related_{index}", related)
+            employer(f"co_unrelated_{index}", unrelated)
         connection.commit()
         connection.close()
 
@@ -82,6 +109,13 @@ def main():
         assert keys("星环简称") == (["co_alias"], 1)
         assert keys("源证科技") == (["co_source"], 1)
         assert keys("公司名称待确认") == ([], 0)
+
+        for index, (query, _related, _unrelated) in enumerate(ambiguity_cases):
+            result, total = keys(query)
+            assert total == 2, (query, result)
+            assert result == [f"co_exact_{index}", f"co_related_{index}"], (
+                query, result)
+            assert f"co_unrelated_{index}" not in result
 
         first_page, total = keys("测试", page=1, page_size=2)
         second_page, total_again = keys("测试", page=2, page_size=2)

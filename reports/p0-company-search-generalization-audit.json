@@ -1,0 +1,1984 @@
+{
+  "checkpoint": "company-search-generalization-audit",
+  "database": "jobradar_local@127.0.0.1:55441",
+  "readOnly": true,
+  "publicCompanyCount": 29391,
+  "trustedNameCount": 29739,
+  "sourceRowCounts": {
+    "verified_alias": 29398,
+    "source_asset": 29391,
+    "verified_registry": 16,
+    "source_evidence": 1211
+  },
+  "exactCanonicalPotentialMissCount": 0,
+  "exactCanonicalPotentialMissExamples": [],
+  "verifiedAliasPotentialMissCount": 0,
+  "verifiedAliasPotentialMissExamples": [],
+  "shortLongAmbiguityGroupCount": 2810,
+  "top20NonJdHighRiskChecks": [
+    {
+      "query": "新东方",
+      "riskScore": 969,
+      "activeExactCount": 1,
+      "seconds": 0.858427,
+      "resultTotal": 13,
+      "exactCount": 1,
+      "relatedCount": 12,
+      "unrelatedSubstringCount": 87,
+      "exactExamples": [
+        {
+          "companyId": "co_9ac7f3189d9fcb9061",
+          "name": "新东方"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_3726d99fdbb3f1461b",
+          "name": "新东方江苏省域提前批"
+        },
+        {
+          "companyId": "co_46fc4d1e07e13e7e1a",
+          "name": "新东方教育科技集团"
+        },
+        {
+          "companyId": "co_6ef413f15161e1808d",
+          "name": "新东方上海学校"
+        },
+        {
+          "companyId": "co_79a558186efdc20db9",
+          "name": "新东方国际教育"
+        },
+        {
+          "companyId": "co_7acf13f17f5c0ce985",
+          "name": "新东方河南省域"
+        },
+        {
+          "companyId": "co_9d262ab1dd1577401c",
+          "name": "新东方江苏省域"
+        },
+        {
+          "companyId": "co_ce864669e76874da60",
+          "name": "新东方华南"
+        },
+        {
+          "companyId": "co_d11e7dbf1c51047726",
+          "name": "新东方教育科技集团(华南区)"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0abd48d97caecc33b4",
+          "name": "长春新东方"
+        },
+        {
+          "companyId": "co_0e7593896af40a7507",
+          "name": "太原新东方"
+        },
+        {
+          "companyId": "co_1166a4d08ef4ba245c",
+          "name": "上海新东方"
+        },
+        {
+          "companyId": "co_13d0fc4f41c36dc48d",
+          "name": "合肥新东方-提前批"
+        },
+        {
+          "companyId": "co_1e2d90f1e65055c5af",
+          "name": "新东方欧亚教育新加坡公司"
+        },
+        {
+          "companyId": "co_252dbd3611cd9b55a5",
+          "name": "广州新东方-市场推广"
+        },
+        {
+          "companyId": "co_25c614a05d8e88ea5c",
+          "name": "青岛新东方"
+        },
+        {
+          "companyId": "co_25ed49c1ade2982916",
+          "name": "新东方无锡"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_9ac7f3189d9fcb9061",
+          "name": "新东方"
+        },
+        {
+          "companyId": "co_d3a3a5ba6c7d75d03b",
+          "name": "新东方华南区佛山学校"
+        },
+        {
+          "companyId": "co_d709c05f870eeb1b5c",
+          "name": "新东方华南区"
+        },
+        {
+          "companyId": "co_79a558186efdc20db9",
+          "name": "新东方国际教育"
+        },
+        {
+          "companyId": "co_6ef413f15161e1808d",
+          "name": "新东方上海学校"
+        },
+        {
+          "companyId": "co_9d262ab1dd1577401c",
+          "name": "新东方江苏省域"
+        },
+        {
+          "companyId": "co_3726d99fdbb3f1461b",
+          "name": "新东方江苏省域提前批"
+        },
+        {
+          "companyId": "co_46fc4d1e07e13e7e1a",
+          "name": "新东方教育科技集团"
+        },
+        {
+          "companyId": "co_d11e7dbf1c51047726",
+          "name": "新东方教育科技集团(华南区)"
+        },
+        {
+          "companyId": "co_db3c1ec70c512c21fe",
+          "name": "新东方江苏"
+        },
+        {
+          "companyId": "co_dd78b47af5e344c004",
+          "name": "新东方北京国际"
+        },
+        {
+          "companyId": "co_7acf13f17f5c0ce985",
+          "name": "新东方河南省域"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "网易",
+      "riskScore": 452,
+      "activeExactCount": 1,
+      "seconds": 0.822283,
+      "resultTotal": 2,
+      "exactCount": 1,
+      "relatedCount": 1,
+      "unrelatedSubstringCount": 41,
+      "exactExamples": [
+        {
+          "companyId": "co_b3db930f8f21f94528",
+          "name": "网易"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_2d9d72412e631a25df",
+          "name": "网易传媒"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_028afdd801612f6dc0",
+          "name": "网易-HR精英实习生专项新增岗位"
+        },
+        {
+          "companyId": "co_06039e42e8fb3fa661",
+          "name": "网易互娱27届实习"
+        },
+        {
+          "companyId": "co_0a628246b627fcac74",
+          "name": "网易数智"
+        },
+        {
+          "companyId": "co_14a7ee82e1ad7f07bc",
+          "name": "网易GPT"
+        },
+        {
+          "companyId": "co_20566f909b74d0f9e7",
+          "name": "网易-星火计划"
+        },
+        {
+          "companyId": "co_254b0afe7843136303",
+          "name": "网易数读"
+        },
+        {
+          "companyId": "co_25ebdc1f2f4914a82c",
+          "name": "网易智邮"
+        },
+        {
+          "companyId": "co_2ffbdeb931c2f2ff4e",
+          "name": "网易互娱《蛋仔派对》"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_b3db930f8f21f94528",
+          "name": "网易"
+        },
+        {
+          "companyId": "co_2d9d72412e631a25df",
+          "name": "网易传媒"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "比亚迪",
+      "riskScore": 387,
+      "activeExactCount": 1,
+      "seconds": 0.825743,
+      "resultTotal": 3,
+      "exactCount": 1,
+      "relatedCount": 2,
+      "unrelatedSubstringCount": 35,
+      "exactExamples": [
+        {
+          "companyId": "co_ff594893ceadef2ba5",
+          "name": "比亚迪"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_568e7579bec7a7a2e8",
+          "name": "比亚迪保险"
+        },
+        {
+          "companyId": "co_bd811a69c0f54bdb98",
+          "name": "比亚迪亚太汽车销售事业部"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0205670aaaa1fdbe68",
+          "name": "比亚迪-全球设计中心"
+        },
+        {
+          "companyId": "co_04b0b39b105fb6f7a1",
+          "name": "比亚迪-半导体"
+        },
+        {
+          "companyId": "co_05f8fcaab3431f8239",
+          "name": "比亚迪-博士校招"
+        },
+        {
+          "companyId": "co_07d0484cfa66d39607",
+          "name": "比亚迪-非技术类岗位"
+        },
+        {
+          "companyId": "co_0826740277ee6a12ee",
+          "name": "比亚迪-弗迪电池"
+        },
+        {
+          "companyId": "co_233c472101ac9c0300",
+          "name": "比亚迪 补录"
+        },
+        {
+          "companyId": "co_2d6dbcb90e1e2eaf1f",
+          "name": "比亚迪-电子团队专场"
+        },
+        {
+          "companyId": "co_3bd4f8cd17c7cacf17",
+          "name": "比亚迪【电子团队专场】"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_ff594893ceadef2ba5",
+          "name": "比亚迪"
+        },
+        {
+          "companyId": "co_bd811a69c0f54bdb98",
+          "name": "比亚迪亚太汽车销售事业部"
+        },
+        {
+          "companyId": "co_568e7579bec7a7a2e8",
+          "name": "比亚迪保险"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "中国航发",
+      "riskScore": 368,
+      "activeExactCount": 1,
+      "seconds": 0.78545,
+      "resultTotal": 6,
+      "exactCount": 1,
+      "relatedCount": 5,
+      "unrelatedSubstringCount": 33,
+      "exactExamples": [
+        {
+          "companyId": "co_4d8a876911195ef43d",
+          "name": "中国航发"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_14ab3d25bdd691ebde",
+          "name": "中国航发四川燃气涡轮研究院"
+        },
+        {
+          "companyId": "co_5db3ca10bab8f6594a",
+          "name": "中国航发北京航空材料研究院"
+        },
+        {
+          "companyId": "co_7746b1ceed14d14081",
+          "name": "中国航发北京航科"
+        },
+        {
+          "companyId": "co_d6159b671e5fefc39d",
+          "name": "中国航发湖南动力机械研究所"
+        },
+        {
+          "companyId": "co_f6a59ff962cedaade3",
+          "name": "中国航发北京航科发动机控制系统科技有限公司"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_09413239a8269ca01b",
+          "name": "中国航发商发"
+        },
+        {
+          "companyId": "co_1762e993007a9aca99",
+          "name": "中国航发黎明"
+        },
+        {
+          "companyId": "co_1d67f58cf5ae764d31",
+          "name": "中国航发黎阳&贵阳所"
+        },
+        {
+          "companyId": "co_1fa97052250e324108",
+          "name": "中国航发西控科技"
+        },
+        {
+          "companyId": "co_24835523f91b723ca8",
+          "name": "中国航发黎阳"
+        },
+        {
+          "companyId": "co_276d7661d3b6bca601",
+          "name": "中国航发航材院"
+        },
+        {
+          "companyId": "co_2b1570874037890027",
+          "name": "中国航发南京动力"
+        },
+        {
+          "companyId": "co_30e016f74f2305029e",
+          "name": "中国航发中传机械有 限公司"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_4d8a876911195ef43d",
+          "name": "中国航发"
+        },
+        {
+          "companyId": "co_f6a59ff962cedaade3",
+          "name": "中国航发北京航科发动机控制系统科技有限公司"
+        },
+        {
+          "companyId": "co_7746b1ceed14d14081",
+          "name": "中国航发北京航科"
+        },
+        {
+          "companyId": "co_5db3ca10bab8f6594a",
+          "name": "中国航发北京航空材料研究院"
+        },
+        {
+          "companyId": "co_d6159b671e5fefc39d",
+          "name": "中国航发湖南动力机械研究所"
+        },
+        {
+          "companyId": "co_14ab3d25bdd691ebde",
+          "name": "中国航发四川燃气涡轮研究院"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "字节跳动",
+      "riskScore": 256,
+      "activeExactCount": 1,
+      "seconds": 0.824912,
+      "resultTotal": 4,
+      "exactCount": 1,
+      "relatedCount": 3,
+      "unrelatedSubstringCount": 23,
+      "exactExamples": [
+        {
+          "companyId": "co_729c87507a72a96b1e",
+          "name": "字节跳动"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_0eb8ad6aaed0aadfed",
+          "name": "字节跳动集团职能"
+        },
+        {
+          "companyId": "co_327a3f3dde46536b80",
+          "name": "字节跳动国际电商研发团队"
+        },
+        {
+          "companyId": "co_8c8a6b8ba48de22f7e",
+          "name": "字节跳动集团"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0597352b7b0c024e7d",
+          "name": "字节跳动 Seed"
+        },
+        {
+          "companyId": "co_118e49e00ac439e848",
+          "name": "字节跳动游戏业务"
+        },
+        {
+          "companyId": "co_3e2c59fa5e35cb2bc8",
+          "name": "字节跳动【职能岗位】"
+        },
+        {
+          "companyId": "co_45ecf4a64dd63e3642",
+          "name": "字节跳动前沿技术"
+        },
+        {
+          "companyId": "co_50d6cd5832c44ffa0d",
+          "name": "字节跳动 Top Seed 人才计划"
+        },
+        {
+          "companyId": "co_5936b1612efa0a16ca",
+          "name": "字节跳动搜索团队"
+        },
+        {
+          "companyId": "co_63adf80969501bf17b",
+          "name": "字节跳动Seed STEM 科学家计划"
+        },
+        {
+          "companyId": "co_6617f7b688a2e1fe2f",
+          "name": "字节跳动产品研发和工程架构部门移动OS团队"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_729c87507a72a96b1e",
+          "name": "字节跳动"
+        },
+        {
+          "companyId": "co_0eb8ad6aaed0aadfed",
+          "name": "字节跳动集团职能"
+        },
+        {
+          "companyId": "co_327a3f3dde46536b80",
+          "name": "字节跳动国际电商研发团队"
+        },
+        {
+          "companyId": "co_8c8a6b8ba48de22f7e",
+          "name": "字节跳动集团"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "小红书",
+      "riskScore": 244,
+      "activeExactCount": 1,
+      "seconds": 0.781531,
+      "resultTotal": 3,
+      "exactCount": 1,
+      "relatedCount": 2,
+      "unrelatedSubstringCount": 22,
+      "exactExamples": [
+        {
+          "companyId": "co_e2866d0815bbaedcc0",
+          "name": "小红书"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_bb61eaeb4794bef12c",
+          "name": "小红书商业培训生"
+        },
+        {
+          "companyId": "co_f60a6360fde318e88a",
+          "name": "小红书业务技术"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_13e0e19ea0bc7b03e7",
+          "name": "小红书「REDébuilt」实习生专项"
+        },
+        {
+          "companyId": "co_1a7210d183d870211a",
+          "name": "小红书HR元气储备营"
+        },
+        {
+          "companyId": "co_2aec0318f73058a4ab",
+          "name": "小红书「Ace顶尖实习生计划」"
+        },
+        {
+          "companyId": "co_33fe82fbf235114415",
+          "name": "小红书「Product Engineer 产品工程师」"
+        },
+        {
+          "companyId": "co_472bb036bb221e2fe1",
+          "name": "小红书Ace顶尖实习生计划"
+        },
+        {
+          "companyId": "co_48b66d16b580fcada8",
+          "name": "小红书【RED Finance Trainee】"
+        },
+        {
+          "companyId": "co_548283d92f609b844a",
+          "name": "小红书-REDsta顶尖实习生计划"
+        },
+        {
+          "companyId": "co_7dea31299d6d0d313d",
+          "name": "小红书「RED Finance Trainee」管培生项目"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_e2866d0815bbaedcc0",
+          "name": "小红书"
+        },
+        {
+          "companyId": "co_bb61eaeb4794bef12c",
+          "name": "小红书商业培训生"
+        },
+        {
+          "companyId": "co_f60a6360fde318e88a",
+          "name": "小红书业务技术"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "拼多多",
+      "riskScore": 242,
+      "activeExactCount": 1,
+      "seconds": 0.783558,
+      "resultTotal": 23,
+      "exactCount": 1,
+      "relatedCount": 22,
+      "unrelatedSubstringCount": 20,
+      "exactExamples": [
+        {
+          "companyId": "co_51de947eac99482365",
+          "name": "拼多多"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_05f5dbbd3829dd2210",
+          "name": "拼多多集团-PDD「云弧计划"
+        },
+        {
+          "companyId": "co_1084d58e7ace3ad549",
+          "name": "拼多多集团-PDD|2027届云弧计划"
+        },
+        {
+          "companyId": "co_2a3c3d42919725f2d7",
+          "name": "拼多多集团"
+        },
+        {
+          "companyId": "co_2c7e48402fcf60d4b9",
+          "name": "拼多多集团(星澄计划)岗位急招!"
+        },
+        {
+          "companyId": "co_386f675a4e1c335c05",
+          "name": "拼多多集团-PDD | HR管培生"
+        },
+        {
+          "companyId": "co_38cd95ed7624df668b",
+          "name": "拼多多集团【区域业务管培生】"
+        },
+        {
+          "companyId": "co_496186f86831da23c2",
+          "name": "拼多多集团-PDD实习生招聘"
+        },
+        {
+          "companyId": "co_6678f7deda2f76482b",
+          "name": "拼多多集团-PDD「区域业务管培生」"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_205d73179560b68e9c",
+          "name": "拼多多新开"
+        },
+        {
+          "companyId": "co_2108ce7d7356b6df62",
+          "name": "拼多多暑期实习(可转正)"
+        },
+        {
+          "companyId": "co_35f8d353f11624dcab",
+          "name": "拼多多视觉&设计"
+        },
+        {
+          "companyId": "co_44d85a5a0dd35f28c9",
+          "name": "拼多多-急招!"
+        },
+        {
+          "companyId": "co_4cfb862a6f95ea5fae",
+          "name": "拼多多留学生专场"
+        },
+        {
+          "companyId": "co_5e0aeb1131a86fe3ac",
+          "name": "拼多多-岗位上新"
+        },
+        {
+          "companyId": "co_65884011a5f7ceac07",
+          "name": "拼多多HR管培生"
+        },
+        {
+          "companyId": "co_6b6a380b59ac0b50ee",
+          "name": "拼多多「仓储类管培生」"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_51de947eac99482365",
+          "name": "拼多多"
+        },
+        {
+          "companyId": "co_d1b4a99c3aeda8c9f0",
+          "name": "拼多多集团-PDD"
+        },
+        {
+          "companyId": "co_c9da00dd9919e45e37",
+          "name": "拼多多集团(简历紧缺岗位)"
+        },
+        {
+          "companyId": "co_fdcaab4efa08e00e86",
+          "name": "拼多多集团-岗位扩招"
+        },
+        {
+          "companyId": "co_bc06cfcf882b98d788",
+          "name": "拼多多集团-春招倒计时"
+        },
+        {
+          "companyId": "co_a3d80d0167866b7750",
+          "name": "拼多多集团-云弧计划"
+        },
+        {
+          "companyId": "co_1084d58e7ace3ad549",
+          "name": "拼多多集团-PDD|2027届云弧计划"
+        },
+        {
+          "companyId": "co_2a3c3d42919725f2d7",
+          "name": "拼多多集团"
+        },
+        {
+          "companyId": "co_386f675a4e1c335c05",
+          "name": "拼多多集团-PDD | HR管培生"
+        },
+        {
+          "companyId": "co_c33747cf34172a821b",
+          "name": "拼多多集团留学生专场"
+        },
+        {
+          "companyId": "co_b02265e364409af2bc",
+          "name": "拼多多集团-PDD「星澄计划」"
+        },
+        {
+          "companyId": "co_938a9314933d16459f",
+          "name": "拼多多集团【多语种岗位】"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "蔚来",
+      "riskScore": 233,
+      "activeExactCount": 1,
+      "seconds": 0.780042,
+      "resultTotal": 3,
+      "exactCount": 1,
+      "relatedCount": 2,
+      "unrelatedSubstringCount": 21,
+      "exactExamples": [
+        {
+          "companyId": "co_edb9cbd14e2196ad36",
+          "name": "蔚来"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_384220de341f468db4",
+          "name": "蔚来汽车"
+        },
+        {
+          "companyId": "co_f165809aa0208becb7",
+          "name": "蔚来汽车,新能源TOP,薪资高"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_06239e43252decc7e2",
+          "name": "蔚来-区域公司"
+        },
+        {
+          "companyId": "co_0893ecacbc36f7704e",
+          "name": "蔚来芯片"
+        },
+        {
+          "companyId": "co_1caa514bf69a7da53e",
+          "name": "蔚来-热招岗位"
+        },
+        {
+          "companyId": "co_3daa32ff78c7af3204",
+          "name": "蔚来27届技术提前批"
+        },
+        {
+          "companyId": "co_47027880964c4f56d6",
+          "name": "蔚来-研发领域"
+        },
+        {
+          "companyId": "co_516e92d1e8e121602d",
+          "name": "蔚来芯片研发团队"
+        },
+        {
+          "companyId": "co_565901456d2c7465fa",
+          "name": "蔚来Super Sparks"
+        },
+        {
+          "companyId": "co_6177a9e03a0d0880af",
+          "name": "蔚来自动驾驶研发团队"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_edb9cbd14e2196ad36",
+          "name": "蔚来"
+        },
+        {
+          "companyId": "co_f165809aa0208becb7",
+          "name": "蔚来汽车,新能源TOP,薪资高"
+        },
+        {
+          "companyId": "co_384220de341f468db4",
+          "name": "蔚来汽车"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "中国航天科工",
+      "riskScore": 231,
+      "activeExactCount": 1,
+      "seconds": 0.806446,
+      "resultTotal": 12,
+      "exactCount": 1,
+      "relatedCount": 11,
+      "unrelatedSubstringCount": 20,
+      "exactExamples": [
+        {
+          "companyId": "co_278cc3fcc54c0377b4",
+          "name": "中国航天科工"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_0c668a35b7c1053c6f",
+          "name": "中国航天科工集团第六研究院"
+        },
+        {
+          "companyId": "co_231e245ba8729d470a",
+          "name": "中国航天科工集团第十研究院"
+        },
+        {
+          "companyId": "co_333f7d8e9446c46481",
+          "name": "中国航天科工集团"
+        },
+        {
+          "companyId": "co_4464ee4974dafc8a4c",
+          "name": "中国航天科工集团三 院31所"
+        },
+        {
+          "companyId": "co_44fd501e509928ea69",
+          "name": "中国航天科工集团六 院"
+        },
+        {
+          "companyId": "co_5c0b1860e17da2c7ae",
+          "name": "中国航天科工内蒙古航天红岗机械有限公司"
+        },
+        {
+          "companyId": "co_8857b52ee473136de4",
+          "name": "中国航天科工集团第三研究院"
+        },
+        {
+          "companyId": "co_b14e635c88b80d439e",
+          "name": "中国航天科工集团第二研究院"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_058d9dfb39b332a8c3",
+          "name": "中国航天科工二院二〇八所"
+        },
+        {
+          "companyId": "co_0c6dbd448ea0f35039",
+          "name": "航天三江(中国航天科工集团第九研究院)"
+        },
+        {
+          "companyId": "co_1340e2f5f8250efbd0",
+          "name": "中国航天科工三院31所"
+        },
+        {
+          "companyId": "co_24b1235cce6b351046",
+          "name": "中国航天科工六院41所"
+        },
+        {
+          "companyId": "co_34a1c41519da21e1b5",
+          "name": "中国航天科工六院红岗公司"
+        },
+        {
+          "companyId": "co_389cba028dc5a9e544",
+          "name": "中国航天科工二院"
+        },
+        {
+          "companyId": "co_4f6e49c7f6e40125d5",
+          "name": "中国航天科工二院二 一所"
+        },
+        {
+          "companyId": "co_7a877b6a5516a54707",
+          "name": "中国航天科工十院"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_278cc3fcc54c0377b4",
+          "name": "中国航天科工"
+        },
+        {
+          "companyId": "co_d1743c6032be46787f",
+          "name": "中国航天科工集团有限公司提前批"
+        },
+        {
+          "companyId": "co_44fd501e509928ea69",
+          "name": "中国航天科工集团六 院"
+        },
+        {
+          "companyId": "co_333f7d8e9446c46481",
+          "name": "中国航天科工集团"
+        },
+        {
+          "companyId": "co_8857b52ee473136de4",
+          "name": "中国航天科工集团第三研究院"
+        },
+        {
+          "companyId": "co_0c668a35b7c1053c6f",
+          "name": "中国航天科工集团第六研究院"
+        },
+        {
+          "companyId": "co_231e245ba8729d470a",
+          "name": "中国航天科工集团第十研究院"
+        },
+        {
+          "companyId": "co_4464ee4974dafc8a4c",
+          "name": "中国航天科工集团三 院31所"
+        },
+        {
+          "companyId": "co_b5f7f3496dcd127323",
+          "name": "中国航天科工集团第 九总体"
+        },
+        {
+          "companyId": "co_ccd22d7126e77446b3",
+          "name": "中国航天科工集团第 十总体设计部"
+        },
+        {
+          "companyId": "co_b14e635c88b80d439e",
+          "name": "中国航天科工集团第二研究院"
+        },
+        {
+          "companyId": "co_5c0b1860e17da2c7ae",
+          "name": "中国航天科工内蒙古航天红岗机械有限公司"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "中国移动",
+      "riskScore": 228,
+      "activeExactCount": 1,
+      "seconds": 0.824466,
+      "resultTotal": 9,
+      "exactCount": 1,
+      "relatedCount": 8,
+      "unrelatedSubstringCount": 20,
+      "exactExamples": [
+        {
+          "companyId": "co_c912e498d859b24c52",
+          "name": "中国移动"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_134aa08692186d19ec",
+          "name": "中国移动上海产业研究院&天津移动"
+        },
+        {
+          "companyId": "co_4b1cf902590cffd090",
+          "name": "中国移动北京"
+        },
+        {
+          "companyId": "co_60547f3d4f21a5e6b3",
+          "name": "中国移动云南"
+        },
+        {
+          "companyId": "co_7ed0fe82e660a5e890",
+          "name": "中国移动信息技术中心"
+        },
+        {
+          "companyId": "co_b05eef2f7c078a6219",
+          "name": "中国移动通信有限公司信息港中心"
+        },
+        {
+          "companyId": "co_caa43e94941d882534",
+          "name": "中国移动通信集团有限公司"
+        },
+        {
+          "companyId": "co_e48a4b93f9d8e1b9a4",
+          "name": "中国移动总部"
+        },
+        {
+          "companyId": "co_fb153a248c97d4c8af",
+          "name": "中国移动通信集团终端有限公司"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_17a33210e8154a6f20",
+          "name": "中国移动湖州分公司"
+        },
+        {
+          "companyId": "co_2a1a5ee29976d52ded",
+          "name": "中国移动数智事业部"
+        },
+        {
+          "companyId": "co_31241c297dc404a99d",
+          "name": "中国移动芯昇科技"
+        },
+        {
+          "companyId": "co_36c058f55c77e705c3",
+          "name": "中国移动园区建设发展公司"
+        },
+        {
+          "companyId": "co_4416f319f582d4a70b",
+          "name": "中国移动云能力中心"
+        },
+        {
+          "companyId": "co_519515d685fa607056",
+          "name": "中国移动在线营销服务中心"
+        },
+        {
+          "companyId": "co_59cd82b28abc41ab8b",
+          "name": "中国移动物联网"
+        },
+        {
+          "companyId": "co_5b6a2886534e7bf092",
+          "name": "中国移动绍兴分公司"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_c912e498d859b24c52",
+          "name": "中国移动"
+        },
+        {
+          "companyId": "co_134aa08692186d19ec",
+          "name": "中国移动上海产业研究院&天津移动"
+        },
+        {
+          "companyId": "co_7ed0fe82e660a5e890",
+          "name": "中国移动信息技术中心"
+        },
+        {
+          "companyId": "co_caa43e94941d882534",
+          "name": "中国移动通信集团有限公司"
+        },
+        {
+          "companyId": "co_b05eef2f7c078a6219",
+          "name": "中国移动通信有限公司信息港中心"
+        },
+        {
+          "companyId": "co_fb153a248c97d4c8af",
+          "name": "中国移动通信集团终端有限公司"
+        },
+        {
+          "companyId": "co_60547f3d4f21a5e6b3",
+          "name": "中国移动云南"
+        },
+        {
+          "companyId": "co_4b1cf902590cffd090",
+          "name": "中国移动北京"
+        },
+        {
+          "companyId": "co_e48a4b93f9d8e1b9a4",
+          "name": "中国移动总部"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "航天科技集团",
+      "riskScore": 202,
+      "activeExactCount": 1,
+      "seconds": 0.838548,
+      "resultTotal": 5,
+      "exactCount": 1,
+      "relatedCount": 4,
+      "unrelatedSubstringCount": 18,
+      "exactExamples": [
+        {
+          "companyId": "co_ba1272a05364389639",
+          "name": "航天科技集团"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_0064dcdcc31060076e",
+          "name": "航天科技集团五院遥感卫星总体部"
+        },
+        {
+          "companyId": "co_8624ce8d97c39f160c",
+          "name": "航天科技集团九院"
+        },
+        {
+          "companyId": "co_9ffd1457b1e3763e7e",
+          "name": "航天科技集团【星辰英才】"
+        },
+        {
+          "companyId": "co_a15659d62a4ada455e",
+          "name": "航天科技集团五院"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_037bcbca040605bf29",
+          "name": "中国航天科技集团卫星应用创新研究院"
+        },
+        {
+          "companyId": "co_08ad509417ead3efa0",
+          "name": "中国航天科技集团第五研究院西安分院(504所)"
+        },
+        {
+          "companyId": "co_0982ab1455b8057064",
+          "name": "中国航天科技集团有限公司第五研究院第五一O所"
+        },
+        {
+          "companyId": "co_0f880d1af8d51caaf8",
+          "name": "中国航天科技集团有限公司第五研究院第五一〇所"
+        },
+        {
+          "companyId": "co_181e49d35258d0aceb",
+          "name": "中国航天科技集团五院五0二所"
+        },
+        {
+          "companyId": "co_2244f086ae482831f9",
+          "name": "国有企业(隶属中国航天科技集团)"
+        },
+        {
+          "companyId": "co_263822733220d9f7eb",
+          "name": "中国航天科技集团有限公司第五研究院第五一〇研究所"
+        },
+        {
+          "companyId": "co_29eadb6c273630c063",
+          "name": "中国航天科技集团八部"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_ba1272a05364389639",
+          "name": "航天科技集团"
+        },
+        {
+          "companyId": "co_9ffd1457b1e3763e7e",
+          "name": "航天科技集团【星辰英才】"
+        },
+        {
+          "companyId": "co_8624ce8d97c39f160c",
+          "name": "航天科技集团九院"
+        },
+        {
+          "companyId": "co_a15659d62a4ada455e",
+          "name": "航天科技集团五院"
+        },
+        {
+          "companyId": "co_0064dcdcc31060076e",
+          "name": "航天科技集团五院遥感卫星总体部"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "凡岛",
+      "riskScore": 176,
+      "activeExactCount": 1,
+      "seconds": 0.740705,
+      "resultTotal": 1,
+      "exactCount": 1,
+      "relatedCount": 0,
+      "unrelatedSubstringCount": 16,
+      "exactExamples": [
+        {
+          "companyId": "co_eb0eada5ffbb5af174",
+          "name": "凡岛"
+        }
+      ],
+      "relatedExamples": [],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0748d934369a34c839",
+          "name": "公司简介:凡岛是一家以全数据驱动的日化新消费品品牌管理公司,旗下品牌涵盖护肤、洗护及家清三大领域 【在招岗位】 -管培生(涵盖日化研发,产品,市场,运营,营销,供应,职能,公关,IT技术)。年薪24~30w -营销类:产品经理、营销经理、编导等岗位,年薪18-24w -职能类:总助、人资、财会、内控、干部bp等岗位。年薪21~24w"
+        },
+        {
+          "companyId": "co_12ef3266bc630a3310",
+          "name": "凡岛【营销部门秋招专场】"
+        },
+        {
+          "companyId": "co_262e5b27a2042df4de",
+          "name": "凡岛-研究院秋招专场"
+        },
+        {
+          "companyId": "co_4582db9e9bcd08dc36",
+          "name": "凡岛转正实习"
+        },
+        {
+          "companyId": "co_4b7a9314958d501086",
+          "name": "凡岛F-star计划,20-35W+"
+        },
+        {
+          "companyId": "co_6255109bf04be28fc8",
+          "name": "凡岛-设计管培生"
+        },
+        {
+          "companyId": "co_6b79fd39f442e6ee3f",
+          "name": "广州凡岛网络科技有限公司"
+        },
+        {
+          "companyId": "co_730e90b06a4db35bd6",
+          "name": "凡岛【F-star 计划】"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_eb0eada5ffbb5af174",
+          "name": "凡岛"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "学而思",
+      "riskScore": 143,
+      "activeExactCount": 1,
+      "seconds": 0.729636,
+      "resultTotal": 1,
+      "exactCount": 1,
+      "relatedCount": 0,
+      "unrelatedSubstringCount": 13,
+      "exactExamples": [
+        {
+          "companyId": "co_7b09c3a102a84fe509",
+          "name": "学而思"
+        }
+      ],
+      "relatedExamples": [],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_1053a374fb1e33889d",
+          "name": "学而思网校"
+        },
+        {
+          "companyId": "co_155819096031b72e43",
+          "name": "北京学而思"
+        },
+        {
+          "companyId": "co_2049f68076e7bc65e5",
+          "name": "学而思(补录)"
+        },
+        {
+          "companyId": "co_4561818b0b3c84c265",
+          "name": "深圳学而思"
+        },
+        {
+          "companyId": "co_4870aa5f825a899ad6",
+          "name": "学而思-研后补录"
+        },
+        {
+          "companyId": "co_601d895e0280b1e8ca",
+          "name": "学而思,24届-26届,最快一周就能拿到offer,30W+年薪"
+        },
+        {
+          "companyId": "co_828264c58c6f044438",
+          "name": "学而思网"
+        },
+        {
+          "companyId": "co_84edfef74b7595e596",
+          "name": "好未来学而思-热招岗位"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_7b09c3a102a84fe509",
+          "name": "学而思"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "沃尔",
+      "riskScore": 143,
+      "activeExactCount": 1,
+      "seconds": 0.717748,
+      "resultTotal": 1,
+      "exactCount": 1,
+      "relatedCount": 0,
+      "unrelatedSubstringCount": 13,
+      "exactExamples": [
+        {
+          "companyId": "co_5c2ccf6ea049e841df",
+          "name": "沃尔"
+        }
+      ],
+      "relatedExamples": [],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0c6b18a927274a07c0",
+          "name": "深圳市沃尔核材股份有限公司"
+        },
+        {
+          "companyId": "co_17e1c93e62bdde365e",
+          "name": "常州市沃尔核材有限公司"
+        },
+        {
+          "companyId": "co_43f09a62974d90875f",
+          "name": "沃尔玛"
+        },
+        {
+          "companyId": "co_4c1504d71682fa72f0",
+          "name": "沃尔沃汽车(Volvo Car)"
+        },
+        {
+          "companyId": "co_7d35a9d2dc155b31e1",
+          "name": "沃尔核材"
+        },
+        {
+          "companyId": "co_901cba0df03c880de7",
+          "name": "沃尔玛【营运管培生】"
+        },
+        {
+          "companyId": "co_9ee8bd5d3b5d07dac8",
+          "name": "沃尔沃汽车"
+        },
+        {
+          "companyId": "co_b24d0ff824cd2ce669",
+          "name": "沃尔玛中国"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_5c2ccf6ea049e841df",
+          "name": "沃尔"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "航天科工二院",
+      "riskScore": 143,
+      "activeExactCount": 1,
+      "seconds": 0.719575,
+      "resultTotal": 1,
+      "exactCount": 1,
+      "relatedCount": 0,
+      "unrelatedSubstringCount": 13,
+      "exactExamples": [
+        {
+          "companyId": "co_3c176b370f2fc601c5",
+          "name": "航天科工二院"
+        }
+      ],
+      "relatedExamples": [],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_058d9dfb39b332a8c3",
+          "name": "中国航天科工二院二〇八所"
+        },
+        {
+          "companyId": "co_389cba028dc5a9e544",
+          "name": "中国航天科工二院"
+        },
+        {
+          "companyId": "co_4f6e49c7f6e40125d5",
+          "name": "中国航天科工二院二 一所"
+        },
+        {
+          "companyId": "co_61b528a4bff3b2c13a",
+          "name": "航天科工二院-补录"
+        },
+        {
+          "companyId": "co_6d82c65eb95cb07996",
+          "name": "航天科工二院二O六 所"
+        },
+        {
+          "companyId": "co_7f60696bf492834322",
+          "name": "中国航天科工二院二十五所"
+        },
+        {
+          "companyId": "co_a1a1241753a09b950f",
+          "name": "中国航天科工二院七O六所"
+        },
+        {
+          "companyId": "co_b416e4fd40a2b0bc38",
+          "name": "航天科工二院-暑期实践"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_3c176b370f2fc601c5",
+          "name": "航天科工二院"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "招商银行",
+      "riskScore": 136,
+      "activeExactCount": 1,
+      "seconds": 3.495887,
+      "resultTotal": 115,
+      "exactCount": 1,
+      "relatedCount": 114,
+      "unrelatedSubstringCount": 2,
+      "exactExamples": [
+        {
+          "companyId": "co_bff0099b0b68285085",
+          "name": "招商银行"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_020132088f44ee9390",
+          "name": "招商银行郑州分行"
+        },
+        {
+          "companyId": "co_0233225e3e29dc4851",
+          "name": "招商银行天津分行"
+        },
+        {
+          "companyId": "co_02a970465a1266ec95",
+          "name": "招商银行长春分行"
+        },
+        {
+          "companyId": "co_044b1c1e0d6f03f580",
+          "name": "招商银行苏州分行"
+        },
+        {
+          "companyId": "co_047fbbd2c95ce369fb",
+          "name": "招商银行·招银网络科技"
+        },
+        {
+          "companyId": "co_08d85145b77572f527",
+          "name": "招商银行西宁分行3关注微信公主号:offer学社,获取正版秋招表格,每天18点准时更新~"
+        },
+        {
+          "companyId": "co_094323ff06bfec44ac",
+          "name": "招商银行乌鲁木齐分行"
+        },
+        {
+          "companyId": "co_0b7ae9eaad5c0c6b05",
+          "name": "招商银行南宁分行"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_71a87253f0ae13a4b3",
+          "name": "杭州银行上海小微信贷中心&卓越教育&招商银行南宁分行"
+        },
+        {
+          "companyId": "co_f4f1003de535838e74",
+          "name": "国有企业(招商银行全资子公司)"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_bff0099b0b68285085",
+          "name": "招商银行"
+        },
+        {
+          "companyId": "co_1b9ad15397a55391f3",
+          "name": "招商银行海口分行"
+        },
+        {
+          "companyId": "co_a0b5c074dc838e8d14",
+          "name": "招商银行宁波分行"
+        },
+        {
+          "companyId": "co_2c079cb052ff2f3c0b",
+          "name": "招商银行·招银云创"
+        },
+        {
+          "companyId": "co_d6ac629ca5e1ad0540",
+          "name": "招商银行招银理财"
+        },
+        {
+          "companyId": "co_fd16918ae5a493e564",
+          "name": "招商银行温州分行-冬招"
+        },
+        {
+          "companyId": "co_047fbbd2c95ce369fb",
+          "name": "招商银行·招银网络科技"
+        },
+        {
+          "companyId": "co_dd062ea15aae4e6d72",
+          "name": "招商银行武汉分行"
+        },
+        {
+          "companyId": "co_4925fd0a4f1992c950",
+          "name": "招商银行南昌分行"
+        },
+        {
+          "companyId": "co_7b1ca600cec1535746",
+          "name": "招商银行长沙分行"
+        },
+        {
+          "companyId": "co_2fe8a08e4470612442",
+          "name": "招商银行西安分行"
+        },
+        {
+          "companyId": "co_37da55aa1ceeaaf19f",
+          "name": "招商银行(多地)"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "中兴通讯",
+      "riskScore": 126,
+      "activeExactCount": 1,
+      "seconds": 0.778691,
+      "resultTotal": 6,
+      "exactCount": 1,
+      "relatedCount": 5,
+      "unrelatedSubstringCount": 11,
+      "exactExamples": [
+        {
+          "companyId": "co_61b1ef4ea3229da5ce",
+          "name": "中兴通讯"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_16f3466f1d262d871f",
+          "name": "中兴通讯数字能源产品经营部"
+        },
+        {
+          "companyId": "co_2573974c8b86a917a2",
+          "name": "中兴通讯供应链"
+        },
+        {
+          "companyId": "co_2b934ed24c775ac544",
+          "name": "中兴通讯智能制造基地"
+        },
+        {
+          "companyId": "co_96f70a17075c96c508",
+          "name": "中兴通讯智能制造"
+        },
+        {
+          "companyId": "co_d72bee7910a43fd711",
+          "name": "中兴通讯智能"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_1aaed32733de720208",
+          "name": "中兴通讯【大专学历可投】"
+        },
+        {
+          "companyId": "co_4820c233c098ca65d5",
+          "name": "中兴通讯有线产品经营部"
+        },
+        {
+          "companyId": "co_6205bdde6502b089be",
+          "name": "中兴通讯-未来领军人才招聘"
+        },
+        {
+          "companyId": "co_6335f63be8d2c91e77",
+          "name": "中兴通讯【未来领军人才】"
+        },
+        {
+          "companyId": "co_74084045e61f2234f3",
+          "name": "上市企业(中兴通讯旗下)"
+        },
+        {
+          "companyId": "co_8f2ebe6fdecd51c92f",
+          "name": "中兴通讯法律合规专场"
+        },
+        {
+          "companyId": "co_a2b2ba780515016ed5",
+          "name": "中兴通讯国内营销"
+        },
+        {
+          "companyId": "co_ac82b3ae016e7161f5",
+          "name": "中兴通讯金篆信科"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_61b1ef4ea3229da5ce",
+          "name": "中兴通讯"
+        },
+        {
+          "companyId": "co_2573974c8b86a917a2",
+          "name": "中兴通讯供应链"
+        },
+        {
+          "companyId": "co_96f70a17075c96c508",
+          "name": "中兴通讯智能制造"
+        },
+        {
+          "companyId": "co_2b934ed24c775ac544",
+          "name": "中兴通讯智能制造基地"
+        },
+        {
+          "companyId": "co_16f3466f1d262d871f",
+          "name": "中兴通讯数字能源产品经营部"
+        },
+        {
+          "companyId": "co_d72bee7910a43fd711",
+          "name": "中兴通讯智能"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "科大讯飞",
+      "riskScore": 126,
+      "activeExactCount": 1,
+      "seconds": 0.796858,
+      "resultTotal": 6,
+      "exactCount": 1,
+      "relatedCount": 5,
+      "unrelatedSubstringCount": 11,
+      "exactExamples": [
+        {
+          "companyId": "co_2cced23e469aaaa843",
+          "name": "科大讯飞"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_073d97cf2871bc052b",
+          "name": "科大讯飞研究院-研究算法人才专项"
+        },
+        {
+          "companyId": "co_2d8d9f60a478137f7e",
+          "name": "科大讯飞研究院"
+        },
+        {
+          "companyId": "co_52e343be421bcd175e",
+          "name": "科大讯飞研究院-飞星计划"
+        },
+        {
+          "companyId": "co_8a2e73def45726f49d",
+          "name": "科大讯飞研究院【飞星计划】"
+        },
+        {
+          "companyId": "co_ea4df2c29a9ac14efd",
+          "name": "科大讯飞股份有限公司"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_3194542cafeef510cf",
+          "name": "科大讯飞【飞凡计划】"
+        },
+        {
+          "companyId": "co_3cbad75742fad52087",
+          "name": "科大讯飞-飞凡计划"
+        },
+        {
+          "companyId": "co_4985375de14271c97a",
+          "name": "科大讯飞-星火夏令营"
+        },
+        {
+          "companyId": "co_50ba4cdf60ac3da082",
+          "name": "科大讯飞-补录"
+        },
+        {
+          "companyId": "co_71424d13dac88dad72",
+          "name": "科大讯飞-飞YOUNG计划"
+        },
+        {
+          "companyId": "co_783c6735c2f38840e9",
+          "name": "科大讯飞,人工AI Top,26春招+27实习"
+        },
+        {
+          "companyId": "co_8237e0795957044fc9",
+          "name": "科大讯飞27届飞星计划"
+        },
+        {
+          "companyId": "co_8d29922f0a5a2b2b73",
+          "name": "科大讯飞(内推免笔试),12月31日截止,年薪30W+🧧"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_2cced23e469aaaa843",
+          "name": "科大讯飞"
+        },
+        {
+          "companyId": "co_073d97cf2871bc052b",
+          "name": "科大讯飞研究院-研究算法人才专项"
+        },
+        {
+          "companyId": "co_2d8d9f60a478137f7e",
+          "name": "科大讯飞研究院"
+        },
+        {
+          "companyId": "co_52e343be421bcd175e",
+          "name": "科大讯飞研究院-飞星计划"
+        },
+        {
+          "companyId": "co_ea4df2c29a9ac14efd",
+          "name": "科大讯飞股份有限公司"
+        },
+        {
+          "companyId": "co_8a2e73def45726f49d",
+          "name": "科大讯飞研究院【飞星计划】"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "顺丰",
+      "riskScore": 122,
+      "activeExactCount": 1,
+      "seconds": 0.787857,
+      "resultTotal": 13,
+      "exactCount": 1,
+      "relatedCount": 12,
+      "unrelatedSubstringCount": 10,
+      "exactExamples": [
+        {
+          "companyId": "co_deb11d859e8f564127",
+          "name": "顺丰"
+        }
+      ],
+      "relatedExamples": [
+        {
+          "companyId": "co_00ea5b9173a3fd8b08",
+          "name": "顺丰集团上新"
+        },
+        {
+          "companyId": "co_2512eb02569fcbb922",
+          "name": "顺丰集团-FMP财务管培生"
+        },
+        {
+          "companyId": "co_29029d5bfcf138ab20",
+          "name": "顺丰航空"
+        },
+        {
+          "companyId": "co_5505fab5f49e3af3be",
+          "name": "顺丰集团"
+        },
+        {
+          "companyId": "co_6855683e50de08c4f8",
+          "name": "顺丰华南"
+        },
+        {
+          "companyId": "co_7dd300efda0b517b77",
+          "name": "顺丰集团(管培生)"
+        },
+        {
+          "companyId": "co_80d18ee9b2e116b524",
+          "name": "顺丰广西"
+        },
+        {
+          "companyId": "co_920e61ca67e4ef5b7c",
+          "name": "顺丰航空有限公司"
+        }
+      ],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_029cd810a87a832e03",
+          "name": "上海顺丰"
+        },
+        {
+          "companyId": "co_2348e6e2213b6c34d1",
+          "name": "顺丰广佛区域"
+        },
+        {
+          "companyId": "co_245638e4eb5c5a672e",
+          "name": "顺丰速运广西区"
+        },
+        {
+          "companyId": "co_26b7a66982042e7c37",
+          "name": "顺丰公益基金会"
+        },
+        {
+          "companyId": "co_30b0f5981476fb144e",
+          "name": "福建顺丰集团"
+        },
+        {
+          "companyId": "co_8378f81626f1ed4839",
+          "name": "湖南顺丰"
+        },
+        {
+          "companyId": "co_ce4fdbde7353997c0d",
+          "name": "广西顺丰"
+        },
+        {
+          "companyId": "co_dba264e57c93590534",
+          "name": "北京顺丰"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_deb11d859e8f564127",
+          "name": "顺丰"
+        },
+        {
+          "companyId": "co_7dd300efda0b517b77",
+          "name": "顺丰集团(管培生)"
+        },
+        {
+          "companyId": "co_80d18ee9b2e116b524",
+          "name": "顺丰广西"
+        },
+        {
+          "companyId": "co_2512eb02569fcbb922",
+          "name": "顺丰集团-FMP财务管培生"
+        },
+        {
+          "companyId": "co_5505fab5f49e3af3be",
+          "name": "顺丰集团"
+        },
+        {
+          "companyId": "co_6855683e50de08c4f8",
+          "name": "顺丰华南"
+        },
+        {
+          "companyId": "co_b2eff4b270246be172",
+          "name": "顺丰科技,有竞争力的薪资、五险一金"
+        },
+        {
+          "companyId": "co_d7078e9bdc9db8b610",
+          "name": "顺丰集团-新鹰计划湖南区"
+        },
+        {
+          "companyId": "co_ef4d10c930ade9d034",
+          "name": "顺丰广西区"
+        },
+        {
+          "companyId": "co_920e61ca67e4ef5b7c",
+          "name": "顺丰航空有限公司"
+        },
+        {
+          "companyId": "co_29029d5bfcf138ab20",
+          "name": "顺丰航空"
+        },
+        {
+          "companyId": "co_fa80d50d6418f75021",
+          "name": "顺丰科技"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    },
+    {
+      "query": "正浩",
+      "riskScore": 121,
+      "activeExactCount": 1,
+      "seconds": 0.717553,
+      "resultTotal": 1,
+      "exactCount": 1,
+      "relatedCount": 0,
+      "unrelatedSubstringCount": 11,
+      "exactExamples": [
+        {
+          "companyId": "co_934b5a722b005d67c2",
+          "name": "正浩"
+        }
+      ],
+      "relatedExamples": [],
+      "unrelatedSubstringExamples": [
+        {
+          "companyId": "co_0b03d315e77b086277",
+          "name": "正浩EcoFlow(校招&实习&社招)"
+        },
+        {
+          "companyId": "co_2fd8619215b654c3d6",
+          "name": "正浩EcoFlow(校招&社招)"
+        },
+        {
+          "companyId": "co_40402b516c184acd02",
+          "name": "正浩创新27届实习及日常实习"
+        },
+        {
+          "companyId": "co_526617d1abe9895aa5",
+          "name": "正浩创新"
+        },
+        {
+          "companyId": "co_84a2684af6d62912c1",
+          "name": "正浩EcoFlow"
+        },
+        {
+          "companyId": "co_919bc7e7262f6d901b",
+          "name": "正浩-研发提前批"
+        },
+        {
+          "companyId": "co_ab330e21e772dace47",
+          "name": "正浩EcoF1ow海外留学生校招"
+        },
+        {
+          "companyId": "co_ae1ca88c73df0d81a5",
+          "name": "EcoFlow正浩创新"
+        }
+      ],
+      "resultExamples": [
+        {
+          "companyId": "co_934b5a722b005d67c2",
+          "name": "正浩"
+        }
+      ],
+      "unrelatedStrongHitCount": 0,
+      "unrelatedStrongHitExamples": [],
+      "exactMissCount": 0,
+      "exactMissExamples": [],
+      "relatedMissCount": 0,
+      "relatedMissExamples": [],
+      "duplicateCompanyIds": 0
+    }
+  ],
+  "top20Gate": {
+    "unrelatedStrongHitCount": 0,
+    "exactMissCount": 0,
+    "relatedMissCount": 0,
+    "duplicateCompanyIdCount": 0
+  },
+  "pagination": {
+    "query": "公司",
+    "total": 7094,
+    "samePageStable": true,
+    "crossPageDuplicates": [],
+    "pageDuplicateCounts": [
+      0,
+      0
+    ]
+  },
+  "specificCompanyHardcoding": false
+}
