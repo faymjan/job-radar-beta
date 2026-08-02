@@ -25,6 +25,7 @@ const province = ref('')
 const selected = computed(() => splitLocations(props.modelValue))
 const cities = computed(() => LOCATION_GROUPS.find(group => group.province === province.value)?.cities || [])
 const selectedLabels = computed(() => [...selected.value, ...(props.remoteSelected ? ['远程'] : [])])
+const provinceSelected = computed(() => Boolean(province.value && selected.value.includes(province.value)))
 const selectionText = computed(() => {
   if (!selectedLabels.value.length) return '不限'
   if (selectedLabels.value.length <= 2) return selectedLabels.value.join('、')
@@ -34,6 +35,12 @@ const commit = (values: string[]) => emit('update:modelValue', [...new Set(value
 const toggle = (city: string) => commit(selected.value.includes(city)
   ? selected.value.filter(value => value !== city)
   : [...selected.value, city])
+const toggleProvince = () => {
+  if (!province.value) return
+  commit(provinceSelected.value
+    ? selected.value.filter(value => value !== province.value)
+    : [...selected.value, province.value])
+}
 const clear = () => {
   commit([])
   if (props.allowRemote && props.remoteSelected) emit('update:remote', false)
@@ -61,7 +68,10 @@ const clear = () => {
             <option v-for="group in LOCATION_GROUPS" :key="group.province" :value="group.province">{{ group.province }}</option>
           </select>
         </label>
-        <div v-if="allowNationwide || allowRemote" class="special-locations">
+        <div v-if="province || allowNationwide || allowRemote" class="special-locations">
+          <button v-if="province" type="button" :class="{ active: provinceSelected }" @click="toggleProvince">
+            <Check :size="14" />全省
+          </button>
           <button v-if="allowNationwide" type="button" :class="{ active: selected.includes('全国') }" @click="toggle('全国')">
             <Check :size="14" />全国
           </button>

@@ -20,6 +20,18 @@ describe('LocationMultiSelect', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['上海,杭州'])
   })
 
+  it('can select a whole province and keep the selection in the shared token contract', async () => {
+    const wrapper = mount(LocationMultiSelect)
+    await wrapper.get('select').setValue('浙江省')
+    const provinceButton = wrapper.findAll('.special-locations button').find(item => item.text() === '全省')
+    expect(provinceButton).toBeDefined()
+    await provinceButton!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['浙江省'])
+    await wrapper.setProps({ modelValue: '浙江省' })
+    await provinceButton!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([''])
+  })
+
   it('keeps nationwide and remote inside the location popup and clears both', async () => {
     const wrapper = mount(LocationMultiSelect, {
       props: { modelValue: '', allowNationwide: true, allowRemote: true, remoteSelected: false },
