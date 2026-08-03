@@ -16,6 +16,7 @@ const lockedJob = (): Job => ({
   requirements: 'PROTECTED_DUTIES',
   requirements_zh: 'PROTECTED_REQUIREMENTS',
   apply_url: 'https://protected.example/apply',
+  apply_urls: ['https://protected.example/apply', 'https://protected.example/apply-two'],
   apply_instruction: 'PROTECTED_APPLY_INSTRUCTION',
   notice_url: 'https://protected.example/notice',
   match: { decision_summary: 'PROTECTED_AI_ANALYSIS', resume_focus: ['PROTECTED_RESUME_ADVICE'] },
@@ -42,6 +43,7 @@ describe('foreign enterprise access contract', () => {
     expect(result.job).not.toHaveProperty('requirements')
     expect(result.job).not.toHaveProperty('requirements_zh')
     expect(result.job).not.toHaveProperty('apply_url')
+    expect(result.job).not.toHaveProperty('apply_urls')
     expect(result.job).not.toHaveProperty('apply_instruction')
     expect(result.job).not.toHaveProperty('notice_url')
     expect(result.job).not.toHaveProperty('match')

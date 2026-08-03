@@ -48,6 +48,7 @@ FULL_CONTENT_FIELDS = frozenset({
     "education_text",
     "experience_text",
     "apply_url",
+    "apply_urls",
     "apply_instruction",
     "notice_url",
     "canonical_url",

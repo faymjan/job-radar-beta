@@ -16,6 +16,7 @@ export const sanitizeJobForAccess = (job: Job): Job => {
     requirements: _requirements,
     requirements_zh: _requirementsZh,
     apply_url: _applyUrl,
+    apply_urls: _applyUrls,
     apply_instruction: _applyInstruction,
     notice_url: _noticeUrl,
     match: _match,

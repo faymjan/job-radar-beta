@@ -61,6 +61,9 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "date_posted", "valid_through", "enriched_at", "last_change_at",
     "graduation_cohort_year", "recruitment_cohort_labels", "translation_available",
     "accepts_current_students", "accepts_fresh_graduates", "accepts_past_graduates",
+    "display_group_id", "directions", "direction_count", "display_locations",
+    "recruitment_targets", "graduation_cohorts", "opening_count", "source_count",
+    "apply_urls",
 })
 
 
@@ -72,6 +75,10 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         if isinstance(out.get(key), str):
             try: out[key] = json.loads(out[key] or "[]")
             except Exception: out[key] = fallback
+    for key in ("directions", "display_locations", "recruitment_targets",
+                "graduation_cohorts", "apply_urls"):
+        if key in out and not isinstance(out.get(key), list):
+            out[key] = []
     if not str(out.get("requirements") or "").strip() and out.get("enriched_requirements"):
         out["requirements"] = out.get("enriched_requirements")
     out.pop("enriched_requirements", None)

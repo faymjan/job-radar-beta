@@ -5380,6 +5380,12 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     if filters.get("_company_exact"):
         where.append("company_key(opp.company)=?")
         params.append(str(filters["_company_exact"]))
+    if filters.get("_job_ids"):
+        job_ids = list(dict.fromkeys(
+            str(value) for value in filters["_job_ids"] if str(value)))
+        if job_ids:
+            where.append("opp.job_id IN (" + ",".join("?" for _ in job_ids) + ")")
+            params.extend(job_ids)
     if filters.get("location"):
         if requested_location_terms:
             if location_indexed:
@@ -5457,7 +5463,11 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
             opp.deadline_at,opp.first_seen_at,opp.last_change_at,opp.sources,
             opp.user_display_status,opp.data_quality,opp.recruit_status,
             opp.company_nature,opp.industry_basis,opp.company_nature_basis,
-            opp.enterprise_nature,opp.parent_job_id,opp.recommendation_target,
+            opp.enterprise_nature,opp.enterprise_nature_evidence_type,
+            opp.enterprise_nature_evidence_url,opp.enterprise_nature_evidence_detail,
+            opp.enterprise_nature_evidence_captured_at,
+            opp.enterprise_nature_evidence_confidence,opp.enterprise_nature_rule_version,
+            opp.parent_job_id,opp.recommendation_target,
             opp.opening_quality,opp.opening_confidence,opp.position_scope,
             opp.information_status,opp.information_reason"""
         enrichment_fields = """e.description AS enriched_requirements,e.salary_text,
@@ -6473,7 +6483,7 @@ def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="
     return predicates
 
 
-def _company_summary_from_catalog_facts(item):
+def _company_summary_from_catalog_facts(item, count_unit="个公开招聘岗位"):
     pending_name = str(item.get("company_name_status") or "").upper() == "NAME_PENDING"
     company = "" if pending_name else str(item.get("company") or item.get("canonical_name") or "").strip()
     active_jobs = int(item.get("active_job_count") or item.get("job_count") or 0)
@@ -6482,7 +6492,7 @@ def _company_summary_from_catalog_facts(item):
     location = str(item.get("company_location") or "").strip()
     location_type = str(item.get("company_location_type") or item.get("location_type") or "")
     if active_jobs:
-        text = f"目前有 {active_jobs} 个公开招聘岗位"
+        text = f"目前有 {active_jobs} {count_unit}"
         if regions:
             text += "，招聘地区覆盖" + "、".join(regions)
         text += "。"
@@ -6882,12 +6892,219 @@ def peek_cached_company_catalog_stats(hybrid=False):
         allow_stale=True, recompute=False)
 
 
+def _company_display_groups(company_key, page, page_size, hybrid=False):
+    """Page company-detail cards by root job, then aggregate opening facts."""
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 40), config.ABUSE_PAGE_SIZE))
+    active_statuses = "'OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN'"
+    opportunity_cte = _opportunity_cte(hybrid=hybrid)
+    grouped_cte = opportunity_cte + """,
+    ranked_company_members AS (
+      SELECT opp.root_job_id,opp.job_id,opp.position,opp.location,opp.batch,
+             opp.jiebie_years,opp.apply_url,
+             ROW_NUMBER() OVER (
+               PARTITION BY opp.root_job_id
+               ORDER BY COALESCE(
+                 (SELECT opening.created_at FROM job_openings opening
+                   WHERE opening.opening_id=opp.job_id),
+                 opp.first_seen_at,''),opp.job_id
+             ) AS display_rank,
+             COUNT(*) OVER (PARTITION BY opp.root_job_id) AS opening_count,
+             MAX(COALESCE(opp.last_change_at,opp.first_seen_at,'')) OVER (
+               PARTITION BY opp.root_job_id) AS group_updated_at
+        FROM opportunities opp
+       WHERE opp.opening_quality<>'unpublished'
+         AND TRIM(COALESCE(opp.position,''))<>''
+         AND company_key(opp.company)=?
+         AND COALESCE(opp.deadline_status,'UNKNOWN') IN (""" + active_statuses + """ )
+    ), company_display_groups AS (
+      SELECT root_job_id,job_id,opening_count,group_updated_at,
+             COUNT(*) OVER () AS group_total
+        FROM ranked_company_members
+       WHERE display_rank=1
+    ), paged_company_display_groups AS (
+      SELECT root_job_id,job_id,opening_count,group_updated_at,group_total
+        FROM company_display_groups
+       ORDER BY group_updated_at DESC,root_job_id
+       LIMIT ? OFFSET ?
+    )"""
+    c = conn()
+    member_rows = c.execute(
+        grouped_cte + """ SELECT page.root_job_id,page.job_id AS primary_job_id,
+                                  page.opening_count,page.group_updated_at,page.group_total,
+                                  member.job_id,member.position,member.location,member.batch,
+                                  member.jiebie_years,member.apply_url
+                             FROM paged_company_display_groups page
+                             JOIN ranked_company_members member
+                               ON member.root_job_id=page.root_job_id
+                            ORDER BY page.group_updated_at DESC,page.root_job_id,
+                                     member.job_id""",
+        (company_key, page_size, (page - 1) * page_size),
+    ).fetchall()
+    if member_rows:
+        total = int(member_rows[0]["group_total"] or 0)
+    else:
+        count_cte = opportunity_cte + """,
+        company_display_groups AS (
+          SELECT opp.root_job_id
+            FROM opportunities opp
+           WHERE opp.opening_quality<>'unpublished'
+             AND TRIM(COALESCE(opp.position,''))<>''
+             AND company_key(opp.company)=?
+             AND COALESCE(opp.deadline_status,'UNKNOWN') IN (""" + active_statuses + """ )
+           GROUP BY opp.root_job_id
+        )"""
+        total = int(c.execute(
+            count_cte + " SELECT COUNT(*) FROM company_display_groups",
+            (company_key,),
+        ).fetchone()[0] or 0)
+    if not member_rows:
+        c.close()
+        return [], total, page, page_size
+
+    group_rows = []
+    seen_roots = set()
+    for row in member_rows:
+        root_id = str(row["root_job_id"])
+        if root_id not in seen_roots:
+            group_rows.append(row)
+            seen_roots.add(root_id)
+    primary_ids = [str(row["primary_job_id"]) for row in group_rows]
+    root_ids = [str(row["root_job_id"]) for row in group_rows]
+    member_ids = list(dict.fromkeys(
+        root_ids + [str(row["job_id"]) for row in member_rows]
+    ))
+    placeholders = ",".join("?" for _ in member_ids)
+    source_rows = c.execute(
+        """SELECT job_id,source_id
+             FROM job_source_records
+            WHERE job_id IN (""" + placeholders + ")",
+        member_ids,
+    ).fetchall()
+    c.close()
+
+    primary_rows, _, _, _ = search_job_opportunities(
+        {"_job_ids": primary_ids, "sort": "updated",
+         "deadline_status": "OPEN,CLOSING_SOON,DUE_TODAY,ROLLING,UNKNOWN"},
+        1, len(primary_ids), hybrid=hybrid, list_view=True)
+    primary_by_id = {str(row["job_id"]): row for row in primary_rows}
+    members_by_root = {}
+    for row in member_rows:
+        members_by_root.setdefault(str(row["root_job_id"]), []).append(dict(row))
+    member_root_by_id = {
+        str(row["job_id"]): str(row["root_job_id"])
+        for row in member_rows
+    }
+    member_root_by_id.update({root_id: root_id for root_id in root_ids})
+    source_counts = {}
+    source_ids_by_root = {}
+    for row in source_rows:
+        root_id = member_root_by_id.get(str(row["job_id"]))
+        if not root_id:
+            continue
+        source_ids_by_root.setdefault(root_id, set()).add(str(row["source_id"]))
+    source_counts = {
+        root_id: len(source_ids)
+        for root_id, source_ids in source_ids_by_root.items()
+    }
+
+    def unique_text(rows, field):
+        return list(dict.fromkeys(
+            str(row.get(field) or "").strip() for row in rows
+            if str(row.get(field) or "").strip()))
+
+    def years_from(value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value or "[]")
+            except (TypeError, ValueError):
+                value = re.findall(r"\d{2,4}", value)
+        years = []
+        for candidate in value if isinstance(value, (list, tuple)) else []:
+            try:
+                year = int(candidate)
+            except (TypeError, ValueError):
+                continue
+            if year < 100:
+                year += 2000
+            if 2020 <= year <= 2035:
+                years.append(year)
+        return years
+
+    items = []
+    for group_row in group_rows:
+        root_id = str(group_row["root_job_id"])
+        primary_id = str(group_row["primary_job_id"])
+        primary = dict(primary_by_id.get(primary_id) or {})
+        if not primary:
+            continue
+        members = members_by_root.get(root_id) or [primary]
+        directions = unique_text(members, "position")
+        locations = _public_recruitment_regions(
+            "", unique_text(members, "location"), limit=0)
+        apply_urls = unique_text(members, "apply_url")
+        years = sorted({
+            year for member in members
+            for year in years_from(member.get("jiebie_years"))
+        })
+        source_values = primary.get("sources") or []
+        if isinstance(source_values, str):
+            try:
+                source_values = json.loads(source_values or "[]")
+            except (TypeError, ValueError):
+                source_values = []
+        targets = []
+        for field, label in (
+                ("accepts_current_students", "在校生"),
+                ("accepts_fresh_graduates", "应届毕业生"),
+                ("accepts_past_graduates", "往届毕业生")):
+            if primary.get(field):
+                targets.append(label)
+        primary.update({
+            "display_group_id": root_id,
+            "directions": directions,
+            "direction_count": len(directions),
+            "display_locations": locations,
+            "location": "、".join(locations) or primary.get("location") or "",
+            "recruitment_targets": targets,
+            "graduation_cohorts": [f"{year} 届" for year in years],
+            "jiebie_years": years or primary.get("jiebie_years") or [],
+            "opening_count": len(members),
+            "source_count": max(
+                source_counts.get(root_id, 0),
+                len(set(source_values))),
+            "apply_urls": apply_urls,
+            "apply_url": primary.get("apply_url") or (apply_urls[0] if apply_urls else ""),
+        })
+        items.append(primary)
+    return items, total, page, page_size
+
+
 def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
                         include_non_public=False):
     c = conn()
     public_where = " AND ".join(
         _public_company_predicates("e", include_non_public, jobs_alias="jobs"))
-    row = c.execute(_employer_catalog_cte(hybrid=hybrid) + """ SELECT
+    detail_cte = _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
+    company_job_aggregates AS (
+        SELECT company_key(company) AS employer_id,
+               COUNT(*) AS visible_job_count,
+               SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                              IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 1 ELSE 0 END) AS active_job_count,
+               SUM(CASE WHEN COALESCE(deadline_status,'UNKNOWN')
+                              IN ('EXPIRED','OFFICIAL_CLOSED') THEN 1 ELSE 0 END) AS historical_job_count,
+               SUM(CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY') THEN 1 ELSE 0 END) AS urgent_count,
+               COALESCE(GROUP_CONCAT(DISTINCT company_jobs.location),'') || ',' ||
+               COALESCE(GROUP_CONCAT(DISTINCT NULLIF(location_translation.location_zh,'')),'')
+                 AS locations,
+               MAX(last_change_at) AS last_updated
+          FROM company_jobs
+          LEFT JOIN job_translations location_translation
+            ON location_translation.job_id=company_jobs.job_id
+         WHERE company_key(company)=?
+         GROUP BY company_key(company)
+    )"""
+    row = c.execute(detail_cte + """ SELECT
         e.employer_id AS company_key,e.canonical_name AS company,
         COALESCE(NULLIF(e.industry,''),'') AS industry,
         COALESCE(NULLIF(e.ownership_type,''),'') AS company_nature,
@@ -6907,7 +7124,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id
         WHERE e.employer_id=? AND """ + public_where,
-        (key,)).fetchone()
+        (key, key)).fetchone()
     reputation = c.execute("""SELECT worklife_score,benefits_score,overtime_risk,summary,evidence_title,
         evidence_date FROM company_reputations WHERE company_key=? AND review_status='verified'""",
         (key,)).fetchone()
@@ -6935,8 +7152,15 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     company["official_sources"] = official_sources
     company["last_verified_at"] = last_verified_at
     company["is_watched"] = bool(watched)
-    if not str(company.get("summary_text") or "").strip():
-        company["summary_text"], company["summary_source_record"] = _company_summary_from_catalog_facts(company)
+    jobs, total, page, page_size = _company_display_groups(
+        key, page, page_size, hybrid=hybrid)
+    company["job_count"] = total
+    company["active_job_count"] = total
+    if (not str(company.get("summary_text") or "").strip()
+            or company.get("summary_source") == "verified_catalog_facts"):
+        company["summary_text"], company["summary_source_record"] = (
+            _company_summary_from_catalog_facts(
+                company, count_unit="条公开招聘信息"))
         company["summary_source"] = "verified_catalog_facts"
         company["summary_generated_at"] = company.get("last_updated") or now_iso()
         company["summary_confidence"] = 0.9
@@ -6944,10 +7168,6 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
     else:
         company["summary_generated_by_ai"] = bool(company.get("summary_generated_by_ai"))
     company["reputation"] = dict(reputation) if reputation else None
-    jobs, total, page, page_size = search_job_opportunities(
-        {"_company_exact": key, "sort": "complete",
-         "deadline_status": "OPEN,CLOSING_SOON,DUE_TODAY,ROLLING,UNKNOWN"},
-        page, page_size, hybrid=hybrid, list_view=True)
     return {"company": company, "items": jobs, "page": page, "pageSize": page_size,
             "total": total, "totalPages": max(1, (total + page_size - 1) // page_size)}
 

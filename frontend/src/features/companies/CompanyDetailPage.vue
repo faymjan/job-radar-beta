@@ -84,7 +84,7 @@ const goBack = () => {
           </div>
         </div>
         <div class="company-actions">
-          <div class="job-count"><strong>{{ query.data.value.total }}</strong><span>个在招岗位</span></div>
+          <div class="job-count"><strong>{{ query.data.value.total }}</strong><span>条在招信息</span></div>
           <button type="button" :class="['watch-button',{active:company.is_watched}]" :disabled="watchMutation.isPending.value"
             @click="watchMutation.mutate(!company.is_watched)">
             <BellRing v-if="company.is_watched" :size="17" /><Bell v-else :size="17" />{{ company.is_watched ? '已关注' : '关注公司' }}
@@ -126,7 +126,7 @@ const goBack = () => {
             <span class="section-label">招聘机会</span>
             <h2 id="company-opportunities-title">当前在招岗位</h2>
           </div>
-          <span class="opportunity-total">{{ query.data.value.total }} 个岗位</span>
+          <span class="opportunity-total">{{ query.data.value.total }} 条招聘</span>
         </header>
         <div v-if="recruitmentRegions.length" class="recruitment-regions">
           <MapPin :size="16" /><strong>招聘地区</strong>
@@ -139,11 +139,11 @@ const goBack = () => {
           <p>关注后，新岗位发布时将及时提醒你。</p>
         </div>
         <div v-else class="company-jobs" :aria-busy="query.isFetching.value">
-          <CompanyJobCard v-for="job in query.data.value.items" :key="job.job_id" :job="job" />
+          <CompanyJobCard v-for="job in query.data.value.items" :key="job.display_group_id || job.job_id" :job="job" />
         </div>
         <Pagination v-if="query.data.value.totalPages > 1" :page="query.data.value.page" :page-size="query.data.value.pageSize"
           :total="query.data.value.total" :total-pages="query.data.value.totalPages" :loading="query.isFetching.value" :loading-page="page"
-          unit="个岗位" @page="updatePage" />
+          unit="条招聘" @page="updatePage" />
       </section>
     </template>
   </main>

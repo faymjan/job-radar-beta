@@ -104,6 +104,27 @@ describe('public company detail experience', () => {
     expect(wrapper.text()).not.toContain('—')
   })
 
+  it('renders one root display group with all opening directions and aggregate facts', () => {
+    const grouped = {
+      ...response().items[0], display_group_id: 'root-design', job_id: 'opening-primary',
+      directions: ['UI设计', '交互设计', 'ID设计', 'CMF设计', '影像产品经理实习生'],
+      direction_count: 5, opening_count: 5, source_count: 2,
+      display_locations: ['东莞', '南京', '深圳'], location: '东莞、南京、深圳',
+      recruitment_targets: ['应届毕业生'], graduation_cohorts: ['2027 届'],
+      apply_url: 'https://example.test/campus/design',
+      apply_urls: ['https://example.test/campus/design'],
+    }
+    const wrapper = mount(CompanyJobCard, { props: { job: grouped } })
+    expect(wrapper.findAll('.company-job-card')).toHaveLength(1)
+    expect(wrapper.find('.group-directions').text()).toContain('5 个岗位方向')
+    for (const direction of grouped.directions) expect(wrapper.find('.group-directions').text()).toContain(direction)
+    expect(wrapper.find('.job-facts').text()).toContain('东莞、南京、深圳')
+    expect(wrapper.find('.job-facts').text()).toContain('应届毕业生 / 2027 届')
+    expect(wrapper.find('.job-facts').text()).toContain('5 个 opening')
+    expect(wrapper.find('.job-facts').text()).toContain('2 个来源')
+    expect(wrapper.find('.job-facts').text()).toContain('1 个')
+  })
+
   it('uses the public zero-job empty state', async () => {
     jobsApi.getCompany.mockResolvedValue({ ...response(), items: [], total: 0, totalPages: 1,
       company: { ...response().company, job_count: 0, active_job_count: 0, recruitment_regions: [], locations: [] } })

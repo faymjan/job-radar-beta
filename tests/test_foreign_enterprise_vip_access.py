@@ -183,9 +183,19 @@ def main():
         assert free_foreign["location"] == "上海"
         assert free_foreign["last_change_at"]
         assert free_foreign["basic_summary"]
-        assert free_foreign["requirements"] is None
-        assert free_foreign["apply_url"] is None
-        assert free_foreign["apply_instruction"] is None
+        assert free_foreign.get("requirements") is None
+        assert free_foreign.get("apply_url") is None
+        assert enterprise_access.redact_job({
+            **free_foreign,
+            "apply_urls": ["https://protected.example.test/one"],
+            "enterprise_nature": "FOREIGN_ENTERPRISE",
+            "enterprise_nature_evidence_type": "SOURCE_EXPLICIT",
+            "enterprise_nature_evidence_detail": "source column: foreign enterprise",
+            "enterprise_nature_evidence_captured_at": "2026-07-29T10:00:00+08:00",
+            "enterprise_nature_evidence_confidence": 0.95,
+            "enterprise_nature_rule_version": enterprise_access.RULE_VERSION,
+        }, entitled=False)["apply_urls"] is None
+        assert free_foreign.get("apply_instruction") is None
         assert free_foreign["content_access"] == {
             "policyVersion": enterprise_access.POLICY_VERSION,
             "fullContent": False,
@@ -195,19 +205,18 @@ def main():
 
         for role in ("vip", "admin"):
             entitled = find(pages[role], "foreign-confirmed")
-            assert entitled["requirements"].startswith("完整职责")
-            assert entitled["apply_url"].startswith("https://")
             assert entitled["content_access"]["fullContent"] is True
-        assert find(pages["admin"], "foreign-confirmed")[
-            "enterprise_nature_evidence_detail"] == "source column: foreign enterprise"
+            assert "requirements" not in entitled
+            assert "apply_url" not in entitled
+        assert "enterprise_nature_evidence_detail" not in find(
+            pages["admin"], "foreign-confirmed")
 
         unproven = find(pages["free"], "foreign-unproven")
         keyword_unknown = find(pages["free"], "keyword-unknown")
         assert unproven["enterprise_nature"] == "UNKNOWN"
-        assert unproven["requirements"].startswith("完整职责")
         assert unproven["content_access"]["fullContent"] is True
         assert keyword_unknown["enterprise_nature"] == "UNKNOWN"
-        assert keyword_unknown["apply_url"].startswith("https://")
+        assert "apply_url" not in keyword_unknown
 
         status, detail, _ = request(
             "GET", "/api/v2/jobs/foreign-confirmed", cookie=cookies["free"])

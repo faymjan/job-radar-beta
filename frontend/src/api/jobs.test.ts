@@ -24,6 +24,7 @@ describe('foreign enterprise job API boundary', () => {
     enterprise_nature: 'FOREIGN_ENTERPRISE',
     content_access: { policyVersion: 'foreign-enterprise-access-v1', fullContent: false, reason: 'foreign_enterprise_vip_required' },
     requirements: 'PROTECTED_DUTIES', apply_url: 'https://protected.example/apply',
+    apply_urls: ['https://protected.example/apply', 'https://protected.example/apply-two'],
     match: { decision_summary: 'PROTECTED_AI' },
   }
 
@@ -32,6 +33,7 @@ describe('foreign enterprise job API boundary', () => {
     const result = await getJob('foreign-1')
     expect(result.job).not.toHaveProperty('requirements')
     expect(result.job).not.toHaveProperty('apply_url')
+    expect(result.job).not.toHaveProperty('apply_urls')
     expect(result).not.toHaveProperty('match')
     expect(JSON.stringify(result)).not.toContain('PROTECTED_')
   })
