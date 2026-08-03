@@ -5315,6 +5315,28 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
     )"""
 
 
+_AUDIENCE_FILTER_PREDICATES = {
+    "student": "COALESCE(g.accepts_current_students,FALSE)",
+    "fresh": "COALESCE(g.accepts_fresh_graduates,FALSE)",
+    "previous": "COALESCE(g.accepts_past_graduates,FALSE)",
+    "early_career": "COALESCE(g.audience_type,'UNCERTAIN')='EARLY_CAREER'",
+    "social": "COALESCE(g.audience_type,'UNCERTAIN')='NON_TARGET_SOCIAL_RECRUITMENT'",
+    "unknown": "(g.job_id IS NULL OR COALESCE(g.audience_type,'UNCERTAIN') IN ('UNCERTAIN','UNKNOWN',''))",
+}
+
+
+def _audience_filter_clause(value):
+    requested = [
+        item.strip() for item in str(value or "").split(",")
+        if item.strip() in _AUDIENCE_FILTER_PREDICATES
+    ]
+    if not requested:
+        return ""
+    return "(" + " OR ".join(
+        _AUDIENCE_FILTER_PREDICATES[item] for item in dict.fromkeys(requested)
+    ) + ")"
+
+
 def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
                              list_view=False):
     """面向求职者的岗位机会视图。
@@ -5398,13 +5420,9 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         where.append("(opp.location LIKE '%远程%' OR LOWER(COALESCE(opp.location,'')) LIKE '%remote%' "
                      "OR COALESCE(t.location_zh,'') LIKE '%远程%' OR COALESCE(e.description,opp.requirements,'') LIKE '%远程%' "
                      "OR LOWER(COALESCE(e.description,opp.requirements,'')) LIKE '%remote%')")
-    audience_column = {
-        "student": "g.accepts_current_students",
-        "fresh": "g.accepts_fresh_graduates",
-        "previous": "g.accepts_past_graduates",
-    }.get(str(filters.get("audience") or ""))
-    if audience_column:
-        where.append("COALESCE(" + audience_column + ",0)=1")
+    audience_clause = _audience_filter_clause(filters.get("audience"))
+    if audience_clause:
+        where.append(audience_clause)
     if filters.get("updated"):
         try:
             updated_days = max(1, min(int(filters["updated"]), 365))
@@ -7263,7 +7281,7 @@ def save_privacy_preferences(uid, recommendation_learning, usage_analytics):
 def recommendation_learning_enabled(uid):
     return bool(get_privacy_preferences(uid)["recommendationLearning"])
 
-def get_job_filter_facets():
+def get_job_filter_facets(hybrid=False):
     """只从岗位实体生成筛选选项；空字段继续补全但不制造虚假筛选值。"""
     c = conn()
     published = """WITH published AS (
@@ -7308,9 +7326,41 @@ def get_job_filter_facets():
                 year += 2000
             if 2020 <= year <= 2035:
                 years.add(year)
+    audience_row = c.execute(
+        _opportunity_cte(hybrid=hybrid) + """
+        SELECT
+          SUM(CASE WHEN COALESCE(g.accepts_current_students,FALSE) THEN 1 ELSE 0 END)
+            AS student,
+          SUM(CASE WHEN COALESCE(g.accepts_fresh_graduates,FALSE) THEN 1 ELSE 0 END)
+            AS fresh,
+          SUM(CASE WHEN COALESCE(g.accepts_past_graduates,FALSE) THEN 1 ELSE 0 END)
+            AS previous,
+          SUM(CASE WHEN COALESCE(g.audience_type,'UNCERTAIN')='EARLY_CAREER'
+            THEN 1 ELSE 0 END) AS early_career,
+          SUM(CASE WHEN COALESCE(g.audience_type,'UNCERTAIN')='NON_TARGET_SOCIAL_RECRUITMENT'
+            THEN 1 ELSE 0 END) AS social,
+          SUM(CASE WHEN g.job_id IS NULL OR COALESCE(g.audience_type,'UNCERTAIN')
+            IN ('UNCERTAIN','UNKNOWN','') THEN 1 ELSE 0 END) AS unknown
+        FROM opportunities opp
+        LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
+        """
+    ).fetchone()
+    audience_labels = (
+        ("student", "在校生"),
+        ("fresh", "应届毕业生"),
+        ("previous", "往届毕业生"),
+        ("early_career", "职场新人"),
+        ("social", "社会招聘"),
+        ("unknown", "招聘对象待确认"),
+    )
+    audience_options = [
+        {"value": value, "label": label, "count": int(audience_row[value] or 0)}
+        for value, label in audience_labels if int(audience_row[value] or 0) > 0
+    ]
     c.close()
     return {"industries": industries, "companyNatures": company_natures,
-            "batches": batches, "recruitmentTargets": sorted(years, reverse=True)}
+            "batches": batches, "recruitmentTargets": sorted(years, reverse=True),
+            "audienceOptions": audience_options}
 
 def search_matches(uid, filters=None, page=1, page_size=30, hybrid=False):
     """用户匹配搜索/过滤(用于「为我推荐」「即将截止」页)。

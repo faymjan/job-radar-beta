@@ -71,6 +71,7 @@ def main():
                 "job_id": "filter-shenzhen-incomplete",
                 "position": "用户研究员",
                 "location": "深圳",
+                "batch": "",
                 "requirements": "负责用户研究",
                 "apply_url": "",
             },
@@ -122,6 +123,39 @@ def main():
         previous, total, _, _ = store.search_job_opportunities(
             {"audience": "previous"}, page=1, page_size=20)
         assert total == 1 and previous[0]["job_id"] == "filter-beijing-old"
+
+        audience_or, total, _, _ = store.search_job_opportunities(
+            {"audience": "fresh,previous"}, page=1, page_size=20)
+        assert total == 2, (total, [
+            (item["job_id"], item["accepts_fresh_graduates"],
+             item["accepts_past_graduates"], item["qualification_status"])
+            for item in audience_or])
+        assert {item["job_id"] for item in audience_or} == {
+            "filter-shanghai-complete", "filter-beijing-old"}
+
+        audience_and_location, total, _, _ = store.search_job_opportunities(
+            {"audience": "fresh,student", "location": "上海,杭州"},
+            page=1, page_size=20)
+        assert total == 2
+        assert {item["job_id"] for item in audience_and_location} == {
+            "filter-shanghai-complete", "filter-hangzhou-remote"}
+
+        audience_page_1, total, _, _ = store.search_job_opportunities(
+            {"audience": "fresh,previous"}, page=1, page_size=1)
+        audience_page_2, page_2_total, _, _ = store.search_job_opportunities(
+            {"audience": "fresh,previous"}, page=2, page_size=1)
+        assert total == page_2_total == 2
+        assert audience_page_1[0]["job_id"] != audience_page_2[0]["job_id"]
+
+        facets = store.get_job_filter_facets()
+        audience_options = {item["value"]: item for item in facets["audienceOptions"]}
+        assert audience_options["student"]["count"] == 1
+        assert audience_options["fresh"]["count"] == 1
+        assert audience_options["previous"]["count"] == 1
+        assert audience_options["unknown"]["label"] == "招聘对象待确认"
+        portable_clause = store._audience_filter_clause("fresh,previous,fresh")
+        assert portable_clause.count("accepts_fresh_graduates") == 1
+        assert " OR " in portable_clause and ",0)=1" not in portable_clause
 
         recent, total, _, _ = store.search_job_opportunities(
             {"updated": "30"}, page=1, page_size=20)

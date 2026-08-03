@@ -10,6 +10,7 @@ import GlobalSearch from './GlobalSearch.vue'
 import MobileFilterSheet from './MobileFilterSheet.vue'
 import ActiveFilterChips from './ActiveFilterChips.vue'
 import LocationMultiSelect from './LocationMultiSelect.vue'
+import RecruitmentTargetMultiSelect from './RecruitmentTargetMultiSelect.vue'
 import SortSelect from './SortSelect.vue'
 import JobList from './JobList.vue'
 import JobBrowseList from './JobBrowseList.vue'
@@ -208,9 +209,9 @@ const saveNote = async (note: string) => {
 const setFilters = (value: JobFilters) => { navigate({ ...value, page: 1 }) }
 const setQuickFilter = (key: keyof JobFilters, value: string) => navigate({ ...filters.value, [key]: value, page: 1 })
 const remove = (key: keyof JobFilters, value?: string) => {
-  if (key === 'location' && value) {
-    const locations = String(filters.value.location || '').split(',').filter(item => item && item !== value)
-    navigate({ ...filters.value, location: locations.join(','), page: 1 })
+  if ((key === 'location' || key === 'audience') && value) {
+    const values = String(filters.value[key] || '').split(',').filter(item => item && item !== value)
+    navigate({ ...filters.value, [key]: values.join(','), page: 1 })
     return
   }
   navigate({ ...filters.value, [key]: '', page: 1 })
@@ -282,7 +283,11 @@ onBeforeUnmount(() => {
         @update:model-value="setQuickFilter('location', $event)"
         @update:remote="setQuickFilter('remote', $event ? 'true' : '')"
       />
-      <label>招聘对象/届别<select class="field" :value="filters.audience" @change="setQuickFilter('audience', ($event.target as HTMLSelectElement).value)"><option value="">不限对象</option><option value="student">在校生</option><option value="fresh">应届生</option><option value="previous">往届生</option></select></label>
+      <RecruitmentTargetMultiSelect
+        :model-value="filters.audience"
+        :options="filterOptionsQuery.data.value?.audienceOptions || []"
+        @update:model-value="setQuickFilter('audience', $event)"
+      />
       <label>更新时间<select class="field" :value="filters.updated" @change="setQuickFilter('updated', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="1">24 小时内</option><option value="7">7 天内</option><option value="30">30 天内</option></select></label>
       <button type="button" class="more-filters" @click="ui.filterOpen = true"><SlidersHorizontal :size="16" />更多筛选</button>
       <button type="button" class="reset-filters" :disabled="!activeFilterCount" @click="clear"><RotateCcw :size="16" /><span>重置</span></button>

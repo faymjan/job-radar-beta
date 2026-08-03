@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, BriefcaseBusiness, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
-import { displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
 import { splitLocations } from './locations'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { isForeignEnterpriseLocked } from './access'
@@ -13,8 +13,7 @@ defineEmits<{
   status: [Job, ApplicationStatus]
 }>()
 
-// 招聘对象以 Graduate Eligibility V2 为主显示来源（jiebie_years 仅兼容回退）
-const target = (job: Job) => [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
+const target = (job: Job) => [job.batch, displayRecruitmentTarget(job)].filter(Boolean).join(' · ')
 const deadline = (job: Job) => ({
   ROLLING: '长期有效', UNKNOWN: '待确认', OPEN: '开放中', CLOSING_SOON: '即将截止',
   DUE_TODAY: '今日截止', EXPIRED: '已截止', OFFICIAL_CLOSED: '已关闭',

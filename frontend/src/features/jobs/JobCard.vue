@@ -2,7 +2,7 @@
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
 
 const props = defineProps<{ job: Job; selected: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -21,10 +21,9 @@ const deadline = (status?: string) => ({
   OFFICIAL_CLOSED: '已关闭',
 }[status || ''] || status || '待确认')
 
-// 招聘对象以 Graduate Eligibility V2 届别信息为主（旧字段 jiebie_years 仅兼容回退）
 const targetYears = () => [
   props.job.education_text,
-  displayCohorts(props.job),
+  displayRecruitmentTarget(props.job),
 ].filter(Boolean).join(' · ')
 
 const score = () => typeof props.job.match?.overall_score === 'number'
@@ -87,7 +86,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
         </div>
 
         <div class="cell target-cell">
-          <template v-if="job.batch || targetYears()">
+          <template>
             <span class="cell-label">批次 · 学历/对象</span>
             <strong v-if="job.batch">{{ job.batch }}</strong>
             <p v-if="targetYears()">{{ targetYears() }}</p>

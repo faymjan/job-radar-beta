@@ -44,6 +44,39 @@ export const displayCohorts = (job: Job) => {
   return job.jiebie_years?.length ? `${job.jiebie_years.join(' / ')} 届` : ''
 }
 
+const AUDIENCE_LABEL_TEXT: Record<string, string[]> = {
+  CURRENT_STUDENT_ONLY: ['在校生'],
+  FRESH_GRADUATE_ONLY: ['应届毕业生'],
+  PREVIOUS_GRADUATE_ONLY: ['往届毕业生'],
+  FRESH_AND_PREVIOUS: ['应届毕业生', '往届毕业生'],
+  GRADUATE_YEAR_RANGE: ['应届毕业生', '往届毕业生'],
+  EARLY_CAREER: ['职场新人'],
+  NON_TARGET_SOCIAL_RECRUITMENT: ['社会招聘'],
+}
+
+export const displayRecruitmentTargets = (job: Job) => {
+  const labels: string[] = []
+  if (job.accepts_current_students) labels.push('在校生')
+  if (job.accepts_fresh_graduates) labels.push('应届毕业生')
+  if (job.accepts_past_graduates) labels.push('往届毕业生')
+  for (const label of job.recruitment_cohort_labels || []) {
+    if (label === 'CURRENT_STUDENT') labels.push('在校生')
+    if (label === 'FRESH_GRADUATE') labels.push('应届毕业生')
+    if (label === 'PAST_GRADUATE') labels.push('往届毕业生')
+  }
+  if (!labels.length) labels.push(...(AUDIENCE_LABEL_TEXT[job.qualification_status || ''] || []))
+  return [...new Set(labels)].join(' / ') || '招聘对象待确认'
+}
+
+export const displayRecruitmentTarget = (job: Job) => {
+  const years = (job.recruitment_cohort_labels || [])
+    .filter(label => /^\d{4}_COHORT$/.test(label))
+    .map(cohortLabelText)
+  if (!years.length && job.graduation_cohort_year) years.push(`${job.graduation_cohort_year} 届`)
+  if (!years.length && job.jiebie_years?.length) years.push(`${job.jiebie_years.join(' / ')} 届`)
+  return [...new Set([displayRecruitmentTargets(job), ...years])].join(' / ')
+}
+
 export const eligibilityResultText = (value?: string | null) => ({
   ELIGIBLE: '符合报名条件',
   NOT_ELIGIBLE: '不符合报名条件',

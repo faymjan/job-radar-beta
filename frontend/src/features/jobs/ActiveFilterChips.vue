@@ -15,18 +15,20 @@ const labels: Partial<Record<keyof JobFilters, string>> = {
   app_status: '收藏/投递', record_kind: '记录类型', source: '来源',
 }
 const valueLabels: Record<string, string> = {
-  true: '远程', student: '在校生', fresh: '应届生', previous: '往届生',
+  true: '远程', student: '在校生', fresh: '应届毕业生', previous: '往届毕业生',
+  early_career: '职场新人', social: '社会招聘', unknown: '招聘对象待确认',
   '1': '24 小时内', '7': '7 天内', '30': '30 天内',
   intended: '想投', applied: '已投递', written: '笔试', interview: '面试', offer: 'Offer',
 }
 const ignored = new Set<keyof JobFilters>(['page', 'pageSize', 'sort', 'selected', 'scope'])
 const chips = computed(() => (Object.entries(props.filters) as [keyof JobFilters, unknown][]).flatMap(([key, raw]) => {
   if (ignored.has(key) || !raw) return []
-  const values = key === 'location' ? splitLocations(String(raw)) : [String(raw)]
+  const values = key === 'location' ? splitLocations(String(raw))
+    : key === 'audience' ? String(raw).split(',').filter(Boolean) : [String(raw)]
   return values.map(value => ({
     id: `${key}:${value}`,
     key,
-    value: key === 'location' ? value : undefined,
+    value: key === 'location' || key === 'audience' ? value : undefined,
     label: `${labels[key] || String(key)}：${valueLabels[value] || value}`,
   }))
 }))

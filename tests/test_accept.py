@@ -441,6 +441,7 @@ def main():
               normal_filters.get("recordKinds")==["atomic"] and
               normal_filters.get("industries") and normal_filters.get("batches") and
               isinstance(normal_filters.get("companyNatures"), list) and normal_filters.get("recruitmentTargets") and
+              isinstance(normal_filters.get("audienceOptions"), list) and normal_filters.get("audienceOptions") and
               normal_filters.get("countUnit")=="job",
               "普通用户筛选 API 不返回数据源，并返回行业、企业性质、批次和招聘对象")
         st, _ = req("GET","/api/sources", cookie=cookieB)

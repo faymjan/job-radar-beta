@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { JobFilterOptions, JobFilters } from '../../types'
 import LocationMultiSelect from './LocationMultiSelect.vue'
+import RecruitmentTargetMultiSelect from './RecruitmentTargetMultiSelect.vue'
 
 const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isVip?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JobFilters] }>()
@@ -39,7 +40,11 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
         />
         <label>招聘批次<select class="field" :value="modelValue.batch" @change="set('batch', ($event.target as HTMLSelectElement).value)"><option value="">全部批次</option><option v-for="item in (options?.batches || [])" :key="item" :value="item">{{ item }}</option></select></label>
         <label>毕业届别<select class="field" :value="modelValue.jiebie" @change="set('jiebie', ($event.target as HTMLSelectElement).value)"><option value="">不限届别</option><option v-for="year in (options?.recruitmentTargets || [])" :key="year" :value="String(year)">{{ year }} 届</option></select></label>
-        <label>招聘对象/届别<select class="field" :value="modelValue.audience" @change="set('audience', ($event.target as HTMLSelectElement).value)"><option value="">不限对象</option><option value="student">在校生</option><option value="fresh">应届生</option><option value="previous">往届生</option></select></label>
+        <RecruitmentTargetMultiSelect
+          :model-value="modelValue.audience"
+          :options="options?.audienceOptions || []"
+          @update:model-value="set('audience', $event)"
+        />
         <label>薪资信息<select class="field" :value="modelValue.salary" @change="set('salary', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="K">已公开 K 薪资</option><option value="万">已公开万元薪资</option><option value="面议">面议</option></select></label>
         <label>学历要求<select class="field" :value="modelValue.education" @change="set('education', ($event.target as HTMLSelectElement).value)"><option value="">不限学历</option><option value="大专">大专</option><option value="本科">本科</option><option value="硕士">硕士</option><option value="博士">博士</option></select></label>
         <label>经验要求<select class="field" :value="modelValue.experience" @change="set('experience', ($event.target as HTMLSelectElement).value)"><option value="">不限经验</option><option value="不限">经验不限</option><option value="应届">接受应届</option><option value="1年">1 年</option><option value="3年">3 年</option><option value="5年">5 年</option></select></label>

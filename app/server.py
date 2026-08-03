@@ -60,6 +60,7 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "salary_text", "education_text", "experience_text", "employment_type", "skills",
     "date_posted", "valid_through", "enriched_at", "last_change_at",
     "graduation_cohort_year", "recruitment_cohort_labels", "translation_available",
+    "accepts_current_students", "accepts_fresh_graduates", "accepts_past_graduates",
 })
 
 
@@ -1173,7 +1174,8 @@ class Handler(BaseHTTPRequestHandler):
                         "items":items,"total":total,"countUnit":"job_opening",
                         "definition":"first_seen_at in the current public opening scope; confirmed duplicates excluded"})
                 if u.path == "/api/v2/job-filters":
-                    payload = {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"recordKinds":["atomic"],"pageSizes":[20,40],"countUnit":"job",**store.get_job_filter_facets()}
+                    import hybrid_jobs
+                    payload = {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"recordKinds":["atomic"],"pageSizes":[20,40],"countUnit":"job",**store.get_job_filter_facets(hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))}
                     if is_admin:
                         payload["sources"] = [
                             {"value": x["id"], "label": x["name"]}

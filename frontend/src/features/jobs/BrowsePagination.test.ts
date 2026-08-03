@@ -86,6 +86,11 @@ beforeEach(() => {
   vi.clearAllMocks()
   api.getJobFilters.mockResolvedValue({
     industries: [], companyNatures: [], batches: [], recruitmentTargets: [],
+    audienceOptions: [
+      { value: 'student', label: '在校生', count: 10 },
+      { value: 'fresh', label: '应届毕业生', count: 20 },
+      { value: 'previous', label: '往届毕业生', count: 5 },
+    ],
     deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [40],
   })
   api.getJobCatalogStats.mockResolvedValue({ catalogStats: {
@@ -215,6 +220,28 @@ describe('browse page pagination', () => {
     await router.replace({ query: { ...router.currentRoute.value.query, selected: 'job-2' } })
     await flushPromises()
     expect(api.getJobs).toHaveBeenCalledTimes(calls)
+  })
+
+  it('keeps multi-audience URL state across reset and browser back', async () => {
+    api.getJobs.mockResolvedValue(jobResponse(1))
+    api.getCompanies.mockResolvedValue(companyResponse(1))
+    const { wrapper, router } = await mountPage(JobsPage, '/jobs-next?view=table')
+    await flushPromises()
+
+    await wrapper.get('input[value="fresh"]').setValue(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.audience).toBe('fresh')
+    await wrapper.get('input[value="previous"]').setValue(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.audience).toBe('fresh,previous')
+    expect(api.getJobs.mock.calls.some(([filters]) => filters.audience === 'fresh,previous')).toBe(true)
+
+    await wrapper.get('.reset-filters').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.audience).toBeUndefined()
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.query.audience).toBe('fresh,previous')
   })
 
   it('preserves jobs on failure and retries the same target page', async () => {

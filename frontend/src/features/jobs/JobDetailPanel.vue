@@ -6,7 +6,7 @@ import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import ForeignEnterpriseAccessNotice from '../../components/ui/ForeignEnterpriseAccessNotice.vue'
 import { isForeignEnterpriseLocked } from './access'
-import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
+import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, displayRecruitmentTarget, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -32,13 +32,12 @@ const deadline = (status?: string) => ({
 }[status || ''] || status || '待确认')
 const dateText = (value?: string) => value ? value.split('T')[0] : ''
 
-// 招聘对象以 Graduate Eligibility V2 为主显示来源（jiebie_years 仅兼容回退）
 const target = computed(() => {
   const job = props.detail?.job
   if (!job) return ''
-  return [job.batch, displayCohorts(job)].filter(Boolean).join(' · ')
+  return [job.batch, displayRecruitmentTarget(job)].filter(Boolean).join(' · ')
 })
-const targetYears = computed(() => props.detail?.job ? displayCohorts(props.detail.job) : '')
+const targetYears = computed(() => props.detail?.job ? displayRecruitmentTarget(props.detail.job) : '')
 const eligibility = computed(() => {
   const job = props.detail?.job
   if (!job || !hasEligibilityV2(job)) return null
@@ -194,7 +193,7 @@ const foreignEnterpriseLocked = computed(() => isForeignEnterpriseLocked(props.d
           <div v-if="detail.job.industry"><dt>所属行业</dt><dd>{{ detail.job.industry }}</dd></div>
           <div v-if="detail.job.company_nature"><dt>企业性质</dt><dd>{{ detail.job.company_nature }}</dd></div>
           <div v-if="detail.job.batch"><dt>招聘批次</dt><dd>{{ detail.job.batch }}</dd></div>
-          <div v-if="targetYears"><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
+          <div><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
           <div><dt>截止时间</dt><dd>{{ dateText(detail.job.deadline_at) || deadline(detail.job.deadline_status) }}</dd></div>
           <div v-if="detail.job.employment_type"><dt>用工类型</dt><dd>{{ detail.job.employment_type }}</dd></div>
           <div v-if="detail.job.education_text"><dt>学历要求</dt><dd>{{ detail.job.education_text }}</dd></div>

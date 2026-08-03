@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
+import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
 
 describe('job presentation', () => {
   it('labels a collection without presenting the whole source row as one job title', () => {
@@ -51,5 +51,16 @@ describe('job presentation', () => {
     expect(descriptionBlocks('补充说明\n面向2025、2026届应届毕业生，专业不限。')).toEqual([
       { title: '', items: ['补充说明', '面向2025、2026届应届毕业生，专业不限。'] },
     ])
+  })
+
+  it('renders normalized multi-target values and never invents an unknown target', () => {
+    expect(displayRecruitmentTarget({
+      job_id: 'target', company: 'A', position: '工程师',
+      accepts_fresh_graduates: true, accepts_past_graduates: true,
+      recruitment_cohort_labels: ['FRESH_GRADUATE', 'PAST_GRADUATE', '2027_COHORT'],
+    })).toBe('应届毕业生 / 往届毕业生 / 2027 届')
+    expect(displayRecruitmentTarget({
+      job_id: 'unknown', company: 'A', position: '工程师', qualification_status: 'UNCERTAIN',
+    })).toBe('招聘对象待确认')
   })
 })

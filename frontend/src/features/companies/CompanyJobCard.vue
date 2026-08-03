@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 import { ArrowUpRight, BriefcaseBusiness, CalendarClock, CircleAlert, GraduationCap, MapPin } from 'lucide-vue-next'
 import type { Job } from '../../types'
-import { displayCohorts, displayPositionSummary, displayPositionTitle, displayStatusInfo } from '../jobs/presentation'
+import { displayPositionSummary, displayPositionTitle, displayRecruitmentTarget, displayStatusInfo } from '../jobs/presentation'
 import JobVisibilityBadges from '../jobs/JobVisibilityBadges.vue'
 
 const props = defineProps<{ job: Job }>()
 
 const recruitmentType = computed(() => props.job.batch || props.job.employment_type || '')
-// 招聘对象以 Graduate Eligibility V2 届别信息为主（jiebie_years 仅兼容回退）
-const graduateYears = computed(() => displayCohorts(props.job))
+const recruitmentTarget = computed(() => displayRecruitmentTarget(props.job))
 const updatedAt = computed(() => (props.job.date_posted || props.job.last_change_at || '').slice(0, 10))
 const deadlineLabels: Record<string, string> = {
   ROLLING: '长期有效',
@@ -55,7 +54,7 @@ const applicationLabel = computed(() => applicationLabels[props.job.applicationS
     <div class="job-facts" aria-label="岗位信息">
       <span v-if="job.location"><MapPin :size="15" /><b>工作地点</b>{{ job.location }}</span>
       <span v-if="recruitmentType"><BriefcaseBusiness :size="15" /><b>招聘类型</b>{{ recruitmentType }}</span>
-      <span v-if="graduateYears"><GraduationCap :size="15" /><b>适用毕业年份</b>{{ graduateYears }}</span>
+      <span><GraduationCap :size="15" /><b>招聘对象</b>{{ recruitmentTarget }}</span>
       <span v-if="updatedAt"><CalendarClock :size="15" /><b>更新于</b>{{ updatedAt }}</span>
     </div>
 

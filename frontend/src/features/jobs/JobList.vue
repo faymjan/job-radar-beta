@@ -3,7 +3,7 @@ import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobCard from './JobCard.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayAnalysisText, displayCohorts, displayCompanyName, displayPositionSummary, displayPositionTitle } from './presentation'
+import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string; isVip?: boolean }>()
 const emit = defineEmits<{
@@ -22,7 +22,7 @@ const deadline = (status?: string) => ({
   OFFICIAL_CLOSED: '已关闭',
 }[status || ''] || status || '待确认')
 
-const targetYears = (job: Job) => displayCohorts(job) || job.experience_text || ''
+const targetYears = (job: Job) => displayRecruitmentTarget(job)
 const updateLabel = (job: Job) => (job.date_posted || job.last_change_at || '').slice(0, 10)
 
 const score = (job: Job) => typeof job.match?.overall_score === 'number'

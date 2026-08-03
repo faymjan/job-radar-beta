@@ -47,19 +47,20 @@ describe('job components', () => {
   })
 
   it('shows industry, company nature, batch and recruitment target as separate facts', () => {
-    const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', company_nature: '民营企业', batch: '秋招', jiebie_years: [2027] }, selected: false } })
+    const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', company_nature: '民营企业', batch: '秋招', jiebie_years: [2027], accepts_fresh_graduates: true }, selected: false } })
     expect(wrapper.findAll('.company-facts span').map(item => item.text())).toEqual(['所属行业互联网', '企业性质民营企业'])
     expect(wrapper.text()).toContain('秋招')
+    expect(wrapper.text()).toContain('应届毕业生')
     expect(wrapper.text()).toContain('2027 届')
   })
 
   it('keeps every advanced filter in one consolidated panel', () => {
     const wrapper = mount(FilterSidebar, { props: {
       modelValue: { page: 1, pageSize: 40 },
-      options: { industries: ['互联网'], companyNatures: ['央国企'], batches: ['秋招'], recruitmentTargets: [2027], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
+      options: { industries: ['互联网'], companyNatures: ['央国企'], batches: ['秋招'], recruitmentTargets: [2027], audienceOptions: [{ value: 'fresh', label: '应届毕业生', count: 10 }], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
       isVip: true,
     } })
-    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '毕业届别', '招聘对象/届别', '薪资信息', '学历要求', '经验要求', '用工类型', '更新时间', '截止时间', '投递状态']) {
+    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '毕业届别', '招聘对象', '薪资信息', '学历要求', '经验要求', '用工类型', '更新时间', '截止时间', '投递状态']) {
       expect(wrapper.text()).toContain(label)
     }
     expect(wrapper.text()).not.toContain('远程方式')
@@ -70,6 +71,19 @@ describe('job components', () => {
     const wrapper = mount(JobDetailPanel, { props: { loading: false, detail: { job: { job_id: 'j1', company: '3M', position: 'Engineer' } } } })
     const disabled = wrapper.findAll('button').find(button => button.text().includes('暂无公开链接'))
     expect(disabled?.attributes('disabled')).toBeDefined()
+  })
+
+  it('shows an explicit pending recruitment target when evidence is insufficient', () => {
+    const card = mount(JobCard, { props: {
+      job: { job_id: 'pending-target', company: '本地科技', position: '产品经理', qualification_status: 'UNCERTAIN' },
+      selected: false,
+    } })
+    const detail = mount(JobDetailPanel, { props: {
+      loading: false,
+      detail: { job: { job_id: 'pending-target', company: '本地科技', position: '产品经理', qualification_status: 'UNCERTAIN' } },
+    } })
+    expect(card.text()).toContain('招聘对象待确认')
+    expect(detail.text()).toContain('招聘对象待确认')
   })
 
   it('shows a clear VIP boundary without exposing match data to a free account', () => {

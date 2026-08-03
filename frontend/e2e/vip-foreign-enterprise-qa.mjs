@@ -58,7 +58,7 @@ for (const scenario of cases) {
       return json({ csrfToken: 'qa-csrf', user: { role: scenario.role, membershipTier: scenario.membershipTier, displayName: 'QA User' } })
     }
     if (url.pathname === '/api/v2/job-filters') {
-      return json({ industries: [], companyNatures: [], batches: [], recruitmentTargets: [], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [40] })
+      return json({ industries: [], companyNatures: [], batches: [], recruitmentTargets: [], audienceOptions: [], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [40] })
     }
     if (url.pathname === '/api/v2/jobs') {
       const foreign = scenario.mode === 'full' ? foreignFull : foreignPreview
