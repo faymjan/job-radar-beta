@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PostgreSQL coverage for recruitment-first company quality ordering."""
 
+import json
 import os
 import sys
 import uuid
@@ -39,6 +40,37 @@ def main():
         identity_connection.close()
 
     token = uuid.uuid4().hex[:12]
+    pending_job = {
+        "job_id": f"pg-company-name-pending-{token}",
+        "company": "",
+        "position": "数据工程师",
+        "company_nature": "央企（中央企业）",
+        "company_name_status": "NAME_PENDING",
+        "public_name_status": "INVALID_PUBLIC_NAME",
+        "public_name_reasons": ["INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"],
+        "sources": [f"pg-company-name-source-{token}"],
+        "source_job_key": f"pg-company-name-source-{token}:record-1",
+    }
+    source_id = pending_job["sources"][0]
+    assert store.upsert_job(
+        pending_job, source_records={source_id: pending_job}) == "new"
+    pending_connection = store.conn()
+    pending_row = pending_connection.execute(
+        "SELECT company,position FROM jobs WHERE job_id=?",
+        (pending_job["job_id"],),
+    ).fetchone()
+    pending_source = pending_connection.execute(
+        "SELECT company,position,raw_json FROM job_source_records WHERE source_id=? AND job_id=?",
+        (source_id, pending_job["job_id"]),
+    ).fetchone()
+    pending_connection.close()
+    assert pending_row["company"] == "" and pending_row["position"] == "数据工程师"
+    assert pending_source["company"] == "" and pending_source["position"] == "数据工程师"
+    pending_raw = json.loads(pending_source["raw_json"])
+    assert pending_raw["company_name_status"] == "NAME_PENDING"
+    assert pending_raw["public_name_status"] == "INVALID_PUBLIC_NAME"
+    assert pending_raw["public_name_reasons"] == [
+        "INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
     prefix = f"PG排序{token}"
     active_name = prefix + "普通在招公司"
     inactive_brand_name = prefix + "知名暂无在招公司"

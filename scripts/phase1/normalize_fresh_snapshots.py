@@ -240,6 +240,13 @@ def feishu_record_fields(record):
     links = record.get("links") or []
     for semantic, raw_cell in (record.get("fields") or {}).items():
         cell = dict(raw_cell) if isinstance(raw_cell, dict) else {"value": raw_cell}
+        # Capture metadata can carry a stale semantic key when two provider
+        # columns both look like ``company``.  The explicit provider label is
+        # authoritative, especially for 单位性质 versus 企业名称.
+        field_name = str(cell.get("field_name") or "").strip()
+        authoritative = collectors._match_field(field_name) if field_name else semantic
+        if authoritative:
+            semantic = authoritative
         value = str(cell.get("value") or "")
         matching = next((link for link in links
                          if str(link.get("link_text") or "") == value

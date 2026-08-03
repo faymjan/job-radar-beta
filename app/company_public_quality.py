@@ -46,11 +46,17 @@ _RECRUITMENT_LABEL_RE = re.compile(
     r"^(?:[（(].*(?:届|可投).*[）)]|.*(?:急招|校招专项|春节联欢晚会))$",
     re.I,
 )
+_CATEGORY_LABEL_RE = re.compile(
+    r"^(?:国有企业|国企|央企|央国企|民营企业|民营|民企|私企|外资企业|外企|外资|"
+    r"外商独资企业|外商独资|中外合资|合资企业|合资|股份制企业|股份制|事业单位|上市公司|"
+    r"互联网|独角兽|其他企业)(?:[（(][^()（）]{0,60}[）)])?$"
+)
 _INVALID_NAME_REASONS = {
     "NAME_INTERNAL_ID", "NAME_UUID", "NAME_DOLLAR_PREFIX",
     "NAME_PLACEHOLDER", "NAME_EMPTY", "NAME_STRAY_PREFIX",
     "NAME_ROW_INDEX_PREFIX", "NAME_COHORT_PLACEHOLDER",
     "NAME_RECRUITMENT_LABEL",
+    "INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME",
 }
 _PLACEHOLDERS = {
     "未知", "未知公司", "未命名", "未命名公司", "企业未公开", "公司未公开",
@@ -105,6 +111,8 @@ def _technical_name_reasons(value, employer_id=""):
         reasons.append("NAME_COHORT_PLACEHOLDER")
     if _RECRUITMENT_LABEL_RE.fullmatch(candidate):
         reasons.append("NAME_RECRUITMENT_LABEL")
+    if _CATEGORY_LABEL_RE.fullmatch(candidate):
+        reasons.extend(("INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"))
     # A one-character numeric token is an upstream placeholder. Longer numeric
     # brands (for example 4399) remain eligible when source evidence supports it.
     if candidate.isdigit() and len(candidate) == 1:

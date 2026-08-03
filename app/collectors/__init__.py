@@ -29,7 +29,7 @@ FIELD_KEYS = {
     "position":  ["招聘岗位", "岗位", "职位", "jd名称", "title", "post", "position", "pos"],
     "location":  ["工作地点", "工作地", "城市", "地点", "地区", "location", "loc"],
     "industry":  ["行业大类", "所属行业", "行业", "领域", "industry", "ind"],
-    "company_nature": ["企业性质", "公司性质", "公司类型", "企业类型", "company_nature", "nature"],
+    "company_nature": ["企业性质", "公司性质", "单位性质", "公司类型", "企业类型", "单位类型", "company_nature", "nature"],
     "deadline":  ["截止时间", "截止日期", "投递截止", "报名截止", "截止", "due", "deadline", "dead"],
     "jiebie":    ["招聘对象", "面向届", "届别", "届", "年级", "jiebie", "grade"],
     "batch":     ["招聘类型", "类别", "批次", "提前批", "正式批", "批", "阶段", "batch", "type"],
@@ -55,6 +55,11 @@ _CLASSIFICATION_COMPANIES = {
     "民营企业", "民营", "民企", "央国企", "央企", "国企", "外企", "中外合资", "合资",
     "股份制", "事业单位", "互联网", "上市公司", "独角兽",
 }
+_CATEGORY_NAME_RE = re.compile(
+    r"^(?:国有企业|国企|央企|央国企|民营企业|民营|民企|私企|外资企业|外企|外资|"
+    r"外商独资企业|外商独资|中外合资|合资企业|合资|股份制企业|股份制|事业单位|上市公司|"
+    r"互联网|独角兽|其他企业)(?:[（(][^()（）]{0,60}[）)])?$"
+)
 # 无效 position: 提示文字 / 占位符
 _PROMPT_POSITIONS = {"\\", "选择岗位", "点击链接", "请点击", "更多岗位", "详见", "查看详情", "见链接", "/"}
 
@@ -97,7 +102,7 @@ def _match_field(key):
                                     "recruit_status", "recruit status")):
         return "recruit_status"
     # 性质/类型列必须在通用的「公司」关键字前识别，避免再次串列。
-    if any(alias in k for alias in ("企业性质", "公司性质", "公司类型", "企业类型", "company_nature", "nature")):
+    if any(alias in k for alias in ("企业性质", "公司性质", "单位性质", "公司类型", "企业类型", "单位类型", "company_nature", "nature")):
         return "company_nature"
     # 精确排除: 企业性质/公司类型/更新时间 等绝不当 company/deadline
     if (key or "").strip() in _EXCLUDE_FIELD_NAMES:
@@ -118,12 +123,12 @@ def _clean_deadline(s):
 
 
 def _is_valid_job(company, position):
-    """有效岗位准入(验收 v4.2): company/position 必填且非分类值/提示文字。"""
+    """Keep a valid opening even when its company identity needs review."""
     company = (company or "").strip()
     position = (position or "").strip()
-    if not company or not position:
+    if not position:
         return False
-    if company in _CLASSIFICATION_COMPANIES:
+    if _is_category_company_name(company):
         return False
     if position in _PROMPT_POSITIONS:
         return False
@@ -131,6 +136,27 @@ def _is_valid_job(company, position):
     if not re.sub(r"[\s\\/,，、（）()【】\[\]|／]", "", position):
         return False
     return True
+
+
+def _is_category_company_name(value):
+    value = (value or "").strip()
+    return bool(value in _CLASSIFICATION_COMPANIES or _CATEGORY_NAME_RE.fullmatch(value))
+
+
+def _prepare_company_identity(company, company_nature):
+    """Keep category-only rows traceable without exposing a category as identity."""
+    company = (company or "").strip()
+    company_nature = (company_nature or "").strip()
+    reasons = []
+    if _is_category_company_name(company):
+        company_nature = company_nature or company
+        company = ""
+        reasons = ["INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
+    elif not company:
+        reasons = ["INVALID_PUBLIC_NAME"]
+        if _is_category_company_name(company_nature):
+            reasons.append("CATEGORY_LABEL_AS_NAME")
+    return company, company_nature, ("NAME_PENDING" if not company else ""), reasons
 
 
 def _split_apply(raw):
@@ -304,7 +330,8 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
                apply_url="", deadline_at="", jiebie_years=None, batch="", source_job_key="",
                source_id="", official_job_id="", ats_id="", notice_url="", apply_instruction="",
                company_nature="", recruit_status="", position_direction="", education="",
-               major="", experience="", salary="", headcount="", source_lineage=None):
+               major="", experience="", salary="", headcount="", source_lineage=None,
+               company_name_status="", public_name_status="", public_name_reasons=None):
     """构造 v4 岗位字典(与 pool_job_to_v4 同构), 附带 source_job_key 供出现轨迹使用。
 
     去重键统一调用 canonical_job_key()(验收 #二): 与基线导入共用同一套标准化
@@ -360,6 +387,12 @@ def _to_v4_job(company, position, location="", industry="", requirements="",
         "source_job_key": source_job_key,
         "job_collection": 1 if _is_job_collection(position, company) else 0,
     }
+    if company_name_status:
+        job["company_name_status"] = company_name_status
+    if public_name_status:
+        job["public_name_status"] = public_name_status
+    if public_name_reasons:
+        job["public_name_reasons"] = list(public_name_reasons)
     for key, value in (source_lineage or {}).items():
         if value not in (None, ""):
             job[key] = value
@@ -400,7 +433,8 @@ def parse_tencent_grid(records, source_id):
         raw_apply = links.get("apply_url") or vals.get("apply_url") or links.get("notice_url") or ""
         apply_url, apply_instruction = _split_apply(raw_apply)
         notice_url = links.get("notice_url") or ""
-        company = vals["company"]
+        company, company_nature, company_name_status, public_name_reasons = _prepare_company_identity(
+            vals["company"], vals["company_nature"])
         position = vals["position"]
         # 有效岗位准入(v4.2): company/position 必填且非分类值/提示文字
         if not _is_valid_job(company, position):
@@ -424,7 +458,7 @@ def parse_tencent_grid(records, source_id):
                                vals["requirements"], apply_url, deadline_raw,
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=notice_url, apply_instruction=apply_instruction,
-                               company_nature=vals["company_nature"],
+                               company_nature=company_nature,
                                recruit_status=vals["recruit_status"],
                                position_direction=vals["position_direction"], education=vals["education"],
                                major=vals["major"], experience=vals["experience"], salary=vals["salary"],
@@ -433,7 +467,9 @@ def parse_tencent_grid(records, source_id):
                                    "_source_row_number": r.get("row_index") or r.get("row_number"),
                                    "_source_row_coordinate": r.get("row_coordinate") or r.get("row_index") or r.get("row_number"),
                                    "_provider_record_id": r.get("record_id") or r.get("id"),
-                               }))
+                               }, company_name_status=company_name_status,
+                               public_name_status=("INVALID_PUBLIC_NAME" if company_name_status else ""),
+                               public_name_reasons=public_name_reasons))
     if not jobs:
         raise SourceParseError(source_id, f"未能从 grid 解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -470,8 +506,11 @@ def parse_feishu_records(raw, source_id):
         for k, v in fields.items():
             f = _match_field(k)
             if f and not vals[f]:
-                vals[f] = (v[0] if isinstance(v, list) and v else str(v))
-        company = vals["company"]; position = vals["position"]
+                cell = v[0] if isinstance(v, list) and v else v
+                vals[f] = _cell_text(cell)
+        company, company_nature, company_name_status, public_name_reasons = _prepare_company_identity(
+            vals["company"], vals["company_nature"])
+        position = vals["position"]
         if not _is_valid_job(company, position):
             skipped_invalid += 1
             continue
@@ -496,7 +535,7 @@ def parse_feishu_records(raw, source_id):
                                vals["requirements"], apply_url, _clean_deadline(vals["deadline"]),
                                jb, vals["batch"], source_job_key=sk, source_id=source_id,
                                notice_url=vals.get("notice_url",""), apply_instruction=apply_instruction,
-                               company_nature=vals["company_nature"],
+                               company_nature=company_nature,
                                recruit_status=vals["recruit_status"],
                                position_direction=vals["position_direction"], education=vals["education"],
                                major=vals["major"], experience=vals["experience"], salary=vals["salary"],
@@ -505,7 +544,9 @@ def parse_feishu_records(raw, source_id):
                                    "_source_row_number": rec.get("row_number") or rec.get("_source_row_number"),
                                    "_source_row_coordinate": rec.get("row_coordinate") or rec.get("row_number") or rec.get("_source_row_number"),
                                    "_provider_record_id": rid if permanent_rid else "",
-                               }))
+                               }, company_name_status=company_name_status,
+                               public_name_status=("INVALID_PUBLIC_NAME" if company_name_status else ""),
+                               public_name_reasons=public_name_reasons))
     if not jobs:
         raise SourceParseError(source_id, f"未能从飞书记录解析出任何有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs
@@ -716,12 +757,15 @@ def parse_xiaolin(raw, source_id):
             if role not in ("IN_POOL",):
                 continue
         company = str(row.get("company") or "").strip()
+        company_nature = str(row.get("company_nature") or row.get("nature") or "").strip()
         position = str(row.get("position") or "").strip()
         if not company and not position:
             # 退而求其次: 组合文本 "公司·岗位"
             combo = str(row.get("title") or row.get("name") or "")
             if "·" in combo:
                 company, position = [x.strip() for x in combo.split("·", 1)]
+        company, company_nature, company_name_status, public_name_reasons = _prepare_company_identity(
+            company, company_nature)
         if not _is_valid_job(company, position):
             skipped_invalid += 1
             continue
@@ -754,7 +798,10 @@ def parse_xiaolin(raw, source_id):
             source_job_key=sk, source_id=source_id,
             notice_url=str(row.get("notice_url") or row.get("notice") or ""),
             apply_instruction=apply_instruction,
-            company_nature=str(row.get("company_nature") or row.get("nature") or "")))
+            company_nature=company_nature,
+            company_name_status=company_name_status,
+            public_name_status=("INVALID_PUBLIC_NAME" if company_name_status else ""),
+            public_name_reasons=public_name_reasons))
     if not jobs:
         raise SourceParseError(source_id, f"未能从小林归一化解析出任何活跃有效岗位(无效/空 company-position 跳过 {skipped_invalid} 行)")
     return jobs

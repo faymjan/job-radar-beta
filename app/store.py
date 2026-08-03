@@ -4187,7 +4187,8 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
             "company_nature", "batch", "jiebie_years", "education", "major",
             "experience", "salary", "headcount", "requirements", "apply_url",
             "apply_instruction", "notice_url", "deadline_at", "deadline_raw",
-            "recruit_status",
+            "recruit_status", "company_name_status", "public_name_status",
+            "public_name_reasons",
         )
         raw = {
             key: (source_job.get(key) if key != "jiebie_years"

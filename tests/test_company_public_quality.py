@@ -54,7 +54,47 @@ def main():
     import store
 
     try:
+        category_name, category_reasons, category_ready = quality.natural_display_name(
+            "央企（中央企业）", supported_names=("央企（中央企业）",))
+        assert category_name == quality.normalize_text("央企（中央企业）")
+        assert category_ready is False
+        assert "INVALID_PUBLIC_NAME" in category_reasons
+        assert "CATEGORY_LABEL_AS_NAME" in category_reasons
+        ordinary_name, ordinary_reasons, ordinary_ready = quality.natural_display_name(
+            "中央单位服务中心", supported_names=("中央单位服务中心",))
+        assert ordinary_name == "中央单位服务中心"
+        assert ordinary_reasons == [] and ordinary_ready is True
         store.init_db()
+        pending_job = {
+            "job_id": "pending-company-job",
+            "company": "",
+            "position": "数据工程师",
+            "company_nature": "央企（中央企业）",
+            "company_name_status": "NAME_PENDING",
+            "public_name_status": "INVALID_PUBLIC_NAME",
+            "public_name_reasons": ["INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"],
+            "sources": ["fs27_early"],
+            "source_job_key": "fs27_early:pending-company-record",
+        }
+        assert store.upsert_job(
+            pending_job, source_records={"fs27_early": pending_job}) == "new"
+        pending_connection = store.conn()
+        pending_row = pending_connection.execute(
+            "SELECT company,position FROM jobs WHERE job_id=?",
+            (pending_job["job_id"],),
+        ).fetchone()
+        pending_source = pending_connection.execute(
+            "SELECT company,position,raw_json FROM job_source_records WHERE source_id=? AND job_id=?",
+            ("fs27_early", pending_job["job_id"]),
+        ).fetchone()
+        pending_connection.close()
+        assert pending_row["company"] == "" and pending_row["position"] == "数据工程师"
+        assert pending_source["company"] == "" and pending_source["position"] == "数据工程师"
+        pending_raw = json.loads(pending_source["raw_json"])
+        assert pending_raw["company_name_status"] == "NAME_PENDING"
+        assert pending_raw["public_name_status"] == "INVALID_PUBLIC_NAME"
+        assert pending_raw["public_name_reasons"] == [
+            "INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
         ordinary_user_id = store.create_user(
             "company-quality-user@example.test", "Company Quality User",
             "test-password-hash", "test-password-salt")

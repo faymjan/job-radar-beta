@@ -25,7 +25,7 @@ FIELD_KEYS = {
     "position":  ["招聘岗位","岗位","职位","jd名称","title","post","position","pos"],
     "location":  ["工作地点","工作地","城市","地点","地区","location","loc"],
     "industry":  ["行业大类","所属行业","行业","领域","industry","ind"],
-    "company_nature": ["企业性质","公司性质","公司类型","企业类型","company_nature","nature"],
+    "company_nature": ["企业性质","公司性质","单位性质","公司类型","企业类型","单位类型","company_nature","nature"],
     "deadline":  ["截止时间","截止日期","投递截止","报名截止","截止","due","deadline","dead"],
     "jiebie":    ["招聘对象","面向届","届别","届","年级","jiebie","grade"],
     "batch":     ["招聘类型","类别","批次","提前批","正式批","批","阶段","batch","type"],
@@ -37,6 +37,11 @@ FIELD_KEYS = {
 _EXCLUDE_FIELD_NAMES = {"更新时间","序号","内推码","内推码/备注","备注","是否笔试"}
 _CLASSIFICATION_COMPANIES = {"民营企业","民营","民企","央国企","央企","国企","外企","中外合资","合资",
                               "股份制","事业单位","互联网","上市公司","独角兽"}
+_CATEGORY_NAME_RE = re.compile(
+    r"^(?:国有企业|国企|央企|央国企|民营企业|民营|民企|私企|外资企业|外企|外资|"
+    r"外商独资企业|外商独资|中外合资|合资企业|合资|股份制企业|股份制|事业单位|上市公司|"
+    r"互联网|独角兽|其他企业)(?:[（(][^()（）]{0,60}[）)])?$"
+)
 _PROMPT_POSITIONS = {"\\","选择岗位","点击链接","请点击","更多岗位","详见","查看详情","见链接","/"}
 _COLLECTION_KEYWORDS = ["实习生岗位","详情见官网","下属单位","各岗位","多个岗位","详见官网",
                         "招聘项目","岗位合集","众多岗位","各类岗位","多个职位","见官网"]
@@ -46,7 +51,7 @@ def _match_field(key):
     if not k: return None
     if "jd名称" in k or "jd name" in k: return "position"
     if any(alias in k for alias in ("网申状态","招聘状态","投递状态","岗位状态","recruit_status")): return "recruit_status"
-    if any(alias in k for alias in ("企业性质","公司性质","公司类型","企业类型","company_nature","nature")): return "company_nature"
+    if any(alias in k for alias in ("企业性质","公司性质","单位性质","公司类型","企业类型","单位类型","company_nature","nature")): return "company_nature"
     if (key or "").strip() in _EXCLUDE_FIELD_NAMES: return None
     for field, kws in FIELD_KEYS.items():
         for kw in kws:
@@ -55,8 +60,8 @@ def _match_field(key):
 
 def _is_valid_job(company, position):
     company = (company or "").strip(); position = (position or "").strip()
-    if not company or not position: return False
-    if company in _CLASSIFICATION_COMPANIES: return False
+    if not position: return False
+    if company in _CLASSIFICATION_COMPANIES or _CATEGORY_NAME_RE.fullmatch(company): return False
     if position in _PROMPT_POSITIONS: return False
     if not re.sub(r"[\s\\/,，、（）()【】\[\]|／]", "", position): return False
     return True
@@ -200,6 +205,16 @@ def analyze_sheet(sheet_name, rows):
                 if v: vals[f] = v
 
         company = vals["company"]; position = vals["position"]
+        name_reasons = []
+        if company in _CLASSIFICATION_COMPANIES or _CATEGORY_NAME_RE.fullmatch(company):
+            vals["company_nature"] = vals["company_nature"] or company
+            company = ""
+            name_reasons = ["INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
+        elif not company:
+            name_reasons = ["INVALID_PUBLIC_NAME"]
+            if (vals["company_nature"] in _CLASSIFICATION_COMPANIES
+                    or _CATEGORY_NAME_RE.fullmatch(vals["company_nature"])):
+                name_reasons.append("CATEGORY_LABEL_AS_NAME")
         if not company and not position:
             non_job += 1; continue  # 空行或非岗位
         non_empty += 1
@@ -224,7 +239,11 @@ def analyze_sheet(sheet_name, rows):
             seen_keys.add(job_key)
             valid_jobs += 1
             job_records.append({"company": company, "position": position,
-                               "location": vals.get("location",""), "batch": vals.get("batch","")})
+                               "location": vals.get("location",""), "batch": vals.get("batch", ""),
+                               "company_nature": vals.get("company_nature", ""),
+                               "company_name_status": "NAME_PENDING" if not company else "",
+                               "public_name_status": "INVALID_PUBLIC_NAME" if not company else "",
+                               "public_name_reasons": name_reasons})
 
     return {
         "physicalRows": physical_rows,

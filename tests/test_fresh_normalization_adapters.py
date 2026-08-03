@@ -79,6 +79,71 @@ def test_feishu_links_and_raw_row_lineage_are_preserved():
     assert evidence["links"][0]["link_url"] == "https://careers.example.test/jobs/7"
 
 
+def test_feishu_field_name_overrides_wrong_company_semantic():
+    fields = NORMALIZE.feishu_record_fields({
+        "fields": {
+            "company": {"field_name": "单位性质", "value": "央企（中央企业）"},
+            "company_2": {"field_name": "用人单位名称", "value": "中央单位服务中心"},
+            "position": {"field_name": "招聘岗位", "value": "数据工程师"},
+        },
+    })
+    assert fields["company_nature"]["value"] == "央企（中央企业）"
+    assert fields["company"]["value"] == "中央单位服务中心"
+    jobs = NORMALIZE.collectors.parse_feishu_records(
+        {"records": [{"record_id": "record-8", "fields": fields}]}, "fs27_early")
+    assert len(jobs) == 1
+    assert jobs[0]["company"] == "中央单位服务中心"
+    assert jobs[0]["company_nature"] == "央企（中央企业）"
+    assert "company_name_status" not in jobs[0]
+
+
+def test_category_company_is_hidden_but_job_and_source_identity_are_kept():
+    jobs = NORMALIZE.collectors.parse_feishu_records({"records": [{
+        "record_id": "record-category",
+        "sheet_id": "sheet-1",
+        "row_number": 9,
+        "fields": {
+            "公司名称": "外商独资（上市公司）",
+            "招聘岗位": "产品设计师",
+            "工作地点": "上海",
+        },
+    }]}, "fs27_early")
+    assert len(jobs) == 1
+    job = jobs[0]
+    assert job["company"] == ""
+    assert job["company_nature"] == "外商独资（上市公司）"
+    assert job["company_name_status"] == "NAME_PENDING"
+    assert job["public_name_status"] == "INVALID_PUBLIC_NAME"
+    assert job["public_name_reasons"] == ["INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
+    assert job["position"] == "产品设计师"
+    assert job["source_job_key"] == "fs27_early:record-category"
+    classified = NORMALIZE.classify_job(job, "doc", "sheet-1", {
+        "snapshot_path": "reports/overnight/sample.json",
+        "payload_hash": "b" * 64,
+        "captured_at": "2026-07-31T00:00:00Z",
+    }, 1, {
+        "record_keys_by_row": {"9": "record-category"},
+        "record_rows": {"record-category": 9},
+        "links_by_record": {},
+    })
+    assert classified["source_evidence"]["source_record_key"] == "record-category"
+    assert classified["source_evidence"]["lineage_complete"] is True
+
+
+def test_missing_company_keeps_job_pending_without_public_placeholder():
+    jobs = NORMALIZE.collectors.parse_feishu_records({"records": [{
+        "record_id": "record-missing-name",
+        "fields": {"招聘岗位": "研发工程师", "单位性质": "民企"},
+    }]}, "fs27_early")
+    assert len(jobs) == 1
+    assert jobs[0]["company"] == ""
+    assert jobs[0]["company_name_status"] == "NAME_PENDING"
+    assert jobs[0]["public_name_status"] == "INVALID_PUBLIC_NAME"
+    assert jobs[0]["public_name_reasons"] == [
+        "INVALID_PUBLIC_NAME", "CATEGORY_LABEL_AS_NAME"]
+    assert jobs[0]["company_nature"] == "民企"
+
+
 def test_company_lead_envelope_keeps_identity_text_and_url_target():
     envelope = NORMALIZE.company_lead_envelope({"sheets": [{
         "rows": [
@@ -113,6 +178,9 @@ def test_same_normalized_payload_has_stable_hash():
 if __name__ == "__main__":
     test_wps_fixed_columns_are_conservative()
     test_feishu_links_and_raw_row_lineage_are_preserved()
+    test_feishu_field_name_overrides_wrong_company_semantic()
+    test_category_company_is_hidden_but_job_and_source_identity_are_kept()
+    test_missing_company_keeps_job_pending_without_public_placeholder()
     test_company_lead_envelope_keeps_identity_text_and_url_target()
     test_same_normalized_payload_has_stable_hash()
     print("[OK] secure Fresh normalization adapters")
