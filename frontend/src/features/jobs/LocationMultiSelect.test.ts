@@ -21,15 +21,40 @@ describe('LocationMultiSelect', () => {
   })
 
   it('can select a whole province and keep the selection in the shared token contract', async () => {
-    const wrapper = mount(LocationMultiSelect)
+    const wrapper = mount(LocationMultiSelect, { props: { modelValue: '杭州,宁波,上海' } })
     await wrapper.get('select').setValue('浙江省')
     const provinceButton = wrapper.findAll('.special-locations button').find(item => item.text() === '全省')
     expect(provinceButton).toBeDefined()
     await provinceButton!.trigger('click')
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['浙江省'])
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['上海,浙江省'])
     await wrapper.setProps({ modelValue: '浙江省' })
     await provinceButton!.trigger('click')
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([''])
+  })
+
+  it('switches from whole-province selection to explicit cities without duplicate tokens', async () => {
+    const wrapper = mount(LocationMultiSelect, { props: { modelValue: '浙江省,上海' } })
+    await wrapper.get('select').setValue('浙江省')
+    const hangzhou = wrapper.findAll('.city-options label').find(item => item.text() === '杭州')
+    expect(hangzhou).toBeDefined()
+    await hangzhou!.get('input').setValue(true)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['上海,杭州'])
+  })
+
+  it('allows city selection after cancelling a whole province and preserves other provinces', async () => {
+    const wrapper = mount(LocationMultiSelect, { props: { modelValue: '广东省' } })
+    await wrapper.get('select').setValue('浙江省')
+    const provinceButton = wrapper.findAll('.special-locations button').find(item => item.text() === '全省')
+    expect(provinceButton).toBeDefined()
+    await provinceButton!.trigger('click')
+    await wrapper.setProps({ modelValue: '广东省,浙江省' })
+    await provinceButton!.trigger('click')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['广东省'])
+    await wrapper.setProps({ modelValue: '广东省' })
+    const ningbo = wrapper.findAll('.city-options label').find(item => item.text() === '宁波')
+    expect(ningbo).toBeDefined()
+    await ningbo!.get('input').setValue(true)
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['广东省,宁波'])
   })
 
   it('keeps nationwide and remote inside the location popup and clears both', async () => {

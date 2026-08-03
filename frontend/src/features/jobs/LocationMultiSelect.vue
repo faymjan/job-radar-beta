@@ -35,11 +35,20 @@ const commit = (values: string[]) => emit('update:modelValue', [...new Set(value
 const toggle = (city: string) => commit(selected.value.includes(city)
   ? selected.value.filter(value => value !== city)
   : [...selected.value, city])
+const toggleCity = (city: string) => {
+  const provinceValues = new Set([province.value, ...cities.value])
+  const withoutProvince = provinceSelected.value
+    ? selected.value.filter(value => !provinceValues.has(value))
+    : selected.value
+  commit(withoutProvince.includes(city)
+    ? withoutProvince.filter(value => value !== city)
+    : [...withoutProvince, city])
+}
 const toggleProvince = () => {
   if (!province.value) return
-  commit(provinceSelected.value
-    ? selected.value.filter(value => value !== province.value)
-    : [...selected.value, province.value])
+  const provinceValues = new Set([province.value, ...cities.value])
+  const withoutProvince = selected.value.filter(value => !provinceValues.has(value))
+  commit(provinceSelected.value ? withoutProvince : [...withoutProvince, province.value])
 }
 const clear = () => {
   commit([])
@@ -81,7 +90,7 @@ const clear = () => {
         </div>
         <div v-if="province" class="city-options" :aria-label="`${province}城市`">
           <label v-for="city in cities" :key="city" :class="{ active: selected.includes(city) }">
-            <input type="checkbox" :checked="selected.includes(city)" @change="toggle(city)">
+            <input type="checkbox" :checked="selected.includes(city)" @change="toggleCity(city)">
             <span>{{ city }}</span>
           </label>
         </div>
