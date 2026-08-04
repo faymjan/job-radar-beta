@@ -25,4 +25,5 @@ MIGRATIONS = (
     "v0023_province_location_terms",
     "v0024_location_term_boundaries",
     "v0025_rebuild_location_boundary_rows",
+    "v0026_company_organization_nature",
 )
