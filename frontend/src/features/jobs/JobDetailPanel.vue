@@ -6,7 +6,7 @@ import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import ForeignEnterpriseAccessNotice from '../../components/ui/ForeignEnterpriseAccessNotice.vue'
 import { isForeignEnterpriseLocked } from './access'
-import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, displayRecruitmentTarget, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
+import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPublicSubject, displayRecruitmentTarget, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -88,6 +88,16 @@ const descriptionText = computed(() => {
 })
 const descriptionGroups = computed(() => descriptionBlocks(descriptionText.value || undefined))
 const foreignEnterpriseLocked = computed(() => isForeignEnterpriseLocked(props.detail?.job))
+const canonicalCompany = computed(() => displayPublicSubject(props.detail?.job.canonical_employer_name, '规范主体待确认'))
+const displaySubject = computed(() => displayPublicSubject(
+  props.detail?.job.job_display_subject || props.detail?.job.recruiting_organization_name || props.detail?.job.company,
+  '岗位展示主体待确认',
+))
+const sourceSubject = computed(() => displayPublicSubject(
+  props.detail?.job.source_display_subject || props.detail?.job.company,
+  '来源主体待确认',
+))
+const enterpriseNature = computed(() => props.detail?.job.enterprise_nature_display || props.detail?.job.enterprise_nature || '企业性质待确认')
 </script>
 
 <template>
@@ -108,7 +118,7 @@ const foreignEnterpriseLocked = computed(() => isForeignEnterpriseLocked(props.d
 
     <article v-else>
       <header class="detail-head">
-        <p v-if="displayCompanyName(detail.job)" class="eyebrow">{{ displayCompanyName(detail.job) }}</p>
+        <p v-if="displayCompanyName(detail.job)" class="eyebrow">{{ displaySubject }}</p>
         <p v-if="detail.job.company_zh && detail.job.company_zh !== detail.job.company" class="company-zh">{{ detail.job.company_zh }}</p>
         <div class="detail-title-row">
           <h2>{{ positionTitle }}</h2>
@@ -188,10 +198,14 @@ const foreignEnterpriseLocked = computed(() => isForeignEnterpriseLocked(props.d
           <div><span>02</span><h3>职位概览</h3></div>
         </div>
         <dl class="overview-list">
+          <div><dt>所属规范主体</dt><dd>{{ canonicalCompany }}</dd></div>
+          <div><dt>招聘组织</dt><dd>{{ detail.job.recruiting_organization_name || '未标注' }}</dd></div>
+          <div><dt>岗位页面展示主体</dt><dd>{{ displaySubject }}</dd></div>
+          <div><dt>企业性质</dt><dd>{{ enterpriseNature }}</dd></div>
+          <div><dt>来源主体</dt><dd>{{ sourceSubject }}</dd></div>
           <div v-if="detail.job.location"><dt>工作地点</dt><dd>{{ detail.job.location }}</dd></div>
           <div v-if="detail.job.direction || detail.job.position_scope"><dt>岗位方向</dt><dd>{{ detail.job.direction || detail.job.position_scope }}</dd></div>
           <div v-if="detail.job.industry"><dt>所属行业</dt><dd>{{ detail.job.industry }}</dd></div>
-          <div v-if="detail.job.company_nature"><dt>企业性质</dt><dd>{{ detail.job.company_nature }}</dd></div>
           <div v-if="detail.job.batch"><dt>招聘批次</dt><dd>{{ detail.job.batch }}</dd></div>
           <div><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
           <div><dt>截止时间</dt><dd>{{ dateText(detail.job.deadline_at) || deadline(detail.job.deadline_status) }}</dd></div>

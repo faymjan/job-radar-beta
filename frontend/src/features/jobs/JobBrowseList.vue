@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, BriefcaseBusiness, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
-import { displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
+import { displayCompanyName, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget } from './presentation'
 import { splitLocations } from './locations'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { isForeignEnterpriseLocked } from './access'
@@ -20,6 +20,8 @@ const deadline = (job: Job) => ({
 }[job.deadline_status || ''] || job.deadline_status || '待确认')
 const score = (job: Job) => typeof job.match?.overall_score === 'number' ? Math.round(job.match.overall_score) : null
 const companyMark = (job: Job) => displayCompanyName(job).trim().slice(0, 2)
+const enterpriseNature = (job: Job) => job.enterprise_nature_display || job.enterprise_nature || '企业性质待确认'
+const canonicalEmployer = (job: Job) => displayPublicSubject(job.canonical_employer_name, '规范主体待确认')
 const statusLabel = (job: Job) => {
   if (score(job) !== null) return `AI 匹配 ${score(job)}`
   if (['CLOSING_SOON', 'DUE_TODAY'].includes(job.deadline_status || '')) return '尽快投递'
@@ -76,7 +78,12 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
             <strong>{{ displayCompanyName(job) }}</strong>
             <small v-if="job.company_zh && job.company_zh !== job.company" class="company-translation">{{ job.company_zh }}</small>
           </span>
-          <span v-if="job.industry || job.company_nature" class="company-meta">{{ [job.industry, job.company_nature].filter(Boolean).join(' · ') }}</span>
+          <span v-if="job.industry" class="company-meta">{{ job.industry }}</span>
+        </div>
+        <div class="subject-facts" aria-label="岗位主体信息">
+          <span><b>企业性质</b>{{ enterpriseNature(job) }}</span>
+          <span v-if="job.recruiting_organization_name"><b>招聘组织</b>{{ job.recruiting_organization_name }}</span>
+          <span v-if="canonicalEmployer(job)"><b>规范主体</b>{{ canonicalEmployer(job) }}</span>
         </div>
         <div v-if="coreTags(job).length" class="tags">
           <span v-for="tag in coreTags(job).slice(0, 3)" :key="tag">{{ tag }}</span>
@@ -138,6 +145,9 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
 .company-copy small { color: var(--text-muted); font-size: var(--font-caption); }
 .company-copy .company-translation{color:var(--primary)}
 .company-meta{min-width:0;margin-left:auto;overflow:hidden;color:var(--text-muted);font-size:var(--font-caption);text-overflow:ellipsis;white-space:nowrap}
+.subject-facts{display:flex;min-width:0;flex-wrap:wrap;gap:6px 12px;margin-top:8px;padding-left:38px;color:var(--text-secondary);font-size:var(--font-caption)}
+.subject-facts span{display:inline-flex;min-width:0;align-items:center;gap:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subject-facts b{flex:0 0 auto;color:var(--text-muted);font-weight:700}
 .ai-reason{overflow:hidden;margin:9px 0 0;color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
 .basic-summary{display:-webkit-box;overflow:hidden;margin:9px 0 0;color:var(--text-secondary);font-size:var(--font-secondary);line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .company-tags { display: flex; min-width: 0; margin-left: auto; gap: 6px; overflow: hidden; }
@@ -160,6 +170,6 @@ footer button { min-height: 38px; display: inline-flex; flex:0 0 auto;align-item
   .headline-side { gap: 4px; }
   .salary { font-size: var(--font-salary); }
   .company-tags { display: none; }
-  .company-row{margin-top:10px}.company-meta{max-width:42%}.tags{margin-top:9px}.ai-reason{font-size:var(--font-caption)}footer{min-height:42px;padding-inline:13px}
+  .company-row{margin-top:10px}.company-meta{max-width:42%}.subject-facts{display:grid;grid-template-columns:1fr;padding-left:38px;gap:4px}.tags{margin-top:9px}.ai-reason{font-size:var(--font-caption)}footer{min-height:42px;padding-inline:13px}
 }
 </style>

@@ -8,6 +8,10 @@ import re
 POLICY_VERSION = "foreign-enterprise-access-v1"
 RULE_VERSION = "enterprise-nature-v1"
 MIN_CONFIDENCE = 0.8
+CANONICAL_FOREIGN_NATURES = frozenset({"外商独资", "中外合资", "其他外资企业"})
+CANONICAL_EXPLICIT_STATUSES = frozenset({
+    "MANUAL_CONFIRMED", "SAFE_NORMALIZED", "CONDITIONAL_NORMALIZED",
+})
 
 ENTERPRISE_NATURES = frozenset({
     "FOREIGN_ENTERPRISE",
@@ -94,7 +98,12 @@ def is_http_url(value):
 
 
 def has_clear_foreign_evidence(job):
-    if normalize_nature(job.get("enterprise_nature")) != "FOREIGN_ENTERPRISE":
+    current_nature = normalize_nature(job.get("enterprise_nature"))
+    legacy_nature = (job.get("enterprise_nature")
+                     if current_nature == "FOREIGN_ENTERPRISE"
+                     else job.get("legacy_enterprise_nature",
+                                  job.get("enterprise_nature")))
+    if normalize_nature(legacy_nature) != "FOREIGN_ENTERPRISE":
         return False
     evidence_type = normalize_evidence_type(
         job.get("enterprise_nature_evidence_type"))
@@ -146,14 +155,29 @@ def normalize_storage_fields(payload, current=None):
 
 
 def effective_nature(job):
-    nature = normalize_nature(job.get("enterprise_nature"))
+    canonical = str(job.get("enterprise_nature") or "").strip()
+    status = str(job.get("enterprise_nature_status") or "").strip()
+    if status in CANONICAL_EXPLICIT_STATUSES:
+        return canonical or None
+    if status and status not in CANONICAL_EXPLICIT_STATUSES:
+        return None
+    nature = normalize_nature(
+        job.get("legacy_enterprise_nature", job.get("enterprise_nature")))
     if nature == "FOREIGN_ENTERPRISE" and not has_clear_foreign_evidence(job):
         return "UNKNOWN"
     return nature
 
 
 def is_restricted(job):
-    return effective_nature(job) == "FOREIGN_ENTERPRISE"
+    canonical = str(job.get("enterprise_nature") or "").strip()
+    status = str(job.get("enterprise_nature_status") or "").strip()
+    if status in CANONICAL_EXPLICIT_STATUSES:
+        if canonical in CANONICAL_FOREIGN_NATURES:
+            return True
+    # Keep the older evidence-gated restriction as a fail-safe while v0026 is
+    # the public classification authority. It can restrict content, but it
+    # never supplies an exact enterprise-nature filter value.
+    return has_clear_foreign_evidence(job)
 
 
 def basic_summary(job):

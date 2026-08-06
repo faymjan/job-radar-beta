@@ -23,6 +23,7 @@ void startFrontend({
       }),
     })
     app.mount('#app')
+    ;(window as Window & { __JOBRADAR_MOUNTED_AT?: number }).__JOBRADAR_MOUNTED_AT = performance.now()
   },
   mountFailure: () => createApp(StartupErrorPage).mount('#app'),
 })

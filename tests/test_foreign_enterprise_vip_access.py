@@ -213,9 +213,9 @@ def main():
 
         unproven = find(pages["free"], "foreign-unproven")
         keyword_unknown = find(pages["free"], "keyword-unknown")
-        assert unproven["enterprise_nature"] == "UNKNOWN"
+        assert unproven["enterprise_nature"] is None
         assert unproven["content_access"]["fullContent"] is True
-        assert keyword_unknown["enterprise_nature"] == "UNKNOWN"
+        assert keyword_unknown["enterprise_nature"] is None
         assert "apply_url" not in keyword_unknown
 
         status, detail, _ = request(

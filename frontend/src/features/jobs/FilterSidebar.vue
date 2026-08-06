@@ -2,10 +2,17 @@
 import type { JobFilterOptions, JobFilters } from '../../types'
 import LocationMultiSelect from './LocationMultiSelect.vue'
 import RecruitmentTargetMultiSelect from './RecruitmentTargetMultiSelect.vue'
+import CanonicalEmployerSelect from './CanonicalEmployerSelect.vue'
 
 const props = defineProps<{ modelValue: JobFilters; options?: JobFilterOptions; isVip?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [JobFilters] }>()
 const set = (key: keyof JobFilters, value: string) => emit('update:modelValue', { ...props.modelValue, [key]: value, page: 1 })
+const selectedValues = (key: keyof JobFilters) => String(props.modelValue[key] || '').split(',').filter(Boolean)
+const toggle = (key: keyof JobFilters, value: string, checked: boolean) => {
+  const values = selectedValues(key).filter(item => item !== value)
+  if (checked) values.push(value)
+  set(key, values.join(','))
+}
 const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelValue.pageSize, sort: 'quality', scope: 'opportunities' })
 </script>
 
@@ -20,35 +27,35 @@ const clear = () => emit('update:modelValue', { page: 1, pageSize: props.modelVa
       <h3>公司与岗位</h3>
       <div class="field-grid">
         <label>岗位名称<input class="field" :value="modelValue.position" placeholder="产品经理、AI 算法" @change="set('position', ($event.target as HTMLInputElement).value)"></label>
-        <label>公司<input class="field" :value="modelValue.company" placeholder="公司名称" @change="set('company', ($event.target as HTMLInputElement).value)"></label>
+        <label>公司文本搜索<input class="field" :value="modelValue.company" placeholder="来源名称文本" @change="set('company', ($event.target as HTMLInputElement).value)"></label>
+        <CanonicalEmployerSelect class="wide" :model-value="modelValue.canonical_employer_id" @update:model-value="set('canonical_employer_id', $event)" />
+        <label class="wide">招聘组织<select class="field" :value="modelValue.recruiting_organization_id" @change="set('recruiting_organization_id', ($event.target as HTMLSelectElement).value)"><option value="">全部招聘组织</option><option v-for="item in (options?.recruitingOrganizations || [])" :key="item.value" :value="item.value">{{ item.label }} · {{ item.canonical_employer_name }}（{{ item.count }}）</option></select></label>
       </div>
     </section>
 
     <section>
       <h3>公司与招聘条件</h3>
       <div class="field-grid">
-        <label>所属行业<select class="field" :value="modelValue.industry" @change="set('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in (options?.industries || [])" :key="item" :value="item">{{ item }}</option></select></label>
-        <label>企业性质<select class="field" :value="modelValue.company_nature" @change="set('company_nature', ($event.target as HTMLSelectElement).value)"><option value="">全部性质</option><option v-for="item in (options?.companyNatures || [])" :key="item" :value="item">{{ item }}</option></select></label>
+        <fieldset class="nature-options wide">
+          <legend>企业性质</legend>
+          <label v-for="item in (options?.enterpriseNatures || [])" :key="item.value">
+            <input type="checkbox" :checked="selectedValues('enterprise_nature').includes(item.value)"
+              @change="toggle('enterprise_nature', item.value, ($event.target as HTMLInputElement).checked)" />
+            <span>{{ item.label }}</span><small>{{ item.count.toLocaleString() }}</small>
+          </label>
+        </fieldset>
         <LocationMultiSelect
           class="wide"
           :model-value="modelValue.location"
-          :remote-selected="modelValue.remote === 'true'"
           allow-nationwide
-          allow-remote
           @update:model-value="set('location', $event)"
-          @update:remote="set('remote', $event ? 'true' : '')"
         />
-        <label>招聘批次<select class="field" :value="modelValue.batch" @change="set('batch', ($event.target as HTMLSelectElement).value)"><option value="">全部批次</option><option v-for="item in (options?.batches || [])" :key="item" :value="item">{{ item }}</option></select></label>
         <label>毕业届别<select class="field" :value="modelValue.jiebie" @change="set('jiebie', ($event.target as HTMLSelectElement).value)"><option value="">不限届别</option><option v-for="year in (options?.recruitmentTargets || [])" :key="year" :value="String(year)">{{ year }} 届</option></select></label>
         <RecruitmentTargetMultiSelect
           :model-value="modelValue.audience"
           :options="options?.audienceOptions || []"
           @update:model-value="set('audience', $event)"
         />
-        <label>薪资信息<select class="field" :value="modelValue.salary" @change="set('salary', ($event.target as HTMLSelectElement).value)"><option value="">不限</option><option value="K">已公开 K 薪资</option><option value="万">已公开万元薪资</option><option value="面议">面议</option></select></label>
-        <label>学历要求<select class="field" :value="modelValue.education" @change="set('education', ($event.target as HTMLSelectElement).value)"><option value="">不限学历</option><option value="大专">大专</option><option value="本科">本科</option><option value="硕士">硕士</option><option value="博士">博士</option></select></label>
-        <label>经验要求<select class="field" :value="modelValue.experience" @change="set('experience', ($event.target as HTMLSelectElement).value)"><option value="">不限经验</option><option value="不限">经验不限</option><option value="应届">接受应届</option><option value="1年">1 年</option><option value="3年">3 年</option><option value="5年">5 年</option></select></label>
-        <label>用工类型<select class="field" :value="modelValue.employment_type" @change="set('employment_type', ($event.target as HTMLSelectElement).value)"><option value="">不限类型</option><option value="全职">全职</option><option value="实习">实习</option></select></label>
         <label>更新时间<select class="field" :value="modelValue.updated" @change="set('updated', ($event.target as HTMLSelectElement).value)"><option value="">不限时间</option><option value="1">24 小时内</option><option value="7">7 天内</option><option value="30">30 天内</option></select></label>
       </div>
     </section>
@@ -75,6 +82,7 @@ section + section { margin-top: 5px; border-top: 1px solid var(--border); }
 section h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 10px; font-weight: 800; letter-spacing: 0; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 12px; }
 .wide { grid-column: 1 / -1; }
+.nature-options{display:flex;flex-wrap:wrap;gap:7px;margin:0;padding:9px;border:1px solid var(--border);border-radius:7px}.nature-options legend{padding:0 4px;color:var(--text-secondary);font-size:15px;font-weight:650}.nature-options label{min-height:34px;display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:5px;background:var(--surface-subtle)}.nature-options label:has(input:checked){background:var(--primary-soft);color:var(--primary)}.nature-options input{accent-color:var(--primary)}.nature-options small{color:var(--text-muted);font-size:12px}
 label { display: grid; gap: 5px; margin: 0; color: var(--text-secondary); font-size: 12px; font-weight: 650; }
 .field { height: 44px; padding: 0 10px; }
 .admin-only { padding-bottom: 1px; }

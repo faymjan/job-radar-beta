@@ -1,25 +1,26 @@
 import { createRouter, createWebHistory, type NavigationGuard, type RouteRecordRedirectOption, type RouteRecordRaw } from 'vue-router'
 import { getSessionRole, isSessionAuthenticated, redirectToLogin } from '../api/client'
-import JobsPage from '../features/jobs/JobsPage.vue'
-import JobDetailPage from '../features/jobs/JobDetailPage.vue'
-import OpeningReviewPage from '../features/jobs/OpeningReviewPage.vue'
-import RecommendationsPage from '../features/jobs/RecommendationsPage.vue'
-import ApplicationsPage from '../features/applications/ApplicationsPage.vue'
-import ProfilePage from '../features/profile/ProfilePage.vue'
-import ResumesPage from '../features/resumes/ResumesPage.vue'
-import AccountPage from '../features/account/AccountPage.vue'
-import AccountSettingsPage from '../features/account/AccountSettingsPage.vue'
-import AccountNotificationsPage from '../features/account/AccountNotificationsPage.vue'
-import AccountMembershipPage from '../features/account/AccountMembershipPage.vue'
-import AccountSecurityPage from '../features/account/AccountSecurityPage.vue'
-import AccountPrivacyPage from '../features/account/AccountPrivacyPage.vue'
-import AdminUsersPage from '../features/account/AdminUsersPage.vue'
-import SourceManagementPage from '../features/account/SourceManagementPage.vue'
-import CompanyGovernancePage from '../features/account/CompanyGovernancePage.vue'
-import CompaniesPage from '../features/companies/CompaniesPage.vue'
-import CompanyDetailPage from '../features/companies/CompanyDetailPage.vue'
-import WatchPage from '../features/companies/WatchPage.vue'
-import LandingPage from '../features/landing/LandingPage.vue'
+
+const JobsPage = () => import('../features/jobs/JobsPage.vue')
+const JobDetailPage = () => import('../features/jobs/JobDetailPage.vue')
+const OpeningReviewPage = () => import('../features/jobs/OpeningReviewPage.vue')
+const RecommendationsPage = () => import('../features/jobs/RecommendationsPage.vue')
+const ApplicationsPage = () => import('../features/applications/ApplicationsPage.vue')
+const ProfilePage = () => import('../features/profile/ProfilePage.vue')
+const ResumesPage = () => import('../features/resumes/ResumesPage.vue')
+const AccountPage = () => import('../features/account/AccountPage.vue')
+const AccountSettingsPage = () => import('../features/account/AccountSettingsPage.vue')
+const AccountNotificationsPage = () => import('../features/account/AccountNotificationsPage.vue')
+const AccountMembershipPage = () => import('../features/account/AccountMembershipPage.vue')
+const AccountSecurityPage = () => import('../features/account/AccountSecurityPage.vue')
+const AccountPrivacyPage = () => import('../features/account/AccountPrivacyPage.vue')
+const AdminUsersPage = () => import('../features/account/AdminUsersPage.vue')
+const SourceManagementPage = () => import('../features/account/SourceManagementPage.vue')
+const CompanyGovernancePage = () => import('../features/account/CompanyGovernancePage.vue')
+const CompaniesPage = () => import('../features/companies/CompaniesPage.vue')
+const CompanyDetailPage = () => import('../features/companies/CompanyDetailPage.vue')
+const WatchPage = () => import('../features/companies/WatchPage.vue')
+const LandingPage = () => import('../features/landing/LandingPage.vue')
 
 const redirectWithState = (path: string): RouteRecordRedirectOption => to => ({
   path,

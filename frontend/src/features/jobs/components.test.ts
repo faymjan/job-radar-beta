@@ -47,24 +47,47 @@ describe('job components', () => {
   })
 
   it('shows industry, company nature, batch and recruitment target as separate facts', () => {
-    const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', company_nature: '民营企业', batch: '秋招', jiebie_years: [2027], accepts_fresh_graduates: true }, selected: false } })
+    const wrapper = mount(JobCard, { props: { job: { job_id: 'j-facts', company: '示例集团', position: '产品经理', industry: '互联网', enterprise_nature: '民营企业', enterprise_nature_status: 'MANUAL_CONFIRMED', enterprise_nature_display: '民营企业', batch: '秋招', jiebie_years: [2027], accepts_fresh_graduates: true }, selected: false } })
     expect(wrapper.findAll('.company-facts span').map(item => item.text())).toEqual(['所属行业互联网', '企业性质民营企业'])
     expect(wrapper.text()).toContain('秋招')
     expect(wrapper.text()).toContain('应届毕业生')
     expect(wrapper.text()).toContain('2027 届')
   })
 
-  it('keeps every advanced filter in one consolidated panel', () => {
+  it('shows only the release-approved filters with canonical company dimensions', () => {
     const wrapper = mount(FilterSidebar, { props: {
       modelValue: { page: 1, pageSize: 40 },
-      options: { industries: ['互联网'], companyNatures: ['央国企'], batches: ['秋招'], recruitmentTargets: [2027], audienceOptions: [{ value: 'fresh', label: '应届毕业生', count: 10 }], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
+      options: { industries: ['互联网'], companyNatures: ['央国企'], enterpriseNatures: [{ value: '央企', label: '央企', count: 3 }, { value: '待确认', label: '待确认', count: 2 }], recruitingOrganizations: [{ value: 'org_1', label: '招聘中心', canonical_employer_id: 'co_1', canonical_employer_name: '示例集团', organization_type: 'CENTER', count: 1 }], batches: ['秋招'], recruitmentTargets: [2027], audienceOptions: [{ value: 'fresh', label: '应届毕业生', count: 10 }], deadlineStatuses: [], applicationStatuses: [], recordKinds: [], pageSizes: [20, 40] },
       isVip: true,
     } })
-    for (const label of ['所属行业', '企业性质', '工作地点', '招聘批次', '毕业届别', '招聘对象', '薪资信息', '学历要求', '经验要求', '用工类型', '更新时间', '截止时间', '投递状态']) {
+    for (const label of ['公司文本搜索', '规范公司主体', '招聘组织', '企业性质', '工作地点', '毕业届别', '招聘对象', '更新时间', '截止时间', '投递状态']) {
       expect(wrapper.text()).toContain(label)
     }
-    expect(wrapper.text()).not.toContain('远程方式')
-    expect(wrapper.text()).not.toContain('多岗位合集')
+    for (const hidden of ['所属行业', '招聘批次', '薪资信息', '学历要求', '经验要求', '用工类型', '远程方式', '多岗位合集']) {
+      expect(wrapper.text()).not.toContain(hidden)
+    }
+    expect(wrapper.text()).toContain('央企')
+    expect(wrapper.text()).toContain('待确认')
+    expect(wrapper.text()).toContain('招聘中心')
+  })
+
+  it('keeps display subject, recruiting organization, canonical employer, nature and source separate', () => {
+    const job = {
+      job_id: 'subject-layered', company: '来源原名', position: '记者',
+      job_display_subject: '21世纪经济报道', recruiting_organization_name: '21世纪经济报道',
+      canonical_employer_name: '南方财经', enterprise_nature_display: '事业单位',
+      source_display_subject: '来源原名',
+    }
+    const card = mount(JobCard, { props: { job, selected: false } })
+    const detail = mount(JobDetailPanel, { props: { loading: false, detail: { job } } })
+    expect(card.find('.company-line strong').text()).toBe('21世纪经济报道')
+    expect(card.text()).toContain('所属主体：南方财经')
+    expect(card.text()).toContain('企业性质事业单位')
+    expect(detail.text()).toContain('所属规范主体南方财经')
+    expect(detail.text()).toContain('招聘组织21世纪经济报道')
+    expect(detail.text()).toContain('岗位页面展示主体21世纪经济报道')
+    expect(detail.text()).toContain('企业性质事业单位')
+    expect(detail.text()).toContain('来源主体来源原名')
   })
 
   it('renders a disabled external action when URL is absent', () => {
@@ -354,8 +377,32 @@ describe('job components', () => {
     expect(wrapper.find('.company-row').text()).toContain('示例科技')
     expect(wrapper.find('h2').text()).toBe('产品经理')
     expect(wrapper.text()).toContain('AI 产品')
+    expect(wrapper.text()).toContain('企业性质待确认')
     expect(wrapper.text()).not.toContain('private-feed')
     expect(wrapper.find('.score').exists()).toBe(false)
+  })
+
+  it('keeps the display subject, recruiting organization, canonical employer, and nature separate', () => {
+    const wrapper = mount(JobBrowseList, {
+      props: {
+        jobs: [{
+          job_id: 'j-south-finance',
+          company: '来源记录主体',
+          position: '记者',
+          job_display_subject: '21世纪经济报道',
+          recruiting_organization_name: '21世纪经济报道',
+          canonical_employer_name: '南方财经',
+          enterprise_nature_status: 'PENDING_REVIEW',
+          enterprise_nature: null,
+          enterprise_nature_display: '企业性质待确认',
+        }],
+      },
+    })
+    expect(wrapper.find('.company-copy strong').text()).toBe('21世纪经济报道')
+    expect(wrapper.find('.subject-facts').text()).toContain('企业性质企业性质待确认')
+    expect(wrapper.find('.subject-facts').text()).toContain('招聘组织21世纪经济报道')
+    expect(wrapper.find('.subject-facts').text()).toContain('规范主体南方财经')
+    expect(wrapper.find('.company-row').text()).not.toContain('来源记录主体')
   })
 
   it('compacts long recruitment regions without changing the underlying job', () => {

@@ -89,6 +89,81 @@ class CompanyManualVerificationTests(unittest.TestCase):
         self.assertEqual(result["enterprise_nature"], "中外合资企业")
         self.assertNotIn("CONFLICTING_ENTERPRISE_NATURE", result["conflict_flags"])
 
+    def test_filled_workbook_note_format_is_structured_without_promoting_legal_name(self):
+        result = self.structured(
+            "公司名：南方基金；企业性质：民营企业；页面涉及几家公司：1；确认依据：页面文章标题。"
+        )
+        self.assertEqual(result["confirmed_company_name"], "南方基金")
+        self.assertEqual(result["reported_company_name"], "南方基金")
+        self.assertEqual(result["legal_entity_name"], "")
+        self.assertEqual(result["enterprise_nature"], "民营企业")
+        self.assertEqual(result["evidence_location"], "PAGE_TITLE")
+        self.assertIn("LEGAL_ENTITY_NAME_NOT_CONFIRMED", result["conflict_flags"])
+        self.assertFalse(result["write_eligible"])
+
+    def test_research_institute_is_not_proposed_as_independent_employer(self):
+        result = self.structured(
+            "公司名：中国移动上海产业研究院；企业性质：其他国有企业；确认依据：页面标题。"
+        )
+        candidate = result["company_candidates"][0]
+        self.assertEqual(candidate["organization_kind"], "RESEARCH_ORGANIZATION_CANDIDATE")
+        self.assertEqual(candidate["job_display_name"], "中国移动上海产业研究院")
+        self.assertEqual(candidate["suggested_employer_entity_id"], "")
+        self.assertEqual(candidate["entity_resolution_action"], "MANUAL_REVIEW_REQUIRED")
+        self.assertIn(
+            "RESEARCH_ORGANIZATION_LEGAL_STATUS_CONFIRMATION_REQUIRED",
+            candidate["conflict_flags"],
+        )
+
+    def test_blank_confirmation_basis_is_not_reported_as_page_evidence(self):
+        result = self.structured(
+            "公司名：海康威视；企业性质：民营企业；页面涉及几家公司：；确认依据：。"
+        )
+        candidate = result["company_candidates"][0]
+        self.assertEqual(candidate["confirmation_basis"], "")
+        self.assertEqual(candidate["evidence_type"], "USER_VERIFICATION_NOTE")
+        self.assertEqual(candidate["evidence_location"], "USER_NOTE")
+        self.assertEqual(candidate["confidence"], 0.68)
+
+    def test_center_gets_only_a_low_confidence_parent_candidate(self):
+        results = manual.structure_rows([
+            row("R-PARENT", "公司名：中国移动；企业性质：央企；确认依据：页面标题。"),
+            row(
+                "R-UNIT",
+                "公司名：中国移动智慧家庭运营中心；企业性质：央企；确认依据：页面标题。",
+                raw_record_ids='["raw-unit"]',
+            ),
+        ], resolver=self.resolver)
+        unit = results[1]
+        candidate = unit["company_candidates"][0]
+        self.assertEqual(candidate["organization_kind"], "RECRUITING_UNIT")
+        self.assertEqual(candidate["suggested_parent_company_name"], "中国移动")
+        self.assertEqual(candidate["parent_mapping_evidence_type"], "CROSS_REVIEW_NAME_PREFIX_CANDIDATE")
+        self.assertEqual(candidate["parent_mapping_confidence"], 0.45)
+        self.assertTrue(unit["organization_hierarchy_needs_confirmation"])
+        self.assertFalse(unit["write_eligible"])
+
+    def test_explicit_legal_subsidiary_remains_a_legal_entity_candidate(self):
+        result = self.structured(
+            "法律主体为“上海XX科技有限公司”；母公司：XX集团；企业性质：民营企业。"
+        )
+        candidate = result["company_candidates"][0]
+        self.assertEqual(candidate["organization_kind"], "SUBSIDIARY_CANDIDATE")
+        self.assertEqual(candidate["legal_entity_name"], "上海XX科技有限公司")
+        self.assertEqual(candidate["suggested_parent_company_name"], "XX集团")
+        self.assertEqual(candidate["entity_resolution_action"], "REUSE_EXISTING_ENTITY")
+
+    def test_parenthetical_group_is_a_review_candidate_not_an_entity_assertion(self):
+        results = manual.structure_rows([
+            row("R-ORG", "公司名：国网电科院（南瑞集团）；企业性质：央企；确认依据：页面标题。"),
+        ], resolver=self.resolver)
+        candidate = results[0]["company_candidates"][0]
+        self.assertEqual(candidate["organization_kind"], "RECRUITING_UNIT")
+        self.assertEqual(candidate["recruiting_unit_name"], "国网电科院")
+        self.assertEqual(candidate["suggested_parent_company_name"], "南瑞集团")
+        self.assertEqual(candidate["parent_mapping_confidence"], 0.55)
+        self.assertFalse(results[0]["write_eligible"])
+
     def test_multiple_companies_are_distinct_candidates(self):
         result = self.structured(
             "这个页面包含A公司和B公司。岗位甲属于A公司，岗位乙属于B公司。",

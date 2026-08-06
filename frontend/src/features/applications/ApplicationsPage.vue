@@ -9,6 +9,7 @@ import { useUiStore } from '../../stores/ui'
 import ApplicationStatusMenu from '../jobs/ApplicationStatusMenu.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
+import { displayPublicSubject } from '../jobs/presentation'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -43,6 +44,10 @@ const count = (value: ApplicationStatus | 'all') => value === 'all'
   ? applicationsQuery.data.value?.items.length || 0
   : applicationsQuery.data.value?.items.filter(item => item.status === value).length || 0
 const isCollection = (item: Application) => item.record_kind === 'collection'
+const displayCompany = (item: Application) => displayPublicSubject(
+  item.job_display_subject || item.recruiting_organization_name || item.company,
+  '岗位展示主体待确认',
+)
 const displayPosition = (item: Application) => item.position || '岗位名称整理中'
 const detailTarget = (item: Application) => `/jobs-next/job/${encodeURIComponent(item.job_id)}`
 const formatDate = (value?: string) => value ? value.replace('T', ' ').slice(0, 16) : '时间未记录'
@@ -96,9 +101,9 @@ const statusMutation = useMutation({
       </div>
       <article v-for="item in items" :key="item.job_id" :class="{ collection: isCollection(item) }">
         <div class="identity">
-          <span class="company-mark" aria-hidden="true">{{ (item.company || '企').slice(0, 2) }}</span>
+          <span class="company-mark" aria-hidden="true">{{ displayCompany(item).slice(0, 2) }}</span>
           <div>
-            <strong>{{ item.company || '公司未注明' }}</strong>
+            <strong>{{ displayCompany(item) }}</strong>
             <RouterLink :to="detailTarget(item)">{{ displayPosition(item) }} <ArrowUpRight :size="14" /></RouterLink>
             <small v-if="isCollection(item)">历史投递记录 · 系统正在关联到具体岗位</small>
           </div>
@@ -112,7 +117,7 @@ const statusMutation = useMutation({
         <div class="status-cell">
           <ApplicationStatusMenu
             :model-value="item.status"
-            :label="`更新${item.company} ${displayPosition(item)}投递状态`"
+            :label="`更新${displayCompany(item)} ${displayPosition(item)}投递状态`"
             @change="statusMutation.mutate({ id: item.job_id, status: $event })"
           />
           <small>{{ statusText[item.status] }}</small>

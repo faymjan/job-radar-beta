@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Job, JobsResponse } from '../../types'
-import { isForeignEnterpriseLocked, isVerifiedForeignEnterprise, sanitizeJobDetailResponse, sanitizeJobsResponse } from './access'
+import { isForeignEnterpriseLocked, isVerifiedForeignEnterprise, sanitizeCompanyJobsResponse, sanitizeJobDetailResponse, sanitizeJobsResponse } from './access'
 
 const lockedJob = (): Job => ({
   job_id: 'foreign-1',
@@ -61,5 +61,20 @@ describe('foreign enterprise access contract', () => {
     expect(result.items.map(job => job.job_id)).toEqual(['foreign-1', 'public-1'])
     expect(result).toMatchObject({ page: 2, pageSize: 40, total: 81, totalPages: 3 })
     expect(result.items[1].requirements).toBe('公开职责')
+  })
+
+  it('rejects a company detail item without a stable public job ID', () => {
+    expect(() => sanitizeCompanyJobsResponse({
+      company: {
+        company_key: 'co-1', company: 'Company', industry: '', company_nature: null,
+        public_job_count: 1, job_count: 1, active_job_count: 1, visible_job_count: 1, historical_job_count: 0,
+        urgent_count: 0, locations: [], is_watched: false,
+      },
+      items: [{ ...lockedJob(), job_id: '' }],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+    })).toThrow(/job_id is required/)
   })
 })

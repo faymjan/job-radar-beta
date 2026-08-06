@@ -2,7 +2,7 @@
 import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
+import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget } from './presentation'
 
 const props = defineProps<{ job: Job; selected: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -41,6 +41,8 @@ const hasMatch = () => score() !== null || !!props.job.match?.action_suggestion 
 
 const displayCompany = () => displayCompanyName(props.job)
 const companyMark = () => displayCompany().trim().slice(0, 2)
+const canonicalCompany = () => displayPublicSubject(props.job.canonical_employer_name, '规范主体待确认')
+const nature = () => props.job.enterprise_nature_display || props.job.enterprise_nature || '企业性质待确认'
 </script>
 
 <template>
@@ -59,7 +61,7 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
         <div class="cell role">
           <div class="company-line">
             <span class="company-mark" aria-hidden="true">{{ companyMark() }}</span>
-            <span><strong>{{ displayCompany() }}</strong><small v-if="job.company_zh && job.company_zh !== job.company">{{ job.company_zh }}</small></span>
+            <span><strong>{{ displayCompany() }}</strong><small v-if="canonicalCompany() && canonicalCompany() !== displayCompany()">所属主体：{{ canonicalCompany() }}</small></span>
           </div>
           <div class="role-heading">
             <div><h3>{{ displayPositionTitle(job) }}</h3><small v-if="job.position_zh && job.position_zh !== job.position">{{ job.position_zh }}</small></div>
@@ -101,9 +103,10 @@ const companyMark = () => displayCompany().trim().slice(0, 2)
         </div>
       </div>
 
-      <div v-if="job.industry || job.company_nature" class="company-facts" aria-label="公司信息">
+      <div class="company-facts" aria-label="公司信息">
         <span v-if="job.industry"><small>所属行业</small>{{ job.industry }}</span>
-        <span v-if="job.company_nature"><small>企业性质</small>{{ job.company_nature }}</span>
+        <span><small>企业性质</small>{{ nature() }}</span>
+        <span v-if="job.recruiting_organization_name"><small>招聘组织</small>{{ job.recruiting_organization_name }}</span>
       </div>
 
       <div v-if="job.match?.reasons?.[0] || job.match?.gaps?.[0]" class="insights">

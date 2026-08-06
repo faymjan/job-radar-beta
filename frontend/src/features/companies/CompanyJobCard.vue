@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowUpRight, BriefcaseBusiness, CalendarClock, CircleAlert, Database, GraduationCap, Layers3, Link2, MapPin } from 'lucide-vue-next'
+import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarClock, CircleAlert, Database, GraduationCap, Layers3, Link2, MapPin } from 'lucide-vue-next'
 import type { Job } from '../../types'
-import { displayPositionSummary, displayPositionTitle, displayRecruitmentTarget, displayStatusInfo } from '../jobs/presentation'
+import { displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, displayStatusInfo } from '../jobs/presentation'
 import JobVisibilityBadges from '../jobs/JobVisibilityBadges.vue'
 
 const props = defineProps<{ job: Job }>()
@@ -48,12 +48,18 @@ const recruitmentAudience = computed(() => {
   return labels.length ? [...new Set(labels)].join(' / ') : recruitmentTarget.value
 })
 const applyUrls = computed(() => props.job.apply_urls?.filter(Boolean) || (props.job.apply_url ? [props.job.apply_url] : []))
+const displaySubject = computed(() => displayPublicSubject(
+  props.job.job_display_subject || props.job.recruiting_organization_name || props.job.company,
+  '岗位展示主体待确认',
+))
+const enterpriseNature = computed(() => props.job.enterprise_nature_display || props.job.enterprise_nature || '企业性质待确认')
 </script>
 
 <template>
   <article class="company-job-card">
     <div class="job-heading">
       <div>
+        <p class="display-subject">{{ displaySubject }}</p>
         <h3>{{ displayPositionTitle(job) }}</h3>
         <p v-if="!grouped && displayPositionSummary(job)">{{ displayPositionSummary(job) }}</p>
         <p v-if="job.basic_summary" class="basic-summary">{{ job.basic_summary }}</p>
@@ -72,6 +78,8 @@ const applyUrls = computed(() => props.job.apply_urls?.filter(Boolean) || (props
       <span v-if="job.location"><MapPin :size="15" /><b>工作地点</b>{{ job.location }}</span>
       <span v-if="recruitmentType"><BriefcaseBusiness :size="15" /><b>招聘类型</b>{{ recruitmentType }}</span>
       <span><GraduationCap :size="15" /><b>招聘对象</b>{{ recruitmentAudience }}</span>
+      <span><Building2 :size="15" /><b>企业性质</b>{{ enterpriseNature }}</span>
+      <span v-if="job.recruiting_organization_name"><Building2 :size="15" /><b>招聘组织</b>{{ job.recruiting_organization_name }}</span>
       <span v-if="grouped"><Layers3 :size="15" /><b>岗位条目</b>{{ openingCount }} 个 opening</span>
       <span v-if="sourceCount"><Database :size="15" /><b>来源证据</b>{{ sourceCount }} 个来源</span>
       <a v-if="applyUrls.length" :href="applyUrls[0]" target="_blank" rel="noopener noreferrer"><Link2 :size="15" /><b>投递入口</b>{{ applyUrls.length }} 个</a>
@@ -96,7 +104,7 @@ const applyUrls = computed(() => props.job.apply_urls?.filter(Boolean) || (props
 <style scoped>
 .company-job-card{display:grid;min-width:0;gap:13px;padding:17px 18px;border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm);transition:border-color var(--motion-fast),box-shadow var(--motion-fast),transform var(--motion-fast)}
 .company-job-card:hover{border-color:color-mix(in srgb,var(--primary) 42%,var(--border));box-shadow:var(--shadow);transform:translateY(-1px)}
-.job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.job-heading>div{min-width:0}.job-heading h3{margin:0;color:var(--text-primary);font-size:17px;line-height:1.35;letter-spacing:0}.job-heading p{margin:4px 0 0;color:var(--text-muted);font-size:11px;line-height:1.45}.deadline{flex:0 0 auto;padding:4px 7px;border-radius:5px;background:var(--success-soft);color:var(--success);font-size:10px;font-weight:800}.deadline.closing_soon,.deadline.due_today{background:var(--warning-soft);color:var(--warning)}.deadline.expired,.deadline.official_closed{background:var(--surface-subtle);color:var(--text-muted)}
+.job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.job-heading>div{min-width:0}.job-heading h3{margin:0;color:var(--text-primary);font-size:17px;line-height:1.35;letter-spacing:0}.job-heading p{margin:4px 0 0;color:var(--text-muted);font-size:11px;line-height:1.45}.job-heading .display-subject{margin:0 0 4px;color:var(--primary);font-weight:750}.deadline{flex:0 0 auto;padding:4px 7px;border-radius:5px;background:var(--success-soft);color:var(--success);font-size:10px;font-weight:800}.deadline.closing_soon,.deadline.due_today{background:var(--warning-soft);color:var(--warning)}.deadline.expired,.deadline.official_closed{background:var(--surface-subtle);color:var(--text-muted)}
 .group-directions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-subtle)}.group-directions div{display:inline-flex;align-items:center;gap:5px;margin-right:3px;color:var(--primary)}.group-directions span{padding:3px 6px;border-radius:4px;background:var(--surface);color:var(--text-secondary);font-size:12px}
 .job-facts{display:flex;flex-wrap:wrap;gap:7px 14px}.job-facts span,.job-facts a{display:inline-flex;min-width:0;align-items:center;gap:5px;color:var(--text-secondary);font-size:11px}.job-facts a{color:var(--primary);font-weight:700;text-decoration:none}.job-facts a:hover{text-decoration:underline}.job-facts svg{flex:0 0 auto;color:var(--teal)}.job-facts b{color:var(--text-muted);font-size:9px;font-weight:700}
 .job-details{display:flex;flex-wrap:wrap;gap:6px}.job-details span{padding:4px 7px;border-radius:5px;background:var(--surface-subtle);color:var(--text-secondary);font-size:10px}

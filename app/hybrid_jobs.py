@@ -108,6 +108,9 @@ def overlay_rows(rows):
         if not asset:
             row.setdefault("hybrid_source", "legacy")
             continue
+        job_id = str(row.get("job_id") or "")
+        parent_job_id = str(row.get("parent_job_id") or "")
+        is_child_opening = bool(parent_job_id and job_id != parent_job_id)
         # Canonical values are only used when non-empty. Source provenance and
         # the existing public relationship ID remain unchanged.
         for target, source in (
@@ -116,6 +119,12 @@ def overlay_rows(rows):
             ("requirements", "requirement"),
             ("apply_url", "application_url"),
         ):
+            # A root-level canonical title describes the aggregate recruitment
+            # record. It must never replace the identity-bearing title of one
+            # concrete child opening under that root.
+            if (target == "position" and is_child_opening
+                    and str(row.get("position") or "").strip()):
+                continue
             if str(asset.get(source) or "").strip():
                 row[target] = asset[source]
         if asset.get("job_description") and not str(row.get("enriched_requirements") or "").strip():

@@ -64,6 +64,10 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "display_group_id", "directions", "direction_count", "display_locations",
     "recruitment_targets", "graduation_cohorts", "opening_count", "source_count",
     "apply_urls",
+    "canonical_employer_id", "canonical_employer_name", "entity_type",
+    "enterprise_nature_status", "enterprise_nature_display",
+    "recruiting_organization_id", "recruiting_organization_name",
+    "recruiting_organization_type", "job_display_subject", "source_display_subject",
 })
 
 
@@ -71,6 +75,11 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     """Stable v2 representation; never includes user data from another account."""
     if not job: return None
     out = dict(job)
+    if "canonical_employer_id" not in out:
+        out = store.with_company_organization_contract(out)
+    # Every job/detail path, including already-projected SQL rows, passes the
+    # same subject-name quality gate.  Raw option IDs remain in lineage only.
+    out = public_contracts.sanitize_public_subject_fields(out)
     for key, fallback in (("sources", []), ("jiebie_years", [])):
         if isinstance(out.get(key), str):
             try: out[key] = json.loads(out[key] or "[]")
@@ -161,6 +170,7 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
                     "company_nature_basis", "industry_basis", "root_job_id",
                     "hybrid_canonical_job_id", "company_quality_rank"):
             out.pop(key, None)
+        out.pop("legacy_enterprise_nature", None)
         for key in ("enterprise_nature_evidence_type",
                     "enterprise_nature_evidence_url",
                     "enterprise_nature_evidence_detail",
@@ -228,9 +238,30 @@ def _company_public(company):
         out["company_name"] = _text_or_none(out.get("company_name") or out.get("company"))
         if name_status == "ENTITY_REVIEW":
             out["company_name_review_label"] = "主体待确认"
+    if out.get("company") == "公司名称待确认":
+        out["company_name_status"] = "NAME_PENDING"
+        out["company_name_review_label"] = "主体待确认"
     out["industry"] = _text_or_none(out.get("industry"))
-    out["ownership_type"] = _text_or_none(
-        out.get("ownership_type") or out.get("company_nature"))
+    out["canonical_employer_id"] = _text_or_none(
+        out.get("canonical_employer_id") or out.get("company_key"))
+    out["canonical_employer_name"] = _text_or_none(
+        out.get("canonical_employer_name") or out.get("company_name")
+        or out.get("company"))
+    out["entity_type"] = _text_or_none(out.get("entity_type")) or "OTHER"
+    status = _text_or_none(out.get("enterprise_nature_status")) or "PENDING_REVIEW"
+    out["enterprise_nature_status"] = status
+    explicit = status in store.company_org.EXPLICIT_STATUSES
+    out["enterprise_nature"] = (_text_or_none(out.get("enterprise_nature"))
+                                if explicit else None)
+    out["enterprise_nature_display"] = store.company_org.display_enterprise_nature(
+        out["enterprise_nature"], status)
+    out["company_nature"] = out["enterprise_nature"]
+    out["ownership_type"] = out["enterprise_nature"]
+    out.setdefault("recruiting_organization_id", None)
+    out.setdefault("recruiting_organization_name", None)
+    out.setdefault("recruiting_organization_type", None)
+    out.setdefault("job_display_subject", out["canonical_employer_name"])
+    out.setdefault("source_display_subject", out["canonical_employer_name"])
     # Preserve the existing empty-string representation for location fields;
     # it is explicitly allowed by the contract and avoids breaking legacy
     # clients while the new aliases remain stable.
@@ -247,13 +278,43 @@ def _company_public(company):
             regions = []
     out["recruitment_regions"] = [str(value).strip() for value in (regions or [])
                                     if str(value).strip()]
-    out["job_count"] = int(out.get("job_count") or 0)
+    public_job_count = out.get("public_job_count")
+    if public_job_count is None:
+        # A missing live public projection is unknown, not zero and never a
+        # reason to resurrect the legacy root/cache ``job_count``.
+        out["public_job_count"] = None
+        out["job_count"] = None
+    else:
+        out["public_job_count"] = int(public_job_count)
+        # Compatibility alias with exactly the same public-job semantics.
+        out["job_count"] = out["public_job_count"]
+    out["active_job_count"] = int(out.get("active_job_count") or 0)
+    if out.get("visible_job_count") is None:
+        out["visible_job_count"] = out["public_job_count"]
+    elif out.get("visible_job_count") is not None:
+        out["visible_job_count"] = int(out["visible_job_count"])
+    out["historical_job_count"] = int(out.get("historical_job_count") or 0)
+    out["urgent_count"] = int(out.get("urgent_count") or 0)
     out["is_watched"] = bool(out.get("is_watched"))
     # Evidence provenance and verification timestamps are governance fields;
     # ordinary company APIs expose only the derived boolean above.
     out.pop("company_location_source", None)
     out.pop("company_location_verified_at", None)
+    # All derived fields are now present.  Apply the subject contract last so
+    # no compatibility fallback can reintroduce a raw option ID after the
+    # initial validation pass.
+    out = public_contracts.sanitize_public_subject_fields(out)
+    if out.get("company") == "公司名称待确认":
+        out["company_name_status"] = "NAME_PENDING"
+        out["company_name_review_label"] = "主体待确认"
+    out["summary_text"] = public_contracts.sanitize_public_summary(
+        out.get("summary_text"), out)
     return out
+
+
+def _public_organization_option(item):
+    """Apply the same subject contract to organization filter/detail rows."""
+    return public_contracts.sanitize_public_subject_option(item)
 
 def _admin_user_public(item):
     """管理员用户目录的唯一输出契约；不返回密码、画像或简历正文。"""
@@ -838,8 +899,8 @@ class Handler(BaseHTTPRequestHandler):
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
-                    try: page_size = max(1, min(int(q.get("pageSize", q.get("page_size", ["24"]))[0] or 24), 50))
-                    except ValueError: page_size = 24
+                    try: page_size = max(1, min(int(q.get("pageSize", q.get("page_size", [str(config.DEFAULT_PAGE_SIZE)]))[0] or config.DEFAULT_PAGE_SIZE), 50))
+                    except ValueError: page_size = config.DEFAULT_PAGE_SIZE
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
                     requested_company_name_status = q.get("companyNameStatus", [""])[0]
@@ -854,6 +915,9 @@ class Handler(BaseHTTPRequestHandler):
                         uid, keyword=q.get("keyword", [""])[0],
                         industry=q.get("industry", [""])[0],
                         company_nature=q.get("companyNature", [""])[0],
+                        enterprise_nature=(q.get("enterprise_nature", [""])[0]
+                                           or q.get("enterpriseNature", [""])[0]
+                                           or q.get("companyNature", [""])[0]),
                         company_location=requested_company_location,
                         recruitment_region=requested_recruitment_region,
                         watched_only=q.get("watched", ["0"])[0] in ("1", "true", "yes"),
@@ -883,7 +947,9 @@ class Handler(BaseHTTPRequestHandler):
                     summary = payload.get("summary") or {}
                     unfiltered_companies = not any((
                         q.get("keyword", [""])[0], q.get("industry", [""])[0],
-                        q.get("companyNature", [""])[0], requested_company_location,
+                        q.get("companyNature", [""])[0], q.get("enterpriseNature", [""])[0],
+                        q.get("enterprise_nature", [""])[0],
+                        requested_company_location,
                         requested_recruitment_region,
                         q.get("watched", ["0"])[0] in ("1", "true", "yes"),
                         q.get("companyNameStatus", [""])[0],
@@ -892,7 +958,9 @@ class Handler(BaseHTTPRequestHandler):
                     public_company_total = summary.get("public_company_total")
                     if public_company_total is None:
                         public_company_total = (total if unfiltered_companies
-                                                else store.get_public_company_total(hybrid_enabled))
+                                                else store.get_cached_public_company_total(hybrid_enabled))
+                    if public_company_total is None:
+                        public_company_total = store.get_public_company_total(hybrid_enabled)
                     identity_totals = store.get_company_identity_totals(public_company_total)
                     payload.update({
                         **identity_totals,
@@ -905,7 +973,9 @@ class Handler(BaseHTTPRequestHandler):
                     })
                     return _send_json(self, 200, payload)
                 if u.path == "/api/v2/company-filters":
-                    return _send_json(self, 200, store.get_company_filter_facets())
+                    import hybrid_jobs
+                    return _send_json(self, 200, store.get_company_filter_facets(
+                        hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)))
                 if u.path == "/api/v2/company-catalog-stats":
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
@@ -923,8 +993,8 @@ class Handler(BaseHTTPRequestHandler):
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
-                    try: page_size = max(1, min(int(q.get("pageSize", ["40"])[0] or 40), 50))
-                    except ValueError: page_size = 40
+                    try: page_size = max(1, min(int(q.get("pageSize", [str(config.DEFAULT_PAGE_SIZE)])[0] or config.DEFAULT_PAGE_SIZE), 50))
+                    except ValueError: page_size = config.DEFAULT_PAGE_SIZE
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
                     pending_company_detail = q.get("companyNameStatus", [""])[0].strip().upper() in ("NAME_PENDING", "ENTITY_REVIEW")
@@ -947,6 +1017,10 @@ class Handler(BaseHTTPRequestHandler):
                         item["match"] = _match_public(match_map.get(row["job_id"]))
                         public_jobs.append(item)
                     payload["company"] = _company_public(payload["company"])
+                    payload["recruitingOrganizations"] = [
+                        _public_organization_option(item)
+                        for item in payload.get("recruitingOrganizations", [])
+                    ]
                     payload["items"] = public_jobs
                     payload["hybridRead"] = {"enabled": hybrid_enabled}
                     payload["publicContractVersion"] = public_contracts.CONTRACT_VERSION
@@ -1021,17 +1095,24 @@ class Handler(BaseHTTPRequestHandler):
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
-                    try: req_ps = int(q.get("pageSize", q.get("page_size", ["20"]))[0] or 20)
-                    except ValueError: req_ps = 20
+                    try:
+                        raw_page_size = q.get(
+                            "pageSize", q.get("page_size", [str(config.DEFAULT_PAGE_SIZE)]))[0]
+                        req_ps = int(raw_page_size or config.DEFAULT_PAGE_SIZE)
+                    except ValueError: req_ps = config.DEFAULT_PAGE_SIZE
                     ok, retry = self._rate("api_jobs", uid)
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
                     page_size = max(1, min(req_ps, config.ABUSE_PAGE_SIZE))
-                    filter_keys = ["keyword","company","location","position","industry","company_nature","batch","jiebie",
+                    filter_keys = ["keyword","company","canonical_employer_id",
+                                   "recruiting_organization_id","enterprise_nature",
+                                   "location","position","industry","company_nature","batch","jiebie",
                                    "salary","education","employment_type","experience","remote","audience","updated",
                                    "deadline_status","sort","app_status","record_kind"]
                     if is_vip: filter_keys.append("rec_level")
                     if is_admin: filter_keys.append("source")
                     filters = {k: q.get(k, [""])[0] for k in filter_keys}
+                    if not filters.get("enterprise_nature"):
+                        filters["enterprise_nature"] = q.get("companyNature", [""])[0]
                     filters["_uid"] = uid
                     requested_scope = q.get("scope", ["opportunities"])[0]
                     # 求职者岗位库始终以单岗位为单位；原始招聘记录只保留给管理员治理。
@@ -1183,6 +1264,10 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/v2/job-filters":
                     import hybrid_jobs
                     payload = {"deadlineStatuses":["OPEN","CLOSING_SOON","DUE_TODAY","ROLLING","UNKNOWN","EXPIRED","OFFICIAL_CLOSED"],"applicationStatuses":list(store.VALID_APP_STATUSES),"recordKinds":["atomic"],"pageSizes":[20,40],"countUnit":"job",**store.get_job_filter_facets(hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))}
+                    payload["recruitingOrganizations"] = [
+                        _public_organization_option(item)
+                        for item in payload.get("recruitingOrganizations", [])
+                    ]
                     if is_admin:
                         payload["sources"] = [
                             {"value": x["id"], "label": x["name"]}
@@ -1224,6 +1309,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not job: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                     if hybrid_enabled:
                         job = hybrid_jobs.overlay_rows([job])[0][0]
+                        job = store.with_company_organization_contract(
+                            job, formal_hybrid=True)
                     profile = store.profile_to_scoring(uid) if is_vip else None
                     preferences = store.get_recommendation_preferences(uid).get("structured") or {}
                     target_match = scoring.score_vip_target(
@@ -1344,6 +1431,8 @@ class Handler(BaseHTTPRequestHandler):
                     if config.ENABLE_HYBRID_JOB_READ:
                         import hybrid_jobs
                         j = hybrid_jobs.overlay_rows([j])[0][0]
+                        j = store.with_company_organization_contract(
+                            j, formal_hybrid=True)
                     return _send_json(self, 200, {"job": _job_public(
                         j, include_internal=is_admin,
                         full_content_access=is_vip)})

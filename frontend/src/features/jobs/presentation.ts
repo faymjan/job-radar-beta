@@ -1,5 +1,33 @@
 import type { Job, UserDisplayStatus } from '../../types'
 
+// Public subject fields are backend-owned, but keep a defensive presentation
+// guard so a stale response cannot render provider IDs as company names.
+const EXPLICIT_INTERNAL_SUBJECT_PATTERN = /(?:^|[\s/|,，、;；])(?:opt[A-Za-z0-9]{6,}|(?:co|org|j|job|root|op|cj|srcjob|source_record|company_key|employer_entity_id)[_:-][A-Za-z0-9][A-Za-z0-9._:-]{3,})(?=$|[\s/|,，、;；])/i
+const UUID_SUBJECT_PATTERN = /^\$?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const HASH_SUBJECT_PATTERN = /^(?:[0-9a-f]{24,128}|(?:sha1|sha256|md5):[0-9a-f]+)$/i
+const PROVIDER_SUBJECT_PATTERN = /(?:^|[\s/|,，、;；])((?:rec|tbl|fld|view|app|doc)[A-Za-z0-9]{8,})(?=$|[\s/|,，、;；])/g
+const PUBLIC_SUBJECT_PENDING_VALUES = new Set([
+  '规范主体待确认', '公司名称待确认', '岗位展示主体待确认',
+  '来源主体待确认', '招聘组织待确认', '招聘组织未标注',
+])
+
+const hasOpaqueProviderId = (text: string) => [...text.matchAll(PROVIDER_SUBJECT_PATTERN)]
+  .some(match => {
+    const token = match[1]
+    const prefixLength = token.startsWith('view') ? 4 : 3
+    return !/^[a-z]+$/.test(token.slice(prefixLength))
+  })
+
+export const displayPublicSubject = (value?: string | null, fallback = '') => {
+  const text = (value || '').trim()
+  const unsafe = EXPLICIT_INTERNAL_SUBJECT_PATTERN.test(text)
+    || UUID_SUBJECT_PATTERN.test(text)
+    || HASH_SUBJECT_PATTERN.test(text)
+    || hasOpaqueProviderId(text)
+    || PUBLIC_SUBJECT_PENDING_VALUES.has(text)
+  return text && !unsafe ? text : fallback
+}
+
 // Beta 公共契约：user_display_status 是唯一主显示状态；旧布尔字段仅作兼容回退。
 export type DisplayStatusInfo = { text: string; tone: string }
 const USER_DISPLAY_STATUS_TEXT: Record<UserDisplayStatus, DisplayStatusInfo | null> = {
@@ -128,7 +156,7 @@ export const displayPositionSummary = (job: Job) => {
   if (isPlaceholderPosition(job.position)) return ''
   const direction = (job.direction || '').trim()
   if (!direction || /^(招聘中|开放中|在招|公开招聘)$/.test(direction)) return ''
-  const normalized = (value?: string) => (value || '').replace(/[\s/·｜|、，,（）()\-]/g, '').toLowerCase()
+  const normalized = (value?: string | null) => (value || '').replace(/[\s/·｜|、，,（）()\-]/g, '').toLowerCase()
   const candidate = normalized(direction)
   const duplicatedCompanyFact = [job.industry, job.company_nature]
     .map(normalized)
@@ -141,8 +169,9 @@ export const canTrackApplication = (job: Job) => job.opening_quality !== 'unpubl
   && job.opening_quality !== 'pending_split'
   && (!job.record_kind || job.record_kind === 'atomic' || job.recommendation_target === 'opening')
 
-export const displayCompanyName = (job: Pick<Job, 'company' | 'position'>) => {
-  const company = (job.company || '').trim()
+export const displayCompanyName = (job: Pick<Job, 'company' | 'position' | 'job_display_subject' | 'recruiting_organization_name'>) => {
+  const rawCompany = job.job_display_subject || job.recruiting_organization_name || job.company
+  const company = rawCompany ? displayPublicSubject(rawCompany, '公司名称待确认') : ''
   if (!company) return ''
   const position = (job.position || '').trim()
   if (position.length >= 3) {

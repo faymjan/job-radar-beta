@@ -20,8 +20,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 
 
-SCHEMA_VERSION = "jobradar.company-manual-verification-dry-run/v1"
-RULE_VERSION = "manual-note-explicit-facts/v1"
+SCHEMA_VERSION = "jobradar.company-manual-verification-dry-run/v2"
+RULE_VERSION = "manual-note-explicit-facts-and-org-hierarchy/v2"
 REQUIRED_COLUMNS = (
     "review_id",
     "current_error_name",
@@ -64,7 +64,11 @@ ACTION_VALUES = {
 }
 
 NATURE_ALIASES = (
-    ("外商独资企业", "外商独资企业"),
+    ("其他外资企业", "其他外资企业"),
+    ("其他国有企业", "其他国有企业"),
+    ("地方国企", "地方国企"),
+    ("外商独资企业", "外商独资"),
+    ("外商独资", "外商独资"),
     ("中外合资企业", "中外合资企业"),
     ("中外合资", "中外合资企业"),
     ("国有企业", "国有企业"),
@@ -93,6 +97,14 @@ DISPLAY_COMPANY_RE = re.compile(
     rf"(?:正文|标题|页面|文章)?\s*(?:明确)?(?:显示|写明|注明|披露)?\s*"
     rf"(?:公司|企业|用人单位)(?:名称)?\s*(?:为|是|：|:)\s*{QUOTED_RE}"
 )
+COMPANY_NAME_FIELD_RE = re.compile(
+    r"(?:^|[；;。\n])\s*(?:公司名|招聘主体|招聘组织)\s*[：:]\s*([^；;。\n]*)"
+)
+PAGE_COMPANY_COUNT_RE = re.compile(r"页面涉及几家公司\s*[：:]\s*(\d+)")
+CONFIRMATION_BASIS_RE = re.compile(r"确认依据\s*[：:]\s*([^；;。\n]*)")
+EXPLICIT_PARENT_RE = re.compile(
+    r"(?:母公司|集团主体|上级公司|所属集团|父公司)\s*[：:]\s*([^；;。\n]{1,120})"
+)
 BRAND_RE = re.compile(
     rf"(?:品牌名称|品牌名|品牌|简称)\s*(?:(?:为|是|叫|：|:)\s*)?{QUOTED_RE}"
 )
@@ -112,6 +124,15 @@ SENSITIVE_QUERY_RE = re.compile(
 SENSITIVE_VALUE_RE = re.compile(
     r"(?:bearer\s+|eyJ[A-Za-z0-9_-]{20,}\.?|[A-F0-9]{32,})", re.I
 )
+
+RECRUITING_UNIT_SUFFIXES = (
+    "事业部", "业务中心", "运营中心", "营销中心", "供应链中心", "研发中心",
+    "研究中心", "技术中心", "分公司", "总行", "分行", "总部", "频道", "智行学院",
+)
+RESEARCH_ORG_SUFFIXES = (
+    "研究院", "研究所", "设计院", "实验室", "学院", "院", "所",
+)
+GROUP_SUFFIXES = ("集团公司", "集团")
 
 
 def _utc_now() -> str:
@@ -508,6 +529,72 @@ def _nature_values(text: str) -> list[str]:
     return _unique(values)
 
 
+def _reported_company_names(note: str, page_company_count: int | None) -> list[str]:
+    names = []
+    for match in COMPANY_NAME_FIELD_RE.finditer(note):
+        value = _clean(match.group(1)).strip("“\"'”")
+        if not value:
+            continue
+        if page_company_count and page_company_count > 1:
+            names.extend(part.strip() for part in re.split(r"[、|]", value))
+        else:
+            names.append(value)
+    return _unique(names)
+
+
+def _organization_profile(name: str, explicitly_legal: bool = False) -> dict:
+    """Classify display organizations without asserting an entity hierarchy."""
+    clean_name = _clean(name)
+    parenthetical = re.fullmatch(r"(.+?)[（(]([^）)]+集团)[）)]", clean_name)
+    if parenthetical:
+        return {
+            "organization_kind": "RECRUITING_UNIT",
+            "recruiting_unit_name": _clean(parenthetical.group(1)),
+            "suggested_parent_company_name": _clean(parenthetical.group(2)),
+            "parent_mapping_status": "CONFIRMATION_REQUIRED",
+            "parent_mapping_evidence_type": "PARENTHETICAL_NAME_CANDIDATE",
+        }
+    if clean_name.endswith(RECRUITING_UNIT_SUFFIXES):
+        return {
+            "organization_kind": "RECRUITING_UNIT",
+            "recruiting_unit_name": clean_name,
+            "suggested_parent_company_name": "",
+            "parent_mapping_status": "CONFIRMATION_REQUIRED",
+            "parent_mapping_evidence_type": "",
+        }
+    if clean_name.endswith(RESEARCH_ORG_SUFFIXES):
+        return {
+            "organization_kind": "RESEARCH_ORGANIZATION_CANDIDATE",
+            "recruiting_unit_name": clean_name,
+            "suggested_parent_company_name": "",
+            "parent_mapping_status": "LEGAL_STATUS_AND_PARENT_CONFIRMATION_REQUIRED",
+            "parent_mapping_evidence_type": "",
+        }
+    if clean_name.endswith(GROUP_SUFFIXES):
+        return {
+            "organization_kind": "GROUP_PARENT_CANDIDATE",
+            "recruiting_unit_name": "",
+            "suggested_parent_company_name": "",
+            "parent_mapping_status": "GROUP_LEGAL_ENTITY_CONFIRMATION_REQUIRED",
+            "parent_mapping_evidence_type": "USER_REPORTED_GROUP_NAME",
+        }
+    if explicitly_legal:
+        return {
+            "organization_kind": "LEGAL_ENTITY",
+            "recruiting_unit_name": "",
+            "suggested_parent_company_name": "",
+            "parent_mapping_status": "NOT_APPLICABLE",
+            "parent_mapping_evidence_type": "",
+        }
+    return {
+        "organization_kind": "UNVERIFIED_RECRUITING_SUBJECT",
+        "recruiting_unit_name": clean_name,
+        "suggested_parent_company_name": "",
+        "parent_mapping_status": "LEGAL_ENTITY_CONFIRMATION_REQUIRED",
+        "parent_mapping_evidence_type": "",
+    }
+
+
 def _company_names_from_contains(fragment: str) -> list[str]:
     pieces = re.split(r"(?:和|与|及|、|，|,)", fragment)
     names = []
@@ -632,36 +719,57 @@ def structure_row(row: dict, resolver=None) -> dict:
     lineage = resolver.resolve_lineage(source_id, source_rows, raw_ids)
     references = _build_base_references(row, lineage)
 
+    page_count_match = PAGE_COMPANY_COUNT_RE.search(note)
+    page_company_count = int(page_count_match.group(1)) if page_count_match else None
     link_invalid = bool(re.search(r"(?:链接|页面).{0,8}(?:失效|无效|打不开|不存在|已删除|404)", note, re.I))
     unable = bool(re.search(r"(?:无法|不能|未能|暂时无法).{0,8}(?:确认|核实|判断)", note))
-    explicit_multiple = bool(re.search(r"(?:包含|涉及|提到|有).{0,80}(?:多家|两家|[A-Za-z\u4e00-\u9fff]+公司.{0,20}(?:和|与|及|、).{0,20}[A-Za-z\u4e00-\u9fff]+公司)", note))
-    explicit_single = bool(re.search(r"(?:只|仅)(?:包含|涉及|提到|有).{0,12}(?:这一家|一家公司|该公司|这家公司)", note))
+    explicit_multiple = bool(
+        (page_company_count is not None and page_company_count > 1)
+        or re.search(r"(?:包含|涉及|提到|有).{0,80}(?:多家|两家|[A-Za-z\u4e00-\u9fff]+公司.{0,20}(?:和|与|及|、).{0,20}[A-Za-z\u4e00-\u9fff]+公司)", note)
+    )
+    explicit_single = bool(
+        page_company_count == 1
+        or re.search(r"(?:只|仅)(?:包含|涉及|提到|有).{0,12}(?:这一家|一家公司|该公司|这家公司)", note)
+    )
 
     legal_names = _unique(match.group(1) for match in LEGAL_LABEL_RE.finditer(note))
     display_names = _unique(match.group(1) for match in DISPLAY_COMPANY_RE.finditer(note))
+    reported_names = _reported_company_names(note, page_company_count)
     brand_names = _unique(match.group(1) for match in BRAND_RE.finditer(note))
     contains_names = []
     for match in PAGE_CONTAINS_RE.finditer(note):
         contains_names.extend(_company_names_from_contains(match.group(1)))
     assignment_facts = _extract_assignments(note)
     assignment_names = _unique(item["company_name"] for item in assignment_facts)
-    all_names = _unique([*legal_names, *display_names, *contains_names, *assignment_names])
+    all_names = _unique([*legal_names, *display_names, *reported_names, *contains_names, *assignment_names])
     if not all_names and brand_names:
         all_names = brand_names[:]
 
     nature_values = _nature_values(note)
+    explicit_parent_match = EXPLICIT_PARENT_RE.search(note)
+    explicit_parent_name = _clean(explicit_parent_match.group(1)) if explicit_parent_match else ""
+    confirmation_basis_match = CONFIRMATION_BASIS_RE.search(note)
+    confirmation_basis = (
+        _clean(confirmation_basis_match.group(1)).strip("。；; ")
+        if confirmation_basis_match else ""
+    )
+    note_without_template_count = re.sub(
+        r"页面涉及几家公司\s*[：:]\s*[^；;。\n]*", "", note
+    )
 
     evidence_type = (
         "LEGAL_REGISTRY" if "工商" in note
         else "PAGE_TEXT" if (
-            any(term in note for term in ("正文", "标题", "页面显示", "文章显示"))
-            or (("页面" in note or "文章" in note) and any(
-                term in note for term in ("显示", "写明", "注明", "明确", "包含", "涉及", "提到")
+            any(term in confirmation_basis for term in ("正文", "标题", "页面", "文章", "Logo", "招聘主体"))
+            or any(term in note_without_template_count for term in ("正文", "标题", "页面显示", "文章显示"))
+            or (("页面" in note_without_template_count or "文章" in note_without_template_count) and any(
+                term in note_without_template_count
+                for term in ("显示", "写明", "注明", "明确", "包含", "涉及", "提到")
             ))
         )
         else "USER_VERIFICATION_NOTE"
     )
-    location = _evidence_location(note)
+    location = _evidence_location(confirmation_basis or ("" if reported_names else note))
     candidates = []
     for ordinal, name in enumerate(all_names, 1):
         company_fact_names = {*legal_names, *display_names, *contains_names, *assignment_names}
@@ -678,11 +786,28 @@ def structure_row(row: dict, resolver=None) -> dict:
             legal = legal_names[0]
         confirmed = legal or name
         exact = resolver.find_entities(legal or confirmed)
+        organization = _organization_profile(confirmed, explicitly_legal=bool(legal))
+        if explicit_parent_name:
+            if organization["organization_kind"] == "LEGAL_ENTITY":
+                organization["organization_kind"] = "SUBSIDIARY_CANDIDATE"
+            organization["suggested_parent_company_name"] = explicit_parent_name
+            organization["parent_mapping_status"] = "EXPLICIT_NOTE_PENDING_APPROVAL"
+            organization["parent_mapping_evidence_type"] = "USER_NOTE_EXPLICIT"
         conflicts = []
         if len(exact) > 1:
             conflicts.append("AMBIGUOUS_EXISTING_ENTITY_MATCH")
         if brand and not legal:
             conflicts.append("BRAND_WITHOUT_LEGAL_ENTITY")
+        if organization["organization_kind"] == "RECRUITING_UNIT":
+            conflicts.extend(("RECRUITING_UNIT_NOT_INDEPENDENT_ENTITY", "PARENT_COMPANY_CONFIRMATION_REQUIRED"))
+        elif organization["organization_kind"] == "RESEARCH_ORGANIZATION_CANDIDATE":
+            conflicts.append("RESEARCH_ORGANIZATION_LEGAL_STATUS_CONFIRMATION_REQUIRED")
+        elif organization["organization_kind"] == "GROUP_PARENT_CANDIDATE":
+            conflicts.append("GROUP_LEGAL_ENTITY_CONFIRMATION_REQUIRED")
+        elif organization["organization_kind"] == "UNVERIFIED_RECRUITING_SUBJECT":
+            conflicts.append("LEGAL_ENTITY_NAME_NOT_CONFIRMED")
+        if explicit_parent_name:
+            conflicts.append("PARENT_COMPANY_MAPPING_REQUIRES_APPROVAL")
         candidate_clauses = [
             clause for clause in re.split(r"[，,；;。\n]+", note)
             if name in clause
@@ -692,21 +817,46 @@ def structure_row(row: dict, resolver=None) -> dict:
             candidate_natures = nature_values
         if len(candidate_natures) > 1 or (not candidate_natures and len(nature_values) > 1):
             conflicts.append("CONFLICTING_ENTERPRISE_NATURE")
-        confidence = 0.96 if legal else 0.88
+        confidence = 0.96 if legal else (
+            (0.82 if confirmation_basis else 0.68) if name in reported_names else 0.88
+        )
         if brand and not legal:
             confidence = 0.62
         if evidence_type == "USER_VERIFICATION_NOTE":
             confidence = min(confidence, 0.84)
-        suggested_id = exact[0]["employer_id"] if len(exact) == 1 else (
-            _proposed_entity_id(confirmed) if confirmed else ""
+        independent_entity = organization["organization_kind"] in {"LEGAL_ENTITY", "SUBSIDIARY_CANDIDATE"}
+        may_reuse_existing = (
+            organization["organization_kind"] in {
+                "LEGAL_ENTITY", "SUBSIDIARY_CANDIDATE", "GROUP_PARENT_CANDIDATE",
+                "UNVERIFIED_RECRUITING_SUBJECT"
+            }
+            and len(exact) == 1
         )
-        resolution = "REUSE_EXISTING_ENTITY" if len(exact) == 1 else "CREATE_NEW_ENTITY"
+        suggested_id = exact[0]["employer_id"] if may_reuse_existing else (
+            _proposed_entity_id(confirmed) if independent_entity and confirmed else ""
+        )
+        resolution = (
+            "REUSE_EXISTING_ENTITY" if may_reuse_existing
+            else "CREATE_NEW_ENTITY" if independent_entity
+            else "MANUAL_REVIEW_REQUIRED"
+        )
         candidates.append({
             "candidate_id": _candidate_id(review_id, ordinal, confirmed),
             "candidate_ordinal": ordinal,
             "confirmed_company_name": confirmed,
             "legal_entity_name": legal,
             "brand_name": brand,
+            "reported_company_name": name if name in reported_names else "",
+            "job_display_name": organization["recruiting_unit_name"] or confirmed,
+            "organization_kind": organization["organization_kind"],
+            "recruiting_unit_name": organization["recruiting_unit_name"],
+            "suggested_parent_company_name": organization["suggested_parent_company_name"],
+            "parent_mapping_status": organization["parent_mapping_status"],
+            "parent_mapping_evidence_type": organization["parent_mapping_evidence_type"],
+            "parent_mapping_evidence_quote": (
+                _quote_for(note, explicit_parent_name) if explicit_parent_name else ""
+            ),
+            "confirmation_basis": confirmation_basis,
             "enterprise_nature": candidate_natures[0] if len(candidate_natures) == 1 else "",
             "evidence_type": evidence_type,
             "evidence_quote": _quote_for(note, confirmed),
@@ -875,6 +1025,13 @@ def structure_row(row: dict, resolver=None) -> dict:
         "confirmed_company_name": single.get("confirmed_company_name", ""),
         "legal_entity_name": single.get("legal_entity_name", ""),
         "brand_name": single.get("brand_name", ""),
+        "reported_company_name": single.get("reported_company_name", ""),
+        "job_display_name": single.get("job_display_name", ""),
+        "organization_kind": single.get("organization_kind", ""),
+        "recruiting_unit_name": single.get("recruiting_unit_name", ""),
+        "suggested_parent_company_name": single.get("suggested_parent_company_name", ""),
+        "parent_mapping_status": single.get("parent_mapping_status", ""),
+        "confirmation_basis": single.get("confirmation_basis", ""),
         "enterprise_nature": single.get("enterprise_nature", ""),
         "evidence_type": single.get("evidence_type", evidence_type if note else ""),
         "evidence_quote": single.get("evidence_quote", note if note else ""),
@@ -900,6 +1057,108 @@ def structure_row(row: dict, resolver=None) -> dict:
     }
     assert result["suggested_entity_action"] in ACTION_VALUES
     return result
+
+
+def _hierarchy_question(candidate: dict) -> str:
+    name = candidate.get("job_display_name") or candidate.get("confirmed_company_name") or "该招聘组织"
+    parent = candidate.get("suggested_parent_company_name")
+    kind = candidate.get("organization_kind")
+    if kind == "GROUP_PARENT_CANDIDATE":
+        return f"请确认“{name}”是集团展示名还是法律主体；如有工商全称，请同时提供。"
+    if kind == "SUBSIDIARY_CANDIDATE":
+        return f"请确认法律主体“{name}”与“{parent}”的母子公司关系。"
+    if parent:
+        return (
+            f"请确认招聘组织“{name}”是否隶属于“{parent}”，并确认岗位库应展示的招聘主体全称。"
+        )
+    if kind == "RESEARCH_ORGANIZATION_CANDIDATE":
+        return (
+            f"请确认“{name}”是独立法律主体还是集团/公司的招聘组织；如有上级集团，请提供集团全称。"
+        )
+    if kind == "RECRUITING_UNIT":
+        return f"请确认招聘组织“{name}”所属的集团或法律主体全称。"
+    return ""
+
+
+def _apply_org_hierarchy_candidates(results: list[dict]) -> None:
+    """Suggest reviewable hierarchy candidates without asserting relationships."""
+    all_candidates = [
+        candidate
+        for result in results
+        for candidate in result["company_candidates"]
+        if candidate.get("confirmed_company_name")
+    ]
+    for candidate in all_candidates:
+        kind = candidate.get("organization_kind")
+        if kind not in {
+            "RECRUITING_UNIT", "RESEARCH_ORGANIZATION_CANDIDATE", "GROUP_PARENT_CANDIDATE",
+            "SUBSIDIARY_CANDIDATE",
+        }:
+            candidate["parent_mapping_confidence"] = 0.0
+            candidate["hierarchy_confirmation_question"] = ""
+            continue
+        current_name = _norm_name(candidate.get("job_display_name") or candidate["confirmed_company_name"])
+        parent_name = candidate.get("suggested_parent_company_name", "")
+        if not parent_name and kind not in {"GROUP_PARENT_CANDIDATE", "SUBSIDIARY_CANDIDATE"}:
+            prefix_candidates = []
+            for other in all_candidates:
+                other_name = _norm_name(other.get("confirmed_company_name"))
+                if (
+                    other is not candidate
+                    and len(other_name) >= 3
+                    and current_name.startswith(other_name)
+                    and current_name != other_name
+                ):
+                    prefix_candidates.append(other)
+            if prefix_candidates:
+                selected = max(prefix_candidates, key=lambda item: len(_norm_name(item["confirmed_company_name"])))
+                parent_name = selected["confirmed_company_name"]
+                candidate["suggested_parent_company_name"] = parent_name
+                candidate["parent_mapping_status"] = "CONFIRMATION_REQUIRED"
+                candidate["parent_mapping_evidence_type"] = "CROSS_REVIEW_NAME_PREFIX_CANDIDATE"
+                candidate["parent_mapping_evidence_quote"] = ""
+                candidate["conflict_flags"] = _unique([
+                    *candidate["conflict_flags"], "PARENT_COMPANY_CONFIRMATION_REQUIRED"
+                ])
+        evidence_type = candidate.get("parent_mapping_evidence_type")
+        candidate["parent_mapping_confidence"] = (
+            0.78 if evidence_type == "USER_NOTE_EXPLICIT"
+            else 0.55 if evidence_type == "PARENTHETICAL_NAME_CANDIDATE"
+            else 0.45 if evidence_type == "CROSS_REVIEW_NAME_PREFIX_CANDIDATE"
+            else 0.0
+        )
+        candidate["hierarchy_confirmation_question"] = _hierarchy_question(candidate)
+
+    for result in results:
+        questions = _unique(
+            candidate.get("hierarchy_confirmation_question")
+            for candidate in result["company_candidates"]
+        )
+        hierarchy_flags = _unique(
+            flag
+            for candidate in result["company_candidates"]
+            for flag in candidate.get("conflict_flags", [])
+            if flag in {
+                "RECRUITING_UNIT_NOT_INDEPENDENT_ENTITY",
+                "PARENT_COMPANY_CONFIRMATION_REQUIRED",
+                "PARENT_COMPANY_MAPPING_REQUIRES_APPROVAL",
+                "RESEARCH_ORGANIZATION_LEGAL_STATUS_CONFIRMATION_REQUIRED",
+                "GROUP_LEGAL_ENTITY_CONFIRMATION_REQUIRED",
+            }
+        )
+        result["organization_hierarchy_questions"] = questions
+        result["organization_hierarchy_needs_confirmation"] = bool(questions)
+        if hierarchy_flags:
+            result["conflict_flags"] = _unique([*result["conflict_flags"], *hierarchy_flags])
+            result["needs_manual_review"] = True
+            result["write_eligible"] = False
+            result["review_status"] = "MANUAL_REVIEW_REQUIRED"
+            result["suggested_entity_action"] = "MANUAL_REVIEW_REQUIRED"
+            result["confidence"] = min(float(result["confidence"]), 0.79)
+        if len(result["company_candidates"]) == 1:
+            candidate = result["company_candidates"][0]
+            result["suggested_parent_company_name"] = candidate.get("suggested_parent_company_name", "")
+            result["parent_mapping_status"] = candidate.get("parent_mapping_status", "")
 
 
 def _apply_cross_review_conflicts(results: list[dict]) -> None:
@@ -948,6 +1207,7 @@ def _apply_cross_review_conflicts(results: list[dict]) -> None:
 
 def structure_rows(rows: list[dict], resolver=None) -> list[dict]:
     results = [structure_row(row, resolver=resolver) for row in rows]
+    _apply_org_hierarchy_candidates(results)
     _apply_cross_review_conflicts(results)
     return results
 
@@ -955,6 +1215,15 @@ def structure_rows(rows: list[dict], resolver=None) -> list[dict]:
 def summarize(results: list[dict]) -> dict:
     actions = [result["suggested_entity_action"] for result in results]
     all_assignments = [item for result in results for item in result["job_assignment_candidates"]]
+    hierarchy_candidates = [
+        candidate
+        for result in results
+        for candidate in result["company_candidates"]
+        if candidate.get("organization_kind") in {
+            "RECRUITING_UNIT", "RESEARCH_ORGANIZATION_CANDIDATE", "GROUP_PARENT_CANDIDATE",
+            "SUBSIDIARY_CANDIDATE",
+        }
+    ]
     return {
         "input_note_count": sum(bool(result["user_note_raw"].strip()) for result in results),
         "input_row_count": len(results),
@@ -972,6 +1241,15 @@ def summarize(results: list[dict]) -> dict:
         ),
         "split_polluted_entity_count": actions.count("SPLIT_POLLUTED_ENTITY"),
         "manual_reconfirmation_count": sum(result["needs_manual_review"] for result in results),
+        "organization_hierarchy_candidate_count": len(hierarchy_candidates),
+        "organization_hierarchy_unique_name_count": len(_unique(
+            candidate.get("job_display_name") or candidate.get("confirmed_company_name")
+            for candidate in hierarchy_candidates
+        )),
+        "parent_company_candidate_count": sum(
+            bool(candidate.get("suggested_parent_company_name"))
+            for candidate in hierarchy_candidates
+        ),
         "job_count": len(_unique(
             item.get("canonical_job_id") or item.get("job_title") or item.get("source_record_id")
             for item in all_assignments
@@ -1035,7 +1313,11 @@ def write_csv(report: dict, path: Path) -> None:
     fields = [
         "review_id", "verification_url", "current_error_name", "user_note_raw",
         "review_status", "candidate_id", "confirmed_company_name", "legal_entity_name",
-        "brand_name", "enterprise_nature", "evidence_type", "evidence_quote",
+        "brand_name", "reported_company_name", "job_display_name", "organization_kind",
+        "recruiting_unit_name", "suggested_parent_company_name", "parent_mapping_status",
+        "parent_mapping_evidence_type", "parent_mapping_confidence",
+        "hierarchy_confirmation_question", "confirmation_basis", "enterprise_nature",
+        "evidence_type", "evidence_quote",
         "evidence_location", "multiple_companies_on_page", "confidence", "conflict_flags_json",
         "needs_manual_review", "current_employer_entity_id", "current_employer_entity_ids_json",
         "suggested_employer_entity_id",
@@ -1066,6 +1348,16 @@ def write_csv(report: dict, path: Path) -> None:
                         "confirmed_company_name": candidate.get("confirmed_company_name", ""),
                         "legal_entity_name": candidate.get("legal_entity_name", ""),
                         "brand_name": candidate.get("brand_name", ""),
+                        "reported_company_name": candidate.get("reported_company_name", ""),
+                        "job_display_name": candidate.get("job_display_name", ""),
+                        "organization_kind": candidate.get("organization_kind", ""),
+                        "recruiting_unit_name": candidate.get("recruiting_unit_name", ""),
+                        "suggested_parent_company_name": candidate.get("suggested_parent_company_name", ""),
+                        "parent_mapping_status": candidate.get("parent_mapping_status", ""),
+                        "parent_mapping_evidence_type": candidate.get("parent_mapping_evidence_type", ""),
+                        "parent_mapping_confidence": candidate.get("parent_mapping_confidence", ""),
+                        "hierarchy_confirmation_question": candidate.get("hierarchy_confirmation_question", ""),
+                        "confirmation_basis": candidate.get("confirmation_basis", ""),
                         "enterprise_nature": candidate.get("enterprise_nature", ""),
                         "evidence_type": candidate.get("evidence_type", result["evidence_type"]),
                         "evidence_quote": candidate.get("evidence_quote", result["evidence_quote"]),
@@ -1182,6 +1474,186 @@ table{{width:100%;border-collapse:collapse;font-size:12px}}th,td{{border:1px sol
     path.write_text(body + "\n", encoding="utf-8")
 
 
+def build_hierarchy_review(report: dict) -> dict:
+    records = []
+    for result in report["results"]:
+        assignments_by_candidate = defaultdict(list)
+        for assignment in result["job_assignment_candidates"]:
+            assignments_by_candidate[assignment.get("candidate_id", "")].append(assignment)
+        for candidate in result["company_candidates"]:
+            if candidate.get("organization_kind") not in {
+                "RECRUITING_UNIT", "RESEARCH_ORGANIZATION_CANDIDATE", "GROUP_PARENT_CANDIDATE",
+                "SUBSIDIARY_CANDIDATE",
+            }:
+                continue
+            assignments = assignments_by_candidate.get(candidate["candidate_id"], [])
+            records.append({
+                "review_id": result["review_id"],
+                "verification_url": result["verification_url"],
+                "current_error_name": result["current_error_name"],
+                "user_note_raw": result["user_note_raw"],
+                "candidate_id": candidate["candidate_id"],
+                "reported_company_name": candidate.get("reported_company_name", ""),
+                "job_display_name": candidate.get("job_display_name", ""),
+                "organization_kind": candidate.get("organization_kind", ""),
+                "recruiting_unit_name": candidate.get("recruiting_unit_name", ""),
+                "suggested_parent_company_name": candidate.get("suggested_parent_company_name", ""),
+                "parent_mapping_status": candidate.get("parent_mapping_status", ""),
+                "parent_mapping_evidence_type": candidate.get("parent_mapping_evidence_type", ""),
+                "parent_mapping_evidence_quote": candidate.get("parent_mapping_evidence_quote", ""),
+                "parent_mapping_confidence": candidate.get("parent_mapping_confidence", 0.0),
+                "company_name_confidence": candidate.get("confidence", 0.0),
+                "enterprise_nature": candidate.get("enterprise_nature", ""),
+                "confirmation_basis": candidate.get("confirmation_basis", ""),
+                "evidence_type": candidate.get("evidence_type", ""),
+                "evidence_quote": candidate.get("evidence_quote", ""),
+                "hierarchy_confirmation_question": candidate.get("hierarchy_confirmation_question", ""),
+                "conflict_flags": candidate.get("conflict_flags", []),
+                "existing_entity_matches": candidate.get("existing_entity_matches", []),
+                "current_employer_entity_ids": result["current_employer_entity_ids"],
+                "source_record_ids": _unique(
+                    assignment.get("source_record_id") for assignment in assignments
+                ) or result["source_record_ids"],
+                "canonical_job_ids": _unique(
+                    assignment.get("canonical_job_id") for assignment in assignments
+                ) or result["canonical_job_ids"],
+                "root_job_ids": _unique(
+                    assignment.get("root_job_id") for assignment in assignments
+                ) or result["root_job_ids"],
+                "job_titles": _unique(assignment.get("job_title") for assignment in assignments),
+                "write_eligible": False,
+            })
+
+    grouped_questions = {}
+    for record in records:
+        key = (
+            _norm_name(record["job_display_name"]),
+            _norm_name(record["suggested_parent_company_name"]),
+            record["organization_kind"],
+        )
+        if key not in grouped_questions:
+            grouped_questions[key] = {
+                "question_id": "",
+                "job_display_name": record["job_display_name"],
+                "organization_kind": record["organization_kind"],
+                "suggested_parent_company_name": record["suggested_parent_company_name"],
+                "parent_mapping_confidence": record["parent_mapping_confidence"],
+                "question": record["hierarchy_confirmation_question"],
+                "review_ids": [],
+                "verification_urls": [],
+                "job_titles": [],
+                "source_record_ids": [],
+            }
+        item = grouped_questions[key]
+        item["review_ids"] = _unique([*item["review_ids"], record["review_id"]])
+        item["verification_urls"] = _unique([*item["verification_urls"], record["verification_url"]])
+        item["job_titles"] = _unique([*item["job_titles"], *record["job_titles"]])
+        item["source_record_ids"] = _unique([*item["source_record_ids"], *record["source_record_ids"]])
+    questions = sorted(
+        grouped_questions.values(),
+        key=lambda item: (item["organization_kind"], item["job_display_name"]),
+    )
+    for index, item in enumerate(questions, 1):
+        item["question_id"] = f"ORG-{index:03d}"
+    return {
+        "schemaVersion": "jobradar.company-organization-hierarchy-review/v1",
+        "generatedAt": report["generatedAt"],
+        "mode": "READ_ONLY_CANDIDATE_REVIEW",
+        "databaseModified": False,
+        "databaseModifiedCount": 0,
+        "summary": {
+            "candidate_record_count": len(records),
+            "unique_organization_count": len(questions),
+            "parent_name_suggested_count": sum(bool(item["suggested_parent_company_name"]) for item in questions),
+            "confirmation_question_count": len(questions),
+            "write_eligible_count": 0,
+        },
+        "records": records,
+        "questions": questions,
+    }
+
+
+def write_hierarchy_csv(review: dict, path: Path) -> None:
+    fields = [
+        "review_id", "candidate_id", "current_error_name", "reported_company_name",
+        "job_display_name", "organization_kind", "recruiting_unit_name",
+        "suggested_parent_company_name", "parent_mapping_status",
+        "parent_mapping_evidence_type", "parent_mapping_confidence",
+        "company_name_confidence", "enterprise_nature", "confirmation_basis",
+        "evidence_type", "evidence_quote",
+        "hierarchy_confirmation_question", "conflict_flags_json",
+        "current_employer_entity_ids_json", "source_record_ids_json",
+        "canonical_job_ids_json", "root_job_ids_json", "job_titles_json",
+        "verification_url", "user_note_raw", "write_eligible",
+    ]
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        for record in review["records"]:
+            row = {key: record.get(key, "") for key in fields}
+            for source, target in (
+                ("conflict_flags", "conflict_flags_json"),
+                ("current_employer_entity_ids", "current_employer_entity_ids_json"),
+                ("source_record_ids", "source_record_ids_json"),
+                ("canonical_job_ids", "canonical_job_ids_json"),
+                ("root_job_ids", "root_job_ids_json"),
+                ("job_titles", "job_titles_json"),
+            ):
+                row[target] = _json_cell(record.get(source, []))
+            writer.writerow({key: _csv_safe(value) for key, value in row.items()})
+
+
+def write_hierarchy_html(review: dict, path: Path) -> None:
+    rows = []
+    for item in review["questions"]:
+        links = "<br>".join(
+            f'<a href="{html.escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">链接 {index}</a>'
+            for index, url in enumerate(item["verification_urls"], 1)
+        ) or "无有效链接"
+        rows.append(
+            "<tr>"
+            f"<td>{html.escape(item['question_id'])}</td>"
+            f"<td><b>{html.escape(item['job_display_name'])}</b><br><small>{html.escape(item['organization_kind'])}</small></td>"
+            f"<td>{html.escape(item['suggested_parent_company_name'] or '待确认')}</td>"
+            f"<td>{item['parent_mapping_confidence']:.2f}</td>"
+            f"<td>{html.escape(item['question'])}</td>"
+            f"<td>{html.escape(' / '.join(item['review_ids']))}<br>{links}</td>"
+            f"<td>{html.escape('；'.join(item['job_titles']) or '未解析')}</td>"
+            "</tr>"
+        )
+    summary = review["summary"]
+    body = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>招聘组织层级候选核对</title>
+<style>body{{font:14px/1.55 system-ui,sans-serif;margin:0;background:#f4f6f5;color:#18201d}}main{{max-width:1500px;margin:auto;padding:24px}}h1{{margin:0}}p{{color:#5f6d66}}table{{width:100%;border-collapse:collapse;background:#fff}}th,td{{border:1px solid #d7dfdb;padding:8px;vertical-align:top;text-align:left}}th{{background:#edf2ef;position:sticky;top:0}}a{{color:#176a4a}}small{{color:#66736d}}.summary{{display:flex;gap:18px;flex-wrap:wrap;margin:16px 0}}.summary b{{font-size:20px;display:block}}</style>
+</head><body><main><h1>集团主体 / 招聘组织候选映射</h1>
+<p>只读候选报告。前缀和括号仅用于提出问题，不构成实体关系证据；正式数据库修改 0。</p>
+<div class="summary"><span><b>{summary['unique_organization_count']}</b>待确认组织</span><span><b>{summary['parent_name_suggested_count']}</b>带父公司候选</span><span><b>0</b>可写关系</span></div>
+<table><thead><tr><th>问题</th><th>招聘展示名</th><th>父公司候选</th><th>关系置信度</th><th>需确认</th><th>记录与链接</th><th>岗位</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
+</main></body></html>"""
+    path.write_text(body + "\n", encoding="utf-8")
+
+
+def write_hierarchy_questions(review: dict, path: Path) -> None:
+    lines = [
+        "# 集团主体 / 招聘组织人工确认问题",
+        "",
+        "以下均为只读候选。名称前缀、括号或组织后缀不构成已确认的实体关系。",
+        "",
+    ]
+    for item in review["questions"]:
+        lines.extend([
+            f"## {item['question_id']} · {item['job_display_name']}",
+            "",
+            f"- 组织类型候选：`{item['organization_kind']}`",
+            f"- 父公司候选：{item['suggested_parent_company_name'] or '无'}",
+            f"- 关系置信度：{item['parent_mapping_confidence']:.2f}",
+            f"- 需确认：{item['question']}",
+            f"- review_id：{'、'.join(item['review_ids'])}",
+            "",
+        ])
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def write_dry_run_sql(report: dict, path: Path) -> None:
     eligible = [result for result in report["results"] if result["write_eligible"]]
     blocked = [result for result in report["results"] if not result["write_eligible"]]
@@ -1233,16 +1705,21 @@ Current formal database modifications: 0.
 
 def write_outputs(report: dict, output_dir: Path) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
+    hierarchy_review = build_hierarchy_review(report)
     paths = {
         "json": output_dir / "company-manual-verification-dry-run.json",
         "csv": output_dir / "company-manual-verification-dry-run.csv",
         "html": output_dir / "company-manual-verification-dry-run.html",
-        "sql": output_dir / "company-manual-verification-dry-run.sql",
-        "rollback": output_dir / "company-manual-verification-rollback-plan.md",
+        "hierarchy_json": output_dir / "company-organization-hierarchy-review.json",
+        "hierarchy_csv": output_dir / "company-organization-hierarchy-review.csv",
+        "hierarchy_html": output_dir / "company-organization-hierarchy-review.html",
+        "hierarchy_questions": output_dir / "company-organization-hierarchy-confirmation-questions.md",
     }
     write_json(report, paths["json"])
     write_csv(report, paths["csv"])
     write_html(report, paths["html"])
-    write_dry_run_sql(report, paths["sql"])
-    write_rollback_plan(report, paths["rollback"])
+    write_json(hierarchy_review, paths["hierarchy_json"])
+    write_hierarchy_csv(hierarchy_review, paths["hierarchy_csv"])
+    write_hierarchy_html(hierarchy_review, paths["hierarchy_html"])
+    write_hierarchy_questions(hierarchy_review, paths["hierarchy_questions"])
     return paths

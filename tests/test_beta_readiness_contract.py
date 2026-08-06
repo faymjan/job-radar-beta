@@ -118,7 +118,7 @@ def main():
         assert token_job["location_zh"] == ""
         assert token_job["batch"] == ""
         assert token_job["employment_type"] == ""
-        assert token_job["company"] == "企业未公开"
+        assert token_job["company"] == "公司名称待确认"
         assert token_job["user_display_status"] == "NEEDS_INFORMATION"
         compact_job = server._job_public({
             "job_id": "compact-list-job", "company": name,

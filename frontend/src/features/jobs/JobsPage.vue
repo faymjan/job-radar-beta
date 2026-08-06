@@ -4,7 +4,7 @@ import { List, RotateCcw, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { ApplicationStatus, Job, JobFilters, JobsResponse } from '../../types'
-import { createApplication, getCompanies, getJob, getJobCatalogStats, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
+import { createApplication, getCompanies, getCompany, getJob, getJobCatalogStats, getJobFilters, getJobs, updateApplication } from '../../api/jobs'
 import { useUiStore } from '../../stores/ui'
 import GlobalSearch from './GlobalSearch.vue'
 import MobileFilterSheet from './MobileFilterSheet.vue'
@@ -19,8 +19,9 @@ import Pagination from './Pagination.vue'
 import SkeletonList from './SkeletonList.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
-import { clearFilters, currentJobsResponse, jobTarget, patchJobStatus } from './model'
+import { clearFilters, currentJobsResponse, jobTarget, normalizeSubjectFilters, patchJobStatus } from './model'
 import { isVipSession } from '../../api/client'
+import { displayPublicSubject } from './presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,6 +41,9 @@ const positiveInt = (value: unknown, fallback: number) => {
 const filtersFromRoute = (): JobFilters => ({
   keyword: String(route.query.keyword || ''),
   company: String(route.query.company || ''),
+  canonical_employer_id: String(route.query.canonical_employer_id || ''),
+  recruiting_organization_id: String(route.query.recruiting_organization_id || ''),
+  enterprise_nature: String(route.query.enterprise_nature || route.query.companyNature || ''),
   location: String(route.query.location || ''),
   position: String(route.query.position || ''),
   industry: String(route.query.industry || ''),
@@ -59,7 +63,7 @@ const filtersFromRoute = (): JobFilters => ({
   source: '',
   sort: String(route.query.sort || 'quality'),
   page: positiveInt(route.query.page, 1),
-  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
+  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 12),
   selected: String(route.query.selected || ''),
 })
 const filters = ref<JobFilters>(filtersFromRoute())
@@ -82,7 +86,7 @@ const keyword = computed({
   get: () => filters.value.keyword || '',
   set: value => { navigate({ ...filters.value, keyword: value, page: 1 }, false) },
 })
-const activeFilterCount = computed(() => ['keyword','company','location','position','industry','company_nature','batch','jiebie','salary','education','employment_type','experience','remote','audience','updated','deadline_status','app_status','source']
+const activeFilterCount = computed(() => ['keyword','company','canonical_employer_id','recruiting_organization_id','enterprise_nature','location','position','jiebie','audience','updated','deadline_status','app_status']
   .filter(key => filters.value[key as keyof JobFilters]).length)
 const selectedId = computed(() => filters.value.selected || '')
 const clean = (value: JobFilters) => Object.fromEntries(
@@ -129,19 +133,36 @@ const primaryJobsReady = computed(() => jobsQuery.isSuccess.value)
 const filterOptionsQuery = useQuery({
   queryKey: ['job-filter-options'],
   queryFn: ({ signal }) => getJobFilters(signal),
-  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
+})
+const selectedCompanyQuery = useQuery({
+  queryKey: computed(() => ['company-filter-label', filters.value.canonical_employer_id || '']),
+  queryFn: ({ signal }) => getCompany(filters.value.canonical_employer_id || '', { page: 1, pageSize: 1 }, signal),
+  enabled: computed(() => !!filters.value.canonical_employer_id),
+  staleTime: 5 * 60_000,
+})
+const selectedCompanyName = computed(() => {
+  const company = selectedCompanyQuery.data.value?.company
+  return displayPublicSubject(
+    company?.canonical_employer_name || company?.company_name || company?.company,
+    '公司名称待确认',
+  )
+})
+watch(() => filterOptionsQuery.data.value?.recruitingOrganizations, organizations => {
+  if (!organizations?.length || !filters.value.canonical_employer_id || !filters.value.recruiting_organization_id) return
+  const selected = organizations.find(item => item.value === filters.value.recruiting_organization_id)
+  if (!selected || selected.canonical_employer_id !== filters.value.canonical_employer_id) {
+    navigate({ ...filters.value, recruiting_organization_id: '', page: 1 }, false)
+  }
 })
 const companyCountQuery = useQuery({
   queryKey: ['companies-count'],
   queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
-  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
 })
 const catalogStatsQuery = useQuery({
   queryKey: computed(() => ['job-catalog-stats', displayData.value?.dataGeneration || '0']),
   queryFn: ({ signal }) => getJobCatalogStats(signal),
-  enabled: primaryJobsReady,
   staleTime: 5 * 60_000,
 })
 const catalogStats = computed(() => catalogStatsQuery.data.value?.catalogStats)
@@ -206,15 +227,20 @@ const saveNote = async (note: string) => {
   queryClient.invalidateQueries({ queryKey: ['job', selectedId.value] })
   ui.toast('备注已保存')
 }
-const setFilters = (value: JobFilters) => { navigate({ ...value, page: 1 }) }
+const setFilters = (value: JobFilters) => {
+  const next = normalizeSubjectFilters(filters.value, { ...value, page: 1 },
+    filterOptionsQuery.data.value?.recruitingOrganizations || [])
+  navigate(next)
+}
 const setQuickFilter = (key: keyof JobFilters, value: string) => navigate({ ...filters.value, [key]: value, page: 1 })
 const remove = (key: keyof JobFilters, value?: string) => {
-  if ((key === 'location' || key === 'audience') && value) {
+  if ((key === 'location' || key === 'audience' || key === 'enterprise_nature') && value) {
     const values = String(filters.value[key] || '').split(',').filter(item => item && item !== value)
     navigate({ ...filters.value, [key]: values.join(','), page: 1 })
     return
   }
-  navigate({ ...filters.value, [key]: '', page: 1 })
+  navigate({ ...filters.value, [key]: '',
+    ...(key === 'canonical_employer_id' ? { recruiting_organization_id: '' } : {}), page: 1 })
 }
 const clear = () => { navigate(clearFilters(filters.value)) }
 const onPage = (page: number) => {
@@ -259,6 +285,7 @@ const confirmExternal = () => {
 }
 
 onMounted(() => {
+  syncRoute()
   document.addEventListener('visibilitychange', confirmExternal)
 })
 onBeforeUnmount(() => {
@@ -277,11 +304,8 @@ onBeforeUnmount(() => {
       <LocationMultiSelect
         class="quick-location"
         :model-value="filters.location"
-        :remote-selected="filters.remote === 'true'"
         allow-nationwide
-        allow-remote
         @update:model-value="setQuickFilter('location', $event)"
-        @update:remote="setQuickFilter('remote', $event ? 'true' : '')"
       />
       <RecruitmentTargetMultiSelect
         :model-value="filters.audience"
@@ -313,7 +337,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <ActiveFilterChips :filters="filters" @remove="remove" @clear="clear" />
+        <ActiveFilterChips
+          :filters="filters"
+          :canonical-employer-name="selectedCompanyName"
+          :enterprise-nature-options="filterOptionsQuery.data.value?.enterpriseNatures || []"
+          :recruiting-organization-options="filterOptionsQuery.data.value?.recruitingOrganizations || []"
+          @remove="remove"
+          @clear="clear"
+        />
         <div v-if="duplicatePublicJobs.length" class="duplicate-warning" role="alert">
           当前页发现 {{ duplicatePublicJobs.length }} 组公开岗位内容完全相同；记录仍按 API 原样展示，总数未被前端修改。
         </div>

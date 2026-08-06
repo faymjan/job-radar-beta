@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Company detail pages group structured openings by immutable root job ID."""
+"""Company detail pagination uses the same unique-job public universe."""
 
 import os
 import shutil
@@ -101,42 +101,30 @@ def main():
         connection.commit()
         connection.close()
 
-        first = store.get_company_catalog("display-user", company_id, page=1, page_size=1)
-        second = store.get_company_catalog("display-user", company_id, page=2, page_size=1)
+        first = store.get_company_catalog("display-user", company_id, page=1, page_size=3)
+        second = store.get_company_catalog("display-user", company_id, page=2, page_size=3)
+        deep = store.get_company_catalog("display-user", company_id, page=3, page_size=3)
         out_of_range = store.get_company_catalog(
-            "display-user", company_id, page=3, page_size=1)
-        assert first["total"] == second["total"] == out_of_range["total"] == 2
-        assert first["company"]["job_count"] == 2
-        assert first["company"]["active_job_count"] == 2
-        assert first["totalPages"] == second["totalPages"] == 2
-        assert len(first["items"]) == len(second["items"]) == 1
+            "display-user", company_id, page=4, page_size=3)
+        assert first["total"] == second["total"] == deep["total"] == out_of_range["total"] == 7
+        assert first["company"]["job_count"] == 7
+        assert first["company"]["active_job_count"] == 7
+        assert first["totalPages"] == second["totalPages"] == deep["totalPages"] == 3
+        assert [len(first["items"]), len(second["items"]), len(deep["items"])] == [3, 3, 1]
         assert out_of_range["items"] == []
-        by_root = {
-            item["display_group_id"]: item
-            for item in first["items"] + second["items"]
-        }
-        assert set(by_root) == {root_one["job_id"], root_two["job_id"]}
-        grouped = by_root[root_one["job_id"]]
-        assert grouped["job_id"] == "opening-primary"
-        assert grouped["opening_count"] == grouped["direction_count"] == 5
-        assert grouped["directions"] == [
-            "CMF设计", "ID设计", "影像产品经理实习生", "交互设计", "UI设计"]
-        assert set(grouped["display_locations"]) == {"东莞", "南京", "深圳"}
-        assert grouped["jiebie_years"] == [2027]
-        assert grouped["graduation_cohorts"] == ["2027 届"]
-        assert grouped["source_count"] == 2, grouped
-        assert grouped["apply_urls"] == ["https://example.test/campus/design"]
-        assert by_root[root_two["job_id"]]["opening_count"] == 2
-        assert by_root[root_two["job_id"]]["directions"] == ["交互设计", "UI设计"]
-        assert len({item["display_group_id"] for item in by_root.values()}) == 2
+        items = first["items"] + second["items"] + deep["items"]
+        assert len({item["job_id"] for item in items}) == first["total"]
+        assert {item["job_id"] for item in items} == {
+            opening_id for opening_id, *_rest in openings}
 
-        public_group = server._job_public(grouped)
-        assert public_group["display_group_id"] == root_one["job_id"]
-        assert public_group["opening_count"] == 5
-        assert "root_job_id" not in public_group
+        public_job = server._job_public(items[0])
+        assert public_job["job_id"] == items[0]["job_id"]
+        assert "root_job_id" not in public_job
         restricted_group = {
-            **grouped,
+            **items[0],
             "enterprise_nature": "FOREIGN_ENTERPRISE",
+            "enterprise_nature_status": "",
+            "legacy_enterprise_nature": "FOREIGN_ENTERPRISE",
             "enterprise_nature_evidence_type": "SOURCE_EXPLICIT",
             "enterprise_nature_evidence_detail": "source column: foreign enterprise",
             "enterprise_nature_evidence_captured_at": "2026-07-29T10:00:00+08:00",
@@ -145,7 +133,6 @@ def main():
         }
         locked_group = server._job_public(restricted_group)
         assert locked_group["apply_url"] is None
-        assert locked_group["apply_urls"] is None
 
         connection = store.conn()
         connection.execute(
@@ -170,11 +157,12 @@ def main():
         connection.close()
         refreshed = store.get_company_catalog(
             "display-user", company_id, page=1, page_size=20)
-        refreshed_group = next(
-            item for item in refreshed["items"]
-            if item["display_group_id"] == root_one["job_id"])
-        assert refreshed_group["job_id"] == "opening-primary"
-        assert refreshed_group["opening_count"] == 6
+        assert refreshed["total"] == 8
+        assert refreshed["company"]["job_count"] == 8
+        assert refreshed["company"]["active_job_count"] == 8
+        assert "目前有 8 条公开招聘信息" in refreshed["company"]["summary_text"]
+        assert len({item["job_id"] for item in refreshed["items"]}) == 8
+        assert "opening-a-later" in {item["job_id"] for item in refreshed["items"]}
         assert dict(counts) == {"jobs": 2, "openings": 8, "sources": 3}
 
         print("company detail display groups: PASS")

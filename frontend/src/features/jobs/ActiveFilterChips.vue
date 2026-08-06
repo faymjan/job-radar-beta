@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
-import type { JobFilters } from '../../types'
+import type { EnterpriseNatureOption, JobFilters, RecruitingOrganizationOption } from '../../types'
 import { splitLocations } from './locations'
 
-const props = defineProps<{ filters: JobFilters }>()
+const props = withDefaults(defineProps<{
+  filters: JobFilters
+  canonicalEmployerName?: string
+  enterpriseNatureOptions?: EnterpriseNatureOption[]
+  recruitingOrganizationOptions?: RecruitingOrganizationOption[]
+}>(), { enterpriseNatureOptions: () => [], recruitingOrganizationOptions: () => [] })
 defineEmits<{ remove: [key: keyof JobFilters, value?: string]; clear: [] }>()
 
 const labels: Partial<Record<keyof JobFilters, string>> = {
-  keyword: '搜索', company: '公司', location: '地点', position: '岗位', industry: '行业',
+  keyword: '搜索', company: '公司搜索', canonical_employer_id: '规范公司',
+  recruiting_organization_id: '招聘组织', enterprise_nature: '企业性质',
+  location: '地点', position: '岗位', industry: '行业',
   company_nature: '企业类型', batch: '招聘批次', jiebie: '毕业届别', salary: '薪资',
   education: '学历', employment_type: '用工类型', experience: '经验', remote: '地点',
   audience: '招聘对象', updated: '更新时间', rec_level: '推荐状态', deadline_status: '截止状态',
@@ -21,15 +28,23 @@ const valueLabels: Record<string, string> = {
   intended: '想投', applied: '已投递', written: '笔试', interview: '面试', offer: 'Offer',
 }
 const ignored = new Set<keyof JobFilters>(['page', 'pageSize', 'sort', 'selected', 'scope'])
+const displayValue = (key: keyof JobFilters, value: string) => {
+  if (key === 'canonical_employer_id') return props.canonicalEmployerName || '已选择规范主体'
+  if (key === 'recruiting_organization_id') {
+    return props.recruitingOrganizationOptions.find(item => item.value === value)?.label || '招聘组织待确认'
+  }
+  if (key === 'enterprise_nature') return props.enterpriseNatureOptions.find(item => item.value === value)?.label || value
+  return valueLabels[value] || value
+}
 const chips = computed(() => (Object.entries(props.filters) as [keyof JobFilters, unknown][]).flatMap(([key, raw]) => {
   if (ignored.has(key) || !raw) return []
   const values = key === 'location' ? splitLocations(String(raw))
-    : key === 'audience' ? String(raw).split(',').filter(Boolean) : [String(raw)]
+    : key === 'audience' || key === 'enterprise_nature' ? String(raw).split(',').filter(Boolean) : [String(raw)]
   return values.map(value => ({
     id: `${key}:${value}`,
     key,
-    value: key === 'location' || key === 'audience' ? value : undefined,
-    label: `${labels[key] || String(key)}：${valueLabels[value] || value}`,
+    value: key === 'location' || key === 'audience' || key === 'enterprise_nature' ? value : undefined,
+    label: `${labels[key] || String(key)}：${displayValue(key, value)}`,
   }))
 }))
 </script>

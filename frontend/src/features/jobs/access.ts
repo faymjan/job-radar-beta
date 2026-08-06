@@ -3,8 +3,9 @@ import type { CompanyJobsResponse, Job, JobDetailResponse, JobsResponse, Recomme
 export const FOREIGN_ENTERPRISE_POLICY_VERSION = 'foreign-enterprise-access-v1'
 export const FOREIGN_ENTERPRISE_VIP_REQUIRED = 'foreign_enterprise_vip_required'
 
-export const isVerifiedForeignEnterprise = (job?: Job) => job?.enterprise_nature === 'FOREIGN_ENTERPRISE'
-  && job.content_access?.policyVersion === FOREIGN_ENTERPRISE_POLICY_VERSION
+export const isVerifiedForeignEnterprise = (job?: Job) => job?.content_access?.policyVersion === FOREIGN_ENTERPRISE_POLICY_VERSION
+  && (job.enterprise_nature === 'FOREIGN_ENTERPRISE'
+    || ['外商独资', '中外合资', '其他外资企业'].includes(String(job.enterprise_nature || '')))
 
 export const isForeignEnterpriseLocked = (job?: Job) => isVerifiedForeignEnterprise(job)
   && job?.content_access?.fullContent === false
@@ -37,7 +38,12 @@ export const sanitizeRecommendationsResponse = (response: RecommendationsRespons
 
 export const sanitizeCompanyJobsResponse = (response: CompanyJobsResponse): CompanyJobsResponse => ({
   ...response,
-  items: response.items.map(sanitizeJobForAccess),
+  items: (() => {
+    const items = response.items.map(sanitizeJobForAccess)
+    const missingJobId = items.findIndex(job => typeof job.job_id !== 'string' || !job.job_id.trim())
+    if (missingJobId >= 0) throw new Error(`Company detail contract violation: items[${missingJobId}].job_id is required`)
+    return items
+  })(),
 })
 
 export const sanitizeJobDetailResponse = (response: JobDetailResponse): JobDetailResponse => {

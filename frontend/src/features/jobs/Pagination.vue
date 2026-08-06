@@ -16,7 +16,7 @@ const submitJump = () => emit('page', Math.max(1, Math.min(props.totalPages, Num
       <span>{{ page }} / {{ totalPages }}</span>
       <button type="button" class="button secondary" :disabled="loading || page >= totalPages" @click="emit('page', page + 1)">下一页</button>
       <label>跳转 <input v-model.number="jump" class="jump" type="number" min="1" :max="totalPages" :disabled="loading" @keyup.enter="submitJump" @change="submitJump" /></label>
-      <label>每页<select class="field" :value="pageSize" :disabled="loading" @change="emit('pageSize', Number(($event.target as HTMLSelectElement).value))"><option :value="20">20</option><option :value="24">24</option><option :value="40">40</option></select></label>
+      <label>每页<select class="field" :value="pageSize" :disabled="loading" @change="emit('pageSize', Number(($event.target as HTMLSelectElement).value))"><option :value="12">12</option><option :value="20">20</option><option :value="24">24</option><option :value="40">40</option></select></label>
     </div>
   </nav>
 </template>

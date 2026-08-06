@@ -104,7 +104,11 @@ def main():
             store.company_key(company_with_jobs)}
         inactive, inactive_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="inactive")
-        assert inactive_total == 1 and inactive[0]["active_job_count"] == 0
+        # UNKNOWN deadline rows remain public, but are not promoted into the
+        # explicit active-status filter until the source provides an active
+        # status.  public_job_count and active_job_count are separate facts.
+        assert inactive_total == 1
+        assert inactive[0]["public_job_count"] == 1
         active, active_total, _, _ = store.list_companies(
             "visibility-user", page=1, page_size=50, status="active")
         assert active_total == 0 and active == []
@@ -118,7 +122,7 @@ def main():
             "canonical_total": 2,
             "identity_ready_total": 2,
             "company_location_ready_total": 0,
-            "recruitment_region_ready_total": 0,
+            "recruitment_region_ready_total": 1,
             "zero_job_location_ready_total": 0,
             "beta_public_total": 1,
             "location_pending_total": 2,

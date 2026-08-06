@@ -10,6 +10,7 @@ import SkeletonList from '../jobs/SkeletonList.vue'
 import Pagination from '../jobs/Pagination.vue'
 import CompanyJobCard from './CompanyJobCard.vue'
 import { splitLocations } from '../jobs/locations'
+import { displayPublicSubject } from '../jobs/presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,7 +19,7 @@ const page = computed(() => {
   const value = Number(route.query.page || 1)
   return Number.isInteger(value) && value > 0 ? value : 1
 })
-const pageSize = 20
+const pageSize = 12
 const queryClient = useQueryClient()
 const ui = useUiStore()
 const companyNameStatus = computed(() => {
@@ -31,9 +32,15 @@ const query = useQuery({
   placeholderData: previous => previous,
 })
 const company = computed(() => query.data.value?.company)
-// Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
-const companyName = computed(() => company.value?.company_name || company.value?.company || '')
-const ownershipType = computed(() => company.value?.ownership_type || company.value?.company_nature || '')
+const companyName = computed(() => displayPublicSubject(
+  company.value?.canonical_employer_name || company.value?.company_name || company.value?.company,
+  '公司名称待确认',
+))
+const ownershipType = computed(() => company.value?.enterprise_nature_display || '企业性质待确认')
+const recruitingOrganizations = computed(() => query.data.value?.recruitingOrganizations || [])
+const organizationName = (value?: string | null) => displayPublicSubject(
+  value, '招聘组织待确认',
+)
 const recruitmentRegions = computed(() => splitLocations((company.value?.recruitment_regions || company.value?.locations || []).join(',')))
 const regionsExpanded = ref(false)
 const visibleRecruitmentRegions = computed(() => regionsExpanded.value ? recruitmentRegions.value : recruitmentRegions.value.slice(0, 6))
@@ -42,7 +49,7 @@ const companyLocationType = computed(() => company.value?.company_location_type 
 const companyLocationLabel = computed(() => companyLocationType.value === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地')
 const locationVerified = computed(() => !!company.value?.company_location_verified)
 const profileNeedsReview = computed(() => !!company.value && (
-  !company.value.industry || !ownershipType.value || !company.value.company_location
+  !company.value.industry || !company.value.company_location
 ))
 const watchMutation = useMutation({
   mutationFn: (enabled: boolean) => setCompanyWatch(key.value, enabled),
@@ -93,7 +100,7 @@ const goBack = () => {
       </section>
 
       <section class="company-description" aria-labelledby="company-description-title">
-        <header><span class="section-label">公司简介</span><h2 id="company-description-title">关于 {{ company.company }}</h2></header>
+        <header><span class="section-label">公司简介</span><h2 id="company-description-title">关于 {{ companyName }}</h2></header>
         <p>{{ company.summary_text }}</p>
         <footer>
           <span>{{ company.summary_generated_by_ai ? '基于公开证据的 AI 摘要' : '基于公开事实整理' }}</span>
@@ -120,6 +127,26 @@ const goBack = () => {
         <p v-if="profileNeedsReview" class="profile-note">未展示的公司资料暂无可靠公开依据</p>
       </section>
 
+      <section v-if="recruitingOrganizations.length" class="recruiting-organizations" aria-labelledby="recruiting-organizations-title">
+        <header>
+          <span class="section-label">招聘组织</span>
+          <h2 id="recruiting-organizations-title">{{ companyName }}的招聘组织</h2>
+        </header>
+        <div class="organization-list">
+          <RouterLink
+            v-for="organization in recruitingOrganizations"
+            :key="organization.recruiting_organization_id"
+            :to="{ path: '/jobs-next', query: { recruiting_organization_id: organization.recruiting_organization_id } }"
+          >
+            <Building2 :size="18" />
+            <span><strong>{{ organizationName(organization.recruiting_organization_name) }}</strong><small>{{ organization.recruiting_organization_type }}</small></span>
+            <em :class="{ 'pending-count': organization.current_job_count_status === 'PENDING_SPLIT' || organization.current_job_count_status === 'PARTIAL_PENDING_SPLIT' }">
+              {{ organization.current_job_count_display || `${organization.current_job_count} 个岗位` }}
+            </em>
+          </RouterLink>
+        </div>
+      </section>
+
       <section class="opportunities" aria-labelledby="company-opportunities-title">
         <header class="opportunities-head">
           <div>
@@ -139,7 +166,7 @@ const goBack = () => {
           <p>关注后，新岗位发布时将及时提醒你。</p>
         </div>
         <div v-else class="company-jobs" :aria-busy="query.isFetching.value">
-          <CompanyJobCard v-for="job in query.data.value.items" :key="job.display_group_id || job.job_id" :job="job" />
+          <CompanyJobCard v-for="job in query.data.value.items" :key="job.job_id" :job="job" />
         </div>
         <Pagination v-if="query.data.value.totalPages > 1" :page="query.data.value.page" :page-size="query.data.value.pageSize"
           :total="query.data.value.total" :total-pages="query.data.value.totalPages" :loading="query.isFetching.value" :loading-page="page"
@@ -154,10 +181,11 @@ const goBack = () => {
 .company-hero{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:17px;padding:23px 25px;border:1px solid color-mix(in srgb,var(--primary) 20%,var(--border));border-radius:8px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 64%,var(--surface)),var(--surface) 58%,color-mix(in srgb,var(--violet-soft) 46%,var(--surface)));box-shadow:var(--shadow)}.company-mark{width:64px;height:64px;display:grid;place-items:center;border-radius:8px;background:var(--primary);color:var(--on-primary);font-size:16px;font-weight:900}.company-heading{min-width:0}.section-label{color:var(--teal);font-size:9px;font-weight:900;letter-spacing:0}.company-heading h1{overflow-wrap:anywhere;margin:3px 0 7px;font-size:26px;line-height:1.2;letter-spacing:0}.company-tags{display:flex;flex-wrap:wrap;gap:6px}.company-tags span{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid var(--border);border-radius:5px;background:var(--glass-bg-strong);color:var(--text-secondary);font-size:10px}.company-actions{display:flex;align-items:center;gap:10px}.job-count{display:grid;gap:1px;min-width:88px;text-align:right}.job-count strong{color:var(--primary);font-size:25px;line-height:1}.job-count span{color:var(--text-muted);font-size:10px}.watch-button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;border:1px solid color-mix(in srgb,var(--violet) 32%,var(--border));border-radius:7px;background:var(--surface);color:var(--violet);font-weight:800}.watch-button.active{background:var(--violet-soft)}.watch-button:disabled{cursor:not-allowed;opacity:.55}
 .company-information{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;margin:18px 0 27px;padding:18px 4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}.company-information header h2,.opportunities-head h2{margin:3px 0 0;font-size:19px;letter-spacing:0}.company-information dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:0}.company-information dl>div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}.company-information dt{color:var(--text-muted);font-size:10px}.company-information dd{min-width:0;margin:0;color:var(--text-secondary);font-size:12px;font-weight:700}.source-row dd{display:flex;flex-wrap:wrap;gap:7px}.source-row a{display:inline-flex;align-items:center;gap:4px;color:var(--primary);text-decoration:none}.source-row a:hover{text-decoration:underline}.profile-note{grid-column:2;margin:9px 0 0;color:var(--text-muted);font-size:10px}
 .company-description{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;margin-top:18px;padding:20px 4px;border-top:1px solid var(--border)}.company-description h2{margin:3px 0 0;font-size:19px}.company-description>p{margin:0;color:var(--text-secondary);font-size:13px;line-height:1.75}.company-description>footer{grid-column:2;display:flex;align-items:center;gap:12px;margin-top:-10px;color:var(--text-muted);font-size:9px}.company-description>footer a{display:inline-flex;align-items:center;gap:3px;color:var(--primary);text-decoration:none}
+.recruiting-organizations{margin:0 0 24px;padding:20px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow-sm)}.recruiting-organizations h2{margin:3px 0 12px;font-size:var(--font-section-title)}.organization-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.organization-list a{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;padding:11px;border:1px solid var(--border);border-radius:7px;color:var(--text-primary);text-decoration:none}.organization-list a:hover{border-color:var(--primary)}.organization-list svg{color:var(--primary)}.organization-list span{display:grid;min-width:0}.organization-list strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.organization-list small{margin-top:2px;color:var(--text-muted)}.organization-list em{color:var(--primary);font-size:13px;font-style:normal;font-weight:750;white-space:nowrap}.organization-list em.pending-count{color:var(--warning)}
 .opportunities{min-width:0}.opportunities-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:11px}.opportunity-total{color:var(--text-muted);font-size:11px;font-weight:750}.recruitment-regions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:11px;padding:9px 11px;border-left:3px solid var(--teal);background:color-mix(in srgb,var(--teal-soft) 48%,var(--surface));color:var(--text-secondary);font-size:10px}.recruitment-regions svg{color:var(--teal)}.recruitment-regions strong{margin-right:3px}.recruitment-regions span{padding:3px 6px;border-radius:4px;background:var(--surface);color:var(--text-secondary)}.recruitment-regions button{min-height:30px;padding:0 7px;border:0;border-radius:5px;background:var(--jr-brand-soft);color:var(--primary);font-size:var(--font-caption);font-weight:750}.company-jobs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.page-loading{margin-bottom:9px;padding:8px 10px;border-radius:6px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:750}.empty-jobs{display:grid;place-content:center;justify-items:center;min-height:240px;padding:24px;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted);text-align:center}.empty-jobs svg{color:var(--primary)}.empty-jobs strong{margin-top:9px;color:var(--text-primary);font-size:16px}.empty-jobs p{margin:5px 0 0;font-size:12px}
 .location-verified{margin-left:5px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
 @media(max-width:900px){.company-hero{grid-template-columns:56px minmax(0,1fr)}.company-mark{width:56px;height:56px}.company-actions{grid-column:1/-1;justify-content:space-between;padding-top:12px;border-top:1px solid var(--glass-border)}.job-count{text-align:left}.company-description,.company-information{grid-template-columns:1fr}.company-description>footer{grid-column:1}.company-information dl{grid-template-columns:1fr 1fr}.profile-note{grid-column:1}.company-jobs{grid-template-columns:1fr}}
-@media(max-width:599px){.company-page{padding:10px 12px 84px}.back-link{margin-bottom:6px}.company-hero{grid-template-columns:48px minmax(0,1fr);gap:11px;padding:17px 15px}.company-mark{width:48px;height:48px;font-size:13px}.company-heading h1{font-size:21px}.company-tags{grid-column:1/-1}.company-actions{align-items:stretch}.watch-button{min-width:126px}.company-information{gap:11px;margin:13px 0 23px;padding:15px 2px}.company-information dl{grid-template-columns:1fr}.company-information dl>div{grid-template-columns:88px minmax(0,1fr)}.opportunities-head{align-items:flex-start}.recruitment-regions{align-items:flex-start}.recruitment-regions strong{width:calc(100% - 28px)}.company-jobs{gap:9px}.empty-jobs{min-height:210px}}
+@media(max-width:599px){.company-page{padding:10px 12px 84px}.back-link{margin-bottom:6px}.company-hero{grid-template-columns:48px minmax(0,1fr);gap:11px;padding:17px 15px}.company-mark{width:48px;height:48px;font-size:13px}.company-heading h1{font-size:21px}.company-tags{grid-column:1/-1}.company-actions{align-items:stretch}.watch-button{min-width:126px}.company-information{gap:11px;margin:13px 0 23px;padding:15px 2px}.company-information dl{grid-template-columns:1fr}.company-information dl>div{grid-template-columns:88px minmax(0,1fr)}.organization-list{grid-template-columns:1fr}.organization-list a{grid-template-columns:auto minmax(0,1fr)}.organization-list em{grid-column:2}.opportunities-head{align-items:flex-start}.recruitment-regions{align-items:flex-start}.recruitment-regions strong{width:calc(100% - 28px)}.company-jobs{gap:9px}.empty-jobs{min-height:210px}}
 
 /* Launch readability pass. */
 .back-link{font-size:15px}.company-hero{background:var(--surface);box-shadow:var(--shadow-sm)}.section-label{font-size:13px}.company-heading h1{font-size:28px}.company-tags span,.job-count span,.opportunity-total{font-size:14px}.watch-button{font-size:15px}

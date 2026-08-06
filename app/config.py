@@ -347,7 +347,7 @@ RATE_LIMITS = {
 }
 # 异常分页/批量读取判定: 单次请求 page_size 触顶且短时间内高频翻页
 ABUSE_PAGE_SIZE = 50        # 单次最大页
-DEFAULT_PAGE_SIZE = 20      # 默认每页
+DEFAULT_PAGE_SIZE = 12      # 首屏默认每页；客户端仍可显式选择更大页
 # 连续批量翻页保护。按用户统计“筛选组合 + 页码”的不同读取目标，防止登录后整库遍历。
 # 管理员不受此限制；正常查看第一页、重复刷新同一页不会重复占用额度。
 JOB_BROWSE_WINDOW_SECONDS = 900

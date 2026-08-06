@@ -80,6 +80,37 @@ def main():
         assert rows[0]["job_id"] == job_id
         assert meta["overlayCount"] == 1
 
+        opening_rows, opening_meta = hybrid_jobs.overlay_rows([
+            {
+                "job_id": f"opening-{quality}", "parent_job_id": job_id,
+                "position": f"{quality} 具体子岗位", "location": "上海",
+                "requirements": "子岗位要求",
+                "apply_url": "https://example.test/opening",
+                "opening_quality": quality,
+            }
+            for quality in ("structured", "verified", "candidate")
+        ] + [{
+            "job_id": "opening-empty", "parent_job_id": job_id,
+            "position": "", "location": "上海", "opening_quality": "structured",
+        }, {
+            "job_id": "source-only", "position": "来源岗位", "location": "广州",
+        }])
+        for quality, opening in zip(
+                ("structured", "verified", "candidate"), opening_rows[:3]):
+            assert opening["position"] == f"{quality} 具体子岗位"
+            assert opening["location"] == "北京"
+            assert opening["hybrid_source"] == "canonical_overlay"
+        assert opening_rows[3]["position"] == "新标题"
+        assert opening_rows[3]["hybrid_source"] == "canonical_overlay"
+        assert opening_rows[4]["position"] == "来源岗位"
+        assert opening_rows[4]["hybrid_source"] == "legacy"
+        assert opening_meta == {
+            "overlayCount": 4, "legacyPassthroughCount": 1, "total": 5}
+        assert len({
+            (opening["job_id"], opening["position"])
+            for opening in opening_rows[:3]
+        }) == 3
+
         captured = {}
 
         class EmptyCursor:

@@ -56,10 +56,286 @@ _KNOWN_LOCATION_TEXT = tuple(sorted(
 ))
 _INTERNAL_LOCATION_TOKEN = re.compile(r"^opt[A-Za-z0-9]{6,}$", re.IGNORECASE)
 
+# Subject names are a stricter contract than free-form job facts.  Source
+# providers commonly store select values as opaque identifiers and those
+# identifiers must remain provenance-only.  Keep this rule here so company
+# list, job list, detail and watch serializers cannot drift apart.
+_PUBLIC_SUBJECT_PENDING = {
+    "canonical": "规范主体待确认",
+    "company": "公司名称待确认",
+    "job_display": "岗位展示主体待确认",
+    "source": "来源主体待确认",
+    "recruiting_organization": "招聘组织待确认",
+    "alias": "公司名称待确认",
+}
+_SUBJECT_PLACEHOLDERS = frozenset({
+    "", "企业未公开", "公司未公开", "未公开", "待确认", "待补充", "暂无",
+    "未知", "unknown", "undefined", "none", "null", "n/a", "na",
+    "unknown company", "unnamed", "company", "test company", "demo company",
+}) | frozenset(_PUBLIC_SUBJECT_PENDING.values())
+_SUBJECT_UUID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+_SUBJECT_UUID_TOKEN = re.compile(
+    r"(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])",
+    re.IGNORECASE,
+)
+_SUBJECT_HEX_HASH = re.compile(r"^(?:[0-9a-f]{24,128}|(?:sha1|sha256|md5):[0-9a-f]+)$", re.I)
+_SUBJECT_ID_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])(?:"
+    r"opt[A-Za-z0-9]{6,}|"
+    r"(?:co|org|j|job|root|op|cj|srcjob|source_record|company_key|"
+    r"employer_entity_id|table|record|row|option|rec|tbl|fld|view|app|doc)"
+    r"[_:-][A-Za-z0-9][A-Za-z0-9._:-]{3,}|"
+    r"(?:rec|tbl|fld|view|app|doc)[A-Za-z0-9]{8,}"
+    r")(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _provider_token_is_opaque(token: str) -> bool:
+    """Avoid classifying ordinary words such as ``Recruitment`` as IDs."""
+    folded = str(token or "").casefold()
+    for prefix in ("rec", "tbl", "fld", "view", "app", "doc"):
+        if folded.startswith(prefix) and len(token) > len(prefix):
+            suffix = str(token)[len(prefix):]
+            if suffix.isalpha() and suffix.islower():
+                return False
+    return True
+
 
 def normalize_text(value: object) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize(
         "NFKC", str(value if value is not None else ""))).strip()
+
+
+def public_subject_rejection_reasons(value: object, provenance=None) -> list[str]:
+    """Return deterministic reasons a subject value cannot be shown publicly."""
+    text = normalize_text(value)
+    folded = text.casefold()
+    reasons = []
+    if folded in _SUBJECT_PLACEHOLDERS:
+        reasons.append("SUBJECT_EMPTY_OR_PLACEHOLDER")
+    if text.startswith("$") and _SUBJECT_UUID.fullmatch(text[1:]):
+        reasons.append("SUBJECT_UUID")
+    if _SUBJECT_UUID.fullmatch(text):
+        reasons.append("SUBJECT_UUID")
+    if _SUBJECT_HEX_HASH.fullmatch(text):
+        reasons.append("SUBJECT_HASH")
+    if any(_provider_token_is_opaque(match.group(0))
+           for match in _SUBJECT_ID_TOKEN.finditer(text)):
+        reasons.append("SUBJECT_INTERNAL_IDENTIFIER")
+    provenance = provenance if isinstance(provenance, dict) else {}
+    internal_values = {
+        normalize_text(provenance.get(key))
+        for key in ("employer_id", "canonical_employer_id", "recruiting_organization_id",
+                    "source_record_id", "opening_id", "root_job_id", "job_id",
+                    "canonical_job_id", "source_id")
+        if normalize_text(provenance.get(key))
+    }
+    if text in internal_values:
+        reasons.append("SUBJECT_PROVENANCE_IDENTIFIER")
+    return sorted(set(reasons))
+
+
+def extract_internal_subject_tokens(value: object) -> list[str]:
+    """Extract opaque identifier tokens for audit evidence, without rewriting."""
+    text = normalize_text(value)
+    tokens = {match.group(0) for match in _SUBJECT_ID_TOKEN.finditer(text)
+              if _provider_token_is_opaque(match.group(0))}
+    if _SUBJECT_UUID.fullmatch(text) or _SUBJECT_HEX_HASH.fullmatch(text):
+        tokens.add(text)
+    return sorted(tokens)
+
+
+def validate_public_subject_name(value: object, provenance=None,
+                                 field_type="source", mapped_label=None) -> dict:
+    """Validate one public subject and return its safe display contract.
+
+    ``raw_value`` is deliberately returned for audit callers, while public
+    serializers should use only ``display_value``.  A mapped label is accepted
+    only after it passes the same validation with the raw identifier removed
+    from provenance; callers are responsible for proving that the mapping is
+    unique and authoritative.
+    """
+    field_type = field_type if field_type in _PUBLIC_SUBJECT_PENDING else "source"
+    raw_value = normalize_text(value)
+    pending_value = _PUBLIC_SUBJECT_PENDING[field_type]
+    if raw_value in _PUBLIC_SUBJECT_PENDING.values():
+        if raw_value == pending_value:
+            return {
+                "is_public_safe": True,
+                "display_value": pending_value,
+                "status": "PENDING_REVIEW",
+                "rejection_reason": "",
+                "raw_value": raw_value,
+            }
+        return {
+            "is_public_safe": False,
+            "display_value": pending_value,
+            "status": "PENDING_REVIEW",
+            "rejection_reason": "SUBJECT_CROSS_FIELD_PLACEHOLDER",
+            "raw_value": raw_value,
+        }
+    label = normalize_text(mapped_label)
+    if label:
+        label_reasons = public_subject_rejection_reasons(label, {})
+        if not label_reasons:
+            return {
+                "is_public_safe": True,
+                "display_value": label,
+                "status": "MAPPED_LABEL",
+                "rejection_reason": "",
+                "raw_value": raw_value,
+            }
+    reasons = public_subject_rejection_reasons(raw_value, provenance)
+    if reasons:
+        return {
+            "is_public_safe": False,
+            "display_value": _PUBLIC_SUBJECT_PENDING[field_type],
+            "status": "PENDING_REVIEW",
+            "rejection_reason": ";".join(reasons),
+            "raw_value": raw_value,
+        }
+    return {
+        "is_public_safe": True,
+        "display_value": raw_value,
+        "status": "SAFE",
+        "rejection_reason": "",
+        "raw_value": raw_value,
+    }
+
+
+def public_subject_display(value: object, provenance=None,
+                           field_type="source", mapped_label=None) -> str:
+    """Return only the user-facing value for a subject field.
+
+    Keep the complete validation result available to audit callers while
+    making the safe display operation hard to bypass in small serializers
+    such as filter options and verified-opening summaries.
+    """
+    return validate_public_subject_name(
+        value, provenance, field_type, mapped_label=mapped_label
+    )["display_value"]
+
+
+def is_resolved_public_subject(result: dict) -> bool:
+    """Whether a validated subject is real evidence usable by another field."""
+    return bool(result.get("is_public_safe")
+                and result.get("status") in ("SAFE", "MAPPED_LABEL"))
+
+
+def sanitize_public_subject_option(item: dict) -> dict:
+    """Sanitize a compact organization/company option without adding fields."""
+    out = dict(item or {})
+    context = {
+        key: out.get(key)
+        for key in (
+            "canonical_employer_id", "recruiting_organization_id", "value",
+            "employer_id", "company_key", "source_id",
+        )
+        if out.get(key)
+    }
+    field_types = {
+        "label": "recruiting_organization",
+        "recruiting_organization_name": "recruiting_organization",
+        "canonical_employer_name": "canonical",
+        "company": "company",
+        "company_name": "company",
+        "job_display_subject": "job_display",
+        "source_display_subject": "source",
+    }
+    for key, field_type in field_types.items():
+        if key in out:
+            out[key] = public_subject_display(out.get(key), context, field_type)
+    return out
+
+
+def sanitize_public_summary(value: object, provenance=None,
+                            fallback="公司主体名称待核验，公开招聘信息仍可查看。") -> str:
+    """Prevent opaque identifiers embedded in generated public summaries."""
+    text = normalize_text(value)
+    if not text:
+        return ""
+    # Summary prose may contain a subject name rather than expose it as a
+    # dedicated field.  Reject the whole derived summary when an opaque ID is
+    # present; the raw evidence remains in its source tables.
+    if (extract_internal_subject_tokens(text)
+            or _SUBJECT_UUID_TOKEN.search(text)
+            or re.search(r"\b(?:[0-9a-f]{24,128})\b", text, re.I)):
+        return fallback
+    return text
+
+
+def is_public_display_subject(value: object, provenance=None) -> bool:
+    """Boolean convenience guard for public subject fields."""
+    return bool(validate_public_subject_name(value, provenance)["is_public_safe"])
+
+
+def sanitize_public_subject_fields(item: dict, provenance=None) -> dict:
+    """Apply the subject contract to a serialized job/company projection.
+
+    This function never edits the input mapping or raw evidence.  It is safe
+    to call at every API boundary, including projections assembled directly by
+    SQL and application/watch responses that do not pass through a job query.
+    """
+    out = dict(item or {})
+    context = dict(provenance or {})
+    for key in ("canonical_employer_id", "recruiting_organization_id", "job_id",
+                "parent_job_id", "root_job_id", "opening_id", "canonical_job_id",
+                "source_record_id", "source_id"):
+        if out.get(key) and key not in context:
+            context[key] = out.get(key)
+
+    company = validate_public_subject_name(out.get("company"), context, "company")
+    if out.get("canonical_employer_id"):
+        canonical = validate_public_subject_name(
+            out.get("canonical_employer_name"), context, "canonical")
+    else:
+        # A natural source string is not a canonical employer identity.  Keep
+        # the source value in its own field and make the canonical status
+        # explicit until an entity mapping exists.
+        canonical = validate_public_subject_name("", context, "canonical")
+    source = validate_public_subject_name(
+        out.get("source_display_subject"), context, "source")
+    organization = validate_public_subject_name(
+        out.get("recruiting_organization_name"), context, "recruiting_organization")
+    job_subject = validate_public_subject_name(
+        out.get("job_display_subject"), context, "job_display")
+
+    out["company"] = company["display_value"]
+    if "company_name" in out:
+        company_name = validate_public_subject_name(
+            out.get("company_name"), context, "company")
+        out["company_name"] = company_name["display_value"]
+    out["canonical_employer_name"] = canonical["display_value"]
+    out["source_display_subject"] = source["display_value"]
+    if is_resolved_public_subject(job_subject):
+        out["job_display_subject"] = job_subject["display_value"]
+    elif is_resolved_public_subject(organization):
+        out["job_display_subject"] = organization["display_value"]
+    elif is_resolved_public_subject(source):
+        out["job_display_subject"] = source["display_value"]
+    else:
+        out["job_display_subject"] = _PUBLIC_SUBJECT_PENDING["job_display"]
+    if "recruiting_organization_name" in out:
+        # Preserve a field-specific pending label when an opaque organization
+        # value was supplied. A genuinely absent relationship remains null so
+        # callers can distinguish "未标注" from "待确认".
+        out["recruiting_organization_name"] = (
+            organization["display_value"]
+            if organization["is_public_safe"] or organization["raw_value"]
+            else None)
+    aliases = out.get("aliases")
+    if isinstance(aliases, (list, tuple)):
+        out["aliases"] = [
+            validate_public_subject_name(alias, context, "alias")["display_value"]
+            for alias in aliases
+            if validate_public_subject_name(alias, context, "alias")["is_public_safe"]
+        ]
+    return out
 
 
 def sanitize_public_text(value: object) -> str:

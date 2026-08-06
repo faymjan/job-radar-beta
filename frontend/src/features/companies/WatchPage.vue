@@ -8,6 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import { useUiStore } from '../../stores/ui'
+import { displayPublicSubject } from '../jobs/presentation'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -17,13 +18,17 @@ const query = useQuery({
   staleTime: 30_000,
 })
 const watchedCompanies = computed(() => query.data.value?.items || [])
-const totalJobs = computed(() => watchedCompanies.value.reduce((sum, item) => sum + item.job_count, 0))
+const companyName = (company: CompanySummary) => displayPublicSubject(
+  company.canonical_employer_name || company.company_name || company.company,
+  '公司名称待确认',
+)
+const totalJobs = computed(() => watchedCompanies.value.reduce((sum, item) => sum + item.public_job_count, 0))
 const unwatchMutation = useMutation({
   mutationFn: (company: CompanySummary) => setCompanyWatch(company.company_key, false),
   onSuccess: (_data, company) => {
     queryClient.invalidateQueries({ queryKey: ['company-watch-list'] })
     queryClient.invalidateQueries({ queryKey: ['companies'] })
-    ui.toast(`已取消关注 ${company.company}`)
+    ui.toast(`已取消关注 ${companyName(company)}`)
   },
   onError: () => ui.toast('取消关注失败，请稍后重试'),
 })
@@ -65,16 +70,16 @@ const companyLocationLabel = (company: CompanySummary) => (company.company_locat
     <section v-else class="watch-grid" aria-label="已关注公司">
       <article v-for="company in watchedCompanies" :key="company.company_key" class="watch-card" data-testid="watch-card" :data-company-key="company.company_key">
         <header>
-          <span class="company-mark">{{ company.company.trim().slice(0, 2) }}</span>
+          <span class="company-mark">{{ companyName(company).slice(0, 2) }}</span>
           <div class="company-heading">
-            <h2>{{ company.company }}</h2>
+            <h2>{{ companyName(company) }}</h2>
             <p v-if="companyMeta(company).length">{{ companyMeta(company).join(' · ') }}</p>
           </div>
           <button
             class="icon-button"
             type="button"
             data-testid="unwatch-button"
-            :aria-label="`取消关注${company.company}`"
+            :aria-label="`取消关注${companyName(company)}`"
             title="取消关注"
             @click="unwatchMutation.mutate(company)"
           >
@@ -83,7 +88,7 @@ const companyLocationLabel = (company: CompanySummary) => (company.company_locat
         </header>
 
         <div class="metrics">
-          <div><strong>{{ company.job_count }}</strong><span>个在招岗位</span></div>
+          <div><strong>{{ company.public_job_count }}</strong><span>个在招岗位</span></div>
           <div v-if="company.urgent_count" class="urgent"><strong>{{ company.urgent_count }}</strong><span>个即将截止</span></div>
           <div><Clock3 :size="15" /><span>更新于 {{ openDate(company.last_updated) }}</span></div>
         </div>

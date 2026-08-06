@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Bell, BellRing, Building2, BriefcaseBusiness, ChevronRight, CircleOff, MapPin, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,13 +11,14 @@ import { useUiStore } from '../../stores/ui'
 import type { CompaniesResponse, CompanySummary } from '../../types'
 import LocationMultiSelect from '../jobs/LocationMultiSelect.vue'
 import { splitLocations } from '../jobs/locations'
+import { displayPublicSubject } from '../jobs/presentation'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
 type CompanyStatus = 'all' | 'active' | 'inactive' | 'watched' | 'name_pending' | 'entity_review'
-type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; industry:string; companyNature:string; companyLocation:string; recruitmentRegion:string; page:number; pageSize:number }
+type CompanyRouteState = { keyword:string; status:CompanyStatus; sort:string; enterpriseNature:string; companyLocation:string; recruitmentRegion:string; page:number; pageSize:number }
 const positiveInt = (value: unknown, fallback: number) => {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
@@ -30,20 +31,18 @@ const stateFromRoute = (): CompanyRouteState => ({
   keyword: String(route.query.keyword || ''),
   status: statusFromRoute(route.query.status),
   sort: String(route.query.sort || 'quality'),
-  industry: String(route.query.industry || ''),
-  companyNature: String(route.query.companyNature || ''),
+  enterpriseNature: String(route.query.enterprise_nature || route.query.enterpriseNature || route.query.companyNature || ''),
   companyLocation: String(route.query.companyLocation || ''),
   recruitmentRegion: String(route.query.recruitmentRegion || ''),
   page: positiveInt(route.query.page, 1),
-  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 40),
+  pageSize: positiveInt(route.query.pageSize || route.query.page_size, 12),
 })
 const initial = stateFromRoute()
 const keyword = ref(initial.keyword)
 const keywordDraft = ref(initial.keyword)
 const status = ref<CompanyStatus>(initial.status)
 const sort = ref(initial.sort)
-const industry = ref(initial.industry)
-const companyNature = ref(initial.companyNature)
+const enterpriseNature = ref(initial.enterpriseNature)
 const companyLocation = ref(initial.companyLocation)
 const recruitmentRegion = ref(initial.recruitmentRegion)
 const moreOpen = ref(false)
@@ -61,7 +60,7 @@ const companyStatuses = [
   { value: 'name_pending', label: '名称待核验', icon: CircleOff },
   { value: 'entity_review', label: '主体待确认', icon: CircleOff },
 ] as const
-const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, industry: industry.value, companyNature: companyNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value }))
+const params = computed(() => ({ keyword: keyword.value, status: status.value, sort: sort.value, enterprise_nature: enterpriseNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value }))
 const query = useQuery({
   queryKey: computed(() => ['companies', params.value]),
   queryFn: ({ signal }) => getCompanies(params.value, signal),
@@ -75,14 +74,13 @@ const queryFor = (value: CompanyRouteState) => ({
   ...(value.keyword ? { keyword: value.keyword } : {}),
   ...(value.status !== 'all' ? { status: value.status } : {}),
   ...(value.sort !== 'quality' ? { sort: value.sort } : {}),
-  ...(value.industry ? { industry: value.industry } : {}),
-  ...(value.companyNature ? { companyNature: value.companyNature } : {}),
+  ...(value.enterpriseNature ? { enterprise_nature: value.enterpriseNature } : {}),
   ...(value.companyLocation ? { companyLocation: value.companyLocation } : {}),
   ...(value.recruitmentRegion ? { recruitmentRegion: value.recruitmentRegion } : {}),
   ...(value.page !== 1 ? { page: String(value.page) } : {}),
-  ...(value.pageSize !== 40 ? { pageSize: String(value.pageSize) } : {}),
+  ...(value.pageSize !== 12 ? { pageSize: String(value.pageSize) } : {}),
 })
-const currentState = (): CompanyRouteState => ({ keyword: keyword.value, status: status.value, sort: sort.value, industry: industry.value, companyNature: companyNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value })
+const currentState = (): CompanyRouteState => ({ keyword: keyword.value, status: status.value, sort: sort.value, enterpriseNature: enterpriseNature.value, companyLocation: companyLocation.value, recruitmentRegion: recruitmentRegion.value, page: page.value, pageSize: pageSize.value })
 const sameState = (left: CompanyRouteState, right: CompanyRouteState) => JSON.stringify(left) === JSON.stringify(right)
 const navigate = (value: CompanyRouteState, history = true) => {
   const query = queryFor(value)
@@ -96,15 +94,14 @@ watch(() => route.query, () => {
     keywordDraft.value = next.keyword
     status.value = next.status
     sort.value = next.sort
-    industry.value = next.industry
-    companyNature.value = next.companyNature
+    enterpriseNature.value = next.enterpriseNature
     companyLocation.value = next.companyLocation
     recruitmentRegion.value = next.recruitmentRegion
     page.value = next.page
     pageSize.value = next.pageSize
   }
 }, { deep: true })
-watch([keyword, status, sort, industry, companyNature, companyLocation, recruitmentRegion, page, pageSize], () => {
+watch([keyword, status, sort, enterpriseNature, companyLocation, recruitmentRegion, page, pageSize], () => {
   const next = currentState()
   if (!sameState(next, stateFromRoute())) navigate(next, false)
 })
@@ -116,15 +113,20 @@ const updateKeyword = (value: string) => {
 }
 const updateStatus = (value: CompanyStatus) => navigate({ ...currentState(), status: value, page: 1 })
 const updateSort = (value: string) => navigate({ ...currentState(), sort: value, page: 1 })
-const updateFilter = (key: 'industry'|'companyNature'|'companyLocation'|'recruitmentRegion', value: string) => navigate({ ...currentState(), [key]: value, page: 1 })
-const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'quality', industry: '', companyNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
-type CompanyFilterKey = 'keyword'|'status'|'industry'|'companyNature'|'companyLocation'|'recruitmentRegion'
+const updateFilter = (key: 'enterpriseNature'|'companyLocation'|'recruitmentRegion', value: string) => navigate({ ...currentState(), [key]: value, page: 1 })
+const selectedNatures = computed(() => enterpriseNature.value.split(',').filter(Boolean))
+const toggleNature = (value: string, checked: boolean) => {
+  const next = selectedNatures.value.filter(item => item !== value)
+  if (checked) next.push(value)
+  updateFilter('enterpriseNature', next.join(','))
+}
+const resetFilters = () => navigate({ keyword: '', status: 'all', sort: 'quality', enterpriseNature: '', companyLocation: '', recruitmentRegion: '', page: 1, pageSize: pageSize.value })
+type CompanyFilterKey = 'keyword'|'status'|'enterpriseNature'|'companyLocation'|'recruitmentRegion'
 const companyFilterChips = computed(() => {
   const chips: Array<{ id:string; key:CompanyFilterKey; value?:string; label:string }> = []
   if (keyword.value) chips.push({ id: 'keyword', key: 'keyword', label: `搜索：${keyword.value}` })
   if (status.value !== 'all') chips.push({ id: 'status', key: 'status', label: companyStatuses.find(item => item.value === status.value)?.label || status.value })
-  if (industry.value) chips.push({ id: 'industry', key: 'industry', label: `行业：${industry.value}` })
-  if (companyNature.value) chips.push({ id: 'companyNature', key: 'companyNature', label: `企业类型：${companyNature.value}` })
+  selectedNatures.value.forEach(value => chips.push({ id: `enterpriseNature:${value}`, key: 'enterpriseNature', value, label: `企业性质：${value}` }))
   splitLocations(companyLocation.value).forEach(value => chips.push({ id: `companyLocation:${value}`, key: 'companyLocation', value, label: `公司所在地：${value}` }))
   splitLocations(recruitmentRegion.value).forEach(value => chips.push({ id: `recruitmentRegion:${value}`, key: 'recruitmentRegion', value, label: `招聘地区：${value}` }))
   return chips
@@ -135,7 +137,9 @@ const removeCompanyFilter = (key: CompanyFilterKey, value?: string) => {
     keywordDraft.value = ''
     navigate({ ...next, keyword: '', page: 1 })
   } else if (key === 'status') navigate({ ...next, status: 'all', page: 1 })
-  else if ((key === 'companyLocation' || key === 'recruitmentRegion') && value) {
+  else if (key === 'enterpriseNature' && value) {
+    navigate({ ...next, enterpriseNature: selectedNatures.value.filter(item => item !== value).join(','), page: 1 })
+  } else if ((key === 'companyLocation' || key === 'recruitmentRegion') && value) {
     const remaining = splitLocations(next[key]).filter(item => item !== value).join(',')
     navigate({ ...next, [key]: remaining, page: 1 })
   } else navigate({ ...next, [key]: '', page: 1 })
@@ -177,9 +181,14 @@ const watchMutation = useMutation({
   onError: () => ui.toast('公司关注更新失败'),
 })
 const companyTone = (name: string) => `tone-${[...name].reduce((sum, char) => sum + (char.codePointAt(0) || 0), 0) % 5}`
-// Beta 公共契约：company_name / ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
-const companyName = (company: CompanySummary) => company.company_name || company.company
-const companyMeta = (company: CompanySummary) => [company.company_name_review_label, company.industry, company.ownership_type || company.company_nature].filter(Boolean)
+const companyName = (company: CompanySummary) => displayPublicSubject(
+  company.canonical_employer_name || company.company_name || company.company,
+  '公司名称待确认',
+)
+const companyMeta = (company: CompanySummary) => [company.company_name_review_label, company.industry, company.enterprise_nature_display || '企业性质待确认'].filter(Boolean)
+const publicJobCount = (company: CompanySummary) => Number.isInteger(company.public_job_count) && company.public_job_count >= 0
+  ? company.public_job_count
+  : null
 const companySummary = (company: CompanySummary) => {
   const summary = company.summary_text?.trim() || ''
   return /^(目前|当前)有\s*\d+\s*个公开招聘岗位(?:[，,。]|$)/.test(summary) ? '' : summary
@@ -188,6 +197,11 @@ const recruitmentRegions = (company: CompanySummary) => splitLocations((company.
 const visibleRecruitmentRegions = (company: CompanySummary) => recruitmentRegions(company).slice(0, 3)
 const remainingRecruitmentRegionCount = (company: CompanySummary) => Math.max(0, recruitmentRegions(company).length - 3)
 onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
+onMounted(() => {
+  if ((route.query.companyNature || route.query.enterpriseNature) && !route.query.enterprise_nature) {
+    navigate(currentState(), false)
+  }
+})
 </script>
 
 <template>
@@ -221,8 +235,13 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
     </section>
 
     <section id="company-filter-panel" :class="['company-filters', { 'mobile-open': moreOpen }]" aria-label="公司筛选">
-      <label>行业<select class="field" :value="industry" @change="updateFilter('industry', ($event.target as HTMLSelectElement).value)"><option value="">全部行业</option><option v-for="item in filterOptionsQuery.data.value?.industries || []" :key="item" :value="item">{{ item }}</option></select></label>
-      <label>企业类型<select class="field" :value="companyNature" @change="updateFilter('companyNature', ($event.target as HTMLSelectElement).value)"><option value="">全部类型</option><option v-for="item in filterOptionsQuery.data.value?.companyNatures || []" :key="item" :value="item">{{ item }}</option></select></label>
+      <fieldset class="company-natures">
+        <legend>企业性质</legend>
+        <label v-for="item in filterOptionsQuery.data.value?.enterpriseNatures || []" :key="item.value">
+          <input type="checkbox" :checked="selectedNatures.includes(item.value)" @change="toggleNature(item.value, ($event.target as HTMLInputElement).checked)" />
+          <span>{{ item.label }}</span><small>{{ item.count.toLocaleString() }}</small>
+        </label>
+      </fieldset>
       <LocationMultiSelect label="公司所在地" hint="企业自身已核验的所在地" :model-value="companyLocation" @update:model-value="updateFilter('companyLocation', $event)" />
       <LocationMultiSelect label="招聘地区" hint="当前岗位工作地点，不作为公司所在地" :model-value="recruitmentRegion" @update:model-value="updateFilter('recruitmentRegion', $event)" />
       <div class="more-company-wrap">
@@ -260,8 +279,8 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
           </button>
         </header>
         <p v-if="companySummary(company)" class="company-summary">{{ companySummary(company) }}</p>
-        <div :class="['company-count', { inactive: !company.active_job_count }]">
-          <span>当前可投岗位</span><strong>{{ company.active_job_count }}</strong><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em>
+        <div :class="['company-count', { inactive: publicJobCount(company) === 0, pending: publicJobCount(company) === null }]">
+          <span>{{ publicJobCount(company) === null ? '岗位数整理中' : '在招岗位' }}</span><strong v-if="publicJobCount(company) !== null">{{ publicJobCount(company) }}</strong><em v-if="company.urgent_count">{{ company.urgent_count }} 个即将截止</em>
         </div>
         <div v-if="recruitmentRegions(company).length" class="locations">
           <MapPin :size="15" />
@@ -284,7 +303,7 @@ onBeforeUnmount(() => { if (keywordTimer) clearTimeout(keywordTimer) })
 <style scoped>
 .companies-page{width:min(1400px,100%);margin:auto;padding:18px 24px 90px}.company-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;border:1px solid color-mix(in srgb,var(--primary) 18%,var(--border));border-radius:18px;background:linear-gradient(128deg,color-mix(in srgb,var(--teal-soft) 82%,var(--surface)),var(--surface) 48%,color-mix(in srgb,var(--violet-soft) 74%,var(--surface)) 76%,var(--orange-soft));box-shadow:var(--shadow)}.company-hero>div>span{color:var(--teal);font-size:10px;font-weight:900;letter-spacing:0}.company-hero h1{margin:5px 0 6px;font-size:28px;letter-spacing:0}.company-hero p{margin:0;color:var(--text-secondary)}.hero-actions{display:flex;align-items:center;gap:10px}.watch-link{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 11px;border:1px solid color-mix(in srgb,var(--violet) 26%,var(--border));border-radius:9px;background:var(--violet-soft);color:var(--violet);font-size:11px;font-weight:800;text-decoration:none}.hero-stat{min-width:158px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;padding:15px 17px;border:1px solid var(--glass-border);border-radius:14px;background:var(--glass-bg-strong);box-shadow:var(--glass-shadow);color:var(--primary)}.hero-stat svg{grid-row:1/3}.hero-stat strong{font-size:27px;line-height:1}.hero-stat small{color:var(--text-muted)}.company-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto 170px;gap:9px;margin:14px 0}.company-toolbar label{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-sm);color:var(--text-muted)}.company-toolbar input{width:100%;border:0;background:transparent;color:var(--text-primary)}.company-toolbar button,.company-toolbar select{min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text-secondary);font-weight:750}.company-toolbar button{display:flex;align-items:center;gap:6px}.company-toolbar button.active{border-color:color-mix(in srgb,var(--violet) 30%,var(--border));background:var(--violet-soft);color:var(--violet)}.company-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-grid article{display:flex;min-width:0;min-height:258px;flex-direction:column;padding:18px 18px 13px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm);transition:transform var(--motion-fast),box-shadow var(--motion),border-color var(--motion-fast)}.company-grid article:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 30%,var(--border));box-shadow:var(--shadow)}article header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px}.company-mark{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:900}.company-mark.tone-1{background:var(--teal-soft);color:var(--teal)}.company-mark.tone-2{background:var(--violet-soft);color:var(--violet)}.company-mark.tone-3{background:var(--orange-soft);color:var(--orange)}.company-mark.tone-4{background:var(--success-soft);color:var(--success)}article h2{overflow:hidden;margin:0;font-size:17px;text-overflow:ellipsis;white-space:nowrap}article header p{overflow:hidden;margin:2px 0 0;color:var(--text-muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}article header button{width:44px;height:44px;border:0;border-radius:10px;background:var(--surface-subtle);color:var(--violet)}.company-count{display:flex;align-items:baseline;gap:6px;margin:18px 0 10px}.company-count strong{color:var(--primary);font-size:28px}.company-count span{color:var(--text-secondary);font-size:12px}.company-count em{margin-left:auto;padding:3px 6px;border-radius:5px;background:var(--danger-soft);color:var(--danger);font-size:9px;font-style:normal;font-weight:800}.company-location,.locations{display:flex;align-items:flex-start;gap:5px;margin-top:6px;overflow:hidden;color:var(--text-muted);font-size:10px}.company-location svg,.locations svg{flex:0 0 auto;margin-top:3px}.company-location strong,.locations strong{flex:0 0 auto;color:var(--text-secondary);font-size:9px}.company-location span,.locations span{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:var(--surface-subtle);font-size:10px}.reputation{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;padding:5px 7px;border-radius:6px;background:var(--violet-soft);color:var(--violet);font-size:10px}.company-grid footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:auto -4px 0;padding-top:12px;border-top:1px solid var(--border)}footer small{color:var(--text-muted);font-size:9px}footer a{min-height:44px;display:flex;align-items:center;gap:3px;color:var(--primary);font-size:12px;font-weight:800;text-decoration:none}.empty{min-height:320px;display:grid;place-content:center;justify-items:center;color:var(--text-muted)}.empty svg{color:var(--violet)}.empty strong{margin-top:10px;color:var(--text-primary);font-size:17px}.empty p{margin:4px}
 .status-tabs{display:flex;min-width:0;gap:5px;overflow:auto;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface-subtle)}.status-tabs button{display:flex;min-height:40px;align-items:center;justify-content:center;flex:1;gap:5px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:750;white-space:nowrap}.status-tabs button.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}.company-toolbar{grid-template-columns:minmax(260px,1fr) minmax(0,2fr) 170px}
-.company-filters{position:sticky;z-index:17;top:67px;display:grid;grid-template-columns:150px 150px minmax(230px,1fr) minmax(230px,1fr) auto auto;gap:8px;align-items:start;margin:-5px 0 12px;padding:10px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:var(--shadow-sm);backdrop-filter:blur(12px)}.company-filters>label{display:grid;gap:5px;color:var(--text-secondary);font-size:15px;font-weight:650}.company-filters .field{height:44px;padding:0 9px;font-size:15px}.reset-company-filters,.more-company-filters{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:15px;font-weight:780;white-space:nowrap}.more-company-wrap{position:relative}.filter-note{position:absolute;z-index:35;top:73px;right:0;width:300px;padding:12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-raised);box-shadow:var(--shadow-lg)}.filter-note strong{font-size:15px}.filter-note p{margin:5px 0 0;color:var(--text-secondary);font-size:14px;line-height:1.55}.company-filter-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-2px 0 12px}.company-filter-chips>span{color:var(--text-secondary);font-size:14px;font-weight:750}.company-filter-chips button{min-height:36px;display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--primary) 34%,var(--border));border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:14px;font-weight:700}.company-filter-chips .clear{border-color:transparent;background:transparent;color:var(--text-muted)}.company-summary{display:-webkit-box;overflow:hidden;min-height:3em;margin:12px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.company-grid article{border-radius:8px}.company-mark{border-radius:8px}
+.company-filters{position:sticky;z-index:17;top:67px;display:grid;grid-template-columns:minmax(300px,1.4fr) minmax(230px,1fr) minmax(230px,1fr) auto auto;gap:8px;align-items:start;margin:-5px 0 12px;padding:10px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--surface) 96%,transparent);box-shadow:var(--shadow-sm);backdrop-filter:blur(12px)}.company-filters>label{display:grid;gap:5px;color:var(--text-secondary);font-size:15px;font-weight:650}.company-filters .field{height:44px;padding:0 9px;font-size:15px}.company-natures{display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:7px;border:1px solid var(--border);border-radius:7px}.company-natures legend{padding:0 4px;color:var(--text-secondary);font-size:14px;font-weight:700}.company-natures label{display:flex;align-items:center;gap:4px;padding:3px 5px;border-radius:4px;background:var(--surface-subtle);font-size:12px}.company-natures label:has(input:checked){background:var(--primary-soft);color:var(--primary)}.company-natures input{accent-color:var(--primary)}.company-natures small{color:var(--text-muted)}.reset-company-filters,.more-company-filters{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;padding:0 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--primary);font-size:15px;font-weight:780;white-space:nowrap}.more-company-wrap{position:relative}.filter-note{position:absolute;z-index:35;top:73px;right:0;width:300px;padding:12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-raised);box-shadow:var(--shadow-lg)}.filter-note strong{font-size:15px}.filter-note p{margin:5px 0 0;color:var(--text-secondary);font-size:14px;line-height:1.55}.company-filter-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-2px 0 12px}.company-filter-chips>span{color:var(--text-secondary);font-size:14px;font-weight:750}.company-filter-chips button{min-height:36px;display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--primary) 34%,var(--border));border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:14px;font-weight:700}.company-filter-chips .clear{border-color:transparent;background:transparent;color:var(--text-muted)}.company-summary{display:-webkit-box;overflow:hidden;min-height:3em;margin:12px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:2}.company-grid article{border-radius:8px}.company-mark{border-radius:8px}
 .browse-loading,.page-load-error{margin:8px 0;padding:9px 12px;border-radius:8px;background:var(--primary-soft);color:var(--primary);font-size:11px;font-weight:750}.page-load-error{display:flex;align-items:center;justify-content:space-between;background:var(--danger-soft);color:var(--danger)}.page-load-error button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:var(--surface);color:inherit;font-weight:800}
 .location-verified{margin-left:2px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--success) 12%,var(--surface));color:var(--success);font-size:9px;font-style:normal;font-weight:800}
 @media(max-width:1200px){.company-filters{position:static;grid-template-columns:1fr 1fr}.company-filters>:nth-child(n+3){grid-column:span 1}.more-company-filters,.reset-company-filters{width:100%;margin-top:0}.filter-note{top:50px;right:auto;left:0}}@media(max-width:1050px){.company-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.companies-page{padding:12px 12px 84px}.company-hero{align-items:flex-start;flex-direction:column;padding:20px}.company-hero h1{font-size:23px}.hero-stat{width:100%}.company-toolbar{grid-template-columns:1fr}.company-toolbar select{grid-column:1/-1}.status-tabs{display:grid;grid-row:2;grid-template-columns:1fr 1fr;overflow:visible}.company-filters{grid-template-columns:1fr}.company-filters>*{grid-column:1!important}.filter-note{position:static;width:auto;margin-top:6px}.company-filter-chips>span{flex:1 0 100%}.company-grid{grid-template-columns:1fr}}

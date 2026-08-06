@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
+import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
 
 describe('job presentation', () => {
   it('labels a collection without presenting the whole source row as one job title', () => {
@@ -33,6 +33,32 @@ describe('job presentation', () => {
   it('keeps company and position in separate display columns', () => {
     expect(displayCompanyName({ company: '货拉拉管培生GMT', position: '管培生' })).toBe('货拉拉')
     expect(displayCompanyName({ company: '拜耳', position: 'LEAP 管培生' })).toBe('拜耳')
+  })
+
+  it.each([
+    'optDJ2ojo5', 'optS3C1FDp optU8OXTQL', 'co_1aa3fe2ab7514e388f',
+    'org_8effbe1f73bde8e9ab9b', 'job_internal_1234',
+    'op_opening1234', 'cj_canonical1234', 'srcjob_record1234',
+    '550e8400-e29b-41d4-a716-446655440000',
+    '$550e8400-e29b-41d4-a716-446655440000',
+    '4c2f1793e8a94ed39efc4a0d', 'recvkSwKdxNhDQ', 'tblA1B2C3D4E5',
+  ])('rejects opaque subject identifier %s', value => {
+    expect(displayPublicSubject(value, '主体待确认')).toBe('主体待确认')
+  })
+
+  it.each([
+    'OPPO', '3M', 'IBM', 'AMD', 'SAP', 'SHEIN', '58同城', 'B站',
+    'A.O.史密斯', 'Recruitment', 'AppLovin',
+  ])('keeps legitimate short or English brand %s', value => {
+    expect(displayPublicSubject(value, '主体待确认')).toBe(value)
+  })
+
+  it('uses explicit fallbacks for missing subjects', () => {
+    expect(displayPublicSubject('', '来源主体待确认')).toBe('来源主体待确认')
+    expect(displayCompanyName({ company: 'optDJ2ojo5', position: '产品经理' })).toBe('公司名称待确认')
+    expect(displayPublicSubject('来源主体待确认', '岗位展示主体待确认')).toBe('岗位展示主体待确认')
+    expect(displayPublicSubject('规范主体待确认', '规范主体待确认')).toBe('规范主体待确认')
+    expect(displayPublicSubject('招聘组织待确认', '招聘组织待确认')).toBe('招聘组织待确认')
   })
 
   it('does not repeat industry or company nature underneath the job title', () => {

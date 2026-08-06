@@ -113,6 +113,14 @@ def main():
                 payload, source_records={payload["sources"][0]: payload}) == "new"
 
         connection = store.conn()
+        connection.executemany("""INSERT INTO fusion_canonical_jobs(
+            canonical_job_id,canonical_employer_id,canonical_title,
+            production_job_id,created_at,updated_at)
+            VALUES(?,?,?,?,?,?)""", (
+                ("cj-tier-a", tier_a_id, "产品经理", "tier-a-job", now, now),
+                ("cj-tier-b", tier_b_id, "产品经理", "tier-b-job", now, now),
+            ))
+        connection.commit()
         quality.backfill(connection, execute=True, now=now)
         dry = quality.backfill_public_tiers(connection, execute=False, now=now)
         assert dry["tierCounts"] == {"A": 1, "B": 1, "C": 1, "Q": 3}, dry["tierCounts"]
