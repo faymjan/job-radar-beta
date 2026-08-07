@@ -65,21 +65,62 @@ insert/update/delete counts, FK insert/delete order, protected-reference
 blockers, merge strategies, rebuild strategies, and a deterministic plan SHA.
 No temporary or permanent target table is created by dry-run.
 
-## R5-R9: later write rehearsal
+## R5-R6: isolated write rehearsal
 
-The write executor remains disabled until R4 succeeds against a restored
-production backup. Its enabling commit must retain these gates:
+After R4 succeeds against a restored production backup, apply only to the
+same isolated target and require its exact plan SHA:
+
+```bash
+python3 scripts/catalog_pg_sync.py \
+  --source-url postgresql://faymeg@127.0.0.1:55441/jobradar_local \
+  --target-url postgresql://faymeg@127.0.0.1:55442/jobradar_rehearsal_catalog \
+  --apply --expected-plan-sha256 <R4_PLAN_SHA> \
+  --output .runtime/reports/catalog-pg16-rehearsal/apply.json
+```
+
+The executor retains these gates:
 
 1. Serializable transaction and advisory lock.
 2. The exact R4 manifest and plan SHA.
-3. Psycopg streaming `COPY` into transaction-local staging tables.
+3. Psycopg streaming CSV `COPY` into transaction-local staging tables.
 4. Primary-key merge/delete operations only; no full-database truncate.
 5. No `session_replication_role`, trigger disabling, or FK bypass.
 6. Deferred employer FK and parent relationship validation before commit.
-7. Independent `MERGE_REQUIRED` strategies and derived-table rebuilds.
-8. Production-user match recomputation without importing local user IDs.
-9. Complete G1-G8 acceptance, identical-manifest NO_OP, and injected-failure
-   rollback proof.
+7. `PRODUCTION_PRESERVE` count/hash equality before and after apply.
+8. Exact post-apply catalog count/hash equality with the R4 source snapshot.
+9. Identical-manifest NO_OP and injected-failure rollback proof.
+
+`MERGE_REQUIRED` and `REBUILD_AFTER_IMPORT` remain separate R7 operations.
+They must not be inferred or copied by the catalog executor. In particular,
+local `user_job_matches` rows are never read by apply mode.
+
+## R7: explicit merge and rebuild strategies
+
+Run `scripts/catalog_pg_merge.py` only with the SHA of its current dry-run
+plan. Append-by-primary-key tables may proceed independently, but a shared
+primary key with different row content blocks that table. `schema_migrations`
+blocks on a shared-version checksum difference, and `system_meta` remains
+blocked until an explicit key allowlist is approved.
+
+Run `scripts/rebuild_rehearsal_user_matches.py` only against the isolated PG16
+target. It selects active users and profiles from the restored production user
+domain, disables external AI calls, and recomputes matches against the imported
+catalog. It never reads or copies golden-source `user_job_matches` rows.
+
+Every other rebuild table remains fail-closed until its builder has a bounded
+strategy that does not mutate a catalog or preserved table as a side effect.
+An unresolved table is a rehearsal blocker, not permission to copy its local
+contents or infer reset semantics.
+
+## R8-R9: acceptance and rollback
+
+`scripts/audit_pg16_catalog_rehearsal.py` runs the fixed read-only catalog,
+company, Pending, user, FK, lineage, and duplicate-group gates. After the
+identical-manifest NO_OP proof, drop and recreate only the named 55442 rehearsal
+database and restore the same verified R1 archive with
+`pg_restore --exit-on-error`. The rollback proof must end at migration `0021`,
+six production users, 9,771 employers, and 15,397 jobs. A partial R7 result must
+never be reported as a complete R0-R9 pass.
 
 Production remains frozen until the authenticated browser release matrix and
 the complete PG16 rehearsal both pass.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Plan a catalog-only PostgreSQL-to-PostgreSQL synchronization.
+"""Plan or apply a catalog-only PostgreSQL-to-PostgreSQL synchronization.
 
-This command is deliberately dry-run only.  It validates the fixed local
-golden source, an isolated PostgreSQL 16 rehearsal target, the table manifest,
-column parity, FK ordering, protected production references, and deterministic
-row hashes.  The write executor is enabled only after this plan has been
-validated against a restored production backup in the isolated rehearsal.
+The planner validates the fixed local golden source, an isolated PostgreSQL 16
+rehearsal target, the table manifest, column parity, FK ordering, protected
+production references, and deterministic row hashes. Apply mode is permanently
+limited to an isolated rehearsal target and requires the exact SHA of a
+validated dry-run plan.
 """
 
 from __future__ import annotations
@@ -285,6 +285,32 @@ def table_state(connection, table: str, columns: list[str], pk_columns: list[str
     return {"count": len(rows), "sha256": digest.hexdigest(), "rows": rows}
 
 
+def table_snapshot(connection, table: str) -> dict:
+    """Return a deterministic count/hash without retaining sensitive rows."""
+    columns = table_columns(connection, table)
+    primary_key = primary_key_columns(connection, table)
+    if primary_key:
+        state = table_state(connection, table, columns, primary_key)
+        return {"count": state["count"], "sha256": state["sha256"]}
+    query = "SELECT " + ",".join(_quote(column) for column in columns)
+    query += " FROM " + _quote(table)
+    row_hashes = []
+    cursor = connection.cursor(name="catalog_snapshot_" + table)
+    cursor.execute(query)
+    for row in cursor:
+        row_hashes.append(_row_digest(row))
+    cursor.close()
+    row_hashes.sort()
+    digest = hashlib.sha256()
+    for row_hash in row_hashes:
+        digest.update(row_hash.encode("ascii"))
+    return {"count": len(row_hashes), "sha256": digest.hexdigest()}
+
+
+def category_snapshot(connection, tables: list[str]) -> dict:
+    return {table: table_snapshot(connection, table) for table in tables}
+
+
 def compare_states(source: dict, target: dict) -> dict:
     source_keys = set(source["rows"])
     target_keys = set(target["rows"])
@@ -475,6 +501,242 @@ def build_plan(source, target, manifest: dict, store_module=None) -> dict:
     return plan
 
 
+def _stage_name(position: int) -> str:
+    return f"catalog_stage_{position:03d}"
+
+
+def _column_details(connection, table: str) -> list[dict]:
+    rows = connection.execute(
+        """SELECT column_name,is_generated,is_identity
+             FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=%s
+            ORDER BY ordinal_position""", (table,)).fetchall()
+    return [
+        {"name": row[0], "generated": row[1], "identity": row[2]}
+        for row in rows
+    ]
+
+
+def _copy_to_stage(source, target, table: str, stage: str,
+                   columns: list[str], deferred: set[str]) -> None:
+    select_columns = [
+        ("NULL AS " + _quote(column)) if column in deferred else _quote(column)
+        for column in columns
+    ]
+    copy_out_sql = (
+        "COPY (SELECT " + ",".join(select_columns) +
+        " FROM " + _quote(table) + ") TO STDOUT "
+        "WITH (FORMAT CSV, NULL '\\N', ENCODING 'UTF8')"
+    )
+    copy_in_sql = (
+        "COPY " + _quote(stage) + " (" +
+        ",".join(_quote(column) for column in columns) +
+        ") FROM STDIN WITH (FORMAT CSV, NULL '\\N', ENCODING 'UTF8')"
+    )
+    with source.cursor().copy(copy_out_sql) as copy_out:
+        with target.cursor().copy(copy_in_sql) as copy_in:
+            for block in copy_out:
+                copy_in.write(block)
+
+
+def _delete_sql(table: str, stage: str, primary_key: list[str]) -> str:
+    match = " AND ".join(
+        "s." + _quote(column) + "=t." + _quote(column)
+        for column in primary_key
+    )
+    return (
+        "DELETE FROM " + _quote(table) + " AS t WHERE NOT EXISTS ("
+        "SELECT 1 FROM " + _quote(stage) + " AS s WHERE " + match + ")"
+    )
+
+
+def _upsert_sql(table: str, stage: str, columns: list[str],
+                primary_key: list[str], deferred: set[str]) -> str:
+    quoted_columns = ",".join(_quote(column) for column in columns)
+    base = (
+        "INSERT INTO " + _quote(table) + " AS current (" + quoted_columns + ") "
+        "SELECT " + quoted_columns + " FROM " + _quote(stage) + " WHERE TRUE "
+        "ON CONFLICT (" + ",".join(_quote(column) for column in primary_key) + ") "
+    )
+    mutable = [
+        column for column in columns
+        if column not in primary_key and column not in deferred
+    ]
+    if not mutable:
+        return base + "DO NOTHING"
+    assignments = ",".join(
+        _quote(column) + "=EXCLUDED." + _quote(column)
+        for column in mutable
+    )
+    changed = " OR ".join(
+        "current." + _quote(column) + " IS DISTINCT FROM EXCLUDED." + _quote(column)
+        for column in mutable
+    )
+    return base + "DO UPDATE SET " + assignments + " WHERE " + changed
+
+
+def _copy_deferred_stage(source, target, table: str, stage: str,
+                         primary_key: list[str], deferred: list[str]) -> None:
+    columns = primary_key + deferred
+    target.execute(
+        "CREATE TEMP TABLE " + _quote(stage) + " AS SELECT " +
+        ",".join(_quote(column) for column in columns) + " FROM " +
+        _quote(table) + " WITH NO DATA")
+    _copy_to_stage(source, target, table, stage, columns, set())
+
+
+def _update_deferred_sql(table: str, stage: str, primary_key: list[str],
+                         deferred: list[str]) -> str:
+    assignments = ",".join(
+        _quote(column) + "=source." + _quote(column)
+        for column in deferred
+    )
+    key_match = " AND ".join(
+        "current." + _quote(column) + "=source." + _quote(column)
+        for column in primary_key
+    )
+    changed = " OR ".join(
+        "current." + _quote(column) + " IS DISTINCT FROM source." + _quote(column)
+        for column in deferred
+    )
+    return (
+        "UPDATE " + _quote(table) + " AS current SET " + assignments +
+        " FROM " + _quote(stage) + " AS source WHERE " + key_match +
+        " AND (" + changed + ")"
+    )
+
+
+def _verify_target_matches_plan(target, plan: dict) -> None:
+    for row in plan["tables"]:
+        state = table_snapshot(target, row["table"])
+        expected = {
+            "count": row["target_count"],
+            "sha256": row["target_sha256"],
+        }
+        if state != expected:
+            raise CatalogSyncRefused(
+                f"target drift after dry-run for {row['table']}")
+
+
+def _verify_catalog_matches_source(target, plan: dict) -> dict:
+    result = {}
+    for row in plan["tables"]:
+        state = table_snapshot(target, row["table"])
+        expected = {
+            "count": row["source_count"],
+            "sha256": row["source_sha256"],
+        }
+        if state != expected:
+            raise CatalogSyncRefused(
+                f"post-apply source hash mismatch for {row['table']}")
+        result[row["table"]] = state
+    return result
+
+
+def apply_catalog_plan(source, target, manifest: dict, plan: dict,
+                       expected_plan_sha256: str,
+                       inject_failure_after_table: Optional[str] = None) -> dict:
+    if not expected_plan_sha256 or plan["plan_sha256"] != expected_plan_sha256:
+        raise CatalogSyncRefused("validated dry-run plan SHA is required")
+    if plan["blockers"] or plan["status"] == "BLOCKED":
+        raise CatalogSyncRefused("blocked catalog plan cannot be applied")
+    if plan["planned_changes"] == 0:
+        return {
+            "mode": "APPLY", "status": "NO_OP",
+            "manifest_id": manifest["manifest_id"],
+            "manifest_sha256": manifest_sha256(manifest),
+            "plan_sha256": plan["plan_sha256"],
+            "planned_writes": 0, "actual_writes": 0,
+            "database_write_count": 0,
+        }
+    catalog = manifest["categories"]["LOCAL_CATALOG_SYNC"]
+    preserve = manifest["categories"]["PRODUCTION_PRESERVE"]
+    deferred_map = manifest.get("deferred_columns") or {}
+    table_plan = {row["table"]: row for row in plan["tables"]}
+    if inject_failure_after_table and inject_failure_after_table not in catalog:
+        raise CatalogSyncRefused("failure injection table must be in catalog manifest")
+    target.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+    target.execute("SELECT pg_advisory_xact_lock(%s)", (0x4A6F625243617461,))
+    identity = database_identity(target)
+    if identity["database"] != plan["target"]["database"] or identity["port"] != 55442:
+        raise CatalogSyncRefused("writable target identity changed after dry-run")
+    _verify_target_matches_plan(target, plan)
+    preserve_before = category_snapshot(target, preserve)
+    stage_by_table = {}
+    for position, table in enumerate(plan["insert_order"]):
+        columns = table_columns(target, table)
+        details = _column_details(target, table)
+        if any(row["generated"] != "NEVER" for row in details):
+            raise CatalogSyncRefused(f"generated catalog column unsupported in {table}")
+        stage = _stage_name(position)
+        stage_by_table[table] = stage
+        target.execute(
+            "CREATE TEMP TABLE " + _quote(stage) + " (LIKE " +
+            _quote(table) + " INCLUDING DEFAULTS) ON COMMIT DROP")
+        _copy_to_stage(
+            source, target, table, stage, columns,
+            set(deferred_map.get(table, [])),
+        )
+        staged = int(target.execute(
+            "SELECT COUNT(*) FROM " + _quote(stage)).fetchone()[0])
+        if staged != table_plan[table]["source_count"]:
+            raise CatalogSyncRefused(f"staged row count mismatch for {table}")
+    actual_writes = 0
+    table_results = []
+    for table in plan["delete_order"]:
+        primary_key = table_plan[table]["primary_key"]
+        cursor = target.execute(_delete_sql(
+            table, stage_by_table[table], primary_key))
+        deleted = max(int(cursor.rowcount or 0), 0)
+        if deleted != table_plan[table]["delete_count"]:
+            raise CatalogSyncRefused(f"delete count drift for {table}")
+        actual_writes += deleted
+    for table in plan["insert_order"]:
+        columns = table_columns(target, table)
+        primary_key = table_plan[table]["primary_key"]
+        deferred = set(deferred_map.get(table, []))
+        cursor = target.execute(_upsert_sql(
+            table, stage_by_table[table], columns, primary_key, deferred))
+        changed = max(int(cursor.rowcount or 0), 0)
+        actual_writes += changed
+        table_results.append({
+            "table": table,
+            "deleted": table_plan[table]["delete_count"],
+            "upserted": changed,
+        })
+        if inject_failure_after_table == table:
+            raise RuntimeError("injected catalog rehearsal failure after " + table)
+    deferred_writes = 0
+    for position, (table, deferred) in enumerate(sorted(deferred_map.items())):
+        primary_key = table_plan[table]["primary_key"]
+        stage = f"catalog_deferred_{position:03d}"
+        _copy_deferred_stage(
+            source, target, table, stage, primary_key, deferred)
+        cursor = target.execute(_update_deferred_sql(
+            table, stage, primary_key, deferred))
+        changed = max(int(cursor.rowcount or 0), 0)
+        deferred_writes += changed
+        actual_writes += changed
+    catalog_after = _verify_catalog_matches_source(target, plan)
+    preserve_after = category_snapshot(target, preserve)
+    if preserve_after != preserve_before:
+        raise CatalogSyncRefused("PRODUCTION_PRESERVE hash changed during catalog apply")
+    return {
+        "mode": "APPLY", "status": "APPLIED",
+        "manifest_id": manifest["manifest_id"],
+        "manifest_sha256": manifest_sha256(manifest),
+        "plan_sha256": plan["plan_sha256"],
+        "planned_writes": plan["planned_changes"],
+        "actual_writes": actual_writes,
+        "deferred_fk_writes": deferred_writes,
+        "database_write_count": actual_writes,
+        "tables": table_results,
+        "catalog_after": catalog_after,
+        "production_preserve_before": preserve_before,
+        "production_preserve_after": preserve_after,
+    }
+
+
 def emit(payload: dict, output: Optional[Path]) -> None:
     rendered = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     if output:
@@ -490,6 +752,9 @@ def main() -> int:
     parser.add_argument("--target-url", default=DEFAULT_TARGET_URL)
     parser.add_argument("--manifest-only", action="store_true")
     parser.add_argument("--source-only", action="store_true")
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--expected-plan-sha256")
+    parser.add_argument("--inject-failure-after-table")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     manifest = load_manifest(args.manifest)
@@ -508,11 +773,16 @@ def main() -> int:
         return 0
     if not args.source_only:
         guard_target_url(args.target_url)
+    if args.apply and args.source_only:
+        raise CatalogSyncRefused("apply cannot be combined with source-only")
+    if args.inject_failure_after_table and not args.apply:
+        raise CatalogSyncRefused("failure injection requires apply mode")
     try:
         import psycopg
     except ImportError as exc:
         raise CatalogSyncRefused("psycopg is required") from exc
     with psycopg.connect(read_only_url(args.source_url)) as source:
+        source.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         store_module = load_store_module(args.source_url)
         if args.source_only:
             identity = database_identity(source)
@@ -527,7 +797,19 @@ def main() -> int:
             }, args.output)
             return 0
         with psycopg.connect(read_only_url(args.target_url)) as target:
-            emit(build_plan(source, target, manifest, store_module), args.output)
+            target.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            plan = build_plan(source, target, manifest, store_module)
+        if not args.apply:
+            emit(plan, args.output)
+            return 0
+        with psycopg.connect(args.target_url) as target:
+            result = apply_catalog_plan(
+                source, target, manifest, plan,
+                args.expected_plan_sha256,
+                args.inject_failure_after_table,
+            )
+            target.commit()
+        emit(result, args.output)
     return 0
 
 

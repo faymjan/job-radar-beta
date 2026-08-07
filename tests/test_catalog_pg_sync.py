@@ -142,6 +142,42 @@ class CatalogPgSyncTests(unittest.TestCase):
         self.assertNotIn("truncate ", source)
         self.assertNotIn("15432/jobradar is allowed", source)
 
+    def test_upsert_defers_cyclic_fk_columns(self):
+        sql = catalog_sync._upsert_sql(
+            "employer_entities", "catalog_stage_001",
+            ["employer_id", "canonical_name", "parent_employer_id"],
+            ["employer_id"], {"parent_employer_id"},
+        )
+        self.assertIn('"canonical_name"=EXCLUDED."canonical_name"', sql)
+        self.assertNotIn(
+            '"parent_employer_id"=EXCLUDED."parent_employer_id"', sql)
+
+    def test_delete_is_primary_key_scoped(self):
+        sql = catalog_sync._delete_sql(
+            "jobs", "catalog_stage_002", ["job_id"])
+        self.assertIn('s."job_id"=t."job_id"', sql)
+        self.assertNotIn("TRUNCATE", sql.upper())
+
+    def test_apply_requires_exact_validated_plan_sha(self):
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "plan SHA"):
+            catalog_sync.apply_catalog_plan(
+                None, None, {"manifest_id": "x"},
+                {"plan_sha256": "expected", "blockers": [],
+                 "status": "READY_FOR_TEMP_APPLY", "planned_changes": 1},
+                "wrong",
+            )
+
+    def test_no_op_apply_performs_no_database_work(self):
+        result = catalog_sync.apply_catalog_plan(
+            None, None, self.manifest,
+            {"plan_sha256": "same", "blockers": [],
+             "status": "NO_OP", "planned_changes": 0},
+            "same",
+        )
+        self.assertEqual(result["status"], "NO_OP")
+        self.assertEqual(result["actual_writes"], 0)
+
     def test_manifest_hash_is_stable(self):
         first = catalog_sync.manifest_sha256(self.manifest)
         second = catalog_sync.manifest_sha256(json.loads(json.dumps(self.manifest)))
