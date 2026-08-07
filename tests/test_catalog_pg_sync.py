@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Safety and determinism tests for the catalog-only PostgreSQL planner."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "catalog_pg_sync.py"
+MANIFEST = ROOT / "deploy" / "catalog-sync-manifest-v1.json"
+SPEC = importlib.util.spec_from_file_location("catalog_pg_sync", SCRIPT)
+catalog_sync = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(catalog_sync)
+
+
+class CatalogPgSyncTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = catalog_sync.load_manifest(MANIFEST)
+
+    def test_manifest_is_a_complete_disjoint_111_table_partition(self):
+        categories = self.manifest["categories"]
+        self.assertEqual(
+            {name: len(tables) for name, tables in categories.items()},
+            catalog_sync.EXPECTED_CATEGORY_COUNTS,
+        )
+        flattened = [table for tables in categories.values() for table in tables]
+        self.assertEqual(len(flattened), 111)
+        self.assertEqual(len(set(flattened)), 111)
+
+    def test_production_and_user_domains_cannot_enter_catalog_copy(self):
+        categories = self.manifest["categories"]
+        preserve = set(categories["PRODUCTION_PRESERVE"])
+        catalog = set(categories["LOCAL_CATALOG_SYNC"])
+        self.assertTrue({
+            "users", "sessions", "applications", "company_watches",
+            "user_job_feedback", "source_sheets", "source_sheet_snapshots",
+        }.issubset(preserve))
+        self.assertFalse(preserve & catalog)
+        self.assertIn("user_job_matches", categories["REBUILD_AFTER_IMPORT"])
+        self.assertNotIn("user_job_matches", catalog)
+
+    def test_source_and_target_guards_fail_closed(self):
+        self.assertEqual(
+            catalog_sync.guard_source_url(catalog_sync.DEFAULT_SOURCE_URL),
+            ("127.0.0.1", 55441, "jobradar_local"),
+        )
+        for source in (
+            "postgresql://faymeg@127.0.0.1:5432/jobradar_local",
+            "postgresql://faymeg@localhost:55441/jobradar_local",
+            "postgresql://faymeg@127.0.0.1:55441/jobradar",
+        ):
+            with self.assertRaises(catalog_sync.CatalogSyncRefused):
+                catalog_sync.guard_source_url(source)
+        for target in (
+            "postgresql://deploy@127.0.0.1:5432/jobradar_rehearsal_x",
+            "postgresql://deploy@127.0.0.1:15432/jobradar",
+            "postgresql://deploy@127.0.0.1:55442/jobradar",
+            catalog_sync.DEFAULT_SOURCE_URL,
+            "postgresql://deploy@production.example:55442/jobradar_rehearsal_x",
+        ):
+            with self.assertRaises(catalog_sync.CatalogSyncRefused):
+                catalog_sync.guard_target_url(target)
+        self.assertEqual(
+            catalog_sync.guard_target_url(catalog_sync.DEFAULT_TARGET_URL),
+            ("127.0.0.1", 55442, "jobradar_rehearsal_catalog"),
+        )
+
+    def test_fk_order_defers_only_the_declared_employer_cycle(self):
+        catalog = ["employer_entities", "company_field_evidence", "employer_aliases"]
+        edges = [
+            {
+                "child_table": "company_field_evidence",
+                "child_column": "company_key",
+                "parent_table": "employer_entities",
+                "parent_column": "employer_id",
+            },
+            {
+                "child_table": "employer_entities",
+                "child_column": "enterprise_nature_evidence_id",
+                "parent_table": "company_field_evidence",
+                "parent_column": "evidence_id",
+            },
+            {
+                "child_table": "employer_aliases",
+                "child_column": "employer_id",
+                "parent_table": "employer_entities",
+                "parent_column": "employer_id",
+            },
+        ]
+        order = catalog_sync.dependency_order(
+            catalog, edges, self.manifest["deferred_columns"])
+        self.assertLess(order.index("employer_entities"), order.index("company_field_evidence"))
+        self.assertLess(order.index("employer_entities"), order.index("employer_aliases"))
+        with self.assertRaises(catalog_sync.CatalogSyncRefused):
+            catalog_sync.dependency_order(catalog, edges, {})
+
+    def test_row_plan_is_deterministic_and_idempotent(self):
+        source = {
+            "count": 2, "sha256": "source",
+            "rows": {("a",): "same", ("b",): "new"},
+        }
+        same = {
+            "count": 2, "sha256": "source",
+            "rows": dict(source["rows"]),
+        }
+        self.assertEqual(catalog_sync.compare_states(source, same)["action"], "NO_OP")
+        target = {
+            "count": 2, "sha256": "target",
+            "rows": {("a",): "old", ("c",): "stale"},
+        }
+        plan = catalog_sync.compare_states(source, target)
+        self.assertEqual(
+            (plan["insert_count"], plan["update_count"], plan["delete_count"]),
+            (1, 1, 1),
+        )
+        self.assertEqual(plan["action"], "SYNC_REQUIRED")
+
+    def test_manifest_requires_independent_merge_and_rebuild_strategies(self):
+        self.assertEqual(
+            set(self.manifest["merge_strategies"]),
+            set(self.manifest["categories"]["MERGE_REQUIRED"]),
+        )
+        self.assertEqual(
+            set(self.manifest["rebuild_strategies"]),
+            set(self.manifest["categories"]["REBUILD_AFTER_IMPORT"]),
+        )
+        self.assertEqual(
+            self.manifest["rebuild_strategies"]["user_job_matches"],
+            "RECOMPUTE_PRODUCTION_USERS_ONLY",
+        )
+
+    def test_tool_contains_no_trigger_or_replication_bypass(self):
+        source = SCRIPT.read_text(encoding="utf-8").casefold()
+        self.assertNotIn("session_replication_role", source)
+        self.assertNotIn("disable trigger", source)
+        self.assertNotIn("truncate ", source)
+        self.assertNotIn("15432/jobradar is allowed", source)
+
+    def test_manifest_hash_is_stable(self):
+        first = catalog_sync.manifest_sha256(self.manifest)
+        second = catalog_sync.manifest_sha256(json.loads(json.dumps(self.manifest)))
+        self.assertEqual(first, second)
+        self.assertRegex(first, r"^[0-9a-f]{64}$")
+
+
+if __name__ == "__main__":
+    unittest.main()
