@@ -27,12 +27,14 @@ os.environ.update({
     "JOBRADAR_BIND": "127.0.0.1",
     "SECURE_COOKIE": "0",
     "JOBRADAR_ENVIRONMENT": "development",
+    "JOBRADAR_PERFORMANCE_METRICS": "1",
     "JOBRADAR_RECONCILE_MODE": "0",
     "ENABLE_HYBRID_JOB_READ": "1",
 })
 sys.path.insert(0, APP)
 
 import auth
+import public_references
 import scoring
 import store
 
@@ -227,7 +229,10 @@ def main():
               "无法形成具体岗位的上游记录不混入岗位库")
         check(not any(item.get("job_id") == "atomic-analyst-copy" for item in items),
               "confirmed duplicate 不混入岗位列表")
-        enriching = [item for item in items if item.get("parent_job_id") == "parent-enriching"]
+        enriching_parent = public_references.public_reference(
+            "job", "parent-enriching")
+        enriching = [item for item in items
+                     if item.get("parent_job_id") == enriching_parent]
         check(len(enriching) == 2 and all(item.get("facts_verified") is False for item in enriching),
               "字段补全中的单岗位保持可见，不删除也不伪造企业字段")
         enriching_status, enriching_detail, _ = request(
@@ -265,13 +270,21 @@ def main():
             cookie=cookie, csrf=csrf)
         check(duplicate_v2_apply == 404 and duplicate_legacy_apply == 404,
               "v2 与保留的旧投递动作均拒绝 confirmed duplicate")
-        extracted = next(item for item in items if item.get("parent_job_id") == "parent-collection")
+        collection_parent = public_references.public_reference(
+            "job", "parent-collection")
+        extracted = next(item for item in items
+                         if item.get("parent_job_id") == collection_parent)
         check(extracted.get("position") in ("AI产品经理", "算法工程师"),
               "多岗位招聘信息被拆成可单独阅读的岗位")
 
         status, detail, _ = request("GET", "/api/v2/jobs/" + extracted["job_id"], cookie=cookie)
         check(status == 200 and detail.get("match") is None,
               "普通用户可查看拆分岗位详情，但不获取 VIP 匹配数据")
+        legacy_detail_status, legacy_detail, _ = request(
+            "GET", "/api/job/" + extracted["job_id"], cookie=cookie)
+        check(legacy_detail_status == 200
+              and legacy_detail.get("job", {}).get("opening_quality") in ("structured", "verified"),
+              "保留的旧详情路由可解析同一公开拆分岗位引用")
         status, application, _ = request("POST", "/api/v2/applications", {
             "jobId": extracted["job_id"], "status": "intended",
         }, cookie=cookie, csrf=csrf)
@@ -289,19 +302,120 @@ def main():
               and legacy_application.get("status") == "applied",
               "保留的旧投递路由接受同一公开拆分岗位")
 
+        # Runtime promotion must register exactly the reviewed opening.  It
+        # cannot depend on a list request or a catalog-wide reverse lookup.
+        connection = store.conn()
+        connection.execute(
+            "UPDATE users SET email=?,role='superadmin',membership_tier='vip' WHERE user_id=?",
+            ("faymeg@qq.com", user_id),
+        )
+        connection.commit()
+        connection.close()
+        store.upsert_job({**common, "job_id": "runtime-parent",
+                          "position": "运行时产品经理、运行时算法工程师"})
+        status, generated, _ = request(
+            "POST", "/api/v2/admin/openings/extract",
+            {"limit": 20, "parentJobId": "runtime-parent"}, cookie=cookie, csrf=csrf)
+        check(status == 200 and generated.get("result", {}).get("newCandidates", 0) >= 2,
+              "运行中可生成待审核 opening")
+        status, candidates, _ = request(
+            "GET", "/api/v2/admin/openings?status=candidate&keyword=%E8%BF%90%E8%A1%8C%E6%97%B6&pageSize=20",
+            cookie=cookie)
+        runtime_opening = (candidates.get("items") or [{}])[0]
+        runtime_opening_id = runtime_opening.get("opening_id")
+        status, _, _ = request(
+            "PUT", "/api/v2/admin/openings/" + str(runtime_opening_id or ""),
+            {"reviewStatus": "verified", "fields": {
+                "company": runtime_opening.get("company", ""),
+                "position": runtime_opening.get("position", ""),
+            }}, cookie=cookie, csrf=csrf)
+        runtime_reference = public_references.public_reference(
+            "job", runtime_opening_id)
+        check(status == 200 and bool(runtime_reference),
+              "新审核 opening 获得不可逆 public reference")
+        status, runtime_detail, runtime_headers = request(
+            "GET", "/api/v2/jobs/" + runtime_reference, cookie=cookie)
+        server_timing = runtime_headers.get("Server-Timing", "")
+        check(status == 200 and runtime_detail.get("job", {}).get("job_id") == runtime_reference
+              and "hit=1" in server_timing and "miss=0" in server_timing,
+              "运行中增量登记以 O(1) cache hit 解析，不扫描岗位目录"
+              f"(status={status}, publicId={runtime_detail.get('job', {}).get('job_id')}, "
+              f"timing={server_timing})")
+        status, runtime_application, _ = request(
+            "POST", "/api/v2/applications",
+            {"jobId": runtime_reference, "status": "intended"},
+            cookie=cookie, csrf=csrf)
+        check(status == 201
+              and runtime_application.get("application", {}).get("job_id") == runtime_reference,
+              "同一新 opening public reference 可完成投递")
+
+        process.terminate()
+        process.wait(timeout=5)
+        process = subprocess.Popen(
+            [sys.executable, "job_radar.py", "serve"], cwd=APP, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for _ in range(40):
+            try:
+                if urllib.request.urlopen(BASE + "/api/health", timeout=1).status == 200:
+                    break
+            except Exception:
+                time.sleep(.2)
+        else:
+            raise RuntimeError("restarted server did not become healthy")
+        status, login, headers = request("POST", "/api/login", {
+            "email": "faymeg@qq.com", "password": password,
+        })
+        cookie = headers.get("Set-Cookie", "").split(";", 1)[0]
+        csrf = login["csrf_token"]
+        status, restarted_detail, restarted_headers = request(
+            "GET", "/api/v2/jobs/" + runtime_reference, cookie=cookie)
+        check(status == 200
+              and restarted_detail.get("job", {}).get("job_id") == runtime_reference
+              and "hit=1" in restarted_headers.get("Server-Timing", ""),
+              "服务重启后既有 public reference 由启动预热直接解析")
+        hidden_parent_reference = public_references.public_reference(
+            "job", "runtime-parent")
+        hidden_status, hidden_payload, hidden_headers = request(
+            "GET", "/api/v2/jobs/" + hidden_parent_reference, cookie=cookie)
+        hidden_text = json.dumps(hidden_payload, ensure_ascii=False)
+        hidden_forbidden = (
+            str(runtime_opening_id or ""), "runtime-parent", "opening_id",
+            "raw_record_id", "source_record_id", "canonical_employer_id",
+            "source_evidence", "evidence",
+        )
+        check(hidden_status == 404
+              and not any(value and value in hidden_text for value in hidden_forbidden),
+              "public reference 不能绕过公开范围访问父级非公开 opening"
+              f"(status={hidden_status}, timing={hidden_headers.get('Server-Timing', '')})")
+        connection = store.conn()
+        connection.execute(
+            "UPDATE users SET email=?,role='user',membership_tier='free' WHERE user_id=?",
+            ("free@example.test", user_id),
+        )
+        connection.commit()
+        connection.close()
+
+        status, current_aggregate, _ = request(
+            "GET", "/api/v2/job-catalog-stats", cookie=cookie)
+        visible_before_cache_write = current_aggregate.get(
+            "catalogStats", {}).get("visibleRows")
+        check(status == 200 and isinstance(visible_before_cache_write, int),
+              "服务重启后重新建立当前 generation 的岗位统计缓存")
         store.upsert_job({**common, "job_id": "atomic-cache-invalidation",
                           "position": "缓存失效验证工程师"})
         status, stale_page, _ = request(
             "GET", "/api/v2/jobs?scope=opportunities&pageSize=20", cookie=cookie)
         stale_freshness = stale_page.get("aggregateFreshness") or {}
-        check(status == 200 and stale_page.get("total") == 6
-              and stale_page.get("catalogStats", {}).get("visibleRows") == 5
+        check(status == 200
+              and stale_page.get("total") == visible_before_cache_write + 1
+              and stale_page.get("catalogStats", {}).get("visibleRows") == visible_before_cache_write
               and stale_freshness.get("catalogStats", {}).get("stale") is True
               and stale_freshness.get("visibilityLedger", {}).get("stale") is True,
               "岗位写入后 total 立即更新，旧统计明确标记 stale 且不阻塞列表")
         status, refreshed, _ = request(
             "GET", "/api/v2/job-catalog-stats", cookie=cookie)
-        check(status == 200 and refreshed.get("catalogStats", {}).get("visibleRows") == 6
+        check(status == 200
+              and refreshed.get("catalogStats", {}).get("visibleRows") == visible_before_cache_write + 1
               and refreshed.get("aggregateFreshness", {}).get("catalogStats", {}).get("stale") is False,
               "独立统计接口按新 data generation 刷新缓存")
 

@@ -118,7 +118,8 @@ def main():
             opening_id for opening_id, *_rest in openings}
 
         public_job = server._job_public(items[0])
-        assert public_job["job_id"] == items[0]["job_id"]
+        assert public_job["job_id"].startswith("job-public-")
+        assert public_job["job_id"] != items[0]["job_id"]
         assert "root_job_id" not in public_job
         restricted_group = {
             **items[0],

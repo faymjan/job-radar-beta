@@ -43,7 +43,7 @@ export const getAccountSections = (): AccountSection[] => [
 
 export type PersonalSection = Omit<AccountSection, 'id'> & { id: PersonalSectionId }
 
-export const getPersonalSections = (role = 'user'): PersonalSection[] => [
+export const getPersonalSections = (role = 'user', email = ''): PersonalSection[] => [
   {
     id: 'applications',
     label: '投递管理',
@@ -57,24 +57,26 @@ export const getPersonalSections = (role = 'user'): PersonalSection[] => [
     path: '/jobs-next/account/companies',
   },
   ...getAccountSections(),
-  ...(role === 'superadmin' ? [
+  ...(role === 'superadmin' && email.trim().toLowerCase() === 'faymeg@qq.com' ? [
     {
       id: 'governance' as const,
       label: '公司治理',
-      description: '公开范围、待补全与身份冲突',
+      description: '企业性质待核实与来源证据',
       path: '/jobs-next/admin/company-governance',
-    },
-    {
-      id: 'users' as const,
-      label: '用户管理',
-      description: '账号、角色与会员权限',
-      path: '/jobs-next/account/users',
     },
     {
       id: 'sources' as const,
       label: '来源中心',
       description: '数据接入、授权与健康状态',
       path: '/jobs-next/account/sources',
+    },
+  ] : []),
+  ...(role === 'superadmin' ? [
+    {
+      id: 'users' as const,
+      label: '用户管理',
+      description: '账号、角色与会员权限',
+      path: '/jobs-next/account/users',
     },
   ] : []),
 ]

@@ -13,7 +13,8 @@
 import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access
+import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access, public_references
+import db
 from db.migrations.runner import migration_status_read_only
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
@@ -70,6 +71,21 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "recruiting_organization_type", "job_display_subject", "source_display_subject",
 })
 
+FAYMEG_GOVERNANCE_EMAIL = "faymeg@qq.com"
+
+
+def _is_faymeg_governance_admin(actor):
+    return bool(
+        actor
+        and actor.get("role") == "superadmin"
+        and str(actor.get("email") or "").strip().casefold()
+        == FAYMEG_GOVERNANCE_EMAIL
+    )
+
+
+def _resolve_public_reference(kind, value, *, hybrid=True):
+    return store.resolve_public_reference(kind, value, hybrid=hybrid)
+
 
 def _job_public(job, include_internal=False, full_content_access=False, list_view=False):
     """Stable v2 representation; never includes user data from another account."""
@@ -80,6 +96,19 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     # Every job/detail path, including already-projected SQL rows, passes the
     # same subject-name quality gate.  Raw option IDs remain in lineage only.
     out = public_contracts.sanitize_public_subject_fields(out)
+    pending_canonical_subject = bool(
+        out.get("canonical_employer_id")
+        and out.get("enterprise_nature_status") in store.company_org.PENDING_STATUSES
+    )
+    if pending_canonical_subject:
+        out["canonical_employer_name"] = "规范主体待确认"
+        out["job_display_subject"] = "岗位展示主体待确认"
+        out["source_display_subject"] = "来源主体待确认"
+        if "recruiting_organization_name" in out:
+            out["recruiting_organization_name"] = "招聘组织待确认"
+    pending_subject = pending_canonical_subject or (
+        out.get("job_display_subject") == "岗位展示主体待确认"
+    )
     for key, fallback in (("sources", []), ("jiebie_years", [])):
         if isinstance(out.get(key), str):
             try: out[key] = json.loads(out[key] or "[]")
@@ -161,6 +190,12 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     out.pop("job_collection", None)
     out = enterprise_access.redact_job(
         out, entitled=bool(full_content_access or include_internal))
+    if pending_subject:
+        out["apply_url"] = None
+        out["apply_urls"] = []
+        for key in ("notice_url", "enrichment_source_url",
+                    "enterprise_nature_evidence_url"):
+            out.pop(key, None)
     if not include_internal:
         # 来源标识、合并键和内部推断标记仅限管理员。
         # 这里在 API 边界删除，不依赖前端隐藏。
@@ -181,7 +216,7 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     if list_view:
         out = {key: value for key, value in out.items()
                if key in _JOB_LIST_PUBLIC_FIELDS}
-    return out
+    return public_contracts.publicize_record_identifiers(out)
 
 def _jobs_public(items, include_internal=False, full_content_access=False):
     return [_job_public(item, include_internal=include_internal,
@@ -212,7 +247,7 @@ def _company_public(company):
                 "brand_priority_source", "company_quality_score",
                 "has_verified_active_openings", "active_opening_count",
                 "official_source_reliability", "last_verified_at", "final_sort_reason",
-                "mapping_status",
+                "mapping_status", "canonical_name", "original_name", "source_names",
                 "employer_status"):
         out.pop(key, None)
     # Keep the historical fields for existing clients, while exposing one
@@ -304,17 +339,118 @@ def _company_public(company):
     # no compatibility fallback can reintroduce a raw option ID after the
     # initial validation pass.
     out = public_contracts.sanitize_public_subject_fields(out)
+    pending_canonical_subject = bool(
+        out.get("canonical_employer_id")
+        and out.get("enterprise_nature_status") in store.company_org.PENDING_STATUSES
+    )
+    if pending_canonical_subject:
+        out["company"] = "公司名称待确认"
+        out["company_name"] = "公司名称待确认"
+        out["canonical_employer_name"] = "规范主体待确认"
+        out["job_display_subject"] = "岗位展示主体待确认"
+        out["source_display_subject"] = "来源主体待确认"
+        if "recruiting_organization_name" in out:
+            out["recruiting_organization_name"] = "招聘组织待确认"
+        out["aliases"] = []
     if out.get("company") == "公司名称待确认":
         out["company_name_status"] = "NAME_PENDING"
         out["company_name_review_label"] = "主体待确认"
     out["summary_text"] = public_contracts.sanitize_public_summary(
         out.get("summary_text"), out)
-    return out
+    out.pop("summary_source_record", None)
+    if pending_canonical_subject:
+        out.pop("summary_source_url", None)
+        out.pop("official_sources", None)
+    return public_contracts.publicize_record_identifiers(out)
 
 
 def _public_organization_option(item):
     """Apply the same subject contract to organization filter/detail rows."""
     return public_contracts.sanitize_public_subject_option(item)
+
+
+def _application_public(item):
+    if not item:
+        return None
+    out = public_contracts.sanitize_public_subject_fields(dict(item))
+    out.pop("user_id", None)
+    return public_contracts.publicize_record_identifiers(out)
+
+
+def _account_export_public(payload):
+    """Remove database identities from the self-service download."""
+    out = json.loads(json.dumps(payload or {}, ensure_ascii=False, default=str))
+    account = out.get("account")
+    if isinstance(account, dict):
+        account.pop("user_id", None)
+    profile = out.get("profile")
+    if isinstance(profile, dict):
+        profile.pop("user_id", None)
+    for key, kind in (
+        ("applications", "job"),
+        ("resumeAnalyses", "job"),
+        ("jobFeedback", "job"),
+    ):
+        rows = out.get(key)
+        if not isinstance(rows, list):
+            continue
+        cleaned = []
+        for row in rows:
+            item = dict(row or {})
+            item.pop("user_id", None)
+            if item.get("job_id"):
+                item["job_id"] = public_contracts.publicize_record_identifiers(
+                    {"job_id": item["job_id"]})["job_id"]
+            cleaned.append(public_contracts.sanitize_public_subject_fields(item))
+        out[key] = cleaned
+    for row in out.get("resumes") or []:
+        if not isinstance(row, dict):
+            continue
+        row.pop("user_id", None)
+        row.pop("source_resume_id", None)
+        if row.get("target_job_id"):
+            row["target_job_id"] = public_contracts.publicize_record_identifiers(
+                {"job_id": row["target_job_id"]})["job_id"]
+        if row.get("target_company"):
+            row["target_company"] = public_contracts.public_subject_display(
+                row["target_company"], {}, "company")
+    for row in out.get("companyWatches") or []:
+        if not isinstance(row, dict):
+            continue
+        row.pop("user_id", None)
+        if row.get("company_key"):
+            row["company_key"] = public_contracts.publicize_record_identifiers(
+                {"company_key": row["company_key"]})["company_key"]
+        if row.get("company"):
+            row["company"] = public_contracts.public_subject_display(
+                row["company"], {}, "company")
+    for rows in out.values():
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict):
+                    row.pop("user_id", None)
+    return out
+
+
+def _resume_public(item):
+    if not item:
+        return None
+    out = dict(item)
+    out.pop("user_id", None)
+    out.pop("source_resume_id", None)
+    if out.get("target_job_id"):
+        out["target_job_id"] = public_contracts.publicize_record_identifiers(
+            {"job_id": out["target_job_id"]})["job_id"]
+    if out.get("target_company"):
+        out["target_company"] = public_contracts.public_subject_display(
+            out["target_company"], {}, "company")
+    return out
+
+
+def _today_diffs_public(items):
+    return [public_contracts.publicize_record_identifiers(
+        public_contracts.sanitize_public_subject_fields(dict(item or {})))
+        for item in (items or [])]
 
 def _admin_user_public(item):
     """管理员用户目录的唯一输出契约；不返回密码、画像或简历正文。"""
@@ -346,6 +482,14 @@ def _match_public(match):
     # These versions are internal cache controls rather than product information.
     for key in ("user_id", "job_version", "profile_version", "preference_version", "model_version"):
         out.pop(key, None)
+    return out
+
+
+def _profile_public(profile):
+    if not profile:
+        return None
+    out = dict(profile)
+    out.pop("user_id", None)
     return out
 
 def _json_default(value):
@@ -389,6 +533,22 @@ def _send_json(h, code, obj, extra=None):
     h.send_header("Access-Control-Allow-Credentials", "true")
     h.send_header("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
     h.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+    if config.PERFORMANCE_METRICS_ENABLED:
+        sql_metrics = db.request_sql_metrics()
+        reference_metrics = public_references.request_reference_metrics()
+        h.send_header(
+            "Server-Timing",
+            "sql;dur={sql_duration};desc=\"count={sql_count},max={sql_max}\", "
+            "publicref;dur={reference_duration};desc=\"hit={reference_hit},miss={reference_miss},preload={reference_preload}\"".format(
+                sql_duration=sql_metrics["duration_ms"],
+                sql_count=sql_metrics["count"],
+                sql_max=sql_metrics["max_duration_ms"],
+                reference_duration=reference_metrics["resolve_duration_ms"],
+                reference_hit=reference_metrics["cache_hit"],
+                reference_miss=reference_metrics["cache_miss"],
+                reference_preload=reference_metrics["preload_count"],
+            ),
+        )
     h.send_header("Content-Length", str(len(body)))
     if extra:
         for k, v in extra.items(): h.send_header(k, v)
@@ -435,7 +595,7 @@ def _profile_payload(uid, is_vip):
         insights["strengths"] = []
         insights["blindSpots"] = []
         insights["premiumLocked"] = True
-    return {"profile":profile, "hasProfile":profile is not None, "insights":insights,
+    return {"profile":_profile_public(profile), "hasProfile":profile is not None, "insights":insights,
             "analysisStatus":store.get_profile_analysis(uid)}
 
 
@@ -624,6 +784,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------------- GET ----------------
     def do_GET(self):
+        if config.PERFORMANCE_METRICS_ENABLED:
+            db.begin_request_sql_metrics()
+            public_references.begin_request_reference_metrics()
         try:
             u = urllib.parse.urlparse(self.path)
             if u.path == "/robots.txt":
@@ -655,6 +818,7 @@ class Handler(BaseHTTPRequestHandler):
                 actor = store.get_user_by_id(s["user_id"]) if s else None
                 is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
                 is_superadmin = bool(actor and actor.get("role") == "superadmin")
+                is_governance_admin = _is_faymeg_governance_admin(actor)
                 is_vip = store.is_vip_user(actor) if actor else False
                 return _send_json(self, 200, {
                     "authenticated": bool(actor),
@@ -667,7 +831,9 @@ class Handler(BaseHTTPRequestHandler):
                     },
                     "features": {"admin": is_admin, "vipMatching": is_vip, "profileIntelligence": is_vip,
                                  "resumeManagement": is_vip, "targetedResume": is_vip,
-                                 "superadmin": is_superadmin, "sourceManagement": is_superadmin,
+                                 "superadmin": is_superadmin,
+                                 "sourceManagement": is_governance_admin,
+                                 "companyGovernance": is_governance_admin,
                                  "companyMonitoring": True, "emailAlerts": is_vip,
                                  "freshGraduateView": config.ENABLE_FRESH_GRADUATE_VIEW,
                                  "previousGraduateView": config.ENABLE_PREVIOUS_GRADUATE_VIEW,
@@ -683,7 +849,17 @@ class Handler(BaseHTTPRequestHandler):
                 actor = store.get_user_by_id(uid)
                 is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
                 is_superadmin = bool(actor and actor.get("role") == "superadmin")
+                is_governance_admin = _is_faymeg_governance_admin(actor)
                 is_vip = store.is_vip_user(actor)
+                sensitive_governance_get = (
+                    (u.path.startswith("/api/v2/admin/")
+                     and u.path != "/api/v2/admin/users")
+                    or u.path in ("/api/source-monitor", "/api/sources")
+                )
+                if sensitive_governance_get and not is_governance_admin:
+                    return _send_json(self, 403, {"error":{
+                        "code":"faymeg_governance_required",
+                        "message":"仅指定治理管理员可查看原始岗位与来源数据"}})
                 if u.path == "/api/v2/session":
                     return _send_json(self, 200, {
                         "user": {
@@ -695,7 +871,9 @@ class Handler(BaseHTTPRequestHandler):
                         },
                         "features": {"admin": is_admin, "vipMatching": is_vip, "profileIntelligence": is_vip,
                                      "resumeManagement": is_vip, "targetedResume": is_vip,
-                                     "superadmin": is_superadmin, "sourceManagement": is_superadmin,
+                                     "superadmin": is_superadmin,
+                                     "sourceManagement": is_governance_admin,
+                                     "companyGovernance": is_governance_admin,
                                      "companyMonitoring": True, "emailAlerts": is_vip,
                                      "freshGraduateView": config.ENABLE_FRESH_GRADUATE_VIEW,
                                      "previousGraduateView": config.ENABLE_PREVIOUS_GRADUATE_VIEW,
@@ -883,10 +1061,48 @@ class Handler(BaseHTTPRequestHandler):
                     public_items = [_admin_user_public(item) for item in items]
                     return _send_json(self, 200, {"items":public_items,"page":page,"pageSize":page_size,
                         "total":total,"totalPages":max(1,(total+page_size-1)//page_size)})
+                if u.path == "/api/v2/admin/enterprise-nature-pending":
+                    if not is_governance_admin:
+                        return _send_json(self, 403, {"error":{
+                            "code":"faymeg_governance_required",
+                            "message":"仅指定治理管理员可查看企业性质待核实原始数据"}})
+                    payload = store.list_enterprise_nature_pending_governance()
+                    store.audit(uid, actor.get("role", "superadmin"),
+                                "enterprise_nature_pending_list_view",
+                                detail=f"count={payload['total']}", ip=_client_ip(self))
+                    return _send_json(self, 200, payload)
+                if u.path.startswith("/api/v2/admin/enterprise-nature-pending/"):
+                    if not is_governance_admin:
+                        return _send_json(self, 403, {"error":{
+                            "code":"faymeg_governance_required",
+                            "message":"仅指定治理管理员可查看企业性质待核实原始数据"}})
+                    employer_id = urllib.parse.unquote(
+                        u.path[len("/api/v2/admin/enterprise-nature-pending/"):]
+                    ).strip("/")
+                    if not re.fullmatch(r"co_[0-9a-f]{18}", employer_id):
+                        return _send_json(self, 404, {"error":{
+                            "code":"pending_entity_not_found",
+                            "message":"待核实主体不存在"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try: page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError: page = 1
+                    try: page_size = max(1, min(int(q.get("pageSize", ["50"])[0] or 50), 200))
+                    except ValueError: page_size = 50
+                    payload = store.get_enterprise_nature_pending_governance(
+                        employer_id, page=page, page_size=page_size)
+                    if not payload:
+                        return _send_json(self, 404, {"error":{
+                            "code":"pending_entity_not_found",
+                            "message":"待核实主体不存在"}})
+                    store.audit(uid, actor.get("role", "superadmin"),
+                                "enterprise_nature_pending_detail_view",
+                                detail=f"employer={employer_id} page={page}",
+                                ip=_client_ip(self))
+                    return _send_json(self, 200, payload)
                 if u.path == "/api/v2/admin/company-public-quality":
-                    if not is_superadmin:
-                        return _send_json(self, 403, {"error":{"code":"superadmin_required",
-                            "message":"仅超级管理员可查看公司公开质量账本"}})
+                    if not is_governance_admin:
+                        return _send_json(self, 403, {"error":{"code":"faymeg_governance_required",
+                            "message":"仅指定治理管理员可查看公司公开质量账本"}})
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
@@ -989,7 +1205,8 @@ class Handler(BaseHTTPRequestHandler):
                         "hybridRead": {"enabled": hybrid_enabled},
                     })
                 if u.path.startswith("/api/v2/companies/"):
-                    company_key = urllib.parse.unquote(u.path[len("/api/v2/companies/"):]).strip("/")
+                    company_reference = urllib.parse.unquote(
+                        u.path[len("/api/v2/companies/"):]).strip("/")
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
                     except ValueError: page = 1
@@ -997,7 +1214,23 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError: page_size = config.DEFAULT_PAGE_SIZE
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
-                    pending_company_detail = q.get("companyNameStatus", [""])[0].strip().upper() in ("NAME_PENDING", "ENTITY_REVIEW")
+                    company_key = _resolve_public_reference(
+                        "company", company_reference, hybrid=hybrid_enabled)
+                    if not company_key:
+                        return _send_json(self, 404, {"error":{"code":"company_not_found",
+                            "message":"公司不存在"}})
+                    # A query parameter must never turn an ordinary company
+                    # detail request into a governance read.  In particular,
+                    # polluted Pending employers are intentionally absent
+                    # from the public directory but their deterministic
+                    # reference can be minted while a public job is rendered.
+                    # Only the explicitly bound governance administrator may
+                    # request the non-public detail scope.
+                    pending_company_detail = (
+                        is_governance_admin
+                        and q.get("companyNameStatus", [""])[0].strip().upper()
+                        in ("NAME_PENDING", "ENTITY_REVIEW")
+                    )
                     payload = store.get_company_catalog(
                         uid, company_key, page, page_size, hybrid=hybrid_enabled,
                         include_non_public=pending_company_detail)
@@ -1057,7 +1290,7 @@ class Handler(BaseHTTPRequestHandler):
                         "email": actor.get("email", "") if actor else "",
                     }})
                 if u.path == "/api/v2/account/export":
-                    payload = store.export_user_data(uid)
+                    payload = _account_export_public(store.export_user_data(uid))
                     store.audit(uid, actor.get("role", "user"), "user_data_export",
                                 target_user_id=uid, ip=_client_ip(self))
                     return _send_json(self, 200, {"export": payload})
@@ -1109,14 +1342,25 @@ class Handler(BaseHTTPRequestHandler):
                                    "salary","education","employment_type","experience","remote","audience","updated",
                                    "deadline_status","sort","app_status","record_kind"]
                     if is_vip: filter_keys.append("rec_level")
-                    if is_admin: filter_keys.append("source")
+                    if is_governance_admin:
+                        filter_keys.append("source")
                     filters = {k: q.get(k, [""])[0] for k in filter_keys}
+                    for key, kind in (("canonical_employer_id", "company"),
+                                      ("recruiting_organization_id", "organization")):
+                        if filters.get(key):
+                            resolved = _resolve_public_reference(
+                                kind, filters[key], hybrid=True)
+                            if not resolved:
+                                return _send_json(self, 400, {"error":{
+                                    "code":"invalid_public_reference",
+                                    "message":"筛选引用无效"}})
+                            filters[key] = resolved
                     if not filters.get("enterprise_nature"):
                         filters["enterprise_nature"] = q.get("companyNature", [""])[0]
                     filters["_uid"] = uid
                     requested_scope = q.get("scope", ["opportunities"])[0]
                     # 求职者岗位库始终以单岗位为单位；原始招聘记录只保留给管理员治理。
-                    opportunity_scope = requested_scope != "records" or not is_admin
+                    opportunity_scope = True
                     scope_name = "opportunities" if opportunity_scope else "records"
                     browse_ok, browse_retry = store.job_browse_allowed(
                         uid, scope_name, page, page_size, filters, is_vip=is_vip, is_admin=is_admin)
@@ -1142,7 +1386,7 @@ class Handler(BaseHTTPRequestHandler):
                     items = []
                     for row in jobs:
                         item = _job_public(
-                            row, include_internal=is_admin,
+                            row, include_internal=False,
                             full_content_access=is_vip,
                             list_view=opportunity_scope)
                         item["applicationStatus"] = app_map.get(row["job_id"], "")
@@ -1218,7 +1462,7 @@ class Handler(BaseHTTPRequestHandler):
                         job = dict(target["job"])
                         application_status = job.pop("app_status", "")
                         item = _job_public(
-                            job, include_internal=is_admin,
+                            job, include_internal=False,
                             full_content_access=is_vip)
                         item["applicationStatus"] = application_status
                         item["match"] = _match_public(target["match"])
@@ -1268,7 +1512,7 @@ class Handler(BaseHTTPRequestHandler):
                         _public_organization_option(item)
                         for item in payload.get("recruitingOrganizations", [])
                     ]
-                    if is_admin:
+                    if is_governance_admin:
                         payload["sources"] = [
                             {"value": x["id"], "label": x["name"]}
                             for x in [*config.SOURCES, *config.PUBLIC_SOURCE_CATALOG]
@@ -1284,7 +1528,9 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"多版简历管理为 VIP 功能"}})
                     q = urllib.parse.parse_qs(u.query)
                     include_archived = q.get("includeArchived", ["0"])[0] in ("1", "true", "yes")
-                    return _send_json(self, 200, {"items":store.list_resumes(uid, include_archived=include_archived)})
+                    return _send_json(self, 200, {"items":[
+                        _resume_public(item) for item in store.list_resumes(
+                            uid, include_archived=include_archived)]})
                 if u.path.startswith("/api/v2/resumes/"):
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"简历管理为 VIP 功能"}})
@@ -1292,13 +1538,19 @@ class Handler(BaseHTTPRequestHandler):
                     resume = store.get_resume(uid, resume_id, include_text=True)
                     if not resume:
                         return _send_json(self, 404, {"error":{"code":"resume_not_found","message":"简历不存在"}})
-                    return _send_json(self, 200, {"resume":resume})
+                    return _send_json(self, 200, {"resume":_resume_public(resume)})
                 if u.path.startswith("/api/v2/jobs/"):
-                    job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):])
+                    job_reference = urllib.parse.unquote(
+                        u.path[len("/api/v2/jobs/"):])
                     ok, retry = self._rate("api_job_detail", uid)
                     if not ok: return _send_json(self, 429, {"error":{"code":"rate_limited","message":"请求过于频繁"},"retryAfter":retry})
                     import hybrid_jobs
                     hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                    job_id = _resolve_public_reference(
+                        "job", job_reference, hybrid=hybrid_enabled)
+                    if not job_id:
+                        return _send_json(self, 404, {"error":{"code":"job_not_found",
+                            "message":"岗位不存在"}})
                     if not _public_job_target_visible(actor, is_superadmin, job_id):
                         return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                     job = store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)
@@ -1320,17 +1572,26 @@ class Handler(BaseHTTPRequestHandler):
                     match = _match_public(target_match or store.get_user_match(uid, job_id)) if is_vip else None
                     app = store.get_application(uid, job_id)
                     public_job = _job_public(
-                        job, include_internal=is_admin,
+                        job, include_internal=False,
                         full_content_access=is_vip)
                     verified_openings = []
                     if (not is_opening
                             and public_job["content_access"]["fullContent"]):
-                        verified_openings = store.get_verified_openings(job_id)
+                        verified_openings = [
+                            _job_public({**dict(opening),
+                                         "job_id": opening.get("opening_id")
+                                         or opening.get("job_id")},
+                                        include_internal=False,
+                                        full_content_access=is_vip)
+                            for opening in store.get_verified_openings(job_id)
+                        ]
                     return _send_json(self, 200, {"job":public_job,"match":match,
-                        "application":app,"verifiedOpenings":verified_openings})
+                        "application":_application_public(app),
+                        "verifiedOpenings":verified_openings})
                 if u.path == "/api/v2/applications":
-                    return _send_json(self, 200, {"items":store.get_applications(
-                        uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
+                    return _send_json(self, 200, {"items":[
+                        _application_public(item) for item in store.get_applications(
+                            uid, hybrid=config.ENABLE_HYBRID_JOB_READ)]})
                 if u.path == "/api/v2/profile":
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
@@ -1357,23 +1618,25 @@ class Handler(BaseHTTPRequestHandler):
                         uid, filters=filters, page=page, page_size=page_size,
                         hybrid=config.ENABLE_HYBRID_JOB_READ)
                     return _send_json(self, 200, {"jobs": _jobs_public(
-                        matches, include_internal=is_admin,
+                        matches, include_internal=False,
                         full_content_access=is_vip), "tab": tab,
                                                   "page": page, "page_size": page_size, "total": total})
                 if u.path == "/api/today":
                     ok, retry = self._rate("api_today", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
-                    payload = {"diffs": store.get_today_diffs(
-                        hybrid=config.ENABLE_HYBRID_JOB_READ),
+                    payload = {"diffs": _today_diffs_public(store.get_today_diffs(
+                        hybrid=config.ENABLE_HYBRID_JOB_READ)),
                         "run": store.get_latest_daily_run()}
-                    if is_admin: payload["sources"] = store.get_source_statuses()
+                    if is_governance_admin:
+                        payload["sources"] = store.get_source_statuses()
                     return _send_json(self, 200, payload)
                 if u.path == "/api/profile":
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
                     p = store.get_profile(uid)
-                    return _send_json(self, 200, {"profile": p, "has_profile": p is not None})
+                    return _send_json(self, 200, {
+                        "profile": _profile_public(p), "has_profile": p is not None})
                 if u.path == "/api/profile/draft":
                     if not is_vip:
                         return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
@@ -1396,8 +1659,9 @@ class Handler(BaseHTTPRequestHandler):
                     d = store.get_profile_draft(r["draft_id"], uid)
                     return _send_json(self, 200, {"draft_id": r["draft_id"], "draft": _draft_public(d)})
                 if u.path == "/api/applications":
-                    return _send_json(self, 200, {"applications": store.get_applications(
-                        uid, hybrid=config.ENABLE_HYBRID_JOB_READ)})
+                    return _send_json(self, 200, {"applications": [
+                        _application_public(item) for item in store.get_applications(
+                            uid, hybrid=config.ENABLE_HYBRID_JOB_READ)]})
                 if u.path == "/api/source-monitor":
                     if not is_admin:
                         return _send_json(self, 403, {"error": "admin_required"})
@@ -1415,7 +1679,11 @@ class Handler(BaseHTTPRequestHandler):
                                                   "total_jobs": store.count_jobs(),
                                                   "active_jobs": store.count_active_jobs()})
                 if u.path.startswith("/api/job/"):
-                    job_id = urllib.parse.unquote(u.path[len("/api/job/"):])
+                    job_reference = urllib.parse.unquote(u.path[len("/api/job/"):])
+                    job_id = _resolve_public_reference(
+                        "job", job_reference, hybrid=config.ENABLE_HYBRID_JOB_READ)
+                    if not job_id:
+                        return _send_json(self, 404, {"error": "job_not_found"})
                     ok, retry = self._rate("api_job_detail", uid)
                     if not ok:
                         return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
@@ -1427,6 +1695,8 @@ class Handler(BaseHTTPRequestHandler):
                         return _send_json(self, 404, {"error": "job_not_found"})
                     j = (store.get_job(job_id) if is_admin
                          else store.get_job_opportunity_target(job_id))
+                    if not j and not is_admin:
+                        j = store.get_opening_target(job_id)
                     if not j: return _send_json(self, 404, {"error": "job_not_found"})
                     if config.ENABLE_HYBRID_JOB_READ:
                         import hybrid_jobs
@@ -1434,7 +1704,7 @@ class Handler(BaseHTTPRequestHandler):
                         j = store.with_company_organization_contract(
                             j, formal_hybrid=True)
                     return _send_json(self, 200, {"job": _job_public(
-                        j, include_internal=is_admin,
+                        j, include_internal=False,
                         full_content_access=is_vip)})
                 if u.path == "/api/recommend":
                     if not is_vip:
@@ -1446,7 +1716,7 @@ class Handler(BaseHTTPRequestHandler):
                         uid, tab="for_me", page_size=10,
                         hybrid=config.ENABLE_HYBRID_JOB_READ)
                     return _send_json(self, 200, {"matches": _jobs_public(
-                        matches, include_internal=is_admin,
+                        matches, include_internal=False,
                         full_content_access=is_vip)})
                 return _send_json(self, 404, {"error": "not_found"})
             # ---- 页面(受保护页未登录跳转 /login) ----
@@ -1485,7 +1755,11 @@ class Handler(BaseHTTPRequestHandler):
                 if config.ENABLE_HYBRID_JOB_READ:
                     import hybrid_jobs
                     jobs = hybrid_jobs.overlay_rows(jobs)[0]
-                return _send_html(self, pages.render_jobs(user, jobs, page, total, page_size, filters=filters))
+                jobs = [_job_public(job, include_internal=False,
+                                    full_content_access=store.is_vip_user(user))
+                        for job in jobs]
+                return _send_html(self, pages.render_jobs(
+                    user, jobs, page, total, page_size, filters=filters))
             if u.path in ("/for_me", "/closing_soon"):
                 tab = "for_me" if u.path == "/for_me" else "closing_soon"
                 if tab == "for_me" and not store.is_vip_user(user):
@@ -1507,25 +1781,32 @@ class Handler(BaseHTTPRequestHandler):
                 matches, total, page, page_size = store.search_matches(
                     s["user_id"], filters=filters, page=page, page_size=page_size,
                     hybrid=config.ENABLE_HYBRID_JOB_READ)
-                return _send_html(self, pages.render_matches(user, matches, page, total, page_size, tab, filters=filters))
+                matches = [_job_public(job, include_internal=False,
+                                       full_content_access=store.is_vip_user(user))
+                           for job in matches]
+                return _send_html(self, pages.render_matches(
+                    user, matches, page, total, page_size, tab, filters=filters))
             if u.path == "/today":
                 ok, retry = self._rate("api_today", s["user_id"])
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
-                sources = store.get_source_statuses() if user.get("role") in ("admin", "superadmin") else None
+                sources = (store.get_source_statuses()
+                           if _is_faymeg_governance_admin(user) else None)
                 return _send_html(self, pages.render_today(
-                    user, store.get_today_diffs(hybrid=config.ENABLE_HYBRID_JOB_READ),
+                    user, _today_diffs_public(store.get_today_diffs(
+                        hybrid=config.ENABLE_HYBRID_JOB_READ)),
                     store.get_latest_daily_run(), sources))
             if u.path == "/profile":
                 return self._redirect("/jobs-next/profile")
             if u.path == "/profile-legacy":
-                return _send_html(self, pages.render_profile(user, store.get_profile(user["user_id"])))
+                return _send_html(self, pages.render_profile(
+                    user, _profile_public(store.get_profile(user["user_id"]))))
             if u.path == "/applications":
                 return _send_html(self, pages.render_applications(
-                    user, store.get_applications(
-                        user["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)))
+                    user, [_application_public(item) for item in store.get_applications(
+                        user["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)]))
             if u.path == "/source-monitor":
-                if user.get("role") not in ("admin", "superadmin"):
+                if not _is_faymeg_governance_admin(user):
                     return _send_html(self, pages._layout(
                         "无权访问", "<section class='empty-state'><h1>无权访问</h1>"
                         "<p>该页面仅对管理员开放。</p></section>",
@@ -1534,7 +1815,7 @@ class Handler(BaseHTTPRequestHandler):
                 return _send_html(
                     self, pages.render_source_monitor(user, source_monitor.dashboard()))
             if u.path == "/sources":
-                if user.get("role") not in ("admin", "superadmin"):
+                if not _is_faymeg_governance_admin(user):
                     return _send_html(self, pages._layout("无权访问", "<section class='empty-state'><h1>无权访问</h1><p>该页面仅对管理员开放。</p><a class='btn' href='/jobs-next'>返回招聘信息库</a></section>", user=user, csrf=csrf), code=403)
                 ok, retry = self._rate("api_sources", s["user_id"])
                 if not ok:
@@ -1544,13 +1825,20 @@ class Handler(BaseHTTPRequestHandler):
                 ok, retry = self._rate("api_job_detail", s["user_id"])
                 if not ok:
                     return _send_html(self, pages._layout("限流", "<p>请求过于频繁, 请稍后再试。</p>", user=user), code=429)
-                job_id = urllib.parse.unquote(u.path[len("/job/"):])
+                job_reference = urllib.parse.unquote(u.path[len("/job/"):])
+                job_id = _resolve_public_reference(
+                    "job", job_reference, hybrid=config.ENABLE_HYBRID_JOB_READ)
+                if not job_id:
+                    return _send_html(self, pages._layout(
+                        "未找到", "<p>岗位不存在</p>", user=user), code=404)
                 if not _public_job_target_visible(
                         user, user.get("role") == "superadmin", job_id):
                     return _send_html(self, pages._layout(
                         "未找到", "<p>岗位不存在</p>", user=user), code=404)
                 j = (store.get_job(job_id) if user.get("role") in ("admin", "superadmin")
                      else store.get_job_opportunity_target(job_id))
+                if not j and user.get("role") not in ("admin", "superadmin"):
+                    j = store.get_opening_target(job_id)
                 if not j: return _send_html(self, pages._layout("未找到", "<p>岗位不存在</p>", user=user), code=404)
                 if config.ENABLE_HYBRID_JOB_READ:
                     import hybrid_jobs
@@ -1558,7 +1846,11 @@ class Handler(BaseHTTPRequestHandler):
                 app = store.get_applications(
                     s["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)
                 app_map = {a["job_id"]: a for a in app}
-                return _send_html(self, pages.render_job(user, j, app=app_map.get(job_id)))
+                public_job = _job_public(
+                    j, include_internal=False,
+                    full_content_access=store.is_vip_user(user))
+                return _send_html(self, pages.render_job(
+                    user, public_job, app=_application_public(app_map.get(job_id))))
             return _send_html(self, pages._layout("404", "<h1>404</h1><p>页面不存在</p>", user=user))
         except Exception as e:
             import traceback; traceback.print_exc()
@@ -1572,6 +1864,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._write()
 
     def _write(self):
+        if config.PERFORMANCE_METRICS_ENABLED:
+            db.begin_request_sql_metrics()
+            public_references.begin_request_reference_metrics()
         try:
             u = urllib.parse.urlparse(self.path)
             ip = _client_ip(self)
@@ -1635,7 +1930,7 @@ class Handler(BaseHTTPRequestHandler):
                 store.rate_reset("login", login_rate_key, ip=ip)
                 signed, csrf = store.create_session(user["user_id"],
                     str(p.get("device_id","web"))[:40], ip, self.headers.get("User-Agent",""))
-                return _send_json(self, 200, {"ok": True, "user_id": user["user_id"], "csrf_token": csrf},
+                return _send_json(self, 200, {"ok": True, "csrf_token": csrf},
                                   extra={"Set-Cookie": _cookie_header(signed)})
             if u.path == "/api/register":
                 ok, retry = self._rate("register", ip)
@@ -1666,7 +1961,7 @@ class Handler(BaseHTTPRequestHandler):
                 # v4.2.1: 注册成功不再手动 rate_record(_rate 已消费)
                 store.audit(uid, "user", "register_via_invite", target_user_id=uid, detail=f"invite={code}")
                 signed, csrf = store.create_session(uid, "web", ip, self.headers.get("User-Agent",""))
-                return _send_json(self, 200, {"ok": True, "user_id": uid, "csrf_token": csrf},
+                return _send_json(self, 200, {"ok": True, "csrf_token": csrf},
                                   extra={"Set-Cookie": _cookie_header(signed)})
             if u.path == "/api/logout":
                 sid = _session_of(self)
@@ -1685,7 +1980,16 @@ class Handler(BaseHTTPRequestHandler):
             actor = store.get_user_by_id(uid)
             is_admin = bool(actor and actor.get("role") in ("admin", "superadmin"))
             is_superadmin = bool(actor and actor.get("role") == "superadmin")
+            is_governance_admin = _is_faymeg_governance_admin(actor)
             is_vip = store.is_vip_user(actor)
+            sensitive_governance_write = (
+                u.path.startswith("/api/v2/admin/")
+                and not u.path.startswith("/api/v2/admin/users/")
+            )
+            if sensitive_governance_write and not is_governance_admin:
+                return _send_json(self, 403, {"error":{
+                    "code":"faymeg_governance_required",
+                    "message":"仅指定治理管理员可操作原始岗位与来源数据"}})
             if u.path == "/api/v2/admin/data-tasks/claim" and self.command == "POST":
                 if not is_superadmin:
                     return _send_json(self, 403, {"error":{
@@ -2032,12 +2336,18 @@ class Handler(BaseHTTPRequestHandler):
                             detail=f"source={source_id} enabled={p.get('enabled')} auth={p.get('authState')}")
                 return _send_json(self, 200, {"source":source})
             if u.path.startswith("/api/v2/companies/") and u.path.endswith("/watch") and self.command == "PUT":
-                company_key = urllib.parse.unquote(
+                company_reference = urllib.parse.unquote(
                     u.path[len("/api/v2/companies/"):-len("/watch")]).strip("/")
                 import hybrid_jobs
+                hybrid_enabled = hybrid_jobs.enabled_for(actor, is_admin=is_superadmin)
+                company_key = _resolve_public_reference(
+                    "company", company_reference, hybrid=hybrid_enabled)
+                if not company_key:
+                    return _send_json(self, 404, {"error":{"code":"company_not_found",
+                        "message":"公司不存在"}})
                 company_payload = store.get_company_catalog(
                     uid, company_key, 1, 1,
-                    hybrid=hybrid_jobs.enabled_for(actor, is_admin=is_superadmin))
+                    hybrid=hybrid_enabled)
                 if not company_payload:
                     return _send_json(self, 404, {"error":{"code":"company_not_found","message":"公司不存在"}})
                 enabled = bool(p.get("enabled", True))
@@ -2198,7 +2508,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path.startswith("/api/v2/jobs/") and u.path.endswith("/feedback") and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"推荐学习反馈为 VIP 功能"}})
-                job_id = urllib.parse.unquote(u.path[len("/api/v2/jobs/"):-len("/feedback")]).strip("/")
+                job_reference = urllib.parse.unquote(
+                    u.path[len("/api/v2/jobs/"):-len("/feedback")]).strip("/")
+                job_id = _resolve_public_reference("job", job_reference, hybrid=True)
+                if not job_id:
+                    return _send_json(self, 404, {"error":{"code":"job_not_found",
+                        "message":"岗位不存在"}})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 result = store.set_job_feedback(uid, job_id, str(p.get("outcome") or ""),
@@ -2290,13 +2605,17 @@ class Handler(BaseHTTPRequestHandler):
                 _start_profile_analysis(uid, pv)
                 store.audit(uid, "user", "resume_profile_confirm", target_user_id=uid,
                             detail=f"resume={resume_id} draft={draft_id} fields={','.join(sorted(confirmed_fields))}")
-                return _send_json(self, 200, {"profile":store.get_profile(uid),
+                return _send_json(self, 200, {"profile":_profile_public(store.get_profile(uid)),
                     "analysisStatus":store.get_profile_analysis(uid)})
             if u.path.startswith("/api/v2/resumes/") and u.path.endswith("/variants") and self.command == "POST":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"公司·岗位定制简历为 VIP 功能"}})
                 resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/variants")]).strip("/")
-                job_id = str(p.get("jobId") or "")
+                job_id = _resolve_public_reference(
+                    "job", str(p.get("jobId") or ""), hybrid=True)
+                if not job_id:
+                    return _send_json(self, 404, {"error":{"code":"job_not_found",
+                        "message":"目标岗位不存在"}})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error":{"code":"job_not_found","message":"目标岗位不存在"}})
                 status, resume = store.create_resume_variant(
@@ -2319,7 +2638,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"按岗位定制简历为 VIP 功能"}})
                 resume_id = urllib.parse.unquote(u.path[len("/api/v2/resumes/"):-len("/analyze")]).strip("/")
-                job_id = str(p.get("jobId") or "")
+                job_id = _resolve_public_reference(
+                    "job", str(p.get("jobId") or ""), hybrid=True)
+                if not job_id:
+                    return _send_json(self, 404, {"error":{"code":"job_not_found",
+                        "message":"目标岗位不存在"}})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error":{"code":"job_not_found","message":"目标岗位不存在"}})
                 status, result = store.analyze_resume_for_job(uid, resume_id, job_id)
@@ -2383,19 +2706,38 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 400, {"error":{"code":"missing_required_fields","message":"核验前必须补齐公司和岗位名称"}})
                 if result == "duplicate":
                     return _send_json(self, 409, {"error":{"code":"duplicate_opening","message":"同一招聘信息下已存在相同岗位"}})
+                # The startup preload covers the complete public catalog, but
+                # an administrator can promote a new opening while this
+                # process is already serving requests. Register only that
+                # exact newly public target in the in-memory reverse map so
+                # its freshly minted reference resolves without a catalog
+                # scan. The raw ID never crosses the HTTP boundary.
+                if status in ("structured", "verified"):
+                    public_references.public_reference("job", opening_id)
                 store.audit(uid, "admin", "opening_review", detail=f"opening={opening_id} status={status}")
                 return _send_json(self, 200, {"opening":opening,"stats":store.get_opening_stats()})
             if u.path == "/api/v2/applications" and self.command == "POST":
-                job_id = str(p.get("jobId", "")); status = str(p.get("status", "intended"))
+                job_id = _resolve_public_reference(
+                    "job", str(p.get("jobId", "")), hybrid=True)
+                status = str(p.get("status", "intended"))
+                if not job_id:
+                    return _send_json(self, 404, {"error":{"code":"job_not_found",
+                        "message":"岗位不存在"}})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
                 if not target: return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 store.add_application(uid, job_id, status=status, note=str(p.get("note", "")))
                 store.audit(uid,"user","application_add",target_user_id=uid,detail=f"job={job_id}")
-                return _send_json(self, 201, {"application":store.get_application(uid, job_id)})
+                return _send_json(self, 201, {"application":_application_public(
+                    store.get_application(uid, job_id))})
             if u.path.startswith("/api/v2/applications/") and self.command == "PUT":
-                job_id = urllib.parse.unquote(u.path[len("/api/v2/applications/"):])
+                job_reference = urllib.parse.unquote(
+                    u.path[len("/api/v2/applications/"):])
+                job_id = _resolve_public_reference("job", job_reference, hybrid=True)
+                if not job_id:
+                    return _send_json(self, 404, {"error":{"code":"job_not_found",
+                        "message":"岗位不存在"}})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error":{"code":"job_not_found","message":"岗位不存在"}})
                 target = (store.get_job(job_id) if is_admin else store.get_job_opportunity_target(job_id)) or store.get_opening_target(job_id)
@@ -2404,7 +2746,8 @@ class Handler(BaseHTTPRequestHandler):
                 if status is None and note is None: return _send_json(self, 400, {"error":{"code":"nothing_to_update","message":"没有可更新内容"}})
                 if not store.update_application(uid,job_id,status=status,note=note): store.add_application(uid,job_id,status=status or "intended",note=note or "")
                 store.audit(uid,"user","application_update",target_user_id=uid,detail=f"job={job_id} status={status}")
-                return _send_json(self, 200, {"application":store.get_application(uid, job_id)})
+                return _send_json(self, 200, {"application":_application_public(
+                    store.get_application(uid, job_id))})
             if u.path == "/api/v2/profile" and self.command == "PUT":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像与智能诊断为 VIP 专属功能"}})
@@ -2488,7 +2831,11 @@ class Handler(BaseHTTPRequestHandler):
                 scoring.rescore_user(uid)  # 改画像即重评本人
                 return _send_json(self, 200, {"ok": True, "profile_version": pv})
             if u.path == "/api/applications":
-                job_id = str(p.get("job_id", ""))
+                job_id = _resolve_public_reference(
+                    "job", str(p.get("job_id", "")),
+                    hybrid=config.ENABLE_HYBRID_JOB_READ)
+                if not job_id:
+                    return _send_json(self, 404, {"error": "job_not_found"})
                 if not _public_job_target_visible(actor, is_superadmin, job_id):
                     return _send_json(self, 404, {"error": "job_not_found"})
                 target = (store.get_job_opportunity_target(job_id)
@@ -2793,7 +3140,10 @@ def serve():
             "Use SECURE_COOKIE=1 or set JOBRADAR_ENVIRONMENT=development for local HTTP."
         )
     compatibility = check_schema_compatibility()
+    reference_metrics = store.preload_public_references(
+        hybrid=config.ENABLE_HYBRID_JOB_READ)
     srv = ThreadingHTTPServer((config.APP_BIND_HOST, config.APP_PORT), Handler)
     print(f"[job-radar-beta] serving on {config.APP_BIND_HOST}:{config.APP_PORT} "
-          f"db={config.DB_PATH} schema={compatibility['status']}", flush=True)
+          f"db={config.DB_PATH} schema={compatibility['status']} "
+          f"public_reference_preload={reference_metrics['preload_count']}", flush=True)
     srv.serve_forever()

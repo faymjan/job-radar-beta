@@ -2,14 +2,31 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { describe, expect, it, vi } from 'vitest'
 
-const adminApi = vi.hoisted(() => ({ getCompanyPublicQuality: vi.fn() }))
+const adminApi = vi.hoisted(() => ({
+  getCompanyPublicQuality: vi.fn(),
+  getEnterpriseNaturePending: vi.fn(),
+  getEnterpriseNaturePendingDetail: vi.fn(),
+}))
 vi.mock('../../api/admin', () => adminApi)
-vi.mock('../../api/client', () => ({ getSessionRole: () => 'superadmin' }))
+vi.mock('../../api/client', () => ({ getSessionRole: () => 'superadmin', getSessionEmail: () => 'faymeg@qq.com' }))
 
 import CompanyGovernancePage from './CompanyGovernancePage.vue'
 
 describe('company governance workspace', () => {
   it('keeps canonical identities and quality reasons in a dedicated superadmin view', async () => {
+    adminApi.getEnterpriseNaturePending.mockResolvedValue({
+      total: 1,
+      items: [{
+        employer_id: 'co_1aa3fe2ab7514e388f', canonical_name: 'optDJ2ojo5',
+        enterprise_nature_status: 'INVALID_SOURCE_ONLY', pending_reason: '无法唯一识别',
+        public_quality_status: 'INVALID_PLACEHOLDER', public_quality_reasons: ['NAME_INTERNAL_ID'],
+        mapping_status: 'MAPPED', employer_status: 'ACTIVE', public_job_count: 12, evidence_count: 1,
+      }],
+    })
+    adminApi.getEnterpriseNaturePendingDetail.mockResolvedValue({
+      entity: { employer_id: 'co_1aa3fe2ab7514e388f', canonical_name: 'optDJ2ojo5', pending_reason: '无法唯一识别', enterprise_nature_status: 'INVALID_SOURCE_ONLY' },
+      jobs: [], evidence: [], assignments: [], aliases: [], page: 1, pageSize: 50, totalJobs: 0, totalPages: 1,
+    })
     adminApi.getCompanyPublicQuality.mockResolvedValue({
       items: [{
         employer_id: 'co_internal_123456789abc',
@@ -44,5 +61,7 @@ describe('company governance workspace', () => {
     expect(wrapper.text()).toContain('$12345678-1234-1234-1234-123456789abc')
     expect(wrapper.text()).toContain('NAME_UUID')
     expect(wrapper.text()).toContain('co_internal_123456789abc')
+    expect(wrapper.text()).toContain('optDJ2ojo5')
+    expect(wrapper.text()).toContain('co_1aa3fe2ab7514e388f')
   })
 })

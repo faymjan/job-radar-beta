@@ -4,7 +4,9 @@ const apiTarget = process.env.JOBRADAR_API_TARGET || 'http://127.0.0.1:38081';
 const proxy = {
   '/api': apiTarget,
   '/jobs-next': apiTarget,
-  // 本地验收（--base / 启动）时，登录页与后端静态资源也走后端；排除 /static/next/ 以免影响旧 base 流程
+  // The acceptance server proxies the backend-rendered shell. Its hashed
+  // production chunks must come from the same backend, not Vite's SPA fallback.
+  '/static/next': apiTarget,
   '/login': apiTarget,
   '/logout': apiTarget,
   '^/static/(?!next/)': apiTarget,

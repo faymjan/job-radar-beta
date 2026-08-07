@@ -134,15 +134,31 @@ def import_baseline(path=None):
     # 数据质量标记 + 截止日期重算
     store.flag_web_clue_jobs()
     store.recompute_deadlines()
-    # 记录各来源基线计数(诚实四态: baseline_loaded)
-    for s in config.SOURCES:
-        n = sum(1 for j in merged_jobs if s["id"] in (j.get("sources") or []))
-        store.set_source_baseline(s["id"], n, capability="client_sync")
-        # 基线出现轨迹(active=1): 与实时快照共用同一稳定 key f"{source_id}:{job_id}"(验收 #四)
-        for j in merged_jobs:
-            if s["id"] in (j.get("sources") or []):
-                store.upsert_source_occurrence(s["id"], source_job_key(s["id"], j["job_id"]), j["job_id"])
+    _import_baseline_source_occurrences(merged_jobs)
     return new_n, unchanged_n, skipped
+
+
+def _import_baseline_source_occurrences(merged_jobs):
+    """Atomically record source status and occurrence rows for a baseline."""
+    occurrence_connection = store.conn()
+    try:
+        for s in config.SOURCES:
+            n = sum(1 for j in merged_jobs if s["id"] in (j.get("sources") or []))
+            store.set_source_baseline(
+                s["id"], n, capability="client_sync",
+                connection=occurrence_connection)
+            # 基线出现轨迹(active=1): 与实时快照共用同一稳定 key f"{source_id}:{job_id}"(验收 #四)
+            for j in merged_jobs:
+                if s["id"] in (j.get("sources") or []):
+                    store.upsert_source_occurrence(
+                        s["id"], source_job_key(s["id"], j["job_id"]),
+                        j["job_id"], connection=occurrence_connection)
+        occurrence_connection.commit()
+    except Exception:
+        occurrence_connection.rollback()
+        raise
+    finally:
+        occurrence_connection.close()
 
 def parse_authorized_source_export(source_id, raw_bytes, filename=""):
     """Parse one superadmin-uploaded, user-authorized table export.

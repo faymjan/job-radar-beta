@@ -1,5 +1,5 @@
 import { api, toQuery } from './client'
-import type { AdminUser, AdminUsersResponse, AssignableUserRole, CompanyMigrationState, CompanyPublicQualityResponse, CompanySourceAssetsResponse, CompanySourceMigration, CompanySourceMonitorResult, CompanySourceRegistryRow, CompanyVisibilityAudit, DataFusionDashboard, ManagedSource, SourceAuthorization, SourceAuthorizationRuntime, SourceConsistencyAudit, SourceDiscoveryCandidate, SourceIngestionAudit, SourceMonitoringCoverage, SourceOrchestrationSummary, SourceOwnershipMigration } from '../types'
+import type { AdminUser, AdminUsersResponse, AssignableUserRole, CompanyMigrationState, CompanyPublicQualityResponse, CompanySourceAssetsResponse, CompanySourceMigration, CompanySourceMonitorResult, CompanySourceRegistryRow, CompanyVisibilityAudit, DataFusionDashboard, EnterpriseNaturePendingDetail, EnterpriseNaturePendingItem, ManagedSource, SourceAuthorization, SourceAuthorizationRuntime, SourceConsistencyAudit, SourceDiscoveryCandidate, SourceIngestionAudit, SourceMonitoringCoverage, SourceOrchestrationSummary, SourceOwnershipMigration } from '../types'
 
 export const getAdminUsers = (params: { keyword?: string; page?: number; pageSize?: number } = {}) =>
   api<AdminUsersResponse>(`/api/v2/admin/users?${toQuery({ page: 1, pageSize: 30, ...params })}`)
@@ -11,6 +11,18 @@ export const getCompanyPublicQuality = (params: {
   pageSize?: number
 } = {}) => api<CompanyPublicQualityResponse>(
   `/api/v2/admin/company-public-quality?${toQuery({ page: 1, pageSize: 50, ...params })}`,
+)
+
+export const getEnterpriseNaturePending = () =>
+  api<{ items: EnterpriseNaturePendingItem[]; total: number }>(
+    '/api/v2/admin/enterprise-nature-pending',
+  )
+
+export const getEnterpriseNaturePendingDetail = (
+  employerId: string,
+  params: { page?: number; pageSize?: number } = {},
+) => api<EnterpriseNaturePendingDetail>(
+  `/api/v2/admin/enterprise-nature-pending/${encodeURIComponent(employerId)}?${toQuery({ page: 1, pageSize: 50, ...params })}`,
 )
 
 export const updateAdminUser = (

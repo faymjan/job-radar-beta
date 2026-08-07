@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { getSessionRole } from '../../api/client'
+import { getSessionEmail, getSessionRole } from '../../api/client'
 import {
   cancelSourceAuthorization,
   capturePublicManagedSource,
@@ -48,7 +48,7 @@ import ErrorState from '../../components/ui/ErrorState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import { useUiStore } from '../../stores/ui'
 
-const isSuperadmin = getSessionRole() === 'superadmin'
+const isSuperadmin = getSessionRole() === 'superadmin' && getSessionEmail().trim().toLowerCase() === 'faymeg@qq.com'
 const drafts = reactive<Record<string, {
   sourceUrl: string
   operatorNote: string
@@ -506,7 +506,7 @@ onBeforeUnmount(stopPolling)
   <main class="sources-page">
     <section v-if="!isSuperadmin" class="forbidden">
       <ShieldCheck />
-      <h1>仅超级管理员可访问</h1>
+      <h1>仅指定治理管理员可访问</h1>
       <p>来源链接、授权会话和更新状态不会向普通管理员或用户公开。</p>
     </section>
 

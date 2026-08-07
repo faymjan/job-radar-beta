@@ -11,6 +11,7 @@ import re
 import unicodedata
 
 import location_terms as public_location_terms
+import public_references
 
 
 LOCATION_TYPES = frozenset(("HEADQUARTERS", "REGISTERED_OFFICE"))
@@ -83,6 +84,8 @@ _SUBJECT_UUID_TOKEN = re.compile(
     re.IGNORECASE,
 )
 _SUBJECT_HEX_HASH = re.compile(r"^(?:[0-9a-f]{24,128}|(?:sha1|sha256|md5):[0-9a-f]+)$", re.I)
+_SUBJECT_NUMERIC_IDENTIFIER = re.compile(r"^\d+$")
+_SUBJECT_URL = re.compile(r"^https?://", re.I)
 _SUBJECT_ID_TOKEN = re.compile(
     r"(?<![A-Za-z0-9])(?:"
     r"opt[A-Za-z0-9]{6,}|"
@@ -124,6 +127,10 @@ def public_subject_rejection_reasons(value: object, provenance=None) -> list[str
         reasons.append("SUBJECT_UUID")
     if _SUBJECT_HEX_HASH.fullmatch(text):
         reasons.append("SUBJECT_HASH")
+    if _SUBJECT_NUMERIC_IDENTIFIER.fullmatch(text):
+        reasons.append("SUBJECT_NUMERIC_IDENTIFIER")
+    if _SUBJECT_URL.match(text):
+        reasons.append("SUBJECT_URL")
     if any(_provider_token_is_opaque(match.group(0))
            for match in _SUBJECT_ID_TOKEN.finditer(text)):
         reasons.append("SUBJECT_INTERNAL_IDENTIFIER")
@@ -250,6 +257,24 @@ def sanitize_public_subject_option(item: dict) -> dict:
     for key, field_type in field_types.items():
         if key in out:
             out[key] = public_subject_display(out.get(key), context, field_type)
+    organization_id = (out.get("recruiting_organization_id")
+                       or context.get("recruiting_organization_id")
+                       or out.get("value"))
+    company_id = (out.get("canonical_employer_id") or out.get("company_key")
+                  or context.get("canonical_employer_id"))
+    if organization_id:
+        reference = public_references.public_reference(
+            "organization", organization_id)
+        if "value" in out:
+            out["value"] = reference
+        if "recruiting_organization_id" in out:
+            out["recruiting_organization_id"] = reference
+    if company_id:
+        reference = public_references.public_reference("company", company_id)
+        if "canonical_employer_id" in out:
+            out["canonical_employer_id"] = reference
+        if "company_key" in out:
+            out["company_key"] = reference
     return out
 
 
@@ -335,6 +360,33 @@ def sanitize_public_subject_fields(item: dict, provenance=None) -> dict:
             for alias in aliases
             if validate_public_subject_name(alias, context, "alias")["is_public_safe"]
         ]
+    return out
+
+
+def publicize_record_identifiers(item: dict) -> dict:
+    """Replace interaction IDs only at the final public HTTP boundary."""
+    out = dict(item or {})
+    reference_fields = {
+        "job_id": "job",
+        "parent_job_id": "job",
+        "root_job_id": "job",
+        "opening_id": "job",
+        "canonical_job_id": "job",
+        "hybrid_canonical_job_id": "job",
+        "display_group_id": "job",
+        "canonical_employer_id": "company",
+        "company_key": "company",
+        "recruiting_organization_id": "organization",
+    }
+    for key, kind in reference_fields.items():
+        if out.get(key):
+            out[key] = public_references.public_reference(kind, out[key])
+    # Source lineage keys never have a public interaction purpose. Keep them
+    # exclusively in governance responses instead of minting public aliases.
+    for key in ("employer_id", "source_id", "source_record_id",
+                "source_job_key", "job_key", "company_source_id",
+                "raw_record_id", "assignment_id"):
+        out.pop(key, None)
     return out
 
 

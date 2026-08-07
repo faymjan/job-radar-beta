@@ -14,13 +14,14 @@
 运行: python tests/test_security_regression.py
 退出码非 0 = 验收未通过。
 """
-import os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, tempfile
+import base64, hashlib, hmac, os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 APP = os.path.join(ROOT, "app")
 PORT = int(os.environ.get("TEST_SEC_PORT", "38199"))
 BASE = f"http://127.0.0.1:{PORT}"
+TEST_SIGN_SECRET = "y" * 24
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -31,10 +32,11 @@ def start_server(data_dir, db_path):
     env = dict(os.environ)
     env.update({
         "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
-        "SESSION_SECRET": "x"*24, "SIGN_SECRET": "y"*24, "CSRF_SECRET": "z"*24,
+        "SESSION_SECRET": "x"*24, "SIGN_SECRET": TEST_SIGN_SECRET, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
-        "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
+        "SECURE_COOKIE": "0", "JOBRADAR_ENVIRONMENT": "development",
+        "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
         "JOBRADAR_RECONCILE_MODE": "0",
         "PYTHONPATH": APP,
     })
@@ -97,6 +99,12 @@ def _first_job_id(app_dir, data_dir):
         v = None
     return v
 
+def _public_job_reference(job_id):
+    payload = ("job\x00" + str(job_id)).encode("utf-8")
+    digest = hmac.new(TEST_SIGN_SECRET.encode("utf-8"), payload, hashlib.sha256).digest()[:20]
+    token = base64.b32encode(digest).decode("ascii").rstrip("=").lower()
+    return "job-public-" + token
+
 def main():
     tmp = tempfile.mkdtemp(prefix="jobradar-sec-")
     data_dir = os.path.join(tmp, "data")
@@ -105,8 +113,9 @@ def main():
 
     env = dict(os.environ)
     env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
-                "SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
-                "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
+                "SESSION_SECRET":"x"*24,"SIGN_SECRET":TEST_SIGN_SECRET,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
+                "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_ENVIRONMENT":"development",
+                "JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
                                capture_output=True, text=True)
@@ -123,6 +132,7 @@ def main():
     run("import-baseline")
     real_job_id = _first_job_id(APP, data_dir)
     check(bool(real_job_id), f"取到真实 job_id 用于详情测试({real_job_id})")
+    fallback_job_reference = _public_job_reference(real_job_id) if real_job_id else ""
     inv = run("create-invite","sec@example.com").stdout.split("invite_code=")[1].split()[0]
 
     p = start_server(data_dir, db_path)
@@ -176,11 +186,21 @@ def main():
         check(bool(cookie), "登录成功获取 cookie")
 
         # ===== 1. /api/jobs 连续读取超限 → 429 =====
+        # Detail targets must come from the actual public opportunity scope.
+        # A raw first row in ``jobs`` can be a parent collection and is rightly
+        # unavailable to ordinary users, even when its HMAC reference is valid.
+        st, public_catalog, _ = req(
+            "GET", "/api/v2/jobs?pageSize=1&includeCatalogStats=0"
+            "&includeVisibilityLedger=0", cookie=cookie)
+        job_id = (public_catalog.get("items", [{}])[0].get("job_id")
+                  if public_catalog.get("items") else fallback_job_reference)
+        check(st == 200 and str(job_id).startswith("job-public-"),
+              "详情测试从公开岗位库取得不可逆引用")
+
         # api_jobs 限制: 40/60s; _rate 每次允许后消费 1 次
-        # 先取一个 job_id(消耗 1 次 api_jobs 计数)
+        # 再读取保留的旧列表端点，确认它仍共享同一个读取桶。
         st, j1, _ = req("GET","/api/jobs?tab=all&page_size=1", cookie=cookie)
         check(st == 200, f"首次 /api/jobs 成功 (status={st})")
-        job_id = j1.get("jobs",[{}])[0].get("job_id") if j1.get("jobs") else real_job_id
 
         # 继续读取直到接近上限(已消耗 1 次, 再读 38 次到达 39)
         hit_429 = False

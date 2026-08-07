@@ -111,7 +111,7 @@ beforeEach(() => {
 })
 
 describe('browse page pagination', () => {
-  it('starts auxiliary catalog requests in parallel without blocking the primary job response', async () => {
+  it('keeps facets parallel with the primary response and defers secondary catalog totals', async () => {
     const first = deferred<ReturnType<typeof jobResponse>>()
     api.getJobs.mockReturnValue(first.promise)
     api.getCompanies.mockResolvedValue(companyResponse(1))
@@ -120,11 +120,13 @@ describe('browse page pagination', () => {
     expect(wrapper.text()).toContain('initial loading')
     expect(api.getJobs).toHaveBeenCalledTimes(1)
     expect(api.getJobFilters).toHaveBeenCalledTimes(1)
-    expect(api.getCompanies).toHaveBeenCalledTimes(1)
-    expect(api.getJobCatalogStats).toHaveBeenCalledTimes(1)
+    expect(api.getCompanies).not.toHaveBeenCalled()
+    expect(api.getJobCatalogStats).not.toHaveBeenCalled()
 
     first.resolve(jobResponse(1))
     await flushPromises()
+    expect(api.getJobCatalogStats).toHaveBeenCalledTimes(1)
+    expect(api.getCompanies).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('job-1')
   })
 

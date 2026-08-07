@@ -19,12 +19,22 @@
 """
 import os, sys, json, time, shutil, subprocess, urllib.request, urllib.error, tempfile
 
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except AttributeError:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 APP = os.path.join(ROOT, "app")
-os.environ.update({"DATABASE_BACKEND": "sqlite", "DATABASE_URL": ""})
+os.environ.update({
+    "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
+    "SESSION_SECRET": "x" * 24, "SIGN_SECRET": "y" * 24,
+    "CSRF_SECRET": "z" * 24, "SYNC_SECRET": "s" * 24,
+})
 sys.path.insert(0, APP)
 import store as _store
+import public_references
 PORT = int(os.environ.get("TEST_PORT", "38099"))
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -47,8 +57,14 @@ def start_server(data_dir, db_path):
         "JOBRADAR_RECONCILE_MODE": "0",   # 闭环验证绕过 reconcile(由 #一.5 真实回归专门测试)
         "PYTHONPATH": APP,
     })
-    p = subprocess.Popen([sys.executable, "job_radar.py", "serve"],
-                         cwd=APP, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    log_path = os.path.join(data_dir, "acceptance-server.log")
+    log_handle = open(log_path, "ab", buffering=0)
+    try:
+        p = subprocess.Popen(
+            [sys.executable, "job_radar.py", "serve"], cwd=APP, env=env,
+            stdout=log_handle, stderr=subprocess.STDOUT)
+    finally:
+        log_handle.close()
     # 真实基线已超过 1.3 万条，重启时需要完成存量结构标记；
     # 验收窗口覆盖慢机器，不把正常启动误判为端口失败。
     for _ in range(600):
@@ -60,10 +76,15 @@ def start_server(data_dir, db_path):
             time.sleep(0.25)
     p.terminate()
     try:
-        output = p.communicate(timeout=5)[0].decode("utf-8", errors="replace")
+        p.wait(timeout=5)
     except subprocess.TimeoutExpired:
         p.kill()
-        output = p.communicate(timeout=5)[0].decode("utf-8", errors="replace")
+        p.wait(timeout=5)
+    try:
+        with open(log_path, "rb") as handle:
+            output = handle.read()[-4000:].decode("utf-8", errors="replace")
+    except OSError as exc:
+        output = f"unable to read server log: {exc}"
     raise RuntimeError(
         "server did not become healthy\n" + output[-4000:]
     )
@@ -101,11 +122,22 @@ def main():
     data_dir = os.path.join(tmp, "data")
     os.makedirs(data_dir, exist_ok=True)
     db_path = os.path.join(data_dir, "job-radar-beta.sqlite3")
+    baseline_mode = (
+        "full" if "--full-baseline" in sys.argv else os.environ.get(
+            "JOBRADAR_ACCEPTANCE_BASELINE_MODE", "representative")
+    ).strip().lower()
+    baseline_path, baseline_count, baseline_coverage = _prepare_acceptance_baseline(
+        tmp, baseline_mode)
+    print(f"[ACCEPTANCE_MODE] mode={baseline_mode} records={baseline_count}")
+    if baseline_mode == "representative":
+        print("[ACCEPTANCE_COVERAGE] " + json.dumps(
+            baseline_coverage, ensure_ascii=False, sort_keys=True))
 
     env = dict(os.environ)
     env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
                 "SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
-                "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
+                "JOBRADAR_DATA_DIR":data_dir,"JOBRADAR_BASELINE_PATH":baseline_path,
+                "SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
                                capture_output=True, text=True)
@@ -124,6 +156,10 @@ def main():
     check(_store.classify_record_kind("具体参见官网") == "unresolved", "无具体职位的线索保持待整理")
 
     # ---------- 真实数据导入(取代合成 seed) ----------
+    check(baseline_count > 100,
+          (f"隔离验收使用完整真实发布基线({baseline_count} 条)"
+           if baseline_mode == "full" else
+           f"隔离验收使用真实发布基线的确定性代表子集({baseline_count} 条)"))
     r0 = run("initdb")
     check(r0.returncode == 0, f"initdb ok (rc={r0.returncode})")
     # 首次导入真实基线池
@@ -180,8 +216,11 @@ def main():
         # 注册两账号
         st, a1 = req("POST","/api/register",{"invite_code":inv1,"email":"a@example.com","display_name":"Alice","password":"Str0ngPass!1"})
         st, b1 = req("POST","/api/register",{"invite_code":inv2,"email":"b@example.com","display_name":"Bob","password":"Str0ngPass!2"})
-        check(a1.get("ok") and b1.get("ok"), "两账号注册+登录成功")
+        check(a1.get("ok") and b1.get("ok") and "user_id" not in a1 and "user_id" not in b1,
+              "两账号注册成功且响应不暴露内部用户 ID")
         c = _db(data_dir)
+        a_user_id = c.execute(
+            "SELECT user_id FROM users WHERE email=?", ("a@example.com",)).fetchone()[0]
         c.execute("UPDATE users SET membership_tier='vip' WHERE email IN (?,?)", ("a@example.com", "b@example.com"))
         c.commit(); c.close()
         cookieA, csrfA = login_get_cookie("a@example.com","Str0ngPass!1")
@@ -290,7 +329,10 @@ def main():
         # ===== #22 双账号隔离: 先断言双方 API 200, 再验证互不可见 =====
         stA, paA = req("GET","/api/profile", cookie=cookieA)
         stB, pbB = req("GET","/api/profile", cookie=cookieB)
-        check(stA==200 and stB==200, "双账号 /api/profile 均返回 200")
+        check(stA==200 and stB==200
+              and "user_id" not in (paA.get("profile") or {})
+              and "user_id" not in (pbB.get("profile") or {}),
+              "双账号 /api/profile 均返回 200 且不暴露内部用户 ID")
         a_intro = (paA.get("profile") or {}).get("self_intro","")
         b_intro = (pbB.get("profile") or {}).get("self_intro","")
         # 未设画像的一方 intro 为空, 跳过空串包含判定(空串恒包含于任意串)
@@ -407,7 +449,7 @@ def main():
             {"password":"Str0ngPass!9"}, cookie=cookieX, csrf=csrfX)
         c = _db(data_dir)
         x_account = c.execute(
-            "SELECT account_status,email FROM users WHERE user_id=?", (x1.get("user_id"),)).fetchone()
+            "SELECT account_status,email FROM users WHERE email=?", ("x@example.com",)).fetchone()
         c.close()
         check(st_delete_x==404 and x_account and x_account[0]=="active" and
               x_account[1]=="x@example.com",
@@ -472,6 +514,15 @@ def main():
         check(st==403 and (admin_users_denied.get("error") or {}).get("code")=="superadmin_required",
               "普通管理员不能查看超级管理员的用户管理中心")
 
+        # 原始岗位、公司与来源证据只允许指定的 faymeg 治理身份访问。
+        c = _db(data_dir)
+        c.execute("UPDATE users SET role='superadmin',email=? WHERE user_id=?",
+                  ("faymeg@qq.com", a_user_id))
+        c.commit(); c.close()
+        st, governance_session = req("GET", "/api/v2/session", cookie=cookieA)
+        check(st==200 and (governance_session.get("features") or {}).get("companyGovernance") is True,
+              "faymeg 超级管理员获得原始数据治理能力")
+
         # ===== 招聘信息→独立岗位候选：仅管理员生成/审核 =====
         st_opening_before, opening_before = req(
             "GET", "/api/v2/admin/openings/stats", cookie=cookieA)
@@ -511,20 +562,22 @@ def main():
                                 "position":opening_item.get("position", "")}}, cookie=cookieA, csrf=csrfA)
             check(st==200 and (reviewed.get("stats") or {}).get("verified",0)==verified_before+1,
                   f"管理员核验后已核验岗位数才增加(status={st}, response={reviewed})")
-            st, _ = req("GET", f"/api/v2/jobs/{parent_id}", cookie=cookieA)
+            parent_reference = public_references.public_reference("job", parent_id)
+            opening_reference = public_references.public_reference("job", opening_id)
+            st, _ = req("GET", f"/api/v2/jobs/{parent_reference}", cookie=cookieA)
             check(st==404, "已拆分父招聘信息只保留在治理口径，不进入公开详情")
-            st, opening_detail = req("GET", f"/api/v2/jobs/{opening_id}", cookie=cookieA)
-            check(st==200 and (opening_detail.get("job") or {}).get("parent_job_id")==parent_id,
+            st, opening_detail = req("GET", f"/api/v2/jobs/{opening_reference}", cookie=cookieA)
+            check(st==200 and (opening_detail.get("job") or {}).get("parent_job_id")==parent_reference,
                   "已核验独立岗位进入公开详情并保留父记录关系")
             st, opening_application = req("POST", "/api/v2/applications",
-                                          {"jobId":opening_id,"status":"intended","note":"岗位级验收"},
+                                          {"jobId":opening_reference,"status":"intended","note":"岗位级验收"},
                                           cookie=cookieA, csrf=csrfA)
-            check(st==201 and (opening_application.get("application") or {}).get("job_id")==opening_id,
+            check(st==201 and (opening_application.get("application") or {}).get("job_id")==opening_reference,
                   "VIP 可对合集内具体岗位独立记录想投与备注")
             c = _db(data_dir)
             parent_application_count = c.execute(
                 "SELECT COUNT(*) FROM applications WHERE user_id=? AND job_id=?",
-                (a1.get("user_id"), parent_id)).fetchone()[0]
+                (a_user_id, parent_id)).fetchone()[0]
             c.close()
             check(parent_application_count==0,
                   "具体岗位投递状态不会写到父招聘合集")
@@ -656,7 +709,7 @@ def main():
         rw = urllib.request.Request(f"{BASE}/jobs", headers={"Cookie": cookieA})
         home_jobs = _opener.open(rw, timeout=5).read().decode()
         import hashlib as _hl
-        short = _hl.sha1(a1.get("user_id","").encode()).hexdigest()[:8] if a1.get("user_id") else ""
+        short = _hl.sha1(a_user_id.encode()).hexdigest()[:8]
         check((short and short in home_jobs), f"登录页含不可逆短用户ID水印({short})")
         req("GET","/api/jobs?page_size=999", cookie=cookieA)  # 触发异常分页审计
         audit_hit = _audit_has(APP, data_dir, "abnormal_paging")
@@ -792,6 +845,117 @@ def _apply_url_rate(APP, data_dir):
     ok = c.execute("SELECT COUNT(*) FROM jobs WHERE apply_url LIKE 'http%'").fetchone()[0]
     c.close()
     return (ok/total) if total else 0.0
+
+
+def _baseline_dimensions(job):
+    sources = sorted(set(job.get("sources") or []))
+    position = str(job.get("position") or "").strip()
+    apply_url = str(job.get("apply_url") or "").strip()
+    dimensions = {
+        "source:" + ("+".join(sources) or "<none>"),
+        "source_cardinality:" + ("multiple" if len(sources) > 1 else "single"),
+        "record_kind:" + _store.classify_record_kind(position),
+        "apply_url:" + ("http" if apply_url.lower().startswith("http")
+                         else "non_http" if apply_url else "empty"),
+        "company:" + ("present" if str(job.get("company") or "").strip() else "empty"),
+        "position:" + ("present" if position else "empty"),
+        "location:" + ("present" if str(job.get("location") or "").strip() else "empty"),
+        "deadline:" + ("present" if str(job.get("deadline_at") or "").strip()
+                         else "raw_only" if str(job.get("deadline_raw") or "").strip()
+                         else "empty"),
+        "batch:" + ("present" if str(job.get("batch") or "").strip() else "empty"),
+        "jiebie:" + ("present" if (job.get("jiebie_years") or []) else "empty"),
+    }
+    position_families = {
+        "product": ("产品", "运营", "策划"),
+        "engineering": ("开发", "工程师", "算法", "技术", "研发", "测试"),
+        "finance": ("金融", "投资", "财务", "审计", "会计", "量化"),
+        "commercial": ("市场", "销售", "商务", "客户"),
+        "research": ("研究", "科研", "博士", "实验"),
+        "teaching": ("教师", "教研", "辅导"),
+        "functional": ("人力", "行政", "法务", "职能", "管培"),
+    }
+    matched_family = False
+    for family, tokens in position_families.items():
+        if any(token in position for token in tokens):
+            dimensions.add("position_family:" + family)
+            matched_family = True
+    if not matched_family:
+        dimensions.add("position_family:other")
+    return dimensions
+
+
+def _prepare_acceptance_baseline(tmp, mode):
+    """Select the explicit full corpus or a coverage-complete fast fixture.
+
+    The production baseline remains untouched. The representative subset is
+    deterministic, retains the first 300 records seen for every real source,
+    and then adds the first example of every input coverage dimension.
+    """
+    if mode not in ("representative", "full"):
+        raise RuntimeError(
+            "JOBRADAR_ACCEPTANCE_BASELINE_MODE must be representative or full")
+    source_path = os.path.join(APP, "baseline_jobs.json")
+    with open(source_path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    jobs = payload.get("jobs", []) if isinstance(payload, dict) else payload
+    jobs = [job for job in jobs if job.get("removed_from_pool") is not True]
+    if mode == "full":
+        return source_path, len(jobs), {
+            "mode": "full", "records": len(jobs),
+        }
+
+    source_limits = {source_id: 0 for source_id in ("td1", "td4", "fs24", "xiaolin")}
+    selected = []
+    selected_ids = set()
+    for job in jobs:
+        sources = [source_id for source_id in (job.get("sources") or [])
+                   if source_id in source_limits]
+        if not any(source_limits[source_id] < 300 for source_id in sources):
+            continue
+        job_id = str(job.get("job_id") or "")
+        if job_id and job_id not in selected_ids:
+            selected.append(job)
+            selected_ids.add(job_id)
+        for source_id in sources:
+            source_limits[source_id] += 1
+        if all(count >= 300 for count in source_limits.values()):
+            break
+    if not all(count >= 300 for count in source_limits.values()):
+        raise RuntimeError(f"acceptance baseline lacks source coverage: {source_limits}")
+
+    full_dimensions = set()
+    representative_dimensions = set()
+    dimension_examples = {}
+    for job in jobs:
+        dimensions = _baseline_dimensions(job)
+        full_dimensions.update(dimensions)
+        for dimension in dimensions:
+            dimension_examples.setdefault(dimension, job)
+    for job in selected:
+        representative_dimensions.update(_baseline_dimensions(job))
+    for dimension in sorted(full_dimensions - representative_dimensions):
+        job = dimension_examples[dimension]
+        job_id = str(job.get("job_id") or "")
+        if job_id and job_id not in selected_ids:
+            selected.append(job)
+            selected_ids.add(job_id)
+            representative_dimensions.update(_baseline_dimensions(job))
+    missing_dimensions = sorted(full_dimensions - representative_dimensions)
+    if missing_dimensions:
+        raise RuntimeError(
+            "representative baseline coverage gap: " + ",".join(missing_dimensions))
+    target_path = os.path.join(tmp, "acceptance-baseline.json")
+    with open(target_path, "w", encoding="utf-8") as handle:
+        json.dump({"jobs": selected}, handle, ensure_ascii=False)
+    return target_path, len(selected), {
+        "mode": "representative",
+        "records": len(selected),
+        "fullRecords": len(jobs),
+        "dimensionCount": len(full_dimensions),
+        "missingDimensions": missing_dimensions,
+        "sourceMinimums": source_limits,
+    }
 
 def _db(data_dir):
     import sqlite3

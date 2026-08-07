@@ -124,6 +124,7 @@ const jobsQuery = useQuery({
   queryKey: computed(() => ['jobs', browseFilters.value]),
   queryFn: ({ signal }) => getJobs(browseFilters.value, signal),
   placeholderData: previous => previous,
+  staleTime: 30_000,
 })
 watch([() => jobsQuery.data.value, () => jobsQuery.error.value], ([data, error]) => {
   const current = currentJobsResponse(data, error, filters.value.page)
@@ -155,14 +156,16 @@ watch(() => filterOptionsQuery.data.value?.recruitingOrganizations, organization
     navigate({ ...filters.value, recruiting_organization_id: '', page: 1 }, false)
   }
 })
-const companyCountQuery = useQuery({
-  queryKey: ['companies-count'],
-  queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
-  staleTime: 5 * 60_000,
-})
 const catalogStatsQuery = useQuery({
   queryKey: computed(() => ['job-catalog-stats', displayData.value?.dataGeneration || '0']),
   queryFn: ({ signal }) => getJobCatalogStats(signal),
+  enabled: primaryJobsReady,
+  staleTime: 5 * 60_000,
+})
+const companyCountQuery = useQuery({
+  queryKey: ['companies-count'],
+  queryFn: ({ signal }) => getCompanies({ page: 1, pageSize: 1 }, signal),
+  enabled: computed(() => primaryJobsReady.value && catalogStatsQuery.isSuccess.value),
   staleTime: 5 * 60_000,
 })
 const catalogStats = computed(() => catalogStatsQuery.data.value?.catalogStats)

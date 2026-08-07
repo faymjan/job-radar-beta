@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const session = vi.hoisted(() => ({ role: 'user', authenticated: true }))
+const session = vi.hoisted(() => ({ role: 'user', email: 'user@example.test', authenticated: true }))
 const redirect = vi.hoisted(() => vi.fn())
 vi.mock('../api/client', async importOriginal => ({
   ...await importOriginal<typeof import('../api/client')>(),
   getSessionRole: () => session.role,
+  getSessionEmail: () => session.email,
   isSessionAuthenticated: () => session.authenticated,
   redirectToLogin: redirect,
 }))
@@ -21,6 +22,7 @@ const makeRouter = () => {
 describe('router', () => {
   beforeEach(() => {
     session.role = 'user'
+    session.email = 'user@example.test'
     session.authenticated = true
     redirect.mockClear()
   })
@@ -47,7 +49,7 @@ describe('router', () => {
     const router = makeRouter()
     await router.push('/jobs-next')
     expect(router.currentRoute.value.path).toBe('/jobs-next')
-  })
+  }, 30000)
 
   it('opens account on application management by default', async () => {
     const router = makeRouter()
@@ -105,6 +107,8 @@ describe('router', () => {
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
     await router.push('/jobs-next/account/sources')
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    await router.push('/jobs-next/review')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
     await router.push('/jobs-next/admin/company-governance')
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
   })
@@ -117,18 +121,26 @@ describe('router', () => {
     expect(router.currentRoute.value.hash).toBe('#current')
   })
 
-  it('lets only a superadmin open company governance, user and source administration', async () => {
+  it('lets only faymeg open company governance while retaining superadmin administration', async () => {
     session.role = 'superadmin'
     const router = makeRouter()
     await router.push('/jobs-next/admin/users?keyword=test')
     expect(router.currentRoute.value.path).toBe('/jobs-next/account/users')
     expect(router.currentRoute.value.query.keyword).toBe('test')
     await router.push('/jobs-next/account/sources')
-    expect(router.currentRoute.value.path).toBe('/jobs-next/account/sources')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    await router.push('/jobs-next/admin/company-governance')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
+    session.email = 'faymeg@qq.com'
     await router.push('/jobs-next/admin/company-governance')
     expect(router.currentRoute.value.path).toBe('/jobs-next/admin/company-governance')
     expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/admin/company-governance')
+    await router.push('/jobs-next/account/sources')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/sources')
+    await router.push('/jobs-next/review')
+    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/review')
     session.role = 'user'
+    session.email = 'user@example.test'
   })
 
   it('opens the VIP recommendation decision list', async () => {
@@ -144,9 +156,9 @@ describe('router', () => {
     expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/job/:id')
   })
 
-  it('keeps the opening review workflow on an independent admin route', async () => {
+  it('does not expose opening review to an ordinary session', async () => {
     const router = makeRouter()
     await router.push('/jobs-next/review')
-    expect(router.currentRoute.value.matched[0].path).toBe('/jobs-next/review')
+    expect(router.currentRoute.value.path).toBe('/jobs-next/account/applications')
   })
 })

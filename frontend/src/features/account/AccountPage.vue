@@ -53,7 +53,7 @@ const tones: Record<PersonalSectionId, string> = {
 }
 const groups: WorkspaceNavGroup[] = [{
   label: '个人菜单',
-  items: getPersonalSections(role).map(item => ({
+  items: getPersonalSections(role, session.email).map(item => ({
     ...item,
     icon: sectionIcons[item.id],
     tone: tones[item.id],

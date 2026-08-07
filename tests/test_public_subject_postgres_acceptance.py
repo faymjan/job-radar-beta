@@ -18,6 +18,7 @@ os.environ.setdefault("SYNC_SECRET", "public-subject-postgres-sync-secret")
 sys.path.insert(0, APP)
 
 import public_contracts  # noqa: E402
+import public_references  # noqa: E402
 import server  # noqa: E402
 import store  # noqa: E402
 
@@ -60,6 +61,17 @@ def assert_no_public_leak(item, identity):
         item.get("summary_text")), (identity, item.get("summary_text"))
 
 
+def scalar_values(value):
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from scalar_values(child)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            yield from scalar_values(child)
+    elif value is not None:
+        yield str(value)
+
+
 def main():
     connection = store.conn()
     connection.execute("SET statement_timeout = 120000")
@@ -92,8 +104,23 @@ def main():
     connection.close()
 
     public_job_ids = {str(row.get("job_id") or "") for row in raw_rows}
+    public_organization_ids = {
+        str(row.get("recruiting_organization_id") or "")
+        for row in raw_rows if str(row.get("recruiting_organization_id") or "")
+    }
     assert len(public_job_ids) == 48447, len(public_job_ids)
-    assert len(public_company_ids) == 29391, len(public_company_ids)
+    assert len(public_company_ids) == 29361, len(public_company_ids)
+
+    preload = store.preload_public_references(hybrid=True)
+    assert preload["preload_count"] == (
+        len(public_job_ids) + len(public_company_ids) + len(public_organization_ids)
+    ), preload
+    sample_job_id = min(public_job_ids)
+    sample_job_reference = public_references.public_reference("job", sample_job_id)
+    assert store.resolve_public_reference("job", sample_job_reference) == sample_job_id
+    preload_metrics = public_references.public_reference_metrics()
+    assert preload_metrics["cache_hit"] >= 1, preload_metrics
+    assert preload_metrics["resolve_duration_ms"] >= 0, preload_metrics
 
     raw_suspicious_jobs = 0
     for row in raw_rows:
@@ -107,8 +134,18 @@ def main():
         public = server._job_public(
             row, include_internal=False, full_content_access=False)
         assert_no_public_leak(public, row.get("job_id"))
-        assert public["job_id"] == row["job_id"]
-        assert public.get("canonical_employer_id") == row.get("canonical_employer_id")
+        values = set(scalar_values(public))
+        assert public_references.is_public_reference(public["job_id"], "job")
+        assert row["job_id"] not in values
+        if row.get("canonical_employer_id"):
+            assert public_references.is_public_reference(
+                public.get("canonical_employer_id"), "company")
+            assert row["canonical_employer_id"] not in values
+        if (row.get("canonical_employer_id")
+                and row.get("enterprise_nature_status")
+                in store.company_org.PENDING_STATUSES):
+            assert public.get("apply_url") is None
+            assert public.get("apply_urls") == []
     assert raw_suspicious_jobs > 0
 
     employer_by_id = {
@@ -126,9 +163,11 @@ def main():
         })
         public = server._company_public(row)
         assert_no_public_leak(public, employer_id)
-        assert public["canonical_employer_id"] == employer_id
+        assert public_references.is_public_reference(
+            public["canonical_employer_id"], "company")
+        assert employer_id not in set(scalar_values(public))
         public_company_count += 1
-    assert public_company_count == 29391
+    assert public_company_count == 29361
 
     for value in LEGAL_COUNTEREXAMPLES:
         result = public_contracts.validate_public_subject_name(
@@ -159,6 +198,7 @@ def main():
     print({
         "public_jobs": len(public_job_ids),
         "public_companies": public_company_count,
+        "public_reference_preload": preload["preload_count"],
         "raw_suspicious_jobs": raw_suspicious_jobs,
         "public_leaked_records": 0,
         "protected_table_counts_unchanged": True,

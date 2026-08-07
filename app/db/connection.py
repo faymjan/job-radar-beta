@@ -1,9 +1,44 @@
 """Connection and cursor facade shared by both supported engines."""
 
+import threading
+import time
+
 from .config import load_database_config
 from .rows import DatabaseRow
 from .sql import compile_qmark_to_postgres
 from . import postgres_backend, sqlite_backend
+
+
+_REQUEST_SQL_METRICS = threading.local()
+
+
+def begin_request_sql_metrics():
+    """Start opt-in, request-local SQL timing with no query text retention."""
+    _REQUEST_SQL_METRICS.value = {
+        "count": 0,
+        "duration_ms": 0.0,
+        "max_duration_ms": 0.0,
+    }
+
+
+def _record_sql_execution(started):
+    metrics = getattr(_REQUEST_SQL_METRICS, "value", None)
+    if metrics is None:
+        return
+    duration_ms = (time.perf_counter() - started) * 1000
+    metrics["count"] += 1
+    metrics["duration_ms"] += duration_ms
+    metrics["max_duration_ms"] = max(metrics["max_duration_ms"], duration_ms)
+
+
+def request_sql_metrics():
+    """Expose only aggregate request timing for local performance diagnostics."""
+    metrics = getattr(_REQUEST_SQL_METRICS, "value", None) or {}
+    return {
+        "count": int(metrics.get("count", 0)),
+        "duration_ms": round(float(metrics.get("duration_ms", 0.0)), 3),
+        "max_duration_ms": round(float(metrics.get("max_duration_ms", 0.0)), 3),
+    }
 
 
 class Cursor:
@@ -80,6 +115,7 @@ class Connection:
         if command in ("BEGIN", "BEGIN IMMEDIATE"):
             return self.begin(immediate=command.endswith("IMMEDIATE"))
         cursor = self._raw.cursor()
+        started = time.perf_counter()
         try:
             cursor.execute(self._compile(sql), tuple(params or ()))
         except Exception as exc:
@@ -93,12 +129,18 @@ class Connection:
                 finally:
                     self.close()
             raise
+        finally:
+            _record_sql_execution(started)
         self._last_rowcount = cursor.rowcount
         return Cursor(cursor, self.backend)
 
     def executemany(self, sql, params):
         cursor = self._raw.cursor()
-        cursor.executemany(self._compile(sql), params)
+        started = time.perf_counter()
+        try:
+            cursor.executemany(self._compile(sql), params)
+        finally:
+            _record_sql_execution(started)
         self._last_rowcount = cursor.rowcount
         return Cursor(cursor, self.backend)
 

@@ -49,11 +49,11 @@ describe('personal account workspace', () => {
     ])
   })
 
-  it('adds company governance, user and source administration only for superadmins', () => {
+  it('reserves governance for faymeg while retaining superadmin administration', () => {
     expect(getPersonalSections('admin').map(item => item.id)).not.toContain('users')
     expect(getPersonalSections('admin').map(item => item.id)).not.toContain('sources')
     expect(getPersonalSections('admin').map(item => item.id)).not.toContain('governance')
-    expect(getPersonalSections('superadmin').map(item => item.id)).toEqual([
+    expect(getPersonalSections('superadmin', 'other-admin@example.test').map(item => item.id)).toEqual([
       'applications',
       'companies',
       'settings',
@@ -61,10 +61,10 @@ describe('personal account workspace', () => {
       'membership',
       'security',
       'privacy',
-      'governance',
       'users',
-      'sources',
     ])
+    expect(getPersonalSections('superadmin', 'faymeg@qq.com').map(item => item.id)).toContain('governance')
+    expect(getPersonalSections('superadmin', 'faymeg@qq.com').map(item => item.id)).toContain('sources')
   })
 
   it('shows VIP features, pricing and a non-charging test checkout', async () => {

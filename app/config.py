@@ -70,6 +70,11 @@ ALLOW_LOCAL_LOGIN_TESTING = bool(
     and JOBRADAR_ENVIRONMENT == "development"
     and APP_BIND_HOST.strip().lower() in _LOCAL_BIND_HOSTS
     and LOCAL_LOGIN_TEST_EMAILS)
+PERFORMANCE_METRICS_ENABLED = bool(
+    os.environ.get("JOBRADAR_PERFORMANCE_METRICS", "0").strip() == "1"
+    and JOBRADAR_ENVIRONMENT == "development"
+    and APP_BIND_HOST.strip().lower() in _LOCAL_BIND_HOSTS
+)
 
 
 def login_rate_key(ip, email):

@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type NavigationGuard, type RouteRecordRedirectOption, type RouteRecordRaw } from 'vue-router'
-import { getSessionRole, isSessionAuthenticated, redirectToLogin } from '../api/client'
+import { getSessionEmail, getSessionRole, isSessionAuthenticated, redirectToLogin } from '../api/client'
 
 const JobsPage = () => import('../features/jobs/JobsPage.vue')
 const JobDetailPage = () => import('../features/jobs/JobDetailPage.vue')
@@ -30,6 +30,10 @@ const redirectWithState = (path: string): RouteRecordRedirectOption => to => ({
 
 const requireSuperadmin = () =>
   getSessionRole() === 'superadmin' ? true : '/jobs-next/account/applications'
+const requireFaymegGovernance = () =>
+  getSessionRole() === 'superadmin' && getSessionEmail().trim().toLowerCase() === 'faymeg@qq.com'
+    ? true
+    : '/jobs-next/account/applications'
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', component: LandingPage },
@@ -60,22 +64,22 @@ export const routes: RouteRecordRaw[] = [
       { path: 'security', component: AccountSecurityPage },
       { path: 'privacy', component: AccountPrivacyPage },
       { path: 'users', component: AdminUsersPage, beforeEnter: requireSuperadmin },
-      { path: 'sources', component: SourceManagementPage, beforeEnter: requireSuperadmin },
+      { path: 'sources', component: SourceManagementPage, beforeEnter: requireFaymegGovernance },
     ],
   },
-  { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireSuperadmin },
+  { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireFaymegGovernance },
   { path: '/jobs-next/applications', redirect: redirectWithState('/jobs-next/account/applications') },
   { path: '/jobs-next/admin', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },
   { path: '/jobs-next/admin/users', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/users') },
-  { path: '/jobs-next/admin/sources', beforeEnter: requireSuperadmin, redirect: redirectWithState('/jobs-next/account/sources') },
-  { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireSuperadmin },
+  { path: '/jobs-next/admin/sources', beforeEnter: requireFaymegGovernance, redirect: redirectWithState('/jobs-next/account/sources') },
+  { path: '/jobs-next/admin/company-governance', component: CompanyGovernancePage, beforeEnter: requireFaymegGovernance },
   { path: '/jobs-next/account/profile', redirect: redirectWithState('/jobs-next/profile') },
   { path: '/jobs-next/account/resumes', redirect: redirectWithState('/jobs-next/resumes') },
   { path: '/jobs-next/tools', redirect: redirectWithState('/jobs-next/profile') },
   { path: '/jobs-next/tools/profile', redirect: redirectWithState('/jobs-next/profile') },
   { path: '/jobs-next/tools/resumes', redirect: redirectWithState('/jobs-next/resumes') },
   { path: '/jobs-next/job/:id', component: JobDetailPage, meta: { requiresAuth: true } },
-  { path: '/jobs-next/review', component: OpeningReviewPage, meta: { requiresAuth: true } },
+  { path: '/jobs-next/review', component: OpeningReviewPage, beforeEnter: requireFaymegGovernance, meta: { requiresAuth: true } },
   { path: '/:pathMatch(.*)*', redirect: '/jobs-next' },
 ]
 

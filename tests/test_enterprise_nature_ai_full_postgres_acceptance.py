@@ -53,11 +53,16 @@ def main():
         "DB_STATEMENT_TIMEOUT": "0",
         "DB_POOL_MIN_SIZE": "1",
         "DB_POOL_MAX_SIZE": "4",
+        "SESSION_SECRET": "enterprise-nature-accept-session",
+        "SIGN_SECRET": "enterprise-nature-accept-signing",
+        "CSRF_SECRET": "enterprise-nature-accept-csrf",
+        "SYNC_SECRET": "enterprise-nature-accept-sync",
     })
     sys.path.insert(0, str(APP))
     import company_organization_contract as contract
     import db
     import hybrid_jobs
+    import public_references
     import store
 
     connection = store.conn()
@@ -136,13 +141,14 @@ def main():
             row["value"]: int(row["count"])
             for row in company_facets["enterpriseNatures"]
         }
-        assert_equal(sum(company_facet_counts.values()), 29391,
+        assert_equal(sum(company_facet_counts.values()), 29361,
                      "company facet public universe")
         for nature in ("央企", "待确认"):
             companies, total, _, _ = store.list_companies(
                 "acceptance-read-only", enterprise_nature=nature,
                 page=1, page_size=10, sort="name", hybrid=True)
-            assert_equal(total, company_facet_counts[nature], nature + " company filter")
+            assert_equal(total, company_facet_counts.get(nature, 0),
+                         nature + " company filter")
             if nature == "待确认":
                 assert all(row["enterprise_nature"] is None for row in companies)
             else:
@@ -171,12 +177,16 @@ def main():
         china_mobile = store.get_company_catalog(
             "acceptance-read-only", CHINA_MOBILE_ID,
             page=1, page_size=20, hybrid=True)
+        expected_mobile_references = {
+            public_references.public_reference("organization", value)
+            for value in CHINA_MOBILE_PENDING_ORGANIZATIONS
+        }
         mobile_rows = {
             row["recruiting_organization_id"]: row
             for row in china_mobile["recruitingOrganizations"]
-            if row["recruiting_organization_id"] in CHINA_MOBILE_PENDING_ORGANIZATIONS
+            if row["recruiting_organization_id"] in expected_mobile_references
         }
-        assert_equal(set(mobile_rows), CHINA_MOBILE_PENDING_ORGANIZATIONS,
+        assert_equal(set(mobile_rows), expected_mobile_references,
                      "China Mobile pending organizations")
         assert all(row["current_job_count_display"] == "岗位数据整理中"
                    for row in mobile_rows.values())

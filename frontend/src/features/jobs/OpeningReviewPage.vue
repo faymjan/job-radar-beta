@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { ArrowLeft, Check, Copy, RefreshCw, Search, ShieldCheck, Sparkles, Split, X } from 'lucide-vue-next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { getSessionRole } from '../../api/client'
+import { getSessionEmail, getSessionRole } from '../../api/client'
 import { generateAiOpeningCandidates, generateOpeningCandidates, getOpeningCandidates, reviewOpening } from '../../api/openings'
 import type { OpeningCandidate, OpeningReviewStatus } from '../../types'
 import ErrorState from '../../components/ui/ErrorState.vue'
@@ -11,7 +11,7 @@ import { useUiStore } from '../../stores/ui'
 
 const ui = useUiStore()
 const queryClient = useQueryClient()
-const isAdmin = ['admin', 'superadmin'].includes(getSessionRole())
+const isAdmin = getSessionRole() === 'superadmin' && getSessionEmail().trim().toLowerCase() === 'faymeg@qq.com'
 const status = ref<OpeningReviewStatus>('candidate')
 const keyword = ref('')
 const page = ref(1)
@@ -68,7 +68,7 @@ const methodLabel = (method: string) => ({
 <template>
   <div class="review-page">
     <RouterLink class="back" to="/jobs-next"><ArrowLeft :size="17" />返回岗位库</RouterLink>
-    <section v-if="!isAdmin" class="forbidden"><ShieldCheck :size="32" /><h1>仅管理员可访问</h1><p>岗位拆分证据和审核操作不向普通用户展示。</p></section>
+    <section v-if="!isAdmin" class="forbidden"><ShieldCheck :size="32" /><h1>仅指定治理管理员可访问</h1></section>
     <template v-else>
       <header class="review-head">
         <div>

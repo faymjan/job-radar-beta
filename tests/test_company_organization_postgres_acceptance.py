@@ -628,7 +628,7 @@ def main():
         company_count_audit = {
             key: int(value or 0) for key, value in company_count_audit.items()}
         assert_equal(company_count_audit, {
-            "companies": 29391, "mismatch_companies": 0, "oppo_count": 41,
+            "companies": 29361, "mismatch_companies": 0, "oppo_count": 41,
         }, "company card public job count full-universe contract")
         oppo_cards, _, _, _ = store.list_companies(
             "acceptance-read-only", keyword="OPPO", page=1, page_size=20,

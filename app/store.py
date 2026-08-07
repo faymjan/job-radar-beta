@@ -10,6 +10,7 @@ import config
 import company_public_quality
 import enterprise_access
 import public_contracts
+import public_references
 import db
 import opening_ai
 import opening_normalization
@@ -21,6 +22,13 @@ DB_PATH = config.DB_PATH
 CATALOG_AGGREGATE_CACHE_TTL_SECONDS = config.CATALOG_AGGREGATE_CACHE_TTL_SECONDS
 _CATALOG_AGGREGATE_CACHE = {}
 _CATALOG_AGGREGATE_CACHE_LOCK = threading.RLock()
+_FILTER_FACET_CACHE = {}
+_FILTER_FACET_CACHE_LOCK = threading.RLock()
+# Facets are catalog-wide aggregates. Keep them short lived and generation
+# bound so a normal page load never repeats the same full projection scan.
+_FILTER_FACET_CACHE_TTL_SECONDS = 45
+_PUBLIC_OPPORTUNITY_TOTAL_CACHE = {}
+_PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK = threading.RLock()
 _COMPANY_LIST_CACHE = {}
 _COMPANY_LIST_INFLIGHT = {}
 _COMPANY_LIST_CACHE_LOCK = threading.RLock()
@@ -69,6 +77,59 @@ def company_key(company=""):
     """Stable public identifier for a company group without exposing source IDs."""
     normalized = re.sub(r"[\s（）()·•\-—_]+", "", str(company or "")).lower()
     return "co_" + hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:18]
+
+
+def preload_public_references(hybrid=True):
+    """Build the complete public reference index with two bounded batch reads.
+
+    Detail routes must resolve a bookmarked public reference without scanning
+    all public jobs or companies.  The identities remain process-local and
+    only the HMAC references cross the public HTTP boundary.
+    """
+    c = conn()
+    try:
+        opportunity_rows = c.execute(_opportunity_cte(hybrid=hybrid) + """
+            SELECT 'job' AS reference_kind,job_id AS internal_value
+              FROM opportunities
+             WHERE TRIM(COALESCE(job_id,''))<>''
+            UNION
+            SELECT 'organization' AS reference_kind,recruiting_organization_id AS internal_value
+              FROM opportunities
+             WHERE TRIM(COALESCE(recruiting_organization_id,''))<>''
+        """).fetchall()
+        company_where = " AND ".join(
+            _public_company_predicates("e", jobs_alias="jobs"))
+        company_rows = c.execute(_employer_catalog_cte(hybrid=hybrid) + """
+            SELECT e.employer_id AS internal_value
+              FROM employer_entities e
+              LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+             WHERE """ + company_where).fetchall()
+    finally:
+        c.close()
+    values = {
+        "job": [row["internal_value"] for row in opportunity_rows
+                if row["reference_kind"] == "job"],
+        "organization": [row["internal_value"] for row in opportunity_rows
+                         if row["reference_kind"] == "organization"],
+        "company": [row["internal_value"] for row in company_rows],
+    }
+    metrics = public_references.replace_preloaded_references(values)
+    # The same bounded startup read already knows the exact public job count.
+    # Bind it to the catalog generation so the first list request does not
+    # need a second COUNT(*) window over the full ranking projection.
+    generation = get_catalog_data_generation()
+    with _PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK:
+        _PUBLIC_OPPORTUNITY_TOTAL_CACHE[(str(generation), bool(hybrid))] = len(
+            values["job"])
+    return metrics
+
+
+def resolve_public_reference(kind, value, hybrid=True):
+    """Resolve only a server-minted public reference from the in-memory index."""
+    reference = str(value or "").strip()
+    if not public_references.is_public_reference(reference, kind):
+        return None
+    return public_references.resolve_known_reference(kind, reference)
 
 _TRACKING_QUERY_KEYS = {
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
@@ -925,6 +986,30 @@ def _cached_catalog_aggregate(kind, hybrid, producer, allow_stale=False,
         "generatedAt": generated_at,
         "ttlSeconds": CATALOG_AGGREGATE_CACHE_TTL_SECONDS,
     }
+
+
+def _cached_public_filter_facets(kind, hybrid, producer):
+    """Cache public facet aggregates briefly without persisting a snapshot."""
+    generation = get_catalog_data_generation()
+    key = (str(kind), bool(hybrid), str(generation))
+    now = time.monotonic()
+    with _FILTER_FACET_CACHE_LOCK:
+        cached = _FILTER_FACET_CACHE.get(key)
+        if cached and now - cached["created_monotonic"] <= _FILTER_FACET_CACHE_TTL_SECONDS:
+            return copy.deepcopy(cached["value"])
+
+    value = producer(hybrid=hybrid)
+    with _FILTER_FACET_CACHE_LOCK:
+        # A generation-specific key prevents stale facets after any catalog write.
+        _FILTER_FACET_CACHE[key] = {
+            "created_monotonic": time.monotonic(),
+            "value": copy.deepcopy(value),
+        }
+        stale_keys = [cache_key for cache_key in _FILTER_FACET_CACHE
+                      if cache_key[:2] == key[:2] and cache_key != key]
+        for stale_key in stale_keys:
+            _FILTER_FACET_CACHE.pop(stale_key, None)
+    return copy.deepcopy(value)
 
 # ============ 截止日期重算(每日 / 导入时) ============
 # 滚动招聘证据关键字: 仅当来源原始文本命中其中之一, 才将「无明确日期」判为 ROLLING(验收 #三.2)。
@@ -5106,11 +5191,25 @@ def import_baseline_jobs(jobs):
     返回 (new, unchanged) 计数。
     """
     new_n = unchanged_n = 0
-    for j in jobs:
-        r = upsert_job(j, record_diff=False)
-        if r == "new": new_n += 1
-        else: unchanged_n += 1
-    return new_n, unchanged_n
+    catalog_changed = False
+    c = conn()
+    try:
+        for j in jobs:
+            r = upsert_job(j, record_diff=False, connection=c)
+            if r == "new":
+                new_n += 1
+            else:
+                unchanged_n += 1
+            catalog_changed = catalog_changed or r != "unchanged"
+        if catalog_changed:
+            bump_catalog_data_generation(c)
+        c.commit()
+        return new_n, unchanged_n
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 def get_jobs(limit=None):
     c = conn()
@@ -5279,7 +5378,8 @@ def search_jobs(filters=None, page=1, page_size=None):
     c.close()
     return [dict(r) for r in rows], total, page, page_size
 
-def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybrid=False):
+def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybrid=False,
+                                        slim=False):
     explicit = ",".join("'" + value + "'" for value in company_org.EXPLICIT_STATUSES)
     fallback_quality = " AND ".join(_company_identity_predicates(
         "entity", include_non_public=False))
@@ -5303,7 +5403,54 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
             THEN fallback.canonical_employer_id ELSE NULL END"""
     fallback_join = ("""LEFT JOIN subject_fallback_candidates fallback
             ON fallback.job_id=source.job_id""" if formal_hybrid else "")
-    return """,
+    # The confirmed assignment table is intentionally tiny, but the old OR
+    # join built a candidate row and a window rank for every matching opening.
+    # PostgreSQL can preserve the exact-job-before-root priority with two
+    # bounded DISTINCT ON maps followed by equality joins. Keep the original
+    # candidate CTE for SQLite, whose SQL dialect lacks DISTINCT ON.
+    if db.database_backend(DB_PATH) == "postgresql":
+        assignment_candidates = f""",
+    subject_assignment_by_job AS (
+        SELECT DISTINCT ON (a.canonical_job_id)
+               a.canonical_job_id AS assignment_job_id,
+               a.assignment_id,a.canonical_employer_id,
+               a.recruiting_organization_id,a.job_display_subject,a.raw_source_name
+          FROM job_subject_assignments a
+         WHERE a.assignment_status='CONFIRMED'
+           AND TRIM(COALESCE(a.canonical_job_id,''))<>''
+         ORDER BY a.canonical_job_id,a.assignment_id
+    ),
+    subject_assignment_by_root AS (
+        SELECT DISTINCT ON (a.root_job_id)
+               a.root_job_id AS assignment_root_job_id,
+               a.assignment_id,a.canonical_employer_id,
+               a.recruiting_organization_id,a.job_display_subject,a.raw_source_name
+          FROM job_subject_assignments a
+         WHERE a.assignment_status='CONFIRMED'
+           AND TRIM(COALESCE(a.root_job_id,''))<>''
+         ORDER BY a.root_job_id,a.assignment_id
+    ),
+    subject_assignment_candidates AS (
+        SELECT source.job_id,
+               COALESCE(exact.assignment_id,root.assignment_id) AS assignment_id,
+               COALESCE(exact.canonical_employer_id,root.canonical_employer_id)
+                 AS canonical_employer_id,
+               COALESCE(exact.recruiting_organization_id,root.recruiting_organization_id)
+                 AS recruiting_organization_id,
+               COALESCE(exact.job_display_subject,root.job_display_subject)
+                 AS job_display_subject,
+               COALESCE(exact.raw_source_name,root.raw_source_name) AS raw_source_name,
+               CASE WHEN COALESCE(exact.assignment_id,root.assignment_id) IS NOT NULL
+                    THEN 1 ELSE NULL END AS assignment_rank
+          FROM {source} source
+          LEFT JOIN subject_assignment_by_job exact
+            ON exact.assignment_job_id=source.job_id
+          LEFT JOIN subject_assignment_by_root root
+            ON root.assignment_root_job_id=source.root_job_id
+           AND exact.assignment_id IS NULL
+    )"""
+    else:
+        assignment_candidates = f""",
     subject_assignment_candidates AS (
         SELECT source.job_id,a.assignment_id,a.canonical_employer_id,
                a.recruiting_organization_id,a.job_display_subject,a.raw_source_name,
@@ -5312,13 +5459,32 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
                  ORDER BY CASE WHEN a.canonical_job_id=source.job_id THEN 0 ELSE 1 END,
                           a.assignment_id
                ) AS assignment_rank
-          FROM """ + source + """ source
+          FROM {source} source
           JOIN job_subject_assignments a
             ON a.assignment_status='CONFIRMED'
            AND (a.canonical_job_id=source.job_id OR a.root_job_id=source.root_job_id)
-    )""" + fallback_cte + """,
+    )"""
+    source_projection = "source.*"
+    if slim:
+        source_projection = """source.job_id,source.root_job_id,source.job_key,
+               source.company,source.position,source.location,source.industry,
+               source.batch,source.jiebie_years,source.requirements,source.apply_url,
+               source.deadline_status,source.days_left,source.deadline_at,
+               source.first_seen_at,source.last_change_at,source.sources,
+               source.user_display_status,source.data_quality,source.recruit_status,
+               source.record_kind,source.company_nature,source.industry_basis,
+               source.company_nature_basis,source.enterprise_nature,
+               source.enterprise_nature_evidence_type,source.enterprise_nature_evidence_url,
+               source.enterprise_nature_evidence_detail,
+               source.enterprise_nature_evidence_captured_at,
+               source.enterprise_nature_evidence_confidence,
+               source.enterprise_nature_rule_version,source.parent_job_id,
+               source.recommendation_target,source.opening_quality,
+               source.opening_confidence,source.position_scope,
+               source.information_status,source.information_reason"""
+    return assignment_candidates + fallback_cte + """,
     opportunities AS (
-        SELECT source.*,
+        SELECT """ + source_projection + """,
                entity.employer_id AS canonical_employer_id,
                COALESCE(NULLIF(entity.canonical_name,''),source.company)
                  AS canonical_employer_name,
@@ -5346,7 +5512,8 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
     )"""
 
 
-def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
+def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
+                     slim=False):
     """Build the public opportunity set once for jobs, employers and audits.
 
     Confirmed fusion membership is derived from preserved raw provenance.  A
@@ -5483,7 +5650,8 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
     )"""
     if not hybrid:
         raw = base + ", raw_opportunities AS (SELECT base_opportunities.*,NULL AS hybrid_canonical_job_id FROM base_opportunities)"
-        return raw + _subject_opportunity_projection_cte(formal_hybrid=False)
+        return raw + _subject_opportunity_projection_cte(
+            formal_hybrid=False, slim=slim)
     return base + """,
     confirmed_canonicals AS (
         SELECT DISTINCT fc.canonical_job_id,fc.production_job_id
@@ -5560,7 +5728,8 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False):
          WHERE base_opportunities.root_job_id NOT IN (
             SELECT excluded.job_id FROM excluded_confirmed_members excluded
          )
-    )""" + _subject_opportunity_projection_cte(formal_hybrid=True)
+    )""" + _subject_opportunity_projection_cte(
+        formal_hybrid=True, slim=slim)
 
 
 _AUDIENCE_FILTER_PREDICATES = {
@@ -5833,6 +6002,13 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         if (not cached_freshness.get("stale")
                 and (cached_stats or {}).get("visibleRows") is not None):
             cached_unfiltered_total = int(cached_stats["visibleRows"])
+        if cached_unfiltered_total is None:
+            generation = get_catalog_data_generation()
+            with _PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK:
+                preloaded_total = _PUBLIC_OPPORTUNITY_TOTAL_CACHE.get(
+                    (str(generation), bool(hybrid)))
+            if preloaded_total is not None:
+                cached_unfiltered_total = int(preloaded_total)
     china_location_order = (
         "COALESCE(opp.location,'') ~ '[一-鿿]'"
         if db.database_backend(DB_PATH) == "postgresql"
@@ -5879,6 +6055,23 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     }
     requested_sort = filters.get("sort")
     effective_sort = requested_sort if requested_sort in sort_sql else "quality"
+
+    def quality_page_order(prefix=""):
+        """Order the narrow quality-ranking projection without recomputing scores."""
+        return (
+            "CAST((" + prefix + "information_completeness) / 10 AS INTEGER) DESC,"
+            + prefix + "company_quality_rank,"
+            + prefix + "information_completeness DESC,"
+            "CASE WHEN " + prefix + "deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 "
+            "WHEN " + prefix + "deadline_status='UNKNOWN' THEN 1 ELSE 2 END,"
+            "CASE WHEN " + prefix + "opening_quality IN ('verified','verified_record') THEN 0 "
+            "WHEN " + prefix + "opening_quality='structured' THEN 1 ELSE 2 END,"
+            "CASE WHEN LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'http://%' "
+            "OR LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,"
+            "COALESCE(" + prefix + "last_change_at," + prefix + "first_seen_at,'') DESC,"
+            + prefix + "job_id"
+        )
+
     company_rank = (
         "ROW_NUMBER() OVER(PARTITION BY company_key(opp.company) ORDER BY "
         + information_quality_score
@@ -5887,6 +6080,24 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     )
     include_window_total = (
         cached_unfiltered_total is None and not meaningful_total_filters)
+    # The default sort must rank the whole public catalog, but the old query
+    # sorted a 2KB-plus projection and spilled it to disk before returning a
+    # 12-row page. On PostgreSQL, rank a deliberately narrow projection first,
+    # then join the completed public fields only for the selected page. The
+    # score, per-company rank, and final sort keys remain identical.
+    fast_quality_page = (
+        db.database_backend(DB_PATH) == "postgresql"
+        and effective_sort == "quality"
+        and not search_term
+    )
+    if fast_quality_page:
+        # The list serializer needs only the public opportunity projection;
+        # omit governance-only source columns before Hybrid joins and windows.
+        opportunity_cte = _opportunity_cte(
+            hybrid=hybrid,
+            location_terms=requested_location_terms,
+            location_indexed=location_indexed,
+            slim=True)
     prepage_eligible = (
         meaningful_total_filters
         and effective_sort in ("updated", "deadline", "company")
@@ -5932,7 +6143,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         order_params = ([search_term] * 5 + [search_prefix] * 4
                         + [search_contains] * 4)
     sql += " ORDER BY " + order_sql
-    if meaningful_total_filters:
+    if meaningful_total_filters and not fast_quality_page:
         count_from_sql = " FROM opportunities opp"
         if re.search(r"\be\.", where_sql):
             count_from_sql += (" LEFT JOIN job_enrichments e"
@@ -5945,7 +6156,57 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         filtered_total = c.execute(
             opportunity_cte + " SELECT COUNT(*)" + count_from_sql + where_sql,
             cte_params + params).fetchone()[0]
-    if prepage_eligible:
+    if fast_quality_page:
+        # The narrow ranking/window stages are roughly 10MB each on the
+        # current catalog. Keep their temporary state in this transaction's
+        # memory instead of spilling to PostgreSQL temp files. This is local
+        # to the request and does not alter the server-wide setting.
+        c.execute("SET LOCAL work_mem='128MB'")
+        materialized = " MATERIALIZED"
+        rank_input_fields = """opp.job_id,opp.company,opp.deadline_status,
+            opp.opening_quality,opp.apply_url,opp.last_change_at,opp.first_seen_at,
+            """ + information_quality_score + """ AS information_completeness,
+            company_key(opp.company) AS company_group_key"""
+        rank_window_fields = """ROW_NUMBER() OVER(
+              PARTITION BY company_group_key
+              ORDER BY information_completeness DESC,
+                       COALESCE(last_change_at,first_seen_at,'') DESC,job_id
+            ) AS company_quality_rank"""
+        rank_total_field = (",COUNT(*) OVER() AS __catalog_total"
+                            if cached_unfiltered_total is None else "")
+        rank_cte = (""", catalog_rank_inputs AS""" + materialized + """ (
+            SELECT """ + rank_input_fields + from_sql + where_sql + """
+        ), catalog_ranked AS""" + materialized + """ (
+            SELECT catalog_rank_inputs.*,""" + rank_window_fields + rank_total_field + """
+              FROM catalog_rank_inputs
+        ), page_opportunities AS""" + materialized + """ (
+            SELECT job_id,information_completeness,company_quality_rank,
+                   deadline_status,opening_quality,apply_url,last_change_at,first_seen_at"""
+            + (",__catalog_total" if cached_unfiltered_total is None else "") + """
+              FROM catalog_ranked
+             ORDER BY """ + quality_page_order() + """
+             LIMIT ? OFFSET ?
+        )""")
+        page_from_sql = from_sql.replace(
+            " FROM opportunities opp",
+            " FROM opportunities opp JOIN page_opportunities"
+            " ON page_opportunities.job_id=opp.job_id", 1)
+        sql = (opportunity_cte + rank_cte + " SELECT " + opportunity_fields + ","
+               + enrichment_fields + "," + translation_fields + ","
+               + visibility_fields + ","
+               + "page_opportunities.information_completeness AS information_completeness,"
+               + "page_opportunities.company_quality_rank AS company_quality_rank,"
+               + "CASE WHEN opp.opening_quality IN ('verified','verified_record') "
+               "THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability,"
+               + "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 "
+               "END AS direct_apply_available"
+               + ("" if cached_unfiltered_total is not None
+                  else ",page_opportunities.__catalog_total")
+               + page_from_sql + " ORDER BY "
+               + quality_page_order("page_opportunities."))
+        rows = c.execute(sql, cte_params + params
+                         + [page_size, (page - 1) * page_size]).fetchall()
+    elif prepage_eligible:
         row_params = (cte_params + params
                       + [page_size, (page - 1) * page_size] + order_params)
         rows = c.execute(sql, row_params).fetchall()
@@ -6836,6 +7097,25 @@ def _company_recruitment_region_ready_predicate(alias="e"):
     return "TRIM(COALESCE(" + prefix + "recruitment_regions,'')) NOT IN ('','[]','null')"
 
 
+def _pending_polluted_company_directory_predicate(alias="e"):
+    """Keep source-level identity pollution out of the ordinary company catalog.
+
+    These entities represent a reused raw source value, not one real employer.
+    Their associated jobs remain public with field-specific safe copy while the
+    source-level remediation moves each record to its verified employer.  The
+    predicate deliberately relies on preserved governance provenance rather
+    than name patterns, so a legitimate Pending company is not hidden.
+    """
+    prefix = str(alias).strip() + "."
+    status = "COALESCE(NULLIF(TRIM(COALESCE(" + prefix + \
+        "enterprise_nature_status,'')),''),'PENDING_REVIEW')"
+    conflict = "LOWER(COALESCE(" + prefix + "enterprise_nature_conflict_reason,''))"
+    return ("NOT (" + status
+            + " IN ('PENDING_REVIEW','BLOCKED_CONFLICT','INVALID_SOURCE_ONLY')"
+            + " AND " + conflict
+            + " LIKE '%invalid_or_polluted_primary_source_value%')")
+
+
 def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="jobs"):
     """Return the one Beta public company scope used by every catalog surface.
 
@@ -6848,6 +7128,10 @@ def _public_company_predicates(alias="e", include_non_public=False, jobs_alias="
     predicates = _company_identity_predicates(alias, include_non_public)
     if include_non_public:
         return predicates
+    # A polluted source value can aggregate unrelated employers into one card.
+    # Keep it out of every ordinary company-directory surface until the
+    # source-record remediation has rebound the associated jobs precisely.
+    predicates.append(_pending_polluted_company_directory_predicate(alias))
     location_ready = _company_location_ready_predicate(alias)
     recruitment_ready = _company_recruitment_region_ready_predicate(alias)
     legacy_gate = ("(" + location_ready + " OR (COALESCE("
@@ -6965,9 +7249,13 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
     if requested_name_status == "NAME_PENDING":
         where = _company_identity_predicates("e", include_non_public=True)
         where.append(_company_name_pending_sql("e"))
+        if not include_non_public:
+            where.append(_pending_polluted_company_directory_predicate("e"))
     elif requested_name_status == "ENTITY_REVIEW":
         where = _company_identity_predicates("e", include_non_public=True)
         where.append(_company_entity_review_sql("e"))
+        if not include_non_public:
+            where.append(_pending_polluted_company_directory_predicate("e"))
     elif requested_name_status == "VERIFIED":
         where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
         where.append("NOT " + _company_name_pending_sql("e"))
@@ -7800,7 +8088,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
             "total": total, "totalPages": max(1, (total + page_size - 1) // page_size)}
 
 
-def get_company_filter_facets(hybrid=False):
+def _get_company_filter_facets_uncached(hybrid=False):
     c = conn()
     public_where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
     cte = _employer_catalog_cte(hybrid=hybrid)
@@ -7833,6 +8121,11 @@ def get_company_filter_facets(hybrid=False):
             "enterpriseNatures": [
                 {"value": value, "label": value, "count": counts[value]}
                 for value in company_natures]}
+
+
+def get_company_filter_facets(hybrid=False):
+    return _cached_public_filter_facets(
+        "company_filter_facets", hybrid, _get_company_filter_facets_uncached)
 
 
 def list_company_public_quality(status="", reason="", page=1, page_size=50):
@@ -7938,6 +8231,120 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
             "rule_version": company_public_quality.RULE_VERSION,
             "strict_public_gate": bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
         },
+    }
+
+
+def list_enterprise_nature_pending_governance():
+    """Return the bounded raw Pending queue for the designated governor."""
+    pending_statuses = tuple(sorted(company_org.PENDING_STATUSES))
+    placeholders = ",".join("?" for _ in pending_statuses)
+    c = conn()
+    rows = c.execute(f"""SELECT employer_id,canonical_name,enterprise_nature_status,
+            enterprise_nature_conflict_reason,enterprise_nature_source_type,
+            enterprise_nature_evidence_id,enterprise_nature_review_batch_id,
+            public_quality_status,public_quality_reasons,mapping_status,employer_status
+          FROM employer_entities
+         WHERE enterprise_nature IS NULL
+           AND enterprise_nature_status IN ({placeholders})
+         ORDER BY enterprise_nature_status,canonical_name,employer_id""",
+        pending_statuses).fetchall()
+    job_rows = c.execute(_opportunity_cte(hybrid=True) + f""" SELECT
+            canonical_employer_id,COUNT(*) AS public_job_count
+          FROM opportunities
+         WHERE opening_quality<>'unpublished'
+           AND TRIM(COALESCE(position,''))<>''
+           AND canonical_enterprise_nature IS NULL
+           AND enterprise_nature_status IN ({placeholders})
+         GROUP BY canonical_employer_id""", pending_statuses).fetchall()
+    evidence_rows = c.execute(f"""SELECT company_key,COUNT(*) AS evidence_count
+          FROM company_field_evidence
+         WHERE company_key IN (
+           SELECT employer_id FROM employer_entities
+            WHERE enterprise_nature IS NULL
+              AND enterprise_nature_status IN ({placeholders})
+         ) GROUP BY company_key""", pending_statuses).fetchall()
+    c.close()
+    job_counts = {row["canonical_employer_id"]: int(row["public_job_count"])
+                  for row in job_rows}
+    evidence_counts = {row["company_key"]: int(row["evidence_count"])
+                       for row in evidence_rows}
+    items = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["public_quality_reasons"] = json.loads(
+                item.get("public_quality_reasons") or "[]")
+        except (TypeError, ValueError):
+            item["public_quality_reasons"] = []
+        item["public_job_count"] = job_counts.get(item["employer_id"], 0)
+        item["evidence_count"] = evidence_counts.get(item["employer_id"], 0)
+        item["pending_reason"] = (item.get("enterprise_nature_conflict_reason")
+                                  or item["enterprise_nature_status"])
+        items.append(item)
+    return {"items": items, "total": len(items)}
+
+
+def get_enterprise_nature_pending_governance(employer_id, page=1, page_size=50):
+    """Return raw evidence and linked jobs for one exact Pending employer ID."""
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 50), 200))
+    pending_statuses = tuple(sorted(company_org.PENDING_STATUSES))
+    placeholders = ",".join("?" for _ in pending_statuses)
+    c = conn()
+    entity = c.execute(f"""SELECT * FROM employer_entities
+         WHERE employer_id=? AND enterprise_nature IS NULL
+           AND enterprise_nature_status IN ({placeholders})""",
+        (employer_id, *pending_statuses)).fetchone()
+    if not entity:
+        c.close()
+        return None
+    scope = """opening_quality<>'unpublished'
+        AND TRIM(COALESCE(position,''))<>'' AND canonical_employer_id=?"""
+    total = int(c.execute(_opportunity_cte(hybrid=True)
+        + " SELECT COUNT(*) FROM opportunities WHERE " + scope,
+        (employer_id,)).fetchone()[0] or 0)
+    jobs = [dict(row) for row in c.execute(_opportunity_cte(hybrid=True) + """ SELECT
+            job_id,root_job_id,parent_job_id,company,position,apply_url,notice_url,
+            canonical_employer_id,canonical_employer_name,job_display_subject,
+            source_display_subject,recruiting_organization_id,
+            recruiting_organization_name,enterprise_nature_status
+          FROM opportunities WHERE """ + scope
+        + " ORDER BY position,job_id LIMIT ? OFFSET ?",
+        (employer_id, page_size, (page - 1) * page_size)).fetchall()]
+    evidence = [dict(row) for row in c.execute("""SELECT evidence_id,field_name,
+            field_value,source_type,source_ref,confidence,verification_status,
+            verified_at,rule_version,created_at
+          FROM company_field_evidence WHERE company_key=?
+         ORDER BY verified_at DESC,evidence_id""", (employer_id,)).fetchall()]
+    assignments = [dict(row) for row in c.execute("""SELECT assignment_id,
+            recruiting_organization_id,job_display_subject,raw_source_name,
+            raw_record_id,source_record_id,fusion_canonical_job_id,canonical_job_id,
+            root_job_id,review_id,review_batch_id,assignment_status,created_at,updated_at
+          FROM job_subject_assignments WHERE canonical_employer_id=?
+         ORDER BY created_at,assignment_id""", (employer_id,)).fetchall()]
+    aliases = [dict(row) for row in c.execute("""SELECT alias_id,alias_name,
+            alias_type,mapping_status,evidence,created_at
+          FROM employer_aliases WHERE employer_id=? ORDER BY alias_name,alias_id""",
+        (employer_id,)).fetchall()]
+    c.close()
+    entity = dict(entity)
+    for key in ("public_quality_reasons", "public_quality_evidence"):
+        try:
+            entity[key] = json.loads(entity.get(key) or ("[]" if key.endswith("reasons") else "{}"))
+        except (TypeError, ValueError):
+            entity[key] = [] if key.endswith("reasons") else {}
+    entity["pending_reason"] = (entity.get("enterprise_nature_conflict_reason")
+                                or entity.get("enterprise_nature_status"))
+    return {
+        "entity": entity,
+        "jobs": jobs,
+        "evidence": evidence,
+        "assignments": assignments,
+        "aliases": aliases,
+        "page": page,
+        "pageSize": page_size,
+        "totalJobs": total,
+        "totalPages": max(1, (total + page_size - 1) // page_size),
     }
 
 def set_company_watch(uid, key, company_name, enabled=True, email_enabled=True):
@@ -8147,7 +8554,7 @@ def save_privacy_preferences(uid, recommendation_learning, usage_analytics):
 def recommendation_learning_enabled(uid):
     return bool(get_privacy_preferences(uid)["recommendationLearning"])
 
-def get_job_filter_facets(hybrid=False):
+def _get_job_filter_facets_uncached(hybrid=False):
     """只从岗位实体生成筛选选项；空字段继续补全但不制造虚假筛选值。"""
     c = conn()
     published = """WITH published AS (
@@ -8255,6 +8662,12 @@ def get_job_filter_facets(hybrid=False):
                 for row in organization_rows],
             "batches": batches, "recruitmentTargets": sorted(years, reverse=True),
             "audienceOptions": audience_options}
+
+
+def get_job_filter_facets(hybrid=False):
+    return _cached_public_filter_facets(
+        "job_filter_facets", hybrid, _get_job_filter_facets_uncached)
+
 
 def search_matches(uid, filters=None, page=1, page_size=30, hybrid=False):
     """用户匹配搜索/过滤(用于「为我推荐」「即将截止」页)。
@@ -9920,22 +10333,34 @@ def update_source_override(source_id, actor_user_id, source_url=None, enabled=No
     item = next(row for row in get_source_management_rows() if row["sourceId"] == source_id)
     return "ok", item
 
-def set_source_baseline(source_id, job_count, capability="client_sync"):
+def set_source_baseline(source_id, job_count, capability="client_sync",
+                        connection=None):
     """标记来源为静态基线已载入状态: state=baseline_loaded, 不填充 last_success_at,
     不显示「今日采集成功」(验收 #一.2)。"""
-    c = conn(); ts = now_iso()
-    cur = c.execute("SELECT * FROM source_status WHERE source_id=?", (source_id,)).fetchone()
-    if cur is None:
-        c.execute("""INSERT INTO source_status(source_id,state,capability,detail,last_success_at,last_attempt_at,
-                     last_successful_snapshot_at,consecutive_failures,job_count,snapshot_tag,updated_at)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                  (source_id, "baseline_loaded", capability, f"静态基线导入 {job_count} 条", None, ts, None, 0,
-                   job_count, "baseline", ts))
-    else:
-        c.execute("""UPDATE source_status SET state=?,capability=?,detail=?,last_success_at=NULL,last_attempt_at=?,
-                     consecutive_failures=0,job_count=?,snapshot_tag=?,updated_at=? WHERE source_id=?""",
-                  ("baseline_loaded", capability, f"静态基线导入 {job_count} 条", ts, job_count, "baseline", ts, source_id))
-    c.commit(); c.close()
+    own = connection is None
+    c = connection or conn()
+    ts = now_iso()
+    try:
+        cur = c.execute("SELECT * FROM source_status WHERE source_id=?", (source_id,)).fetchone()
+        if cur is None:
+            c.execute("""INSERT INTO source_status(source_id,state,capability,detail,last_success_at,last_attempt_at,
+                         last_successful_snapshot_at,consecutive_failures,job_count,snapshot_tag,updated_at)
+                         VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                      (source_id, "baseline_loaded", capability, f"静态基线导入 {job_count} 条", None, ts, None, 0,
+                       job_count, "baseline", ts))
+        else:
+            c.execute("""UPDATE source_status SET state=?,capability=?,detail=?,last_success_at=NULL,last_attempt_at=?,
+                         consecutive_failures=0,job_count=?,snapshot_tag=?,updated_at=? WHERE source_id=?""",
+                      ("baseline_loaded", capability, f"静态基线导入 {job_count} 条", ts, job_count, "baseline", ts, source_id))
+        if own:
+            c.commit()
+    except Exception:
+        if own:
+            c.rollback()
+        raise
+    finally:
+        if own:
+            c.close()
 
 # ============ 来源级出现轨迹(单来源消失不关岗, 多来源联合才可关闭) ============
 def upsert_source_occurrence(source_id, source_job_key, job_id,
