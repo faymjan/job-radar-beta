@@ -309,7 +309,7 @@ def build_job_counts(connection, store):
         "current_formal_jobs_api_universe": "hybrid_api_visible_targets",
         "filter_coverage_denominator": len(hybrid),
         "status": (
-            "UNIFIED" if len(legacy) == 57096 and len(hybrid) == 48448 else "BLOCKED_DRIFT"
+            "UNIFIED" if len(legacy) == 57096 and len(hybrid) == 48447 else "BLOCKED_DRIFT"
         ),
     }
     return canonical_ids, root_ids, source_counts, public_counts, universe
@@ -637,7 +637,7 @@ def write_coverage_reports(output_dir: Path, coverage: dict) -> None:
 - 公开岗位口径状态：**{universe['status']}**
 - 数据库修改量：**0**
 
-`57,096` 是去重前 legacy 诊断集合；`48,448` 是当前 Hybrid 正式 API 投影。
+`57,096` 是去重前 legacy 诊断集合；`48,447` 是当前 Hybrid 正式 API 投影。
 """
     (output_dir / "07-coverage-preview.md").write_text(content, encoding="utf-8")
 
@@ -771,7 +771,7 @@ SAFE `{action_counts['SAFE_BATCH_MAP']}`；CONDITIONAL `{action_counts['CONDITIO
 
 ## 公开岗位口径状态
 
-**{coverage['public_job_universe']['status']}**：57,096 为 legacy 去重前诊断集合，48,448 为当前正式 API。
+**{coverage['public_job_universe']['status']}**：57,096 为 legacy 去重前诊断集合，48,447 为当前正式 API。
 
 ## 当前数据库修改量
 

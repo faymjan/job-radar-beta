@@ -144,7 +144,7 @@ def fetch_universes(connection, store):
     hybrid_by_id = {row["job_id"]: row for row in hybrid}
     if len(legacy_by_id) != len(legacy) or len(hybrid_by_id) != len(hybrid):
         raise RuntimeError("public opportunity query returned duplicate job_id values")
-    if len(legacy) != 57096 or len(hybrid) != 48448:
+    if len(legacy) != 57096 or len(hybrid) != 48447:
         raise RuntimeError(
             f"public universe drift: legacy={len(legacy)}, hybrid={len(hybrid)}"
         )
@@ -215,7 +215,7 @@ def universe_reconciliation(legacy, hybrid, legacy_by_id, hybrid_by_id, members)
             "hybridApiVisibleTargets": len(hybrid),
             "intersection": len(legacy_ids & hybrid_ids),
             "onlyLegacy57096": len(only_legacy),
-            "onlyHybrid48448": len(only_hybrid),
+            "onlyHybrid48447": len(only_hybrid),
             "difference": len(legacy) - len(hybrid),
         },
         "legacyOnlyBreakdown": {
@@ -241,17 +241,17 @@ def universe_reconciliation(legacy, hybrid, legacy_by_id, hybrid_by_id, members)
             "currentFormalJobsApiUniverse": "hybridApiVisibleTargets",
             "filterCoverageDenominator": len(hybrid),
             "recentPublicScopeRegression": False,
-            "reason": "57,096 is the legacy base opportunity set before confirmed fusion duplicate reduction; 48,448 is the current Hybrid API projection.",
+            "reason": "57,096 is the legacy base opportunity set before confirmed fusion duplicate reduction; 48,447 is the current Hybrid API projection after the confirmed Jiangxi Copper duplicate rejection.",
         },
     }
-    if len(only_legacy) != 8648 or only_hybrid:
+    if len(only_legacy) != 8649 or only_hybrid:
         raise RuntimeError("unexpected universe set difference")
     return only_hybrid, only_legacy, fields, summary
 
 
 def write_universe_reports(only_hybrid, only_legacy, fields, summary):
     report_helpers.write_csv(
-        REPORT_DIR / "04-public-job-universe-only-48448.csv", only_hybrid, fields
+        REPORT_DIR / "04-public-job-universe-only-48447.csv", only_hybrid, fields
     )
     report_helpers.write_csv(
         REPORT_DIR / "04-public-job-universe-only-57096.csv", only_legacy, fields
@@ -265,7 +265,7 @@ def write_universe_reports(only_hybrid, only_legacy, fields, summary):
 - Legacy pre-fusion opportunity targets: **{summary['counts']['legacyPreFusionVisibleTargets']:,}**
 - Current Hybrid `/api/v2/jobs` targets: **{summary['counts']['hybridApiVisibleTargets']:,}**
 - Legacy-only targets: **{summary['counts']['onlyLegacy57096']:,}**
-- Hybrid-only targets: **{summary['counts']['onlyHybrid48448']:,}**
+- Hybrid-only targets: **{summary['counts']['onlyHybrid48447']:,}**
 - Difference: **{summary['counts']['difference']:,}**
 - Database modified count: **0**
 
@@ -287,7 +287,7 @@ pre-dedup `base_opportunities` intermediate in the 2026-08-02 query plans.
   labeling and sorting, not default membership.
 - Includes qualification-unknown and information-incomplete rows.
 
-## 48,448 definition
+## 48,447 definition
 
 - Starts from the same 57,096 `base_opportunities`.
 - Adds `fusion_canonical_jobs`, `fusion_source_job_record`, `raw_job_source_record` and
@@ -312,11 +312,12 @@ pre-dedup `base_opportunities` intermediate in the 2026-08-02 query plans.
 
 ## Release decision
 
-The filter-coverage denominator must be **48,448**, matching the current formal Hybrid
+The filter-coverage denominator must be **48,447**, matching the current formal Hybrid
 API. The earlier 57,096 coverage report is diagnostic only and cannot support release
 readiness conclusions. No recent public-scope regression was found: historical API,
-browser and performance reports consistently record 48,448, while historical query
-plans also record the 57,096 pre-Hybrid intermediate.
+The 48,448 predecessor remains historical evidence; the 2026-08-05 confirmed Jiangxi
+Copper duplicate rejection removed one Pending-bucket opening. Historical query plans
+also record the 57,096 pre-Hybrid intermediate.
 
 Historical evidence:
 
@@ -950,7 +951,7 @@ def canonical_gap_report(legacy_rows, hybrid_rows, confirmed_rows, maps):
         "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
         "mode": "READ_ONLY",
         "databaseModifiedCount": 0,
-        "denominatorWarning": "14,939 gaps are from the legacy 57,096 diagnostic denominator; hybrid_api_job_count identifies the current 48,448 API overlap.",
+        "denominatorWarning": "14,939 gaps are from the legacy 57,096 diagnostic denominator; hybrid_api_job_count identifies the current 48,447 API overlap.",
         "summary": {
             "legacyOpportunityCount": len(legacy_rows),
             "legacyCoveredCount": len(legacy_rows) - len(legacy_gap_records),
@@ -985,7 +986,7 @@ def write_gap_reports(payload, summary_rows):
     report_helpers.write_csv(REPORT_DIR / "07-canonical-employer-coverage-gaps.csv", flat, fields)
     page = report_helpers.html_page(
         "Canonical employer coverage gap classification",
-        f"14,939 条缺口来自已废止为上线分母的 57,096 legacy 诊断集合；当前 48,448 Hybrid API 缺口 {payload['summary']['hybridGapCount']:,}，规范主体覆盖率 {payload['summary']['hybridCoverageRate']:.2%}。数据库写入量 0。",
+        f"14,939 条缺口来自已废止为上线分母的 57,096 legacy 诊断集合；当前 48,447 Hybrid API 缺口 {payload['summary']['hybridGapCount']:,}，规范主体覆盖率 {payload['summary']['hybridCoverageRate']:.2%}。数据库写入量 0。",
         [("缺口分类", report_helpers.html_table(flat, fields))],
     )
     (REPORT_DIR / "07-canonical-employer-coverage-gaps.html").write_text(page, encoding="utf-8")

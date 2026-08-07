@@ -52,8 +52,8 @@ class CompanyOrganizationDryRunTests(unittest.TestCase):
         counts = self.report["counts"]
         self.assertEqual(counts["explicit_enterprise_nature_write_count"], 13385)
         self.assertEqual(counts["explicit_public_job_count"], 18365)
-        self.assertEqual(counts["pending_public_job_count"], 30083)
-        self.assertEqual(18365 + 30083, 48448)
+        self.assertEqual(counts["pending_public_job_count"], 30082)
+        self.assertEqual(18365 + 30082, 48447)
         self.assertEqual(
             {row["enterprise_nature_status"] for row in self.report["explicit_natures"]},
             release.EXPLICIT_STATUSES,

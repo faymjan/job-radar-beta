@@ -41,6 +41,7 @@ SOUTH_REVIEWS = {
     "CMV-20260803-052", "CMV-20260803-079", "CMV-20260803-120",
 }
 SOUTH_ENTITY_ID = "co_745d3105ebb9315c93"
+FORMAL_PUBLIC_JOB_COUNT = 48447
 
 
 class LocalWriteError(RuntimeError):
@@ -662,8 +663,10 @@ def verify_postwrite(
     }
     public_jobs = public_job_count(connection, store)
     public_companies = public_company_count(connection)
-    if public_jobs != 48448:
-        mismatches["formal_public_jobs"] = {"expected": 48448, "actual": public_jobs}
+    if public_jobs != FORMAL_PUBLIC_JOB_COUNT:
+        mismatches["formal_public_jobs"] = {
+            "expected": FORMAL_PUBLIC_JOB_COUNT, "actual": public_jobs,
+        }
     if public_companies != pre_public_company_count:
         mismatches["public_companies"] = {
             "expected": pre_public_company_count, "actual": public_companies,
@@ -733,7 +736,8 @@ def apply_batch(
            VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""",
         (
             BATCH_ID, "COMPANY_ORGANIZATION_ENTERPRISE_NATURE", "APPLYING",
-            json_text(data["manifest"]), data["manifest_sha256"], 29580, 48448,
+            json_text(data["manifest"]), data["manifest_sha256"], 29580,
+            FORMAL_PUBLIC_JOB_COUNT,
             "user-approved-local-write-20260804", backup_manifest["path"],
             backup_manifest["sha256"], "READY",
         ),

@@ -34,6 +34,13 @@ SOUTH_FINANCE_ENTITY_ID = "co_745d3105ebb9315c93"
 SOUTH_FINANCE_REVIEWS = frozenset({
     "CMV-20260803-052", "CMV-20260803-079", "CMV-20260803-120",
 })
+FORMAL_PUBLIC_JOB_COUNT = 48447
+EXPLICIT_PUBLIC_JOB_COUNT = 18365
+PENDING_PUBLIC_JOB_COUNT = 30082
+LEGACY_UNASSIGNED_PENDING_JOB_COUNT = 6307
+# This verified opening was part of the 2026-08-04 Pending bucket before the
+# reviewer-confirmed duplicate was rejected on 2026-08-05.
+CONFIRMED_REJECTED_PENDING_OPENING_COUNT = 1
 
 
 class DryRunValidationError(ValueError):
@@ -376,8 +383,12 @@ def _gates(explicit, pending, entity_plan, organizations, assignments, conflicts
             row["canonical_subject_name"] for row in entity_plan if row["action"] == CREATE_ACTION
         } == CREATE_NAMES else 1,
         "explicit_scope_mismatch": 0 if len(explicit) == 13385 else 1,
-        "explicit_public_jobs_mismatch": 0 if sum(row["public_job_count"] for row in explicit) == 18365 else 1,
-        "pending_public_jobs_mismatch": 0 if sum(row["public_job_count"] for row in pending) + 6307 == 30083 else 1,
+        "explicit_public_jobs_mismatch": 0 if sum(row["public_job_count"] for row in explicit) == EXPLICIT_PUBLIC_JOB_COUNT else 1,
+        "pending_public_jobs_mismatch": 0 if (
+            sum(row["public_job_count"] for row in pending)
+            + LEGACY_UNASSIGNED_PENDING_JOB_COUNT
+            - CONFIRMED_REJECTED_PENDING_OPENING_COUNT
+        ) == PENDING_PUBLIC_JOB_COUNT else 1,
         "polluted_entity_lineage_incomplete": 0 if (
             manual_summary.get("prior_polluted_employer_entity_count") == 23
             and manual_summary.get("unmatched_record_count") == 0
@@ -470,8 +481,12 @@ def build_dry_run(paths: dict[str, Path], schema_snapshot: dict) -> dict:
             "invalid_source_only_status_count": sum(row["enterprise_nature_status"] == "INVALID_SOURCE_ONLY" for row in pending_all),
             "blocked_conflict_subject_count": sum(row["enterprise_nature_status"] == "BLOCKED_CONFLICT" for row in pending_all),
             "explicit_public_job_count": sum(row["public_job_count"] for row in explicit),
-            "pending_public_job_count": sum(row["public_job_count"] for row in pending) + 6307,
-            "formal_public_job_count": 48448,
+            "pending_public_job_count": (
+                sum(row["public_job_count"] for row in pending)
+                + LEGACY_UNASSIGNED_PENDING_JOB_COUNT
+                - CONFIRMED_REJECTED_PENDING_OPENING_COUNT
+            ),
+            "formal_public_job_count": FORMAL_PUBLIC_JOB_COUNT,
             "company_library_delta": len(new_entities),
             "stored_job_delta": 0,
         },
@@ -572,7 +587,7 @@ def write_report_packages(report: dict, schema_dir: Path, dry_dir: Path, migrati
 - 写前创建 custom-format 备份并记录 SHA-256；备份不纳入自动磁盘清理。
 - 同一事务先锁 batch，再写 append-only before/after history，最后重建投影。
 - 回滚按 history 逆序：恢复 UPDATE before JSON、删除本批 INSERT、恢复 projection snapshot；不删除 source evidence。
-- 回滚完成后复核 migration ledger、核心表计数、48,448 公开岗位和 23 家 lineage。
+- 回滚完成后复核 migration ledger、核心表计数、48,447 公开岗位和 23 家 lineage。
 - 未执行备份、migration、正式写入或回滚。
 """, encoding="utf-8")
     schema_dir.joinpath("FINAL-SUMMARY.md").write_text(f"""# 最小 schema 评审结论
@@ -607,7 +622,7 @@ def write_report_packages(report: dict, schema_dir: Path, dry_dir: Path, migrati
 - pending bucket：**{counts['pending_enterprise_nature_count']:,}** 个主体、**{counts['pending_public_job_count']:,}** 条公开岗位。
 - pending 状态拆分：待复核 **{counts['pending_review_status_count']:,}**（含 3,852 个公司级复核、20 个历史招聘组织实体、5 个拟新建规范主体），冲突 **{counts['blocked_conflict_subject_count']:,}**，仅无效来源 **{counts['invalid_source_only_status_count']:,}**。
 - 岗位 assignment：**{counts['job_assignment_remap_count']}** 条精确 lineage；招聘组织 **{counts['create_recruiting_organization_count']}** 个。
-- 重建后必须仍为 48,448 个正式公开岗位；岗位总量和 opening 总量不得下降。
+- 重建后必须仍为 48,447 个正式公开岗位；岗位总量和 opening 总量不得下降。
 - 当前未重建任何投影。
 """, encoding="utf-8")
     before_after = {
@@ -623,8 +638,8 @@ def write_report_packages(report: dict, schema_dir: Path, dry_dir: Path, migrati
             "employer_entities": counts["company_library_delta"],
             "jobs": 0, "job_openings": 0, "public_jobs": 0,
         },
-        "formal_public_jobs_before": 48448,
-        "formal_public_jobs_projected": 48448,
+        "formal_public_jobs_before": FORMAL_PUBLIC_JOB_COUNT,
+        "formal_public_jobs_projected": FORMAL_PUBLIC_JOB_COUNT,
         "database_modified_count": 0,
     }
     _write_json(dry_dir / "11-before-after-count-preview.json", before_after)
@@ -641,7 +656,7 @@ shasum -a 256 "$JOBRADAR_BACKUP_PATH"
 
 事务边界：`BEGIN` -> 校验 DB identity/ledger/backup hash -> 锁 batch -> 写 history -> 写 authority -> 重建 projection -> 运行零值 gates -> `COMMIT`。任何异常 `ROLLBACK`。
 
-批次回滚：先锁同一 batch，按 `company_organization_change_history` 创建时间逆序恢复 before JSON 或删除本批 INSERT，再重建原 projection；校验 source evidence 数、jobs、openings、48,448 universe 和 migration ledger。备份文件不进入自动清理。
+批次回滚：先锁同一 batch，按 `company_organization_change_history` 创建时间逆序恢复 before JSON 或删除本批 INSERT，再重建原 projection；校验 source evidence 数、jobs、openings、48,447 universe 和 migration ledger。备份文件不进入自动清理。
 """, encoding="utf-8")
     dry_dir.joinpath("FINAL-SUMMARY.md").write_text(f"""# 最终写入 dry-run 结论
 
