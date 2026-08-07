@@ -181,7 +181,12 @@ def migration_status_read_only(connection):
     return status
 
 
-def apply_migrations(connection, allow_destructive=False):
+def apply_migrations(connection, allow_destructive=False, target_version=None):
+    modules = _modules()
+    if target_version is not None:
+        known_versions = {module.VERSION for module in modules}
+        if target_version not in known_versions:
+            raise MigrationError(f"unknown target migration {target_version}")
     ensure_ledger(connection)
     connection.execute("SELECT pg_advisory_xact_lock(?)", (0x4A6F625261646172,))
     existing = {
@@ -191,7 +196,9 @@ def apply_migrations(connection, allow_destructive=False):
     }
     applied = []
     try:
-        for module in _modules():
+        for module in modules:
+            if target_version is not None and module.VERSION > target_version:
+                break
             checksum = module.checksum()
             current = existing.get(module.VERSION)
             if current:
