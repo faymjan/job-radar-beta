@@ -36,6 +36,8 @@ class CatalogMergeTests(unittest.TestCase):
     def test_schema_ledger_is_target_authoritative(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("TARGET_AUTHORITATIVE_NO_COPY", source)
+        self.assertIn('"target_only_versions": target_only', source)
+        self.assertNotIn('and not conflicts and not unknown', source)
         self.assertNotIn(
             'source.execute(\n            "SELECT version,name,checksum FROM schema_migrations"',
             source,

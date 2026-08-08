@@ -66,15 +66,15 @@ def _target_ledger_status(target, expected_max: str) -> dict:
         if version in rows
         and rows[version]["checksum"] not in runner._accepted_checksums(modules[version])
     ]
-    unknown = sorted(set(rows) - set(modules))
+    target_only = sorted(set(rows) - set(modules))
     return {
         "strategy": "TARGET_AUTHORITATIVE_NO_COPY",
         "expected_max": expected_max,
         "target_max": max(rows) if rows else None,
         "pending": pending,
         "checksum_conflicts": conflicts,
-        "unknown_versions": unknown,
-        "passed": not pending and not conflicts and not unknown
+        "target_only_versions": target_only,
+        "passed": not pending and not conflicts
         and (max(rows) if rows else None) == expected_max,
     }
 
@@ -206,8 +206,7 @@ def build_merge_plan(source, target, manifest: dict) -> dict:
             "table": "schema_migrations",
             "code": "TARGET_AUTHORITATIVE_LEDGER_INVALID",
             "count": len(ledger["pending"])
-            + len(ledger["checksum_conflicts"])
-            + len(ledger["unknown_versions"]),
+            + len(ledger["checksum_conflicts"]),
         })
     protected = {
         table: sync.table_snapshot(target, table) for table in PRESERVE_TABLES
