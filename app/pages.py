@@ -75,7 +75,7 @@ def _layout(title, body, user=None, csrf="", current="", body_class=""):
         nav = """<nav class='nav public-nav' aria-label='公开导航'>
           <a href='/jobs-next'>岗位库</a><a href='/jobs-next/companies'>公司库</a>
           <a href='/jobs-next/recommendations'>为我精选</a><a href='/jobs-next/profile'>求职画像</a>
-        </nav><div class='public-actions'><a href='/login'>登录</a><a class='register-link' href='/login?tab=reg'>邀请码注册</a></div>"""
+        </nav><div class='public-actions'><a href='/login'>登录</a><a class='register-link' href='/login?tab=reg'>注册</a></div>"""
     return f"""<!DOCTYPE html>
 <html lang='zh-CN'><head>
 <meta charset='utf-8'>
@@ -221,13 +221,27 @@ def render_index(user, today_run, top_matches, sources=None):
     return _layout("首页", body, user=user, csrf=user.get("csrf_token",""))
 
 def render_login(error=""):
+    invite_required = config.REGISTRATION_MODE == "invite"
+    registration_available = config.REGISTRATION_MODE != "closed"
+    registration_label = "邀请码注册" if invite_required else "创建账号"
+    registration_tab = (f"<button class='tab' data-tab='reg' role='tab'>{registration_label}</button>"
+                        if registration_available else "")
+    invite_field = ("<label>邀请码<input name='invite_code' placeholder='输入收到的邀请码' required></label>"
+                    if invite_required else "")
+    registration_form = (f"<form id='f-reg' class='auth-form' style='display:none'>{invite_field}"
+                         "<label>邮箱<input name='email' type='email' autocomplete='email' placeholder='name@example.com' required></label>"
+                         "<label>显示名<input name='display_name' autocomplete='name' placeholder='用于工作台显示' required></label>"
+                         "<label>设置密码<input name='password' type='password' autocomplete='new-password' placeholder='至少 8 位' required minlength='8'></label>"
+                         "<button class='btn' type='submit'>创建独立求职空间</button></form>"
+                         if registration_available else
+                         "<p class='auth-note'>当前暂不开放新账号注册。</p>")
     body = f"""
     <section class='auth-shell'><div class='auth-intro'><p class='page-kicker'>所向有信 · 全网岗位工作台</p><h1>把招聘信息整理成<br>可以行动的下一步</h1><p>逐岗拆分来源信息，统一筛选、匹配与投递跟进，让你的求职判断始终有据可查。</p><ul><li><b>岗位清楚</b><span>职责、地点、届别与截止时间逐项可读</span></li><li><b>推荐有据</b><span>结合确认过的画像，不用虚构分数代替事实</span></li><li><b>记录独立</b><span>收藏、材料和投递进度按账号隔离</span></li></ul></div>
     <div class='auth-panel'><div class='auth-heading'><span class='brand-mark' aria-hidden='true'>向</span><div><h2>欢迎回来</h2><p>登录后继续你的求职工作流</p></div></div>
       <div id='msg' class='msg'>{esc(error)}</div>
-      <div class='tabs' role='tablist'><button class='tab active' data-tab='login' role='tab'>已有账号</button><button class='tab' data-tab='reg' role='tab'>邀请码注册</button></div>
+      <div class='tabs' role='tablist'><button class='tab active' data-tab='login' role='tab'>已有账号</button>{registration_tab}</div>
       <form id='f-login' class='auth-form'><label>邮箱<input name='email' type='email' autocomplete='email' placeholder='name@example.com' required></label><label>密码<input name='password' type='password' autocomplete='current-password' placeholder='输入账号密码' required></label><button class='btn' type='submit'>登录开始使用</button></form>
-      <form id='f-reg' class='auth-form' style='display:none'><label>邀请码<input name='invite_code' placeholder='输入收到的邀请码' required></label><label>邮箱<input name='email' type='email' autocomplete='email' placeholder='name@example.com' required></label><label>显示名<input name='display_name' autocomplete='name' placeholder='用于工作台显示' required></label><label>设置密码<input name='password' type='password' autocomplete='new-password' placeholder='至少 8 位' required minlength='8'></label><button class='btn' type='submit'>创建独立求职空间</button></form>
+      {registration_form}
       <p class='auth-note'>登录即表示你将进入独立账号空间，个人画像与投递记录不会与其他账号共享。</p>
     </div></section>
     """

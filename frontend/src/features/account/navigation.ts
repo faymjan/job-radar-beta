@@ -23,8 +23,8 @@ export const getAccountSections = (): AccountSection[] => [
   },
   {
     id: 'membership',
-    label: '会员与订单',
-    description: '权益、续费、订单与发票',
+    label: 'JobRadar VIP',
+    description: 'Beta 高级权益预览',
     path: '/jobs-next/account/membership',
   },
   {

@@ -184,6 +184,13 @@ def sync_client_credential(client_id):
 class FatalConfig(Exception):
     """配置致命错误: 应用必须拒绝启动。"""
 
+
+REGISTRATION_MODES = frozenset(("closed", "invite", "open"))
+REGISTRATION_MODE = os.environ.get("REGISTRATION_MODE", "closed").strip().lower()
+if REGISTRATION_MODE not in REGISTRATION_MODES:
+    raise FatalConfig(
+        "REGISTRATION_MODE must be one of: closed, invite, open")
+
 def load_secrets():
     """读取并严格校验三个必需密钥。任一不满足即抛 FatalConfig。"""
     out = {}

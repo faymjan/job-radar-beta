@@ -54,6 +54,7 @@ def start_server(data_dir, db_path):
         "JOBRADAR_BIND": "127.0.0.1",
         "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
         "JOBRADAR_ENVIRONMENT": "development",
+        "REGISTRATION_MODE": "invite",
         "JOBRADAR_RECONCILE_MODE": "0",   # 闭环验证绕过 reconcile(由 #一.5 真实回归专门测试)
         "PYTHONPATH": APP,
     })
@@ -137,7 +138,7 @@ def main():
     env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
                 "SESSION_SECRET":"x"*24,"SIGN_SECRET":"y"*24,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
                 "JOBRADAR_DATA_DIR":data_dir,"JOBRADAR_BASELINE_PATH":baseline_path,
-                "SECURE_COOKIE":"0","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
+                "SECURE_COOKIE":"0","REGISTRATION_MODE":"invite","JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
                                capture_output=True, text=True)

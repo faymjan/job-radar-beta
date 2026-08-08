@@ -22,20 +22,50 @@ APP = os.path.join(ROOT, "app")
 PORT = int(os.environ.get("TEST_SEC_PORT", "38199"))
 BASE = f"http://127.0.0.1:{PORT}"
 TEST_SIGN_SECRET = "y" * 24
+SECURITY_FIXTURE_RECORDS = 256
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 _opener = urllib.request.build_opener(_NoRedirect)
 
-def start_server(data_dir, db_path):
+def prepare_security_baseline(tmp_dir):
+    """Keep this HTTP-security fixture representative but deliberately small.
+
+    The full 13,732-record import is separately guarded by
+    ``tests/test_accept.py --full-baseline``.  This suite exercises request
+    security, not source-volume behavior, and needs a deterministic public
+    job catalogue without a second quadratic SQLite import.
+    """
+    source_path = os.path.join(APP, "baseline_jobs.json")
+    target_path = os.path.join(tmp_dir, "security-baseline.json")
+    with open(source_path, encoding="utf-8") as handle:
+        payload = json.load(handle)
+    rows = payload.get("jobs", []) if isinstance(payload, dict) else payload
+    selected = rows[:SECURITY_FIXTURE_RECORDS]
+    if not selected:
+        raise RuntimeError("security fixture source baseline is empty")
+    with open(target_path, "w", encoding="utf-8") as handle:
+        if isinstance(payload, dict):
+            payload = dict(payload)
+            payload["jobs"] = selected
+            payload["count"] = len(selected)
+        else:
+            payload = selected
+        json.dump(payload, handle, ensure_ascii=False)
+    return target_path, len(selected)
+
+
+def start_server(data_dir, db_path, baseline_path):
     env = dict(os.environ)
     env.update({
         "DATABASE_BACKEND": "sqlite", "DATABASE_URL": "",
         "SESSION_SECRET": "x"*24, "SIGN_SECRET": TEST_SIGN_SECRET, "CSRF_SECRET": "z"*24,
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
+        "JOBRADAR_BASELINE_PATH": baseline_path,
         "SECURE_COOKIE": "0", "JOBRADAR_ENVIRONMENT": "development",
+        "REGISTRATION_MODE": "invite",
         "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
         "JOBRADAR_RECONCILE_MODE": "0",
         "PYTHONPATH": APP,
@@ -110,11 +140,14 @@ def main():
     data_dir = os.path.join(tmp, "data")
     os.makedirs(data_dir, exist_ok=True)
     db_path = os.path.join(data_dir, "job-radar-beta.sqlite3")
+    baseline_path, fixture_count = prepare_security_baseline(tmp)
+    print(f"[SECURITY_FIXTURE] records={fixture_count}")
 
     env = dict(os.environ)
     env.update({"DATABASE_BACKEND":"sqlite","DATABASE_URL":"",
                 "SESSION_SECRET":"x"*24,"SIGN_SECRET":TEST_SIGN_SECRET,"CSRF_SECRET":"z"*24,"SYNC_SECRET":"s"*24,
-                "JOBRADAR_DATA_DIR":data_dir,"SECURE_COOKIE":"0","JOBRADAR_ENVIRONMENT":"development",
+                "JOBRADAR_DATA_DIR":data_dir,"JOBRADAR_BASELINE_PATH":baseline_path,
+                "SECURE_COOKIE":"0","JOBRADAR_ENVIRONMENT":"development",
                 "JOBRADAR_RECONCILE_MODE":"0","PYTHONPATH":APP})
     def run(*a):
         return subprocess.run([sys.executable,"job_radar.py",*a], cwd=APP, env=env,
@@ -135,7 +168,7 @@ def main():
     fallback_job_reference = _public_job_reference(real_job_id) if real_job_id else ""
     inv = run("create-invite","sec@example.com").stdout.split("invite_code=")[1].split()[0]
 
-    p = start_server(data_dir, db_path)
+    p = start_server(data_dir, db_path, baseline_path)
     try:
         # ===== 5. /robots.txt 未登录返回 200 =====
         r = urllib.request.urlopen(f"{BASE}/robots.txt", timeout=5)

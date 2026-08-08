@@ -89,7 +89,10 @@
     e.preventDefault();
     const { ok, data } = await api("/api/register", "POST", qs(fr));
     if (ok) location.href = authNext();
-    else msg("注册失败:" + (data.error || "检查邀请码与邮箱"));
+    else if (data.error === "registration_closed") msg("当前暂不开放新账号注册");
+    else if (data.error === "invite_invalid") msg("邀请码无效，请检查后重试");
+    else if (data.error === "email_taken") msg("该邮箱已注册，请直接登录");
+    else msg("注册失败，请检查填写内容后重试");
   });
   // 退出
   const lo = document.getElementById("logout");

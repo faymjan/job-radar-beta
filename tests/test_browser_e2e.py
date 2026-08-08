@@ -38,6 +38,7 @@ def _env(data_dir):
         "SYNC_SECRET": "s"*24,
         "JOBRADAR_DATA_DIR": data_dir, "JOBRADAR_PORT": str(PORT),
         "SECURE_COOKIE": "0", "JOBRADAR_DOMAIN": "https://jobradar.rice.vin",
+        "REGISTRATION_MODE": "invite",
         "PYTHONPATH": APP,
     })
     return e

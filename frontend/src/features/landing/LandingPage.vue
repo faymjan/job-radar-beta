@@ -43,7 +43,7 @@ const trust = [
         <p>统一整理来源、字段和更新状态，再按你的目标筛选、匹配与跟踪，让每一次查看都能直接进入下一步行动。</p>
         <div class="hero-actions">
           <a class="primary-action" href="/login">登录开始使用<ArrowRight :size="17" /></a>
-          <a class="secondary-action" href="/login?tab=reg">邀请码注册</a>
+          <a class="secondary-action" href="/login?tab=reg">注册</a>
         </div>
         <div class="hero-proof" aria-label="产品原则">
           <span><Check :size="14" />真实来源</span><span><Check :size="14" />逐岗拆分</span><span><Check :size="14" />可追溯匹配</span>
@@ -85,7 +85,7 @@ const trust = [
     <section class="closing-cta">
       <BriefcaseBusiness :size="28" />
       <div><h2>把下一份机会，整理成可以行动的清单</h2><p>登录继续使用岗位库，或用邀请码创建你的独立求职空间。</p></div>
-      <div><a href="/login">登录</a><a class="register" href="/login?tab=reg">邀请码注册<ArrowRight :size="16" /></a></div>
+      <div><a href="/login">登录</a><a class="register" href="/login?tab=reg">注册<ArrowRight :size="16" /></a></div>
     </section>
 
     <footer><strong>所向有信</strong><span>招聘信息逐岗拆分 · 数据按账号隔离</span><nav><a href="/jobs-next">岗位库</a><a href="/jobs-next/companies">公司库</a><a href="/login">登录</a></nav></footer>

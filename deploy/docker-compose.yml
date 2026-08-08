@@ -35,6 +35,9 @@ services:
       DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-10}
       DB_STATEMENT_TIMEOUT: ${DB_STATEMENT_TIMEOUT:-15000}
       ENABLE_HYBRID_JOB_READ: ${ENABLE_HYBRID_JOB_READ:-1}
+      # New account creation is fail-closed unless an authorized rollout
+      # explicitly sets this to invite or open.
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-closed}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       JOBRADAR_DOMAIN: https://jobradar.rice.vin
       JOBRADAR_DATA_DIR: /app/data
@@ -61,6 +64,8 @@ services:
     # 仅回环端口; 公网经 Nginx(HTTPS)进入, 不在本映射暴露 0.0.0.0
     ports:
       - "127.0.0.1:38080:38080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # 运行时文件（日志、上传、报告）保留在宿主机；正式业务数据在 PostgreSQL。
     volumes:
       - ../data:/app/data

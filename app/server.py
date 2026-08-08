@@ -1936,14 +1936,31 @@ class Handler(BaseHTTPRequestHandler):
                 ok, retry = self._rate("register", ip)
                 if not ok:
                     return _send_json(self, 429, {"error": "rate_limited", "retry_after": retry})
+                if config.REGISTRATION_MODE == "closed":
+                    return _send_json(self, 403, {"error": "registration_closed"})
+                if any(field in p for field in ("role", "admin", "superadmin")):
+                    return _send_json(self, 400, {"error": "registration_role_forbidden"})
                 code = str(p.get("invite_code", "")).strip()
                 email = str(p.get("email", "")).strip().lower()
                 pwd = str(p.get("password", ""))
                 name = str(p.get("display_name", "")).strip()
+                if not email:
+                    return _send_json(self, 400, {"error": "email_required"})
                 if len(pwd) < 8:
                     return _send_json(self, 400, {"error": "password_too_short"})
-                # 原子赎回: 邀请校验 + 用户创建 + 标记已用 在同一事务内完成(验收 #15)
                 ph, salt = auth.hash_password(pwd)
+                if config.REGISTRATION_MODE == "open":
+                    uid, status = store.create_public_user_atomic(email, name, ph, salt)
+                    if status != "ok":
+                        store.rate_note_failure("register", ip, ip=ip)
+                        return _send_json(self, 409 if status == "email_taken" else 400,
+                                          {"error": status})
+                    store.audit(uid, "user", "register_open", target_user_id=uid)
+                    signed, csrf = store.create_session(
+                        uid, "web", ip, self.headers.get("User-Agent", ""))
+                    return _send_json(self, 200, {"ok": True, "csrf_token": csrf},
+                                      extra={"Set-Cookie": _cookie_header(signed)})
+                # 原子赎回: 邀请校验 + 用户创建 + 标记已用 在同一事务内完成(验收 #15)
                 uid, ok_redeem = store.redeem_invite_atomic(code, email, name, ph, salt)
                 if not ok_redeem:
                     store.rate_record("register", ip)  # 失败额外计数(防爆破; _rate 已消费一次)

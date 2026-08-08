@@ -1969,6 +1969,32 @@ def create_user(email, display_name, pwd_hash, pwd_salt, role="user", membership
     c.commit(); c.close()
     return uid
 
+
+def create_public_user_atomic(email, display_name, pwd_hash, pwd_salt):
+    """Create an open-registration account with no caller-controlled privileges."""
+    email = (email or "").strip().lower()
+    c = conn()
+    try:
+        with db.transaction(c, immediate=True):
+            existing = c.execute(
+                "SELECT 1 FROM users WHERE email=?", (email,)).fetchone()
+            if existing:
+                return None, "email_taken"
+            uid = uid_of(email)
+            c.execute(
+                """INSERT INTO users(user_id,email,display_name,role,membership_tier,
+                                       account_status,pwd_hash,pwd_salt,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (uid, email, display_name or email, "user", "free", "active",
+                 pwd_hash, pwd_salt, now_iso()))
+        return uid, "ok"
+    except Exception as error:
+        if db.is_integrity_error(error):
+            return None, "email_taken"
+        raise
+    finally:
+        c.close()
+
 def get_user_by_email(email):
     c = conn(); r = c.execute("SELECT * FROM users WHERE email=?", (email.strip().lower(),)).fetchone(); c.close()
     return dict(r) if r else None
