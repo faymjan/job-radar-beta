@@ -184,8 +184,10 @@ def _eligibility_rows(connection, classifier) -> list[tuple]:
         source = {key: payload.get(key) for key in (
             "job_id", "position", "requirements", "batch", "jiebie_years",
             "raw_requirement_text", "raw_eligibility_text", "raw_announcement_text",
-            "actual_graduation_date", "expected_graduation_date", "graduation_status",
-            "graduation_date_source", "graduation_date_confidence", "as_of_date",
+            # Only source fields and externally supplied dates belong in the
+            # classifier fingerprint. Derived status/source/confidence fields
+            # are outputs and must not invalidate the next idempotent run.
+            "actual_graduation_date", "expected_graduation_date",
         )}
         input_hash = hashlib.sha256(
             json.dumps(source, ensure_ascii=False, sort_keys=True, default=str).encode()

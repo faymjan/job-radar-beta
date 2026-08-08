@@ -82,6 +82,13 @@ class CatalogRebuildTests(unittest.TestCase):
             "SELECT job_id,position,requirements,batch,jiebie_years,\n"
             "               raw_requirement_text", source)
 
+    def test_eligibility_fingerprint_excludes_derived_output_fields(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('"actual_graduation_date", "expected_graduation_date",\n', source)
+        self.assertNotIn(
+            '"actual_graduation_date", "expected_graduation_date", "graduation_status",',
+            source)
+
     def test_apply_refuses_per_table_write_count_drift(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("R7 write count drift for", source)
