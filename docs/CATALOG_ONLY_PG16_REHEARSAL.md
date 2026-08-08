@@ -97,20 +97,22 @@ local `user_job_matches` rows are never read by apply mode.
 ## R7: explicit merge and rebuild strategies
 
 Run `scripts/catalog_pg_merge.py` only with the SHA of its current dry-run
-plan. Append-by-primary-key tables may proceed independently, but a shared
-primary key with different row content blocks that table. `schema_migrations`
-blocks on a shared-version checksum difference, and `system_meta` remains
-blocked until an explicit key allowlist is approved.
+plan. `schema_migrations` is target-authoritative and is produced only by the
+target migration runner; a known target-only runner migration is allowed, but
+a shared-version checksum mismatch or an unknown ledger entry blocks. Historical
+`source_import_batch` primary-key conflicts preserve the production row after
+the plan proves that there is no physical FK dependency. `source_import_batches`
+conflicts remain fail-closed. `system_meta` is production-preserved except for
+the manifest's explicit catalog replacement allowlist; unknown keys fail closed.
 
-Run `scripts/rebuild_rehearsal_user_matches.py` only against the isolated PG16
-target. It selects active users and profiles from the restored production user
-domain, disables external AI calls, and recomputes matches against the imported
-catalog. It never reads or copies golden-source `user_job_matches` rows.
-
-Every other rebuild table remains fail-closed until its builder has a bounded
-strategy that does not mutate a catalog or preserved table as a side effect.
-An unresolved table is a rehearsal blocker, not permission to copy its local
-contents or infer reset semantics.
+Run `scripts/catalog_pg_rebuild.py` and
+`scripts/rebuild_rehearsal_user_matches.py` only against the isolated PG16
+target and with their current dry-run plan SHA. Each R7 builder declares its
+inputs, bounded target-only outputs, clear semantics, and dependencies in the
+manifest. The rebuild guard compares Preserve, Catalog, and Merge hashes before
+and after each operation. `user_job_matches` selects verified production users
+and profiles, disables external AI calls, and never reads or copies golden-source
+match rows. Unknown user IDs must remain zero.
 
 ## R8-R9: acceptance and rollback
 
