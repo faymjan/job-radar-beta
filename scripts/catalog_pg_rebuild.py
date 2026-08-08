@@ -162,10 +162,14 @@ def _eligibility_rows(connection, classifier) -> list[tuple]:
           FROM job_graduate_eligibility""")
     }
     jobs = _rows(connection, """
-        SELECT job_id,position,requirements,batch,jiebie_years,
-               raw_requirement_text,raw_eligibility_text,raw_announcement_text,
-               first_seen_at,last_change_at
-          FROM jobs ORDER BY job_id""")
+        SELECT j.job_id,j.position,j.requirements,j.batch,j.jiebie_years,
+               COALESCE(g.raw_requirement_text,j.requirements,'') raw_requirement_text,
+               COALESCE(g.raw_eligibility_text,'') raw_eligibility_text,
+               COALESCE(g.raw_announcement_text,'') raw_announcement_text,
+               j.first_seen_at,j.last_change_at
+          FROM jobs j
+          LEFT JOIN job_graduate_eligibility g ON g.job_id=j.job_id
+         ORDER BY j.job_id""")
     output = []
     for job in jobs:
         previous = existing.get(job["job_id"], {})

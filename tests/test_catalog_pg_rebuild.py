@@ -72,6 +72,15 @@ class CatalogRebuildTests(unittest.TestCase):
         self.assertIn('float(result["eligibility_confidence"])', source)
         self.assertIn('int(match_type == "POSSIBLE_MATCH")', source)
 
+    def test_eligibility_raw_text_comes_from_owned_table(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn(
+            "LEFT JOIN job_graduate_eligibility g ON g.job_id=j.job_id", source)
+        self.assertIn("COALESCE(g.raw_requirement_text,j.requirements,'')", source)
+        self.assertNotIn(
+            "SELECT job_id,position,requirements,batch,jiebie_years,\n"
+            "               raw_requirement_text", source)
+
     def test_apply_refuses_per_table_write_count_drift(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("R7 write count drift for", source)
