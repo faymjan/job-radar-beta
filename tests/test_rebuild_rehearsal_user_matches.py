@@ -20,13 +20,25 @@ class RehearsalUserMatchTests(unittest.TestCase):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("FROM users u", source)
         self.assertIn("account_status='active'", source)
-        self.assertIn("EXISTS (SELECT 1 FROM user_profiles", source)
+        self.assertIn("JOIN user_profiles p ON p.user_id=u.user_id", source)
         self.assertNotIn("COPY user_job_matches", source)
         self.assertIn('"local_match_rows_copied": 0', source)
 
     def test_disables_external_ai_enrichment(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('"DEEPSEEK_API_KEY": ""', source)
+
+    def test_no_op_is_computed_before_scoring(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("_pending_match_count", source)
+        self.assertIn('"status": "NO_OP"', source)
+        self.assertIn('"actual_writes": 0', source)
+
+    def test_protects_catalog_merge_and_user_feedback_domains(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("catalog_before", source)
+        self.assertIn("merge_before", source)
+        self.assertIn("production-preserve domain changed", source)
 
 
 if __name__ == "__main__":

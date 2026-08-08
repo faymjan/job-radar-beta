@@ -129,6 +129,26 @@ def load_manifest(path: Path) -> dict:
     if set(payload.get("rebuild_strategies") or {}) != set(
             categories["REBUILD_AFTER_IMPORT"]):
         raise CatalogSyncRefused("every REBUILD_AFTER_IMPORT table needs one strategy")
+    meta_strategies = payload.get("system_meta_key_strategies") or {}
+    expected_meta_categories = {
+        "PRODUCTION_PRESERVE", "CATALOG_REPLACE", "REBUILD", "DEPRECATED",
+    }
+    if set(meta_strategies) != expected_meta_categories:
+        raise CatalogSyncRefused("system_meta key strategy categories are incomplete")
+    meta_keys = [key for keys in meta_strategies.values() for key in keys]
+    if len(meta_keys) != len(set(meta_keys)) or any(
+            not isinstance(key, str) or not key.strip() for key in meta_keys):
+        raise CatalogSyncRefused("system_meta key strategies must be disjoint names")
+    contracts = payload.get("rebuild_contracts") or {}
+    if set(contracts) != set(categories["REBUILD_AFTER_IMPORT"]):
+        raise CatalogSyncRefused("every REBUILD_AFTER_IMPORT table needs a contract")
+    for table, contract in contracts.items():
+        if set(contract) != {"builder", "input", "output", "clear", "dependencies"}:
+            raise CatalogSyncRefused(f"incomplete rebuild contract for {table}")
+        if contract["output"] != [table]:
+            raise CatalogSyncRefused(f"rebuild output must be target-only for {table}")
+        if any(category not in categories for category in contract["dependencies"]):
+            raise CatalogSyncRefused(f"unknown rebuild dependency for {table}")
     catalog = set(categories["LOCAL_CATALOG_SYNC"])
     for table, columns in (payload.get("deferred_columns") or {}).items():
         if table not in catalog or not columns:

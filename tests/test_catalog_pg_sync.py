@@ -134,6 +134,27 @@ class CatalogPgSyncTests(unittest.TestCase):
             self.manifest["rebuild_strategies"]["user_job_matches"],
             "RECOMPUTE_PRODUCTION_USERS_ONLY",
         )
+        self.assertEqual(
+            self.manifest["merge_strategies"]["schema_migrations"],
+            "TARGET_AUTHORITATIVE_NO_COPY",
+        )
+        self.assertEqual(
+            set(self.manifest["rebuild_contracts"]),
+            set(self.manifest["categories"]["REBUILD_AFTER_IMPORT"]),
+        )
+        for table, contract in self.manifest["rebuild_contracts"].items():
+            self.assertEqual(contract["output"], [table])
+
+    def test_system_meta_allowlist_is_complete_and_disjoint(self):
+        policy = self.manifest["system_meta_key_strategies"]
+        self.assertEqual(set(policy), {
+            "PRODUCTION_PRESERVE", "CATALOG_REPLACE", "REBUILD", "DEPRECATED",
+        })
+        keys = [key for values in policy.values() for key in values]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertEqual(set(policy["CATALOG_REPLACE"]), {
+            "catalog_data_generation", "opening_normalization_fingerprint",
+        })
 
     def test_tool_contains_no_trigger_or_replication_bypass(self):
         source = SCRIPT.read_text(encoding="utf-8").casefold()
