@@ -227,7 +227,9 @@ def _eligibility_rows(connection, classifier) -> list[tuple]:
             "expected_graduation_date": _date(result["expected_graduation_date"]),
             "graduation_status": result["graduation_status"],
             "graduation_date_source": result["graduation_date_source"],
-            "graduation_date_confidence": Decimal(str(result["graduation_date_confidence"])),
+            "graduation_date_confidence": Decimal(
+                str(result["graduation_date_confidence"])
+            ).quantize(Decimal("0.0001")),
             "graduation_cohort_year": result["graduation_cohort_year"],
             "months_since_graduation": result["months_since_graduation"],
             "accepted_graduation_date_from": _date(result["accepted_graduation_date_from"]),

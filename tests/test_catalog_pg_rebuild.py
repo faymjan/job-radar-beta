@@ -71,6 +71,7 @@ class CatalogRebuildTests(unittest.TestCase):
         self.assertIn('int(result["current_student_eligible"])', source)
         self.assertIn('float(result["eligibility_confidence"])', source)
         self.assertIn('int(match_type == "POSSIBLE_MATCH")', source)
+        self.assertIn('.quantize(Decimal("0.0001"))', source)
 
     def test_eligibility_raw_text_comes_from_owned_table(self):
         source = SCRIPT.read_text(encoding="utf-8")
