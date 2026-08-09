@@ -184,5 +184,9 @@ credentials with the bundle and never make port 55441 remotely reachable.
 
 The repository rehearsal importer intentionally and permanently rejects port
 5432, `15432/jobradar`, non-loopback targets, and database names without the
-`jobradar_rehearsal_` prefix. Production execution requires a separately
-authorized production write path; do not weaken this rehearsal guard locally.
+`jobradar_rehearsal_` prefix. The separate bundle-only production entry point is
+`scripts/catalog_production_upgrade.py`; it has distinct production and
+self-test target allowlists and requires a short-lived preflight authorization
+artifact. Its reviewed commands are documented in
+`docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md`. Never weaken the rehearsal guard or
+add an `--allow-production` bypass to the rehearsal tools.

@@ -70,20 +70,153 @@ approval is recorded:
 4. Set `REGISTRATION_MODE=invite`, deploy the approved code, and keep both
    systemd timers disabled.
 5. Apply migrations v0022-v0026 and verify the target-owned migration ledger.
-6. Run the explicitly authorized production bundle dry-run. Require the same
-   manifest semantics and reviewed plan SHA as the isolated rehearsal. The
-   rehearsal-only command deliberately rejects `15432/jobradar`; do not bypass
-   that guard without a separate production-write authorization and reviewed
-   production executor.
+6. Use only `scripts/catalog_production_upgrade.py` for the authorized
+   production catalog window. It is bundle-only and accepts exactly
+   `127.0.0.1:15432/jobradar`; the existing rehearsal tools continue to reject
+   that target permanently. Do not add an `--allow-production` switch to them.
 7. Apply only the validated bundle's 46 Catalog tables, complete deferred FK
    and parent-employer recovery, and prove Preserve hashes unchanged.
 8. Run the explicit Merge strategies, bounded Rebuild builders, and the
    production-user-only match rebuild. Preserve production users, manual user
    state, import ledgers, and the complete `source_sheet*` domain.
-9. Run all R8 gates, then repeat catalog, merge, rebuild, and user matches with
-   the same bundle and require `planned=0`, `actual=0`, `NO_OP`.
+9. Run all R8 gates, then run the combined four-domain NO_OP verifier and
+   require `planned=0`, `actual=0`, `NO_OP`.
 10. Keep writers and registration in invite mode until application smoke and
     the authenticated browser matrix pass.
+
+### Guarded production executor commands
+
+The production operator supplies credentials through the protected libpq
+environment or `.pgpass`; never put a password in the command history or the
+authorization JSON. Fill these values from the current release record and the
+immediate pre-window backup, not from an older rehearsal:
+
+```bash
+export REGISTRATION_MODE=invite
+export JOBRADAR_MAINTENANCE_WINDOW_CONFIRMED=1
+export JOBRADAR_RELEASE_COMMIT=<approved-40-hex-commit>
+export JOBRADAR_RELEASE_TREE_SHA256=<approved-64-hex-release-tree-digest>
+export PRODUCTION_DATABASE_URL=postgresql://jobradar_deploy@127.0.0.1:15432/jobradar
+export CATALOG_BUNDLE_DIR=/tmp/jobradar-catalog-bundle-v1
+export CATALOG_BUNDLE_ARCHIVE=/tmp/jobradar-catalog-bundle-v1.tar.gz
+export CATALOG_BUNDLE_ARCHIVE_SHA256=<approved-archive-sha256>
+export CATALOG_BUNDLE_SEMANTIC_SHA256=<approved-bundle-semantic-sha256>
+export PRODUCTION_BACKUP_PATH=/tmp/jobradar-production-immediate.dump
+export PRODUCTION_BACKUP_SHA256=<fresh-backup-sha256>
+export PRODUCTION_BACKUP_TOC_COUNT=<fresh-backup-toc-count>
+export PRODUCTION_COMPOSE_CONFIG=/tmp/jobradar-production-compose.rendered.yml
+export CATALOG_AUTHORIZATION=/tmp/jobradar-catalog-authorization.json
+```
+
+First validate the extracted bundle without a database connection, render and
+review compose, verify the immediate backup, and run the migration runner as a
+separate operation. The catalog executor refuses to run unless migration max is
+already `0026`:
+
+```bash
+python3 scripts/catalog_offline_bundle.py validate \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" \
+  --output /tmp/jobradar-catalog-bundle-validation.json
+
+docker compose -f deploy/docker-compose.yml config > "$PRODUCTION_COMPOSE_CONFIG"
+
+DATABASE_BACKEND=postgresql DATABASE_URL="$PRODUCTION_DATABASE_URL" \
+  python3 scripts/manage_postgres_migrations.py apply --target-version 0026
+
+python3 scripts/catalog_production_upgrade.py preflight \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" \
+  --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --expected-archive-sha256 "$CATALOG_BUNDLE_ARCHIVE_SHA256" \
+  --expected-bundle-semantic-sha256 "$CATALOG_BUNDLE_SEMANTIC_SHA256" \
+  --backup-path "$PRODUCTION_BACKUP_PATH" \
+  --backup-sha256 "$PRODUCTION_BACKUP_SHA256" \
+  --backup-toc-count "$PRODUCTION_BACKUP_TOC_COUNT" \
+  --compose-config "$PRODUCTION_COMPOSE_CONFIG" \
+  --health-url http://127.0.0.1:38081/api/health \
+  --maintenance-window-id <approved-window-id> \
+  --output /tmp/jobradar-catalog-preflight.json
+```
+
+Preflight performs the health read/write probe once and binds its successful
+result, the target identity, release, bundle, fresh backup, compose proof,
+schema, registration mode, and all Preserve hashes into a short-lived hashed
+authorization artifact. Each later command revalidates that artifact without
+repeating the write probe. If it expires or any bound input changes, stop and
+produce a fresh authorization and fresh plans.
+
+Run each plan, review its JSON and exact SHA, then provide that SHA to only the
+matching apply command. The four phases must remain separate:
+
+```bash
+python3 scripts/catalog_production_upgrade.py catalog-plan \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --output /tmp/jobradar-catalog-plan.json
+python3 scripts/catalog_production_upgrade.py catalog-apply \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --expected-plan-sha256 <reviewed-catalog-plan-sha256> \
+  --output /tmp/jobradar-catalog-apply.json
+
+python3 scripts/catalog_production_upgrade.py merge-plan \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --output /tmp/jobradar-merge-plan.json
+python3 scripts/catalog_production_upgrade.py merge-apply \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --expected-plan-sha256 <reviewed-merge-plan-sha256> \
+  --output /tmp/jobradar-merge-apply.json
+
+python3 scripts/catalog_production_upgrade.py rebuild-plan \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --output /tmp/jobradar-rebuild-plan.json
+python3 scripts/catalog_production_upgrade.py rebuild-apply \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --expected-plan-sha256 <reviewed-rebuild-plan-sha256> \
+  --output /tmp/jobradar-rebuild-apply.json
+
+python3 scripts/catalog_production_upgrade.py user-match-plan \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --output /tmp/jobradar-user-match-plan.json
+python3 scripts/catalog_production_upgrade.py user-match-apply \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --expected-plan-sha256 <reviewed-user-match-plan-sha256> \
+  --output /tmp/jobradar-user-match-apply.json
+```
+
+Finish the data window with the read-only catalog/public audit and the combined
+NO_OP proof. Keep registration in invite mode until the smoke and authenticated
+three-role browser matrix below pass:
+
+```bash
+python3 scripts/catalog_production_upgrade.py audit \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --public-audit-output-dir /tmp/jobradar-public-identifier-audit \
+  --output /tmp/jobradar-production-r8-audit.json
+
+python3 scripts/catalog_production_upgrade.py noop-verify \
+  --mode production --target-url "$PRODUCTION_DATABASE_URL" \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" --bundle-archive "$CATALOG_BUNDLE_ARCHIVE" \
+  --authorization "$CATALOG_AUTHORIZATION" \
+  --output /tmp/jobradar-production-noop-verify.json
+```
 
 ## 5. Application Smoke and Scheduling
 

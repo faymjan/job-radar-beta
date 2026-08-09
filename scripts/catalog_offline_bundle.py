@@ -542,7 +542,8 @@ def build_bundle_plan(target, manifest: dict, bundle_root: Path,
 
 def apply_bundle_plan(target, manifest: dict, bundle_root: Path,
                       bundle: dict, plan: dict, expected_plan_sha256: str,
-                      inject_failure_after_table: Optional[str] = None) -> dict:
+                      inject_failure_after_table: Optional[str] = None,
+                      expected_target: Optional[tuple[str, int, str]] = None) -> dict:
     if not expected_plan_sha256 or plan["plan_sha256"] != expected_plan_sha256:
         raise sync.CatalogSyncRefused("validated bundle plan SHA is required")
     if plan["blockers"]:
@@ -563,7 +564,12 @@ def apply_bundle_plan(target, manifest: dict, bundle_root: Path,
     target.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
     target.execute("SELECT pg_advisory_xact_lock(%s)", (0x4A6F625243617461,))
     identity = sync.database_identity(target)
-    if identity["port"] != 55442 or identity["database"] != plan["target"]["database"]:
+    expected_port = expected_target[1] if expected_target else 55442
+    expected_database = expected_target[2] if expected_target else plan["target"]["database"]
+    if (identity["port"] != expected_port
+            or identity["database"] != expected_database
+            or identity["port"] != plan["target"]["port"]
+            or identity["database"] != plan["target"]["database"]):
         raise sync.CatalogSyncRefused("bundle target identity changed after dry-run")
     sync._verify_target_matches_plan(target, plan)
     preserve_before = sync.category_snapshot(target, preserve)
@@ -760,7 +766,8 @@ def build_bundle_merge_plan(target, manifest: dict, bundle: dict) -> dict:
 
 
 def apply_bundle_merge(target, manifest: dict, plan: dict,
-                       expected_plan_sha256: str) -> dict:
+                       expected_plan_sha256: str,
+                       expected_target: Optional[tuple[str, int, str]] = None) -> dict:
     if plan["plan_sha256"] != expected_plan_sha256:
         raise sync.CatalogSyncRefused("validated offline merge plan SHA is required")
     if plan["blockers"]:
@@ -775,7 +782,12 @@ def apply_bundle_merge(target, manifest: dict, plan: dict,
     target.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
     target.execute("SELECT pg_advisory_xact_lock(%s)", (0x4A6F62524F66666C,))
     identity = sync.database_identity(target)
-    if identity["port"] != 55442 or identity["database"] != plan["target"]["database"]:
+    expected_port = expected_target[1] if expected_target else 55442
+    expected_database = expected_target[2] if expected_target else plan["target"]["database"]
+    if (identity["port"] != expected_port
+            or identity["database"] != expected_database
+            or identity["port"] != plan["target"]["port"]
+            or identity["database"] != plan["target"]["database"]):
         raise sync.CatalogSyncRefused("offline merge target identity changed")
     protected_before = {
         table: sync.table_snapshot(target, table) for table in merge.PRESERVE_TABLES

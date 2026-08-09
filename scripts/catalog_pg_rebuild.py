@@ -538,7 +538,8 @@ def _apply_location_diff(target) -> int:
 
 def apply_rebuild_plan(target, manifest: dict, plan: dict, desired: dict,
                        expected_plan_sha256: str,
-                       inject_failure_after_table: Optional[str] = None) -> dict:
+                       inject_failure_after_table: Optional[str] = None,
+                       expected_target: Optional[tuple[str, int, str]] = None) -> dict:
     if plan["plan_sha256"] != expected_plan_sha256:
         raise sync.CatalogSyncRefused("validated rebuild plan SHA is required")
     if inject_failure_after_table and inject_failure_after_table not in INTERNAL_TABLES:
@@ -550,7 +551,12 @@ def apply_rebuild_plan(target, manifest: dict, plan: dict, desired: dict,
     target.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
     target.execute("SELECT pg_advisory_xact_lock(%s)", (0x4A6F625252376264,))
     identity = sync.database_identity(target)
-    if identity["port"] != 55442 or identity["database"] != plan["target"]["database"]:
+    expected_port = expected_target[1] if expected_target else 55442
+    expected_database = expected_target[2] if expected_target else plan["target"]["database"]
+    if (identity["port"] != expected_port
+            or identity["database"] != expected_database
+            or identity["port"] != plan["target"]["port"]
+            or identity["database"] != plan["target"]["database"]):
         raise sync.CatalogSyncRefused("R7 rebuild target identity changed")
     preserve = manifest["categories"]["PRODUCTION_PRESERVE"]
     catalog = manifest["categories"]["LOCAL_CATALOG_SYNC"]

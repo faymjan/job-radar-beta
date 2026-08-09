@@ -200,9 +200,12 @@ def _quote(name: str) -> str:
 
 def database_identity(connection) -> dict:
     row = connection.execute(
-        """SELECT current_database(),inet_server_port(),
-                  current_setting('server_version_num')::integer,
-                  current_setting('transaction_read_only')"""
+        """SELECT current_database() AS database_name,
+                  inet_server_port() AS server_port,
+                  current_setting('server_version_num')::integer
+                    AS server_version_num,
+                  current_setting('transaction_read_only')
+                    AS transaction_read_only"""
     ).fetchone()
     return {
         "database": row[0],
