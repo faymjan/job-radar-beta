@@ -84,6 +84,8 @@ class CatalogRebuildTests(unittest.TestCase):
 
     def test_eligibility_fingerprint_excludes_derived_output_fields(self):
         source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("stable_payload = {**payload", source)
+        self.assertIn("result = classifier.classify(stable_payload)", source)
         self.assertIn('"actual_graduation_date", "expected_graduation_date",\n', source)
         self.assertNotIn(
             '"actual_graduation_date", "expected_graduation_date", "graduation_status",',

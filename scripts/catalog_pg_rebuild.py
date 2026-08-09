@@ -181,12 +181,22 @@ def _eligibility_rows(connection, classifier) -> list[tuple]:
             )
         }}
         result = classifier.classify(payload)
-        source = {key: payload.get(key) for key in (
+        # Text-derived graduation dates are outputs of the first pass. Feed
+        # them through once before hashing so a fresh rebuild reaches the same
+        # fixed point as the immediate idempotency rerun.
+        stable_payload = {**payload, **{
+            key: result.get(key) for key in (
+                "actual_graduation_date", "expected_graduation_date",
+                "graduation_status", "graduation_date_source",
+                "graduation_date_confidence",
+            )
+        }}
+        result = classifier.classify(stable_payload)
+        source = {key: stable_payload.get(key) for key in (
             "job_id", "position", "requirements", "batch", "jiebie_years",
             "raw_requirement_text", "raw_eligibility_text", "raw_announcement_text",
-            # Only source fields and externally supplied dates belong in the
-            # classifier fingerprint. Derived status/source/confidence fields
-            # are outputs and must not invalidate the next idempotent run.
+            # Stable date facts belong in the fingerprint. Derived status,
+            # source, and confidence remain outputs.
             "actual_graduation_date", "expected_graduation_date",
         )}
         input_hash = hashlib.sha256(

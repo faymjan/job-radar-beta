@@ -2,6 +2,9 @@
 
 This runbook upgrades a restored production backup in an isolated PostgreSQL
 16 database. It never replaces the production database with `jobradar_local`.
+The golden source and production host are not network peers: catalog data is
+transported through a validated offline bundle, never by exposing or tunneling
+the golden PostgreSQL loopback listener.
 
 ## Fixed boundaries
 
@@ -13,6 +16,8 @@ This runbook upgrades a restored production backup in an isolated PostgreSQL
 - Production-preserved tables are never part of catalog copy operations.
 - `user_job_matches` is rebuilt only for identities verified in the restored
   production `users` table. Local match rows are never copied.
+- Bundle directories, archives, and reports stay under `.runtime` and are not
+  committed.
 
 The formal table partition is
 [`deploy/catalog-sync-manifest-v1.json`](../deploy/catalog-sync-manifest-v1.json):
@@ -39,6 +44,34 @@ Both commands must report `database_write_count=0`. The source audit requires
 111 base tables, migration `0026`, 29,580 employers, 48,447 Hybrid public jobs,
 32 unresolved enterprise-nature employers, and 29,361 public companies.
 
+## T1-T2: offline bundle export and validation
+
+Export from the fixed golden source using a read-only transaction:
+
+```bash
+python3 scripts/catalog_offline_bundle.py export \
+  --source-url postgresql://faymeg@127.0.0.1:55441/jobradar_local \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --output .runtime/catalog-offline-bundle/export.json
+
+python3 scripts/catalog_offline_bundle.py validate \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --output .runtime/catalog-offline-bundle/validate.json
+```
+
+The bundle contains exactly the 46 `LOCAL_CATALOG_SYNC` tables. It must not
+contain Preserve, Merge, Rebuild, `user_job_matches`, or other user-domain
+tables. Each table entry records ordered columns, PostgreSQL types, primary
+key, row count, canonical row hash, transport row hash, and CSV file hash.
+The validator rejects missing, duplicate, prohibited, or unknown files, any
+manifest semantic-hash drift, row-count drift, and a one-byte data change.
+
+The required root files are `catalog-bundle-manifest.json`,
+`checksums.sha256`, `export-summary.json`, and `tables/<table>.csv`. COPY CSV
+uses UTF-8, no header, primary-key order, and the unambiguous PostgreSQL `\N`
+NULL marker. A repeated export of the same golden state must have the same
+catalog and bundle semantic hashes.
+
 ## R1-R3: restore and migrate
 
 1. Obtain a PostgreSQL custom-format production backup and its SHA-256 and TOC.
@@ -50,11 +83,11 @@ Both commands must report `database_write_count=0`. The source audit requires
 Do not install source sync timers and do not point compose services at the
 rehearsal database during restore or migration.
 
-## R4: catalog dry-run
+## R4: bundle catalog dry-run
 
 ```bash
-python3 scripts/catalog_pg_sync.py \
-  --source-url postgresql://faymeg@127.0.0.1:55441/jobradar_local \
+python3 scripts/catalog_offline_bundle.py plan \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
   --target-url postgresql://faymeg@127.0.0.1:55442/jobradar_rehearsal_catalog \
   --output .runtime/reports/catalog-pg16-rehearsal/dry-run.json
 ```
@@ -67,14 +100,15 @@ No temporary or permanent target table is created by dry-run.
 
 ## R5-R6: isolated write rehearsal
 
-After R4 succeeds against a restored production backup, apply only to the
-same isolated target and require its exact plan SHA:
+After R4 succeeds against a restored production backup, apply the already
+validated bundle only to the same isolated target and require its exact plan
+SHA:
 
 ```bash
-python3 scripts/catalog_pg_sync.py \
-  --source-url postgresql://faymeg@127.0.0.1:55441/jobradar_local \
+python3 scripts/catalog_offline_bundle.py apply \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
   --target-url postgresql://faymeg@127.0.0.1:55442/jobradar_rehearsal_catalog \
-  --apply --expected-plan-sha256 <R4_PLAN_SHA> \
+  --expected-plan-sha256 <R4_PLAN_SHA> \
   --output .runtime/reports/catalog-pg16-rehearsal/apply.json
 ```
 
@@ -89,6 +123,8 @@ The executor retains these gates:
 7. `PRODUCTION_PRESERVE` count/hash equality before and after apply.
 8. Exact post-apply catalog count/hash equality with the R4 source snapshot.
 9. Identical-manifest NO_OP and injected-failure rollback proof.
+10. Equality of the previously proven live-source final catalog hash and the
+    bundle-source final catalog hash.
 
 `MERGE_REQUIRED` and `REBUILD_AFTER_IMPORT` remain separate R7 operations.
 They must not be inferred or copied by the catalog executor. In particular,
@@ -96,14 +132,14 @@ local `user_job_matches` rows are never read by apply mode.
 
 ## R7: explicit merge and rebuild strategies
 
-Run `scripts/catalog_pg_merge.py` only with the SHA of its current dry-run
-plan. `schema_migrations` is target-authoritative and is produced only by the
-target migration runner; a known target-only runner migration is allowed, but
-a shared-version checksum mismatch or an unknown ledger entry blocks. Historical
-`source_import_batch` primary-key conflicts preserve the production row after
-the plan proves that there is no physical FK dependency. `source_import_batches`
-conflicts remain fail-closed. `system_meta` is production-preserved except for
-the manifest's explicit catalog replacement allowlist; unknown keys fail closed.
+For bundle mode, run `catalog_offline_bundle.py merge-plan` followed by
+`merge-apply` with the exact current plan SHA. No Merge table data is present
+in the bundle. `schema_migrations` is target-authoritative and is produced only
+by the target migration runner; a known target-only runner migration is allowed,
+but a shared-version checksum mismatch or an unknown ledger entry blocks.
+Historical import ledgers remain target-preserved. `system_meta` is
+production-preserved except for the manifest's explicit catalog replacement
+allowlist; unknown keys fail closed.
 
 Run `scripts/catalog_pg_rebuild.py` and
 `scripts/rebuild_rehearsal_user_matches.py` only against the isolated PG16
@@ -126,3 +162,27 @@ never be reported as a complete R0-R9 pass.
 
 Production remains frozen until the authenticated browser release matrix and
 the complete PG16 rehearsal both pass.
+
+## T5: deterministic archive transport
+
+After validation and R3-R9 rehearsal, create the transport archive without
+changing bundle contents:
+
+```bash
+python3 scripts/catalog_offline_bundle.py pack \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --archive .runtime/catalog-offline-bundle/catalog-bundle-v1.tar.gz \
+  --output .runtime/catalog-offline-bundle/pack.json
+```
+
+Packing normalizes file order, owner, group, mode, and timestamps. Record the
+archive byte size and SHA-256 before any separate encryption or manual upload.
+On the production host, verify the encrypted transport as required, verify the
+decrypted archive SHA-256, extract into a controlled temporary directory, and
+run the offline validator again before any authorized data window. Never upload
+credentials with the bundle and never make port 55441 remotely reachable.
+
+The repository rehearsal importer intentionally and permanently rejects port
+5432, `15432/jobradar`, non-loopback targets, and database names without the
+`jobradar_rehearsal_` prefix. Production execution requires a separately
+authorized production write path; do not weaken this rehearsal guard locally.
