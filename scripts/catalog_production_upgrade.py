@@ -26,6 +26,7 @@ import audit_pg16_catalog_rehearsal as catalog_audit
 import catalog_offline_bundle as offline
 import catalog_pg_rebuild as rebuild
 import catalog_pg_sync as sync
+import release_tree_digest
 import rebuild_rehearsal_user_matches as user_matches
 
 
@@ -35,7 +36,7 @@ SELF_TEST_TARGET = (
     "jobradar_rehearsal_production_upgrade_20260808",
 )
 TARGETS = {"production": PRODUCTION_TARGET, "self-test": SELF_TEST_TARGET}
-AUTHORIZATION_VERSION = 1
+AUTHORIZATION_VERSION = 2
 DEFAULT_AUTHORIZATION_TTL_MINUTES = 90
 DEFAULT_BACKUP_MAX_AGE_MINUTES = 120
 AUTHORIZATION_KEYS = {
@@ -111,7 +112,7 @@ def guard_execution_target(mode: str, target_url: str) -> tuple[str, int, str]:
     return actual
 
 
-def _require_release_identity(mode: str) -> dict:
+def _require_release_identity(mode: str, root: Path = sync.ROOT) -> dict:
     commit = os.environ.get("JOBRADAR_RELEASE_COMMIT", "").strip().lower()
     tree = os.environ.get("JOBRADAR_RELEASE_TREE_SHA256", "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -119,7 +120,22 @@ def _require_release_identity(mode: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{64}", tree):
         raise sync.CatalogSyncRefused(
             "JOBRADAR_RELEASE_TREE_SHA256 must be a 64-hex release tree digest")
-    return {"commit": commit, "tree_sha256": tree, "mode": mode}
+    try:
+        digest = release_tree_digest.calculate_release_tree_digest(root)
+    except release_tree_digest.ReleaseTreeDigestError as exc:
+        raise sync.CatalogSyncRefused(
+            "canonical release tree digest could not be computed") from exc
+    if tree != digest.release_tree_sha256:
+        raise sync.CatalogSyncRefused(
+            "JOBRADAR_RELEASE_TREE_SHA256 does not match the current release tree")
+    return {
+        "commit": commit,
+        "tree_sha256": digest.release_tree_sha256,
+        "included_file_count": digest.included_file_count,
+        "canonical_manifest_sha256": digest.canonical_manifest_sha256,
+        "canonical_manifest_format": digest.canonical_manifest_format,
+        "mode": mode,
+    }
 
 
 def _require_operational_environment() -> tuple[str, str]:

@@ -18,26 +18,62 @@ It does not use `git archive`, port `5432`, or a local database replacement.
 - Stop catalog writers and preserve the production user domain during the
   data operation.
 
-## 1. Read-Only Inventory
+## 1. Pre-Maintenance Gates
 
-1. Record `git rev-parse HEAD`, `git status --short --branch`, image digest,
-   compose configuration, running service status, and the migration ledger.
-2. Record production counts and hashes for `users` and all
-   `PRODUCTION_PRESERVE` tables.
-3. Reject an unexpected port, database name, migration version, or an
-   unclean data-write window before proceeding.
+Complete C1, C2, and C4 before entering the production maintenance window.
+These gates are read-only with respect to the production database.
 
-## 2. Backup and Restore Proof
+### C1: Release artifact and canonical digest
 
-1. Create a PostgreSQL custom-format backup with `pg_dump --format=custom`.
-2. Record the timestamp, size, SHA-256, and `pg_restore --list` TOC.
-3. Restore the archive with the matching PostgreSQL 16 client into a newly
-   named isolated database. Use `--no-owner --no-privileges --exit-on-error`
-   when the restored local role differs from production.
-4. Verify the isolated restore's migration ledger, users, employers, and jobs
-   match the recorded production baseline. A failed restore proof stops here.
+1. Materialize the exact immutable working-tree release that will be deployed.
+   Do not use `git archive` and do not add or remove files after approval.
+2. Record `git rev-parse HEAD`, `git status --short --branch`, and the release
+   package/image identity.
+3. From the release root, compute and record the canonical digest:
 
-## 3. Isolated PG16 Rehearsal
+```bash
+python3 scripts/release_tree_digest.py --root . \
+  > /tmp/jobradar-release-tree-digest.json
+```
+
+The algorithm hashes each included file, normalizes paths to NFC POSIX relative
+paths, sorts them by UTF-8 path bytes, emits canonical
+`<sha256> <relative_path>\n` records, and SHA-256 hashes that manifest. It does
+not use mtime, uid, gid, or permissions. A symlink is not followed; its entry
+hash is SHA-256 of `symlink\\0` plus its NFC-normalized UTF-8 target. The digest
+excludes `.git`, `.runtime`, `reports`, `backups`, `uploads`, runtime `data` and
+`logs`, dependency/cache directories, Python bytecode, local environment
+secrets, and test log/trace/HAR output. Application code, scripts, migrations,
+deployment files, and `app/static/next` production hashed assets are included.
+The operator must use the reported `release_tree_sha256` as
+`JOBRADAR_RELEASE_TREE_SHA256`; an arbitrary 64-hex value is not sufficient.
+
+### C2: Rendered compose configuration
+
+Render the approved compose file, record its SHA-256, and verify the final
+configuration contains `extra_hosts: ["host.docker.internal:host-gateway"]`.
+Do this against the C1 release artifact:
+
+```bash
+docker compose -f deploy/docker-compose.yml config \
+  > /tmp/jobradar-production-compose.rendered.yml
+```
+
+### C4: Offline catalog bundle
+
+Upload the approved encrypted bundle through the controlled file-transfer
+path, decrypt it into a controlled temporary directory, verify the archive
+SHA-256, extract it, and run the offline validator. Reject an unknown file,
+missing table, row-count drift, archive drift, or semantic-hash drift. This
+gate does not connect to production:
+
+```bash
+python3 scripts/catalog_offline_bundle.py validate \
+  --bundle-dir "$CATALOG_BUNDLE_DIR" \
+  --output /tmp/jobradar-catalog-bundle-validation.json
+```
+
+## 2. Isolated PG16 Rehearsal Evidence
 
 1. Apply v0022-v0026 only to the isolated target.
 2. Validate the offline catalog bundle without a database connection. Verify
@@ -54,35 +90,50 @@ It does not use `git archive`, port `5432`, or a local database replacement.
 6. Drop and restore only the isolated rehearsal database to prove rollback.
    Do not point any rehearsal command at production.
 
-## 4. Authorized Production Data Window
+## 3. Authorized Maintenance Window
 
 Only after the preceding isolated rehearsal is green and a production-write
 approval is recorded:
 
-1. Freeze writers, take an immediate custom-format production backup, record
-   size/SHA/TOC, and repeat the isolated restore proof.
-2. Verify the uploaded encrypted transport, decrypt into a controlled temporary
-   directory, verify the recorded tar SHA-256, extract it, and run the offline
-   bundle validator. Reject unknown files or any checksum drift.
-3. Check out the approved immutable working-tree revision. Do not use
-   `git archive`. Run `docker compose config` and confirm
-   `extra_hosts: ["host.docker.internal:host-gateway"]` is still present.
-4. Set `REGISTRATION_MODE=invite`, deploy the approved code, and keep both
-   systemd timers disabled.
-5. Apply migrations v0022-v0026 and verify the target-owned migration ledger.
+1. Freeze writers and complete C3: take an immediate custom-format production
+   backup, record time/size/SHA-256/TOC, and restore it to a new isolated PG16
+   database. Verify the restored migration ledger, users, employers, and jobs
+   against the just-recorded production baseline. A failed restore proof stops
+   the window.
+2. Deploy exactly the C1 release artifact with `REGISTRATION_MODE=invite` and
+   keep both systemd timers disabled. Recompute the canonical release digest in
+   the deployed working tree and require it to equal the C1 value.
+3. Apply migrations v0022-v0026 using the separate migration runner. Verify
+   `schema_migrations` max is exactly `0026`; schema success is not catalog
+   success.
+4. Only now run `scripts/catalog_production_upgrade.py preflight`. This is the
+   **post-migration catalog-write authorization**, not a read-only preflight for
+   a schema-0021 target. It independently recomputes the deployed release tree
+   digest and rejects any mismatch with the C1 authorization input.
+5. Review and retain the resulting short-lived authorization artifact. It
+   contains no database password, token, cookie, or application secret.
 6. Use only `scripts/catalog_production_upgrade.py` for the authorized
    production catalog window. It is bundle-only and accepts exactly
    `127.0.0.1:15432/jobradar`; the existing rehearsal tools continue to reject
    that target permanently. Do not add an `--allow-production` switch to them.
-7. Apply only the validated bundle's 46 Catalog tables, complete deferred FK
-   and parent-employer recovery, and prove Preserve hashes unchanged.
+7. Run the reviewed catalog plan/apply, then complete deferred FK and
+   parent-employer recovery. Apply only the validated bundle's 46 Catalog
+   tables and prove Preserve hashes unchanged.
 8. Run the explicit Merge strategies, bounded Rebuild builders, and the
    production-user-only match rebuild. Preserve production users, manual user
    state, import ledgers, and the complete `source_sheet*` domain.
 9. Run all R8 gates, then run the combined four-domain NO_OP verifier and
    require `planned=0`, `actual=0`, `NO_OP`.
-10. Keep writers and registration in invite mode until application smoke and
-    the authenticated browser matrix pass.
+10. Run application smoke and the authenticated three-role browser matrix
+    while registration remains `invite`.
+11. Only after every audit, NO_OP, smoke, and role gate passes, explicitly set
+    `REGISTRATION_MODE=open`, restart only the required application services,
+    and verify new accounts receive the ordinary `user` role.
+
+The `/api/health` endpoint is called exactly once by the maintenance-window
+preflight. Its production-preserved `system_meta.health_ping` update is
+volatile runtime state: it is bound as health proof but must not participate in
+catalog, Merge, Rebuild, user-match, or combined NO_OP plan SHA values.
 
 ### Guarded production executor commands
 
@@ -108,17 +159,35 @@ export PRODUCTION_COMPOSE_CONFIG=/tmp/jobradar-production-compose.rendered.yml
 export CATALOG_AUTHORIZATION=/tmp/jobradar-catalog-authorization.json
 ```
 
-First validate the extracted bundle without a database connection, render and
-review compose, verify the immediate backup, and run the migration runner as a
-separate operation. The catalog executor refuses to run unless migration max is
-already `0026`:
+Before maintenance, complete C1/C2/C4 and set the release digest environment
+from the C1 JSON, never from an unverified manually typed value:
 
 ```bash
+python3 scripts/release_tree_digest.py --root . \
+  > /tmp/jobradar-release-tree-digest.json
+
 python3 scripts/catalog_offline_bundle.py validate \
   --bundle-dir "$CATALOG_BUNDLE_DIR" \
   --output /tmp/jobradar-catalog-bundle-validation.json
 
 docker compose -f deploy/docker-compose.yml config > "$PRODUCTION_COMPOSE_CONFIG"
+```
+
+After explicit production-write authorization opens the maintenance window,
+complete C3 and its isolated restore proof, deploy the C1 release with
+`REGISTRATION_MODE=invite`, and only then run the migration runner. The commands
+below are templates for the authorized production operator; none are local
+development commands. The catalog executor refuses to run unless migration max
+is already `0026`:
+
+```bash
+pg_dump --format=custom --file="$PRODUCTION_BACKUP_PATH" \
+  "$PRODUCTION_DATABASE_URL"
+sha256sum "$PRODUCTION_BACKUP_PATH"
+pg_restore --list "$PRODUCTION_BACKUP_PATH" | wc -l
+
+# Deploy exactly the C1 release artifact here. Keep REGISTRATION_MODE=invite
+# and both JobRadar systemd timers disabled during migration and catalog work.
 
 DATABASE_BACKEND=postgresql DATABASE_URL="$PRODUCTION_DATABASE_URL" \
   python3 scripts/manage_postgres_migrations.py apply --target-version 0026
@@ -139,12 +208,13 @@ python3 scripts/catalog_production_upgrade.py preflight \
   --output /tmp/jobradar-catalog-preflight.json
 ```
 
-Preflight performs the health read/write probe once and binds its successful
-result, the target identity, release, bundle, fresh backup, compose proof,
-schema, registration mode, and all Preserve hashes into a short-lived hashed
-authorization artifact. Each later command revalidates that artifact without
-repeating the write probe. If it expires or any bound input changes, stop and
-produce a fresh authorization and fresh plans.
+This post-migration preflight performs the health read/write probe once and
+binds its successful result, the target identity, recomputed canonical release
+digest, bundle, fresh backup, compose proof, schema, registration mode, and all
+Preserve hashes into a short-lived hashed authorization artifact. Each later
+command revalidates the artifact and recomputes the current release digest
+without repeating the write probe. If it expires or any bound input changes,
+stop and produce a fresh authorization and fresh plans.
 
 Run each plan, review its JSON and exact SHA, then provide that SHA to only the
 matching apply command. The four phases must remain separate:
@@ -218,7 +288,7 @@ python3 scripts/catalog_production_upgrade.py noop-verify \
   --output /tmp/jobradar-production-noop-verify.json
 ```
 
-## 5. Application Smoke and Scheduling
+## 4. Application Smoke and Scheduling
 
 1. Restart the approved application service and verify `/api/health`.
 2. Run authenticated smoke checks for login, registration mode, jobs,
@@ -251,7 +321,7 @@ sudo systemctl list-timers 'job-radar-beta-*'
 The install and enable commands above are for the authorized production
 operator. They are intentionally not executed from local development.
 
-## 6. Rollback
+## 5. Rollback
 
 1. Freeze writes and retain the failed-run logs and plan SHA.
 2. Set registration back to `invite` and disable both timers before changing

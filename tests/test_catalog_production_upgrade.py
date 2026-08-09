@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import inspect
 import json
 import os
 import tempfile
@@ -47,6 +48,71 @@ class _ExecuteOnlyConnection:
 
 
 class CatalogProductionUpgradeTests(unittest.TestCase):
+    def test_preflight_and_authorized_stages_recompute_release_digest(self):
+        self.assertIn(
+            "_require_release_identity(args.mode)",
+            inspect.getsource(module.build_authorization))
+        self.assertIn(
+            "_require_release_identity(args.mode)",
+            inspect.getsource(module._validate_authorized_context))
+
+    def test_runbook_freezes_production_stage_order(self):
+        checklist = (ROOT / "docs" / "PRODUCTION_DEPLOYMENT_CHECKLIST.md").read_text(
+            encoding="utf-8")
+        markers = (
+            "### C1: Release artifact and canonical digest",
+            "### C2: Rendered compose configuration",
+            "### C4: Offline catalog bundle",
+            "complete C3: take an immediate custom-format production",
+            "Deploy exactly the C1 release artifact",
+            "Apply migrations v0022-v0026",
+            "Only now run `scripts/catalog_production_upgrade.py preflight`",
+            "`REGISTRATION_MODE=open`",
+        )
+        positions = [checklist.index(marker) for marker in markers]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("post-migration catalog-write authorization", checklist)
+        self.assertIn("must not participate in\ncatalog, Merge, Rebuild", checklist)
+
+    def test_release_identity_rejects_non_hex_and_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app").mkdir()
+            (root / "app" / "main.py").write_bytes(b"release\n")
+            base = {"JOBRADAR_RELEASE_COMMIT": "a" * 40}
+            with mock.patch.dict(os.environ, {
+                    **base, "JOBRADAR_RELEASE_TREE_SHA256": "not-a-digest",
+            }, clear=False):
+                with self.assertRaisesRegex(
+                        module.sync.CatalogSyncRefused, "must be a 64-hex"):
+                    module._require_release_identity("self-test", root)
+            with mock.patch.dict(os.environ, {
+                    **base, "JOBRADAR_RELEASE_TREE_SHA256": "0" * 64,
+            }, clear=False):
+                with self.assertRaisesRegex(
+                        module.sync.CatalogSyncRefused, "does not match"):
+                    module._require_release_identity("self-test", root)
+
+    def test_release_identity_recomputes_and_binds_current_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app").mkdir()
+            formal = root / "app" / "main.py"
+            formal.write_bytes(b"release\n")
+            digest = module.release_tree_digest.calculate_release_tree_digest(root)
+            environment = {
+                "JOBRADAR_RELEASE_COMMIT": "a" * 40,
+                "JOBRADAR_RELEASE_TREE_SHA256": digest.release_tree_sha256,
+            }
+            with mock.patch.dict(os.environ, environment, clear=False):
+                identity = module._require_release_identity("self-test", root)
+                self.assertEqual(identity["tree_sha256"], digest.release_tree_sha256)
+                self.assertEqual(identity["included_file_count"], 1)
+                formal.write_bytes(b"Release\n")
+                with self.assertRaisesRegex(
+                        module.sync.CatalogSyncRefused, "does not match"):
+                    module._require_release_identity("self-test", root)
+
     def test_production_mode_allows_only_exact_production_target(self):
         self.assertEqual(module.guard_execution_target(
             "production", "postgresql://deploy@127.0.0.1:15432/jobradar"),
