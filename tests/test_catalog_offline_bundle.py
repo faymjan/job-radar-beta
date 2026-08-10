@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed coverage for catalog offline bundle transport v1."""
+"""Fail-closed coverage for catalog offline bundle transport v2."""
 
 from __future__ import annotations
 
@@ -50,6 +50,7 @@ class CatalogOfflineBundleTests(unittest.TestCase):
             bundle_tool._catalog_semantic_payload(manifest_hash, tables))
         payload = {
             "bundle_format_version": bundle_tool.BUNDLE_FORMAT_VERSION,
+            "canonicalization": bundle_tool.sync.canonicalization_contract(),
             "catalog_sync_manifest_id": self.manifest["manifest_id"],
             "catalog_sync_manifest_sha256": manifest_hash,
             "source_identity": {
@@ -74,6 +75,8 @@ class CatalogOfflineBundleTests(unittest.TestCase):
             "status": "VALID",
             "database_write_count": 0,
             "bundle_format_version": bundle_tool.BUNDLE_FORMAT_VERSION,
+            "canonical_row_format": (
+                bundle_tool.sync.CANONICAL_ROW_FORMAT_VERSION),
             "bundle_semantic_sha256": payload["bundle_semantic_sha256"],
             "catalog_semantic_sha256": catalog_hash,
             "catalog_sync_manifest_sha256": manifest_hash,
@@ -103,6 +106,32 @@ class CatalogOfflineBundleTests(unittest.TestCase):
                 "PRODUCTION_PRESERVE", "REBUILD_AFTER_IMPORT", "MERGE_REQUIRED"):
             self.assertFalse(names & set(self.manifest["categories"][category]))
         self.assertNotIn("user_job_matches", names)
+        self.assertEqual(
+            payload["canonicalization"],
+            bundle_tool.sync.canonicalization_contract())
+
+    def test_old_or_unknown_canonicalization_contract_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = self._make_empty_bundle(root)
+            payload["canonicalization"]["version"] = "postgresql-typed-v1"
+            bundle_tool._write_json(root / "catalog-bundle-manifest.json", payload)
+            with self.assertRaisesRegex(
+                    bundle_tool.sync.CatalogSyncRefused,
+                    "canonicalization contract"):
+                bundle_tool.validate_bundle(root, self.manifest)
+
+    def test_unknown_udt_is_refused_even_for_an_empty_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = self._make_empty_bundle(root)
+            payload["tables"][0]["postgres_types"][0].update({
+                "data_type": "USER-DEFINED", "udt_name": "unreviewed_domain",
+            })
+            bundle_tool._write_json(root / "catalog-bundle-manifest.json", payload)
+            with self.assertRaisesRegex(
+                    bundle_tool.sync.CatalogSyncRefused, "unsupported.*UDT"):
+                bundle_tool.validate_bundle(root, self.manifest)
 
     def test_single_byte_tamper_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -15,9 +15,12 @@ import datetime as dt
 import decimal
 import hashlib
 import json
+import math
 import os
 import re
+import struct
 import sys
+import uuid
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -25,6 +28,12 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "deploy" / "catalog-sync-manifest-v1.json"
+CANONICAL_ROW_FORMAT_VERSION = "postgresql-typed-v2"
+SUPPORTED_CANONICAL_UDTS = frozenset({
+    "bool", "bytea", "date", "float4", "float8", "int2", "int4", "int8",
+    "json", "jsonb", "numeric", "text", "time", "timestamp", "timestamptz",
+    "timetz", "uuid", "varchar", "bpchar", "name",
+})
 DEFAULT_SOURCE_URL = "postgresql://faymeg@127.0.0.1:55441/jobradar_local"
 DEFAULT_TARGET_URL = (
     "postgresql://faymeg@127.0.0.1:55442/"
@@ -166,27 +175,187 @@ def manifest_sha256(payload: dict) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _canonical(value):
-    if value is None or isinstance(value, (bool, int, float, str)):
+def canonicalization_contract() -> dict:
+    return {
+        "version": CANONICAL_ROW_FORMAT_VERSION,
+        "column_types_required": True,
+        "supported_udts": sorted(SUPPORTED_CANONICAL_UDTS),
+        "unknown_udt": "fail-closed-before-null",
+        "integer": "signed-base10-value",
+        "text": "unicode-code-points-exact",
+        "bool": "json-boolean",
+        "float4": "ieee754-binary32-big-endian",
+        "float8": "ieee754-binary64-big-endian",
+        "float_non_finite": "normalized-nan-signed-infinity",
+        "numeric": "decimal-sign-digits-exponent-scale-preserving",
+        "date": "iso8601-date",
+        "time": "iso8601-microseconds-offset-preserving",
+        "timestamp": "iso8601-naive-microseconds",
+        "timestamptz": "utc-iso8601-microseconds",
+        "bytea": "content-sha256",
+        "json": "parsed-value-object-order-preserving",
+        "jsonb": "parsed-value-object-keys-sorted",
+    }
+
+
+def _postgres_type_name(postgres_type) -> Optional[str]:
+    if postgres_type is None:
+        return None
+    if isinstance(postgres_type, str):
+        return postgres_type.casefold()
+    if isinstance(postgres_type, dict):
+        value = postgres_type.get("udt_name")
+        if isinstance(value, str) and value:
+            return value.casefold()
+    raise CatalogSyncRefused("canonical PostgreSQL type metadata is invalid")
+
+
+def _require_supported_type(postgres_type) -> str:
+    type_name = _postgres_type_name(postgres_type)
+    if type_name is None:
+        raise CatalogSyncRefused("canonical PostgreSQL type metadata is required")
+    if type_name not in SUPPORTED_CANONICAL_UDTS:
+        raise CatalogSyncRefused(
+            f"unsupported canonical PostgreSQL UDT: {type_name}")
+    return type_name
+
+
+def validate_postgres_type_inventory(postgres_types) -> list[str]:
+    if not isinstance(postgres_types, (list, tuple)):
+        raise CatalogSyncRefused("canonical PostgreSQL type inventory is invalid")
+    return [_require_supported_type(item) for item in postgres_types]
+
+
+def _canonical_float(value, postgres_type: str):
+    if isinstance(value, bool) or not isinstance(
+            value, (float, int, decimal.Decimal)):
+        raise CatalogSyncRefused(
+            f"unexpected Python value for PostgreSQL {postgres_type}")
+    number = float(value)
+    if math.isnan(number):
+        return {postgres_type: "nan"}
+    if math.isinf(number):
+        return {postgres_type: "infinity" if number > 0 else "-infinity"}
+    try:
+        packed = struct.pack(">f" if postgres_type == "float4" else ">d", number)
+    except (OverflowError, struct.error) as exc:
+        raise CatalogSyncRefused(
+            f"value cannot be represented as PostgreSQL {postgres_type}") from exc
+    return {postgres_type: packed.hex()}
+
+
+def _canonical_decimal(value) -> dict:
+    if isinstance(value, bool) or not isinstance(value, (decimal.Decimal, int)):
+        raise CatalogSyncRefused("unexpected Python value for PostgreSQL numeric")
+    number = value if isinstance(value, decimal.Decimal) else decimal.Decimal(value)
+    if not number.is_finite():
+        return {"numeric": str(number).casefold()}
+    parts = number.as_tuple()
+    return {"numeric": {
+        "sign": parts.sign,
+        "digits": "".join(str(digit) for digit in parts.digits) or "0",
+        "exponent": parts.exponent,
+    }}
+
+
+def _canonical_json_value(value, *, sort_object_keys: bool):
+    if value is None or isinstance(value, (bool, int, str)):
         return value
+    if isinstance(value, float):
+        return _canonical_float(value, "float8")
     if isinstance(value, decimal.Decimal):
-        return str(value)
-    if isinstance(value, (dt.date, dt.datetime, dt.time)):
-        return value.isoformat()
-    if isinstance(value, memoryview):
-        value = value.tobytes()
-    if isinstance(value, bytes):
-        return {"bytes_sha256": hashlib.sha256(value).hexdigest()}
-    if isinstance(value, (list, tuple)):
-        return [_canonical(item) for item in value]
+        return _canonical_decimal(value)
+    if isinstance(value, list):
+        return [
+            _canonical_json_value(item, sort_object_keys=sort_object_keys)
+            for item in value
+        ]
     if isinstance(value, dict):
-        return {str(key): _canonical(item) for key, item in sorted(value.items())}
-    return str(value)
+        if not all(isinstance(key, str) for key in value):
+            raise CatalogSyncRefused("JSON object keys must be strings")
+        items = value.items()
+        if sort_object_keys:
+            items = sorted(items)
+        return {"object_pairs": [
+            [key, _canonical_json_value(item, sort_object_keys=sort_object_keys)]
+            for key, item in items
+        ]}
+    raise CatalogSyncRefused(
+        f"unsupported decoded JSON value type: {type(value).__name__}")
 
 
-def _row_digest(row) -> str:
+def _canonical(value, postgres_type):
+    type_name = _require_supported_type(postgres_type)
+    if value is None:
+        return None
+    if type_name in {"float4", "float8"}:
+        return _canonical_float(value, type_name)
+    if type_name == "numeric":
+        return _canonical_decimal(value)
+    if type_name == "json":
+        return {"json": _canonical_json_value(value, sort_object_keys=False)}
+    if type_name == "jsonb":
+        return {"jsonb": _canonical_json_value(value, sort_object_keys=True)}
+    if type_name == "bool":
+        if not isinstance(value, bool):
+            raise CatalogSyncRefused("unexpected Python value for PostgreSQL bool")
+        return value
+    if type_name in {"int2", "int4", "int8"}:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise CatalogSyncRefused(
+                f"unexpected Python value for PostgreSQL {type_name}")
+        return value
+    if type_name in {"text", "varchar", "bpchar", "name"}:
+        if not isinstance(value, str):
+            raise CatalogSyncRefused(
+                f"unexpected Python value for PostgreSQL {type_name}")
+        return value
+    if type_name == "uuid":
+        if not isinstance(value, uuid.UUID):
+            raise CatalogSyncRefused("unexpected Python value for PostgreSQL uuid")
+        return str(value)
+    if type_name in {"time", "timetz"}:
+        if not isinstance(value, dt.time):
+            raise CatalogSyncRefused(
+                f"unexpected Python value for PostgreSQL {type_name}")
+        if type_name == "time" and value.tzinfo is not None:
+            raise CatalogSyncRefused("PostgreSQL time value unexpectedly has timezone")
+        if type_name == "timetz" and value.tzinfo is None:
+            raise CatalogSyncRefused("PostgreSQL timetz value is missing timezone")
+        return value.isoformat(timespec="microseconds")
+    if type_name == "date":
+        if isinstance(value, dt.datetime) or not isinstance(value, dt.date):
+            raise CatalogSyncRefused("unexpected Python value for PostgreSQL date")
+        return value.isoformat()
+    if type_name in {"timestamp", "timestamptz"}:
+        if not isinstance(value, dt.datetime):
+            raise CatalogSyncRefused(
+                f"unexpected Python value for PostgreSQL {type_name}")
+        if type_name == "timestamp":
+            if value.tzinfo is not None:
+                raise CatalogSyncRefused(
+                    "PostgreSQL timestamp value unexpectedly has timezone")
+            return value.isoformat(timespec="microseconds")
+        if value.tzinfo is None:
+            raise CatalogSyncRefused(
+                "PostgreSQL timestamptz value is missing timezone")
+        return value.astimezone(dt.timezone.utc).isoformat(
+            timespec="microseconds").replace("+00:00", "Z")
+    if type_name == "bytea":
+        if isinstance(value, memoryview):
+            value = value.tobytes()
+        if not isinstance(value, bytes):
+            raise CatalogSyncRefused("unexpected Python value for PostgreSQL bytea")
+        return {"bytea_sha256": hashlib.sha256(value).hexdigest()}
+    raise CatalogSyncRefused(f"canonicalizer missing for PostgreSQL UDT: {type_name}")
+
+
+def _row_digest(row, postgres_types) -> str:
+    if len(postgres_types) != len(row):
+        raise CatalogSyncRefused("canonical row type count mismatch")
     encoded = json.dumps(
-        [_canonical(value) for value in row], ensure_ascii=False,
+        [_canonical(value, postgres_types[index])
+         for index, value in enumerate(row)], ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -227,6 +396,38 @@ def table_columns(connection, table: str) -> list[str]:
         """SELECT column_name FROM information_schema.columns
              WHERE table_schema='public' AND table_name=%s
              ORDER BY ordinal_position""", (table,)).fetchall()]
+
+
+def postgres_column_types(connection, table: str) -> list[dict]:
+    rows = connection.execute(
+        """SELECT column_name,data_type,udt_name
+             FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=%s
+            ORDER BY ordinal_position""",
+        (table,),
+    ).fetchall()
+    return [
+        {"column": row[0], "data_type": row[1], "udt_name": row[2]}
+        for row in rows
+    ]
+
+
+def table_type_names(connection, table: str, columns: list[str]) -> list[str]:
+    if not IDENTIFIER.fullmatch(table):
+        raise CatalogSyncRefused(f"unsafe identifier: {table!r}")
+    rows = connection.execute(
+        """SELECT a.attname,t.typname
+             FROM pg_catalog.pg_attribute a
+             JOIN pg_catalog.pg_type t ON t.oid=a.atttypid
+            WHERE a.attrelid=to_regclass(%s)
+              AND a.attnum>0 AND NOT a.attisdropped
+            ORDER BY a.attnum""",
+        (table,),
+    ).fetchall()
+    names = [str(row[0]) for row in rows]
+    if names != columns:
+        raise CatalogSyncRefused(f"canonical type inventory mismatch for {table}")
+    return [str(row[1]) for row in rows]
 
 
 def primary_key_columns(connection, table: str) -> list[str]:
@@ -285,9 +486,15 @@ def dependency_order(catalog: list[str], edges: list[dict], deferred: dict) -> l
     return result
 
 
-def table_state(connection, table: str, columns: list[str], pk_columns: list[str]) -> dict:
+def table_state(connection, table: str, columns: list[str], pk_columns: list[str],
+                postgres_types=None) -> dict:
     if not pk_columns:
         raise CatalogSyncRefused(f"catalog table {table} has no primary key")
+    if postgres_types is None:
+        postgres_types = table_type_names(connection, table, columns)
+    if len(postgres_types) != len(columns):
+        raise CatalogSyncRefused(f"canonical type count mismatch for {table}")
+    validate_postgres_type_inventory(postgres_types)
     positions = [columns.index(column) for column in pk_columns]
     query = "SELECT " + ",".join(_quote(column) for column in columns)
     query += " FROM " + _quote(table)
@@ -297,12 +504,13 @@ def table_state(connection, table: str, columns: list[str], pk_columns: list[str
     cursor = connection.cursor(name="catalog_hash_" + table)
     cursor.execute(query)
     for row in cursor:
-        key = tuple(_canonical(row[index]) for index in positions)
-        row_hash = _row_digest(row)
+        key = tuple(
+            _canonical(row[index], postgres_types[index]) for index in positions)
+        row_hash = _row_digest(row, postgres_types)
         if key in rows:
             raise CatalogSyncRefused(f"duplicate primary key in {table}: {key!r}")
         rows[key] = row_hash
-        digest.update(json.dumps(key, ensure_ascii=False, default=str).encode("utf-8"))
+        digest.update(json.dumps(key, ensure_ascii=False).encode("utf-8"))
         digest.update(row_hash.encode("ascii"))
     cursor.close()
     return {"count": len(rows), "sha256": digest.hexdigest(), "rows": rows}
@@ -317,11 +525,12 @@ def table_snapshot(connection, table: str) -> dict:
         return {"count": state["count"], "sha256": state["sha256"]}
     query = "SELECT " + ",".join(_quote(column) for column in columns)
     query += " FROM " + _quote(table)
+    postgres_types = table_type_names(connection, table, columns)
     row_hashes = []
     cursor = connection.cursor(name="catalog_snapshot_" + table)
     cursor.execute(query)
     for row in cursor:
-        row_hashes.append(_row_digest(row))
+        row_hashes.append(_row_digest(row, postgres_types))
     cursor.close()
     row_hashes.sort()
     digest = hashlib.sha256()
@@ -467,8 +676,14 @@ def build_plan(source, target, manifest: dict, store_module=None) -> dict:
         target_pk = primary_key_columns(target, table)
         if source_pk != target_pk:
             raise CatalogSyncRefused(f"primary-key mismatch for catalog table {table}")
-        source_state = table_state(source, table, source_columns, source_pk)
-        target_state = table_state(target, table, target_columns, target_pk)
+        source_types = postgres_column_types(source, table)
+        target_types = postgres_column_types(target, table)
+        if source_types != target_types:
+            raise CatalogSyncRefused(f"type mismatch for catalog table {table}")
+        source_state = table_state(
+            source, table, source_columns, source_pk, source_types)
+        target_state = table_state(
+            target, table, target_columns, target_pk, target_types)
         comparison = compare_states(source_state, target_state)
         comparison.update({"table": table, "primary_key": source_pk})
         table_plans.append(comparison)
@@ -485,7 +700,7 @@ def build_plan(source, target, manifest: dict, store_module=None) -> dict:
             " FROM " + _quote(reference["table"]) +
             " WHERE " + _quote(reference["column"]) + " IS NOT NULL"
         ).fetchall()
-        referenced = {( _canonical(row[0]), ) for row in rows}
+        referenced = {(_canonical(row[0], "text"),) for row in rows}
         blocked = stale & referenced
         if blocked:
             blockers.append({

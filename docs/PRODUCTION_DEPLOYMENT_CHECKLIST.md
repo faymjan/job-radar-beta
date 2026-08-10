@@ -79,6 +79,10 @@ python3 scripts/catalog_offline_bundle.py validate \
 2. Validate the offline catalog bundle without a database connection. Verify
    the 40 Preserve, 46 Catalog, 17 Rebuild, and 8 Merge table classes and that
    only the 46 Catalog table files are present.
+   Require bundle format 2 and canonical row contract `postgresql-typed-v2`;
+   unknown PostgreSQL UDTs fail closed even when the affected table is empty.
+   The attached inventory must match the reviewed 46-table schema before any
+   typed staging COPY begins.
 3. Run bundle dry-run and apply only with the exact dry-run plan SHA, then run
    the explicit offline merge and bounded rebuild tools with their own plan SHA
    checks.
@@ -148,8 +152,8 @@ export JOBRADAR_MAINTENANCE_WINDOW_CONFIRMED=1
 export JOBRADAR_RELEASE_COMMIT=<approved-40-hex-commit>
 export JOBRADAR_RELEASE_TREE_SHA256=<approved-64-hex-release-tree-digest>
 export PRODUCTION_DATABASE_URL=postgresql://jobradar_deploy@127.0.0.1:15432/jobradar
-export CATALOG_BUNDLE_DIR=/tmp/jobradar-catalog-bundle-v1
-export CATALOG_BUNDLE_ARCHIVE=/tmp/jobradar-catalog-bundle-v1.tar.gz
+export CATALOG_BUNDLE_DIR=/tmp/jobradar-catalog-bundle-v2
+export CATALOG_BUNDLE_ARCHIVE=/tmp/jobradar-catalog-bundle-v2.tar.gz
 export CATALOG_BUNDLE_ARCHIVE_SHA256=<approved-archive-sha256>
 export CATALOG_BUNDLE_SEMANTIC_SHA256=<approved-bundle-semantic-sha256>
 export PRODUCTION_BACKUP_PATH=/tmp/jobradar-production-immediate.dump

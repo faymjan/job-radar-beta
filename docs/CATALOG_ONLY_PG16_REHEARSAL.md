@@ -51,11 +51,11 @@ Export from the fixed golden source using a read-only transaction:
 ```bash
 python3 scripts/catalog_offline_bundle.py export \
   --source-url postgresql://faymeg@127.0.0.1:55441/jobradar_local \
-  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v2 \
   --output .runtime/catalog-offline-bundle/export.json
 
 python3 scripts/catalog_offline_bundle.py validate \
-  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v2 \
   --output .runtime/catalog-offline-bundle/validate.json
 ```
 
@@ -65,6 +65,19 @@ tables. Each table entry records ordered columns, PostgreSQL types, primary
 key, row count, canonical row hash, transport row hash, and CSV file hash.
 The validator rejects missing, duplicate, prohibited, or unknown files, any
 manifest semantic-hash drift, row-count drift, and a one-byte data change.
+
+Bundle format 2 uses canonical row contract `postgresql-typed-v2`. The
+canonicalizer dispatches only from the recorded PostgreSQL UDT inventory and
+rejects an unknown type before inspecting its value, including an unknown type
+in an empty or all-NULL table. There is no generic Python `str()` fallback.
+`float4` and `float8` use their IEEE-754 binary32/binary64 bits, with signed
+zero preserved and NaN/infinities normalized. `numeric` preserves Decimal
+sign, digits, exponent, and scale. `timestamp` is a naive microsecond value;
+`timestamptz` is normalized to UTC microseconds. `json` preserves parsed object
+order while `jsonb` sorts object keys structurally. Boolean, date/time, bytea,
+integer, and text values have explicit type-specific encodings. Both export
+and typed target planning bind the ordered column/UDT inventory into the
+bundle identity.
 
 The required root files are `catalog-bundle-manifest.json`,
 `checksums.sha256`, `export-summary.json`, and `tables/<table>.csv`. COPY CSV
@@ -87,7 +100,7 @@ rehearsal database during restore or migration.
 
 ```bash
 python3 scripts/catalog_offline_bundle.py plan \
-  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v2 \
   --target-url postgresql://faymeg@127.0.0.1:55442/jobradar_rehearsal_catalog \
   --output .runtime/reports/catalog-pg16-rehearsal/dry-run.json
 ```
@@ -106,7 +119,7 @@ SHA:
 
 ```bash
 python3 scripts/catalog_offline_bundle.py apply \
-  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v2 \
   --target-url postgresql://faymeg@127.0.0.1:55442/jobradar_rehearsal_catalog \
   --expected-plan-sha256 <R4_PLAN_SHA> \
   --output .runtime/reports/catalog-pg16-rehearsal/apply.json
@@ -170,8 +183,8 @@ changing bundle contents:
 
 ```bash
 python3 scripts/catalog_offline_bundle.py pack \
-  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v1 \
-  --archive .runtime/catalog-offline-bundle/catalog-bundle-v1.tar.gz \
+  --bundle-dir .runtime/catalog-offline-bundle/catalog-bundle-v2 \
+  --archive .runtime/catalog-offline-bundle/catalog-bundle-v2.tar.gz \
   --output .runtime/catalog-offline-bundle/pack.json
 ```
 

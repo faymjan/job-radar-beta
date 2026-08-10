@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_pg_sync as sync
 
 
-BUNDLE_FORMAT_VERSION = 1
+BUNDLE_FORMAT_VERSION = 2
 DEFAULT_BUNDLE_TARGET_URL = (
     "postgresql://faymeg@127.0.0.1:55442/"
     "jobradar_rehearsal_production_upgrade_20260808"
@@ -38,6 +38,7 @@ ROOT_FILES = {
 BUNDLE_MANIFEST_KEYS = {
     "bundle_format_version",
     "bundle_semantic_sha256",
+    "canonicalization",
     "catalog_semantic_sha256",
     "catalog_sync_manifest_id",
     "catalog_sync_manifest_sha256",
@@ -91,17 +92,7 @@ def _guard_runtime_path(path: Path) -> Path:
 
 
 def _column_types(connection, table: str) -> list[dict]:
-    rows = connection.execute(
-        """SELECT column_name,data_type,udt_name
-             FROM information_schema.columns
-            WHERE table_schema='public' AND table_name=%s
-            ORDER BY ordinal_position""",
-        (table,),
-    ).fetchall()
-    return [
-        {"column": row[0], "data_type": row[1], "udt_name": row[2]}
-        for row in rows
-    ]
+    return sync.postgres_column_types(connection, table)
 
 
 def _copy_query(table: str, columns: list[str], primary_key: list[str]) -> str:
@@ -150,6 +141,7 @@ def _csv_state(path: Path, expected_columns: int) -> dict:
 def _catalog_semantic_payload(manifest_sha: str, tables: list[dict]) -> dict:
     return {
         "catalog_sync_manifest_sha256": manifest_sha,
+        "canonicalization": sync.canonicalization_contract(),
         "tables": [
             {
                 "table": row["table"],
@@ -203,7 +195,9 @@ def export_bundle(source, manifest: dict, output: Path,
         primary_key = sync.primary_key_columns(source, table)
         if not primary_key:
             raise sync.CatalogSyncRefused(f"catalog table {table} has no primary key")
-        state = sync.table_state(source, table, columns, primary_key)
+        postgres_types = _column_types(source, table)
+        state = sync.table_state(
+            source, table, columns, primary_key, postgres_types)
         relative = f"tables/{table}.csv"
         path = output / relative
         _write_copy_csv(source, table, columns, primary_key, path)
@@ -214,7 +208,7 @@ def export_bundle(source, manifest: dict, output: Path,
             "table": table,
             "file": relative,
             "columns": columns,
-            "postgres_types": _column_types(source, table),
+            "postgres_types": postgres_types,
             "primary_key": primary_key,
             "row_count": state["count"],
             "canonical_row_sha256": state["sha256"],
@@ -225,6 +219,7 @@ def export_bundle(source, manifest: dict, output: Path,
         _catalog_semantic_payload(manifest_hash, table_entries))
     bundle = {
         "bundle_format_version": BUNDLE_FORMAT_VERSION,
+        "canonicalization": sync.canonicalization_contract(),
         "catalog_sync_manifest_id": manifest["manifest_id"],
         "catalog_sync_manifest_sha256": manifest_hash,
         "source_identity": {
@@ -253,6 +248,7 @@ def export_bundle(source, manifest: dict, output: Path,
         "status": "VALID",
         "database_write_count": 0,
         "bundle_format_version": BUNDLE_FORMAT_VERSION,
+        "canonical_row_format": sync.CANONICAL_ROW_FORMAT_VERSION,
         "bundle_semantic_sha256": bundle["bundle_semantic_sha256"],
         "catalog_semantic_sha256": catalog_hash,
         "catalog_sync_manifest_sha256": manifest_hash,
@@ -310,6 +306,8 @@ def validate_bundle(root: Path, manifest: dict) -> dict:
         raise sync.CatalogSyncRefused("bundle manifest fields are not exact")
     if bundle["bundle_format_version"] != BUNDLE_FORMAT_VERSION:
         raise sync.CatalogSyncRefused("unsupported bundle format version")
+    if bundle["canonicalization"] != sync.canonicalization_contract():
+        raise sync.CatalogSyncRefused("unsupported canonicalization contract")
     manifest_hash = sync.manifest_sha256(manifest)
     if bundle["catalog_sync_manifest_id"] != manifest["manifest_id"]:
         raise sync.CatalogSyncRefused("bundle manifest id mismatch")
@@ -361,8 +359,13 @@ def validate_bundle(root: Path, manifest: dict) -> dict:
         if not primary_key or any(column not in columns for column in primary_key):
             raise sync.CatalogSyncRefused(f"invalid primary key for {table}")
         types = row["postgres_types"]
-        if [item.get("column") for item in types] != columns:
+        if (not isinstance(types, list)
+                or any(not isinstance(item, dict)
+                       or set(item) != {"column", "data_type", "udt_name"}
+                       for item in types)
+                or [item.get("column") for item in types] != columns):
             raise sync.CatalogSyncRefused(f"invalid type inventory for {table}")
+        sync.validate_postgres_type_inventory(types)
         path = root / expected_file
         if _file_sha256(path) != row["data_file_sha256"]:
             raise sync.CatalogSyncRefused(f"bundle data checksum mismatch for {table}")
@@ -399,6 +402,7 @@ def validate_bundle(root: Path, manifest: dict) -> dict:
         "status": "VALID",
         "database_write_count": 0,
         "bundle_format_version": BUNDLE_FORMAT_VERSION,
+        "canonical_row_format": sync.CANONICAL_ROW_FORMAT_VERSION,
         "bundle_semantic_sha256": bundle_hash,
         "catalog_semantic_sha256": catalog_hash,
         "catalog_sync_manifest_sha256": manifest_hash,
@@ -474,12 +478,14 @@ def build_bundle_plan(target, manifest: dict, bundle_root: Path,
             "CREATE TEMP TABLE " + sync._quote(stage) + " (LIKE "
             + sync._quote(table) + " INCLUDING DEFAULTS) ON COMMIT DROP")
         _copy_bundle_file(target, table, stage, columns, bundle_root)
-        source_state = sync.table_state(target, stage, columns, primary_key)
+        source_state = sync.table_state(
+            target, stage, columns, primary_key, entry["postgres_types"])
         if (source_state["count"] != entry["row_count"]
                 or source_state["sha256"] != entry["canonical_row_sha256"]):
             raise sync.CatalogSyncRefused(
                 f"typed bundle round-trip mismatch for {table}")
-        target_state = sync.table_state(target, table, columns, primary_key)
+        target_state = sync.table_state(
+            target, table, columns, primary_key, entry["postgres_types"])
         comparison = sync.compare_states(source_state, target_state)
         comparison.update({"table": table, "primary_key": primary_key})
         table_plans.append(comparison)
@@ -497,7 +503,7 @@ def build_bundle_plan(target, manifest: dict, bundle_root: Path,
             + " FROM " + sync._quote(reference["table"])
             + " WHERE " + sync._quote(reference["column"]) + " IS NOT NULL"
         ).fetchall()
-        referenced = {(sync._canonical(row[0]),) for row in rows}
+        referenced = {(sync._canonical(row[0], "text"),) for row in rows}
         blocked = stale & referenced
         if blocked:
             blockers.append({

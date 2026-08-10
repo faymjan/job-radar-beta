@@ -3,8 +3,12 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import decimal
 import importlib.util
 import json
+import math
+import struct
 import unittest
 from pathlib import Path
 
@@ -32,6 +36,104 @@ class CatalogPgSyncTests(unittest.TestCase):
         flattened = [table for tables in categories.values() for table in tables]
         self.assertEqual(len(flattened), 111)
         self.assertEqual(len(set(flattened)), 111)
+
+    def test_typed_canonicalization_is_stable_across_driver_formats(self):
+        text_float4 = 0.4
+        binary_float4 = struct.unpack(">f", bytes.fromhex("3ecccccd"))[0]
+        self.assertNotEqual(text_float4, binary_float4)
+        self.assertEqual(
+            catalog_sync._canonical(text_float4, "float4"),
+            catalog_sync._canonical(binary_float4, "float4"),
+        )
+        self.assertNotEqual(
+            catalog_sync._canonical(text_float4, "float8"),
+            catalog_sync._canonical(binary_float4, "float8"),
+        )
+        row_types = [
+            "float4", "float8", "numeric", "date", "time", "timestamp",
+            "timestamptz", "bool", "jsonb", "bytea",
+        ]
+        first = (
+            text_float4, 0.1, decimal.Decimal("123.4500"),
+            dt.date(2026, 8, 10), dt.time(12, 34, 56, 123456),
+            dt.datetime(2026, 8, 10, 12, 34, 56, 123456),
+            dt.datetime(2026, 8, 10, 12, 34, 56, 123456,
+                        tzinfo=dt.timezone(dt.timedelta(hours=8))),
+            True, {"z": 1, "a": [0.1, False]}, b"\x00\xff",
+        )
+        second = (
+            binary_float4, 0.1, decimal.Decimal("123.4500"),
+            dt.date(2026, 8, 10), dt.time(12, 34, 56, 123456),
+            dt.datetime(2026, 8, 10, 12, 34, 56, 123456),
+            dt.datetime(2026, 8, 10, 4, 34, 56, 123456,
+                        tzinfo=dt.timezone.utc),
+            True, {"a": [0.1, False], "z": 1}, memoryview(b"\x00\xff"),
+        )
+        first_digest = catalog_sync._row_digest(first, row_types)
+        self.assertEqual(first_digest, catalog_sync._row_digest(second, row_types))
+        self.assertEqual(
+            first_digest,
+            "0d989eebdc88ca1f70b97ce514976390b5c8703e77735c7910a5aaa1fe9b355c",
+        )
+
+    def test_float_canonicalization_covers_signed_zero_nonfinite_and_edges(self):
+        cases = {
+            "positive_zero": 0.0,
+            "negative_zero": -0.0,
+            "ordinary": 0.4,
+            "min_float4_subnormal": struct.unpack(">f", bytes.fromhex("00000001"))[0],
+            "max_float4": struct.unpack(">f", bytes.fromhex("7f7fffff"))[0],
+        }
+        canonical = {
+            name: catalog_sync._canonical(value, "float4")
+            for name, value in cases.items()
+        }
+        self.assertNotEqual(canonical["positive_zero"], canonical["negative_zero"])
+        self.assertEqual(canonical["min_float4_subnormal"], {"float4": "00000001"})
+        self.assertEqual(canonical["max_float4"], {"float4": "7f7fffff"})
+        self.assertEqual(
+            catalog_sync._canonical(math.nan, "float4"), {"float4": "nan"})
+        self.assertEqual(
+            catalog_sync._canonical(math.inf, "float8"), {"float8": "infinity"})
+        self.assertEqual(
+            catalog_sync._canonical(-math.inf, "float8"), {"float8": "-infinity"})
+
+    def test_numeric_scale_and_json_semantics_are_explicit(self):
+        self.assertNotEqual(
+            catalog_sync._canonical(decimal.Decimal("1.0"), "numeric"),
+            catalog_sync._canonical(decimal.Decimal("1.00"), "numeric"),
+        )
+        ordered = {"z": 1, "a": 2}
+        reordered = {"a": 2, "z": 1}
+        self.assertNotEqual(
+            catalog_sync._canonical(ordered, "json"),
+            catalog_sync._canonical(reordered, "json"),
+        )
+        self.assertEqual(
+            catalog_sync._canonical(ordered, "jsonb"),
+            catalog_sync._canonical(reordered, "jsonb"),
+        )
+
+    def test_canonicalization_contract_is_explicit_and_fail_closed(self):
+        contract = catalog_sync.canonicalization_contract()
+        self.assertEqual(contract["version"], "postgresql-typed-v2")
+        self.assertTrue(contract["column_types_required"])
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "type count mismatch"):
+            catalog_sync._row_digest((1, 0.4), ["int4"])
+        for value in (None, "opaque"):
+            with self.assertRaisesRegex(
+                    catalog_sync.CatalogSyncRefused, "unsupported.*UDT"):
+                catalog_sync._canonical(value, "unreviewed_domain")
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "metadata is required"):
+            catalog_sync._canonical("value", None)
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "unsupported.*UDT"):
+            catalog_sync.validate_postgres_type_inventory([
+                {"column": "empty_value", "data_type": "USER-DEFINED",
+                 "udt_name": "unreviewed_domain"},
+            ])
 
     def test_production_and_user_domains_cannot_enter_catalog_copy(self):
         categories = self.manifest["categories"]

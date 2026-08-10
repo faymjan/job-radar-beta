@@ -113,10 +113,14 @@ def _date(value):
     return dt.date.fromisoformat(str(value))
 
 
-def _desired_state(rows: list[tuple], primary_key: list[str], columns) -> dict:
+def _desired_state(rows: list[tuple], primary_key: list[str], columns,
+                   postgres_types=None) -> dict:
+    if postgres_types is None:
+        postgres_types = [None] * len(columns)
     positions = [columns.index(column) for column in primary_key]
     keyed = {
-        tuple(row[position] for position in positions): sync._row_digest(row)
+        tuple(sync._canonical(row[position], postgres_types[position])
+              for position in positions): sync._row_digest(row, postgres_types)
         for row in rows
     }
     encoded = json.dumps(
@@ -130,8 +134,11 @@ def _desired_state(rows: list[tuple], primary_key: list[str], columns) -> dict:
 
 
 def _compare_desired(connection, table: str, columns, primary_key, rows) -> dict:
-    current = sync.table_state(connection, table, list(columns), list(primary_key))
-    desired = _desired_state(rows, list(primary_key), list(columns))
+    postgres_types = sync.table_type_names(connection, table, list(columns))
+    current = sync.table_state(
+        connection, table, list(columns), list(primary_key), postgres_types)
+    desired = _desired_state(
+        rows, list(primary_key), list(columns), postgres_types)
     result = sync.compare_states(desired, current)
     return {**result, "desired_count": desired["count"],
             "desired_sha256": desired["sha256"]}
