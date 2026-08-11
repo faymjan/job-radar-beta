@@ -47,7 +47,66 @@ class _ExecuteOnlyConnection:
         return self
 
 
+class _EnvironmentConnection:
+    def execute(self, sql, params=()):
+        if "FROM pg_database" in sql:
+            return _Result((
+                160011, "en_US.UTF-8", "en_US.UTF-8", "c", "UTF8", "UTF8",
+                "UTC", "ISO, YMD", "postgres", "3", "en_US.UTF-8", "on",
+                "hex", "on",
+            ))
+        if "FROM pg_roles" in sql:
+            return _Result((False, True, False, False, False, False))
+        if "FROM pg_extension" in sql:
+            return [("pgcrypto",)]
+        if "has_database_privilege" in sql:
+            return _Result((True, True))
+        if "FROM unnest" in sql:
+            return _Result((0,))
+        raise AssertionError(sql)
+
+
 class CatalogProductionUpgradeTests(unittest.TestCase):
+    def test_environment_contract_is_exact_and_fail_closed(self):
+        contract = module._load_environment_contract()
+        import platform
+        import psycopg
+        import psycopg_pool
+        contract["python"] = {
+            "major_minor": f"{module.sys.version_info.major}.{module.sys.version_info.minor}",
+            "platform": platform.system().lower(),
+            "psycopg": psycopg.__version__,
+            "psycopg_pool": psycopg_pool.__version__,
+        }
+        with mock.patch.object(module, "_load_environment_contract",
+                               return_value=contract), mock.patch.dict(
+                os.environ, {"REGISTRATION_MODE": "invite",
+                             "SOURCE_AUTH_ENABLED": "0"}, clear=False):
+            proof = module._environment_contract_proof(
+                _EnvironmentConnection(), "http://127.0.0.1:38080/api/health")
+            self.assertEqual(proof["contract_version"], 1)
+            broken = json.loads(json.dumps(contract))
+            broken["postgresql"]["datcollate"] = "C"
+            with mock.patch.object(module, "_load_environment_contract",
+                                   return_value=broken):
+                with self.assertRaisesRegex(
+                        module.sync.CatalogSyncRefused,
+                        "PostgreSQL environment contract mismatch"):
+                    module._environment_contract_proof(
+                        _EnvironmentConnection(),
+                        "http://127.0.0.1:38080/api/health")
+
+    def test_preflight_environment_failure_occurs_before_health_write_probe(self):
+        source = inspect.getsource(module.build_authorization)
+        self.assertLess(
+            source.index("_environment_contract_proof"),
+            source.index("_health_check"))
+
+    def test_environment_permission_inventory_escapes_psycopg_percent_tokens(self):
+        source = inspect.getsource(module._environment_contract_proof)
+        self.assertNotIn("format('public.%I'", source)
+        self.assertEqual(source.count("format('public.%%I'"), 2)
+
     def test_preflight_and_authorized_stages_recompute_release_digest(self):
         self.assertIn(
             "_require_release_identity(args.mode)",
@@ -65,12 +124,15 @@ class CatalogProductionUpgradeTests(unittest.TestCase):
             "### C4: Offline catalog bundle",
             "complete C3: take an immediate custom-format production",
             "Deploy exactly the C1 release artifact",
-            "Apply migrations v0022-v0026",
+            "do not rerun those migrations during this replay",
             "Only now run `scripts/catalog_production_upgrade.py preflight`",
             "`REGISTRATION_MODE=open`",
         )
         positions = [checklist.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
+        self.assertNotIn(
+            "manage_postgres_migrations.py apply --target-version 0026",
+            checklist)
         self.assertIn("post-migration catalog-write authorization", checklist)
         self.assertIn("must not participate in\ncatalog, Merge, Rebuild", checklist)
 
@@ -187,6 +249,16 @@ class CatalogProductionUpgradeTests(unittest.TestCase):
                     module.sync.CatalogSyncRefused, "must be invite"):
                 module._require_operational_environment()
 
+    def test_source_auth_must_be_disabled_during_catalog_window(self):
+        with mock.patch.dict(os.environ, {
+                "REGISTRATION_MODE": "invite",
+                "SOURCE_AUTH_ENABLED": "1",
+                "JOBRADAR_MAINTENANCE_WINDOW_CONFIRMED": "1",
+        }, clear=False):
+            with self.assertRaisesRegex(
+                    module.sync.CatalogSyncRefused, "SOURCE_AUTH_ENABLED must be 0"):
+                module._require_operational_environment()
+
     def test_schema_must_be_0026_before_catalog_execution(self):
         identity = {
             "database": module.SELF_TEST_TARGET[2], "port": 55442,
@@ -233,7 +305,7 @@ class CatalogProductionUpgradeTests(unittest.TestCase):
             },
             "manifest": {}, "bundle": {}, "backup": {}, "release": {},
             "compose": {}, "health": {}, "registration_mode": "invite",
-            "maintenance_window": {}, "schema": {},
+            "maintenance_window": {}, "schema": {}, "environment": {},
             "pre_write_preserve_hashes": {},
             "generated_at": "2026-08-09T00:00:00Z",
             "expires_at": expires_at,

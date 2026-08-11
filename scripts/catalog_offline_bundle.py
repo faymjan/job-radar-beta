@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog_pg_sync as sync
 
 
-BUNDLE_FORMAT_VERSION = 2
+BUNDLE_FORMAT_VERSION = 3
 DEFAULT_BUNDLE_TARGET_URL = (
     "postgresql://faymeg@127.0.0.1:55442/"
     "jobradar_rehearsal_production_upgrade_20260808"
@@ -95,9 +95,10 @@ def _column_types(connection, table: str) -> list[dict]:
     return sync.postgres_column_types(connection, table)
 
 
-def _copy_query(table: str, columns: list[str], primary_key: list[str]) -> str:
+def _copy_query(table: str, columns: list[str], primary_key: list[str],
+                postgres_types) -> str:
     selected = ",".join(sync._quote(column) for column in columns)
-    ordered = ",".join(sync._quote(column) for column in primary_key)
+    ordered = sync.primary_key_order_clause(columns, primary_key, postgres_types)
     return (
         "COPY (SELECT " + selected + " FROM " + sync._quote(table)
         + " ORDER BY " + ordered + ") TO STDOUT "
@@ -106,10 +107,10 @@ def _copy_query(table: str, columns: list[str], primary_key: list[str]) -> str:
 
 
 def _write_copy_csv(connection, table: str, columns: list[str],
-                    primary_key: list[str], output: Path) -> None:
+                    primary_key: list[str], postgres_types, output: Path) -> None:
     with output.open("wb") as handle:
         with connection.cursor().copy(
-                _copy_query(table, columns, primary_key)) as copy:
+                _copy_query(table, columns, primary_key, postgres_types)) as copy:
             for block in copy:
                 handle.write(bytes(block))
 
@@ -200,7 +201,7 @@ def export_bundle(source, manifest: dict, output: Path,
             source, table, columns, primary_key, postgres_types)
         relative = f"tables/{table}.csv"
         path = output / relative
-        _write_copy_csv(source, table, columns, primary_key, path)
+        _write_copy_csv(source, table, columns, primary_key, postgres_types, path)
         csv_state = _csv_state(path, len(columns))
         if csv_state["count"] != state["count"]:
             raise sync.CatalogSyncRefused(f"export row count mismatch for {table}")
@@ -234,7 +235,7 @@ def export_bundle(source, manifest: dict, output: Path,
             "encoding": "UTF8",
             "null": "\\N",
             "header": False,
-            "row_order": "PRIMARY_KEY_ASC",
+            "row_order": sync.CANONICAL_PRIMARY_KEY_ORDER_VERSION,
         },
         "table_count": len(table_entries),
         "total_rows": sum(row["row_count"] for row in table_entries),
@@ -308,6 +309,12 @@ def validate_bundle(root: Path, manifest: dict) -> dict:
         raise sync.CatalogSyncRefused("unsupported bundle format version")
     if bundle["canonicalization"] != sync.canonicalization_contract():
         raise sync.CatalogSyncRefused("unsupported canonicalization contract")
+    if bundle["transport"] != {
+            "format": "POSTGRESQL_COPY_CSV", "encoding": "UTF8",
+            "null": "\\N", "header": False,
+            "row_order": sync.CANONICAL_PRIMARY_KEY_ORDER_VERSION,
+    }:
+        raise sync.CatalogSyncRefused("unsupported canonical transport ordering")
     manifest_hash = sync.manifest_sha256(manifest)
     if bundle["catalog_sync_manifest_id"] != manifest["manifest_id"]:
         raise sync.CatalogSyncRefused("bundle manifest id mismatch")
@@ -438,9 +445,8 @@ def _copy_bundle_file(target, table: str, stage: str, columns: list[str],
 
 
 def _plan_sha(plan: dict) -> str:
-    value = dict(plan)
-    value.pop("plan_sha256", None)
-    return _semantic_sha256(value)
+    import catalog_pg_merge as merge
+    return _semantic_sha256(merge._plan_hash_payload(plan))
 
 
 def _entry_map(bundle: dict) -> dict[str, dict]:

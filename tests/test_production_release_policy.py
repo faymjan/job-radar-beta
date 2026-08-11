@@ -1,0 +1,93 @@
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ProductionReleasePolicyTests(unittest.TestCase):
+    def test_sync_policy_protects_runtime_and_neighbor_services(self):
+        rules = (ROOT / "deploy" / "production-sync-filter.rules").read_text()
+        for name in (
+                ".git", ".pnpm-store", ".runtime", ".tmp", "backups", "data",
+                "logs", "reports", "uploads", "releases"):
+            self.assertIn(f"P /{name}/***", rules)
+            self.assertIn(f"- /{name}/***", rules)
+        helper = (ROOT / "deploy" / "production-release-sync.sh").read_text()
+        self.assertIn("--no-owner --no-group --omit-dir-times", helper)
+        self.assertIn("JOBRADAR_SYNC_DRY_RUN_REVIEWED", helper)
+        self.assertNotIn("docker ", helper)
+
+    def test_compose_is_loopback_source_auth_safe_and_python310(self):
+        compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+        dockerfile = (ROOT / "deploy" / "Dockerfile").read_text()
+        self.assertIn("127.0.0.1:38080:38080", compose)
+        self.assertIn("host.docker.internal:host-gateway", compose)
+        self.assertIn("INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-0}", compose)
+        self.assertIn("FROM python:3.10-slim", dockerfile)
+        self.assertIn("ARG INSTALL_PLAYWRIGHT=0", dockerfile)
+
+    @unittest.skipUnless(shutil.which("rsync"), "rsync is unavailable")
+    def test_sync_filter_preserves_runtime_state_during_delete(self):
+        rules = ROOT / "deploy" / "production-sync-filter.rules"
+        with tempfile.TemporaryDirectory(prefix="jobradar-sync-policy-") as tmp:
+            base = Path(tmp)
+            stage = base / "stage"
+            target = base / "target"
+            stage.mkdir()
+            target.mkdir()
+            (stage / "app").mkdir()
+            (stage / "app" / "formal.py").write_text(
+                "new release\n", encoding="utf-8")
+            (stage / ".env.production.example").write_text(
+                "EXAMPLE=1\n", encoding="utf-8")
+            protected = (
+                ".git", ".pnpm-store", ".runtime", ".tmp", "backups",
+                "data", "logs", "reports", "uploads", "releases",
+            )
+            for directory in protected:
+                path = target / directory
+                path.mkdir()
+                (path / "marker").write_text(directory, encoding="utf-8")
+            for name in (".env", ".env.production", ".env.pre-cutover-bak"):
+                (target / name).write_text(name, encoding="utf-8")
+            (target / "obsolete.txt").write_text("delete me", encoding="utf-8")
+            command = [
+                "rsync", "-a", "--delete", "--no-owner", "--no-group",
+                "--omit-dir-times", f"--filter=merge {rules}",
+            ]
+            dry_run = subprocess.run(
+                command + ["--dry-run", "--itemize-changes",
+                           str(stage) + "/", str(target) + "/"],
+                check=True, capture_output=True, text=True)
+            changed_paths = [
+                line.split(maxsplit=1)[1]
+                for line in dry_run.stdout.splitlines() if " " in line
+            ]
+            for name in protected + (
+                    ".env", ".env.production", ".env.pre-cutover-bak"):
+                self.assertFalse(any(
+                    path == name or path.startswith(name.rstrip("/") + "/")
+                    for path in changed_paths), (name, changed_paths))
+            self.assertIn("app/formal.py", dry_run.stdout)
+            subprocess.run(
+                command + [str(stage) + "/", str(target) + "/"], check=True)
+            self.assertFalse((target / "obsolete.txt").exists())
+            self.assertEqual(
+                (target / "app" / "formal.py").read_text(encoding="utf-8"),
+                "new release\n")
+            self.assertTrue((target / ".env.production.example").is_file())
+            for directory in protected:
+                self.assertEqual(
+                    (target / directory / "marker").read_text(encoding="utf-8"),
+                    directory)
+            for name in (".env", ".env.production", ".env.pre-cutover-bak"):
+                self.assertEqual(
+                    (target / name).read_text(encoding="utf-8"), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

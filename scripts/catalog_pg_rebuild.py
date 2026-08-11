@@ -114,21 +114,22 @@ def _date(value):
 
 
 def _desired_state(rows: list[tuple], primary_key: list[str], columns,
-                   postgres_types=None) -> dict:
-    if postgres_types is None:
-        postgres_types = [None] * len(columns)
-    positions = [columns.index(column) for column in primary_key]
+                   postgres_types) -> dict:
     keyed = {
-        tuple(sync._canonical(row[position], postgres_types[position])
-              for position in positions): sync._row_digest(row, postgres_types)
+        sync.canonical_primary_key(
+            row, list(columns), list(primary_key), postgres_types):
+        sync._row_digest(row, postgres_types)
         for row in rows
     }
-    encoded = json.dumps(
-        [[list(key), keyed[key]] for key in sorted(keyed)],
-        ensure_ascii=False, separators=(",", ":"),
-    ).encode("utf-8")
+    digest = hashlib.sha256()
+    for key in sorted(keyed):
+        for component in key:
+            digest.update(component)
+            digest.update(b"\0")
+        digest.update(keyed[key].encode("ascii"))
+        digest.update(b"\n")
     return {
-        "count": len(rows), "sha256": hashlib.sha256(encoded).hexdigest(),
+        "count": len(rows), "sha256": digest.hexdigest(),
         "rows": keyed,
     }
 

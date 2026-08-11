@@ -1,0 +1,45 @@
+{
+  "contract_version": 1,
+  "application": {
+    "health_host": "127.0.0.1",
+    "health_port": 38080,
+    "registration_mode": "invite",
+    "source_auth_enabled": "0"
+  },
+  "python": {
+    "major_minor": "3.10",
+    "platform": "linux",
+    "psycopg": "3.2.9",
+    "psycopg_pool": "3.2.6"
+  },
+  "postgresql": {
+    "server_version_num": 160011,
+    "datcollate": "en_US.UTF-8",
+    "datctype": "en_US.UTF-8",
+    "datlocprovider": "c",
+    "server_encoding": "UTF8",
+    "client_encoding": "UTF8",
+    "TimeZone": "UTC",
+    "DateStyle": "ISO, YMD",
+    "IntervalStyle": "postgres",
+    "extra_float_digits": "3",
+    "lc_numeric": "en_US.UTF-8",
+    "standard_conforming_strings": "on",
+    "bytea_output": "hex",
+    "transaction_read_only": "on",
+    "required_extensions": ["pgcrypto"],
+    "permissions": {
+      "catalog_targets_write": true,
+      "database_connect_temporary": true,
+      "manifest_tables_read": true
+    },
+    "role": {
+      "rolbypassrls": false,
+      "rolcanlogin": true,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolsuper": false
+    }
+  }
+}

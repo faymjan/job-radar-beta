@@ -29,6 +29,8 @@ _FILTER_FACET_CACHE_LOCK = threading.RLock()
 _FILTER_FACET_CACHE_TTL_SECONDS = 45
 _PUBLIC_OPPORTUNITY_TOTAL_CACHE = {}
 _PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK = threading.RLock()
+_PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE = {}
+_PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE_LOCK = threading.RLock()
 _COMPANY_LIST_CACHE = {}
 _COMPANY_LIST_INFLIGHT = {}
 _COMPANY_LIST_CACHE_LOCK = threading.RLock()
@@ -87,16 +89,61 @@ def preload_public_references(hybrid=True):
     only the HMAC references cross the public HTTP boundary.
     """
     c = conn()
+    postgresql = db.database_backend(DB_PATH) == "postgresql"
+    quality_rows = None
     try:
-        opportunity_rows = c.execute(_opportunity_cte(hybrid=hybrid) + """
-            SELECT 'job' AS reference_kind,job_id AS internal_value
-              FROM opportunities
-             WHERE TRIM(COALESCE(job_id,''))<>''
-            UNION
-            SELECT 'organization' AS reference_kind,recruiting_organization_id AS internal_value
-              FROM opportunities
-             WHERE TRIM(COALESCE(recruiting_organization_id,''))<>''
-        """).fetchall()
+        if postgresql:
+            c.execute("SET LOCAL work_mem='128MB'")
+            c.execute("SET LOCAL jit=off")
+            generation_row = c.execute(
+                "SELECT value FROM system_meta WHERE key='catalog_data_generation'"
+            ).fetchone()
+            generation = str(generation_row["value"] if generation_row else "0")
+            score_sql = _job_information_quality_score_sql()
+            opportunity_rows = c.execute(
+                _opportunity_cte(hybrid=hybrid, slim=True) + """,
+            preload_rank_inputs AS MATERIALIZED (
+                SELECT opp.job_id,opp.recruiting_organization_id,
+                       opp.company,opp.deadline_status,opp.opening_quality,
+                       opp.apply_url,opp.last_change_at,opp.first_seen_at,
+                       opp.canonical_enterprise_nature,opp.enterprise_nature_status,
+                       """ + score_sql + """ AS information_completeness,
+                       company_key(opp.company) AS company_group_key
+                  FROM opportunities opp
+                  LEFT JOIN job_enrichments e
+                    ON e.job_id=COALESCE(opp.parent_job_id,opp.job_id)
+                  LEFT JOIN job_translations t ON t.job_id=opp.job_id
+                  LEFT JOIN job_graduate_eligibility g ON g.job_id=opp.root_job_id
+                  LEFT JOIN employer_entities job_company
+                    ON job_company.employer_id=opp.canonical_employer_id
+                 WHERE opp.opening_quality<>'unpublished'
+                   AND TRIM(COALESCE(opp.position,''))<>''
+            ), preload_ranked AS MATERIALIZED (
+                SELECT preload_rank_inputs.*,
+                       ROW_NUMBER() OVER (
+                         PARTITION BY company_group_key
+                         ORDER BY information_completeness DESC,
+                                  COALESCE(last_change_at,first_seen_at,'') DESC,job_id
+                       ) AS company_quality_rank
+                  FROM preload_rank_inputs
+            )
+            SELECT job_id,recruiting_organization_id,information_completeness,
+                   company_quality_rank,canonical_enterprise_nature,
+                   enterprise_nature_status
+              FROM preload_ranked
+             ORDER BY """ + _job_quality_page_order_sql()).fetchall()
+            quality_rows = opportunity_rows
+        else:
+            generation = get_catalog_data_generation()
+            opportunity_rows = c.execute(_opportunity_cte(hybrid=hybrid) + """
+                SELECT 'job' AS reference_kind,job_id AS internal_value
+                  FROM opportunities
+                 WHERE TRIM(COALESCE(job_id,''))<>''
+                UNION
+                SELECT 'organization' AS reference_kind,recruiting_organization_id AS internal_value
+                  FROM opportunities
+                 WHERE TRIM(COALESCE(recruiting_organization_id,''))<>''
+            """).fetchall()
         company_where = " AND ".join(
             _public_company_predicates("e", jobs_alias="jobs"))
         company_rows = c.execute(_employer_catalog_cte(hybrid=hybrid) + """
@@ -104,23 +151,57 @@ def preload_public_references(hybrid=True):
               FROM employer_entities e
               LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
              WHERE """ + company_where).fetchall()
+        if postgresql:
+            final_generation_row = c.execute(
+                "SELECT value FROM system_meta WHERE key='catalog_data_generation'"
+            ).fetchone()
+            final_generation = str(
+                final_generation_row["value"] if final_generation_row else "0")
+            if final_generation != generation:
+                raise RuntimeError(
+                    "catalog generation changed during public reference preload")
     finally:
         c.close()
     values = {
-        "job": [row["internal_value"] for row in opportunity_rows
-                if row["reference_kind"] == "job"],
-        "organization": [row["internal_value"] for row in opportunity_rows
-                         if row["reference_kind"] == "organization"],
+        "job": ([row["job_id"] for row in opportunity_rows] if postgresql else
+                [row["internal_value"] for row in opportunity_rows
+                 if row["reference_kind"] == "job"]),
+        "organization": (list(dict.fromkeys(
+            row["recruiting_organization_id"] for row in opportunity_rows
+            if str(row["recruiting_organization_id"] or "").strip())) if postgresql else
+            [row["internal_value"] for row in opportunity_rows
+             if row["reference_kind"] == "organization"]),
         "company": [row["internal_value"] for row in company_rows],
     }
     metrics = public_references.replace_preloaded_references(values)
     # The same bounded startup read already knows the exact public job count.
     # Bind it to the catalog generation so the first list request does not
     # need a second COUNT(*) window over the full ranking projection.
-    generation = get_catalog_data_generation()
     with _PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK:
         _PUBLIC_OPPORTUNITY_TOTAL_CACHE[(str(generation), bool(hybrid))] = len(
             values["job"])
+    if quality_rows is not None:
+        quality_key = (str(generation), bool(hybrid))
+        with _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE_LOCK:
+            _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE[quality_key] = {
+                "order": tuple(values["job"]),
+                "metadata": {
+                    row["job_id"]: (
+                        {
+                            "information_completeness": int(
+                                row["information_completeness"] or 0),
+                            "company_quality_rank": int(
+                                row["company_quality_rank"] or 1),
+                            "enterprise_nature": row["canonical_enterprise_nature"],
+                            "enterprise_nature_status": row["enterprise_nature_status"],
+                        }
+                    ) for row in quality_rows
+                },
+            }
+            stale_keys = [key for key in _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE
+                          if key[1] == bool(hybrid) and key != quality_key]
+            for key in stale_keys:
+                _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE.pop(key, None)
     return metrics
 
 
@@ -910,6 +991,13 @@ def get_meta(key, default=None):
 
 def get_catalog_data_generation():
     return str(get_meta("catalog_data_generation", "0") or "0")
+
+
+def _connection_catalog_data_generation(connection):
+    row = connection.execute(
+        "SELECT value FROM system_meta WHERE key='catalog_data_generation'"
+    ).fetchone()
+    return str(row["value"] if row else "0")
 
 
 def bump_catalog_data_generation(connection=None):
@@ -5492,19 +5580,14 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
     )"""
     source_projection = "source.*"
     if slim:
-        source_projection = """source.job_id,source.root_job_id,source.job_key,
+        source_projection = """source.job_id,source.root_job_id,
                source.company,source.position,source.location,source.industry,
                source.batch,source.jiebie_years,source.requirements,source.apply_url,
                source.deadline_status,source.days_left,source.deadline_at,
                source.first_seen_at,source.last_change_at,source.sources,
                source.user_display_status,source.data_quality,source.recruit_status,
                source.record_kind,source.company_nature,source.industry_basis,
-               source.company_nature_basis,source.enterprise_nature,
-               source.enterprise_nature_evidence_type,source.enterprise_nature_evidence_url,
-               source.enterprise_nature_evidence_detail,
-               source.enterprise_nature_evidence_captured_at,
-               source.enterprise_nature_evidence_confidence,
-               source.enterprise_nature_rule_version,source.parent_job_id,
+               source.company_nature_basis,source.parent_job_id,
                source.recommendation_target,source.opening_quality,
                source.opening_confidence,source.position_scope,
                source.information_status,source.information_reason"""
@@ -5539,7 +5622,7 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
 
 
 def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
-                     slim=False):
+                     slim=False, selected_job_ids=(), preselected_hybrid=False):
     """Build the public opportunity set once for jobs, employers and audits.
 
     Confirmed fusion membership is derived from preserved raw provenance.  A
@@ -5555,6 +5638,15 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
     location_openings_join = ""
     location_jobs_where = ""
     location_openings_where = ""
+    selected_job_ids = tuple(dict.fromkeys(
+        str(value) for value in (selected_job_ids or ()) if str(value)))
+    selected_jobs_where = ""
+    selected_openings_where = ""
+    if selected_job_ids:
+        selected_literals = ",".join(
+            "'" + value.replace("'", "''") + "'" for value in selected_job_ids)
+        selected_jobs_where = "AND jobs.job_id IN (" + selected_literals + ")"
+        selected_openings_where = "AND o.opening_id IN (" + selected_literals + ")"
     if location_terms and location_indexed:
         location_filter_cte = f"""location_filter_ids AS (
         SELECT DISTINCT job_id
@@ -5577,14 +5669,43 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
                 "AND jt.location_zh LIKE " + literal + "))")
         location_jobs_where = "AND (" + " OR ".join(job_clauses) + ")"
         location_openings_where = "AND (" + " OR ".join(opening_clauses) + ")"
+    omitted = "NULL" if slim else None
+    job_key = omitted or "jobs.job_key"
+    opening_job_key = omitted or "p.job_key"
+    apply_instruction = omitted or "jobs.apply_instruction"
+    opening_apply_instruction = omitted or "p.apply_instruction"
+    notice_url = omitted or "jobs.notice_url"
+    opening_notice_url = omitted or "p.notice_url"
+    deadline_raw = omitted or "jobs.deadline_raw"
+    opening_deadline_raw = omitted or "p.deadline_raw"
+    deadline_evidence = omitted or "jobs.deadline_evidence"
+    opening_deadline_evidence = omitted or "p.deadline_evidence"
+    job_version = omitted or "jobs.job_version"
+    opening_job_version = omitted or "p.job_version"
+    enterprise_nature = omitted or "jobs.enterprise_nature"
+    opening_enterprise_nature = omitted or "p.enterprise_nature"
+    evidence_type = omitted or "jobs.enterprise_nature_evidence_type"
+    opening_evidence_type = omitted or "p.enterprise_nature_evidence_type"
+    evidence_url = omitted or "jobs.enterprise_nature_evidence_url"
+    opening_evidence_url = omitted or "p.enterprise_nature_evidence_url"
+    evidence_detail = omitted or "jobs.enterprise_nature_evidence_detail"
+    opening_evidence_detail = omitted or "p.enterprise_nature_evidence_detail"
+    evidence_captured_at = omitted or "jobs.enterprise_nature_evidence_captured_at"
+    opening_evidence_captured_at = omitted or "p.enterprise_nature_evidence_captured_at"
+    evidence_confidence = omitted or "jobs.enterprise_nature_evidence_confidence"
+    opening_evidence_confidence = omitted or "p.enterprise_nature_evidence_confidence"
+    nature_rule_version = omitted or "jobs.enterprise_nature_rule_version"
+    opening_nature_rule_version = omitted or "p.enterprise_nature_rule_version"
     base = f"""WITH {location_filter_cte}base_opportunities AS (
-        SELECT jobs.job_id,jobs.job_id AS root_job_id,jobs.job_key,
+        SELECT jobs.job_id,jobs.job_id AS root_job_id,{job_key} AS job_key,
                CASE WHEN TRIM(COALESCE(jobs.company,''))='' THEN '企业未公开' ELSE jobs.company END AS company,
                jobs.position AS position,
                jobs.location,jobs.industry,
-               jobs.batch,jobs.jiebie_years,jobs.requirements,jobs.apply_url,jobs.apply_instruction,
-               jobs.notice_url,jobs.deadline_status,jobs.days_left,jobs.deadline_at,jobs.deadline_raw,
-               jobs.deadline_evidence,jobs.job_version,jobs.first_seen_at,jobs.last_change_at,jobs.sources,
+               jobs.batch,jobs.jiebie_years,jobs.requirements,jobs.apply_url,
+               {apply_instruction} AS apply_instruction,
+               {notice_url} AS notice_url,jobs.deadline_status,jobs.days_left,jobs.deadline_at,
+               {deadline_raw} AS deadline_raw,{deadline_evidence} AS deadline_evidence,
+               {job_version} AS job_version,jobs.first_seen_at,jobs.last_change_at,jobs.sources,
                jobs.user_display_status,
                CASE WHEN COALESCE(jobs.position_is_multi_scope,
                                   is_explicit_multi_position_scope(jobs.position))=1
@@ -5597,10 +5718,13 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
                                   is_explicit_multi_position_scope(jobs.position))=1 THEN 'collection' ELSE 'atomic' END AS record_kind,
                jobs.company_nature,
                jobs.industry_basis,jobs.company_nature_basis,
-               jobs.enterprise_nature,jobs.enterprise_nature_evidence_type,
-               jobs.enterprise_nature_evidence_url,jobs.enterprise_nature_evidence_detail,
-               jobs.enterprise_nature_evidence_captured_at,
-               jobs.enterprise_nature_evidence_confidence,jobs.enterprise_nature_rule_version,
+               {enterprise_nature} AS enterprise_nature,
+               {evidence_type} AS enterprise_nature_evidence_type,
+               {evidence_url} AS enterprise_nature_evidence_url,
+               {evidence_detail} AS enterprise_nature_evidence_detail,
+               {evidence_captured_at} AS enterprise_nature_evidence_captured_at,
+               {evidence_confidence} AS enterprise_nature_evidence_confidence,
+               {nature_rule_version} AS enterprise_nature_rule_version,
                NULL AS parent_job_id,
                CASE WHEN COALESCE(jobs.position_is_multi_scope,
                                   is_explicit_multi_position_scope(jobs.position))=1 THEN 'scope' ELSE 'atomic' END AS recommendation_target,
@@ -5639,9 +5763,10 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
                OR jobs.data_quality='verified_public_platform_single_job'
                OR COALESCE(jobs.position_is_multi_scope,
                            is_explicit_multi_position_scope(jobs.position))=1)
+          {selected_jobs_where}
           {location_jobs_where}
         UNION ALL
-        SELECT o.opening_id AS job_id,p.job_id AS root_job_id,p.job_key,
+        SELECT o.opening_id AS job_id,p.job_id AS root_job_id,{opening_job_key} AS job_key,
                COALESCE(NULLIF(o.company,''),NULLIF(p.company,''),'企业未公开') AS company,
                o.position AS position,
                COALESCE(NULLIF(o.location,''),p.location) AS location,
@@ -5650,17 +5775,23 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
                COALESCE(NULLIF(o.jiebie_years,''),p.jiebie_years) AS jiebie_years,
                COALESCE(NULLIF(o.requirements,''),p.requirements) AS requirements,
                COALESCE(NULLIF(o.apply_url,''),p.apply_url) AS apply_url,
-               p.apply_instruction,p.notice_url,
+               {opening_apply_instruction} AS apply_instruction,
+               {opening_notice_url} AS notice_url,
                COALESCE(NULLIF(o.deadline_status,''),p.deadline_status) AS deadline_status,
                p.days_left,
                COALESCE(NULLIF(o.deadline_at,''),p.deadline_at) AS deadline_at,
-               p.deadline_raw,p.deadline_evidence,p.job_version,p.first_seen_at,p.last_change_at,
+               {opening_deadline_raw} AS deadline_raw,
+               {opening_deadline_evidence} AS deadline_evidence,
+               {opening_job_version} AS job_version,p.first_seen_at,p.last_change_at,
                p.sources,NULL AS user_display_status,'已从招聘信息拆分为独立岗位' AS data_quality,p.recruit_status,
                0 AS job_collection,'atomic' AS record_kind,p.company_nature,p.industry_basis,p.company_nature_basis,
-               p.enterprise_nature,p.enterprise_nature_evidence_type,
-               p.enterprise_nature_evidence_url,p.enterprise_nature_evidence_detail,
-               p.enterprise_nature_evidence_captured_at,
-               p.enterprise_nature_evidence_confidence,p.enterprise_nature_rule_version,
+               {opening_enterprise_nature} AS enterprise_nature,
+               {opening_evidence_type} AS enterprise_nature_evidence_type,
+               {opening_evidence_url} AS enterprise_nature_evidence_url,
+               {opening_evidence_detail} AS enterprise_nature_evidence_detail,
+               {opening_evidence_captured_at} AS enterprise_nature_evidence_captured_at,
+               {opening_evidence_confidence} AS enterprise_nature_evidence_confidence,
+               {opening_nature_rule_version} AS enterprise_nature_rule_version,
                o.parent_job_id,'opening' AS recommendation_target,
                CASE WHEN o.review_status='verified' THEN 'verified' ELSE 'structured' END AS opening_quality,
                o.confidence AS opening_confidence,
@@ -5672,12 +5803,19 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
         JOIN jobs p ON p.job_id=o.parent_job_id
         WHERE o.review_status IN ('structured','verified')
           AND TRIM(COALESCE(o.position,''))<>''
+          {selected_openings_where}
           {location_openings_where}
     )"""
     if not hybrid:
         raw = base + ", raw_opportunities AS (SELECT base_opportunities.*,NULL AS hybrid_canonical_job_id FROM base_opportunities)"
         return raw + _subject_opportunity_projection_cte(
             formal_hybrid=False, slim=slim)
+    if preselected_hybrid:
+        if not selected_job_ids:
+            raise ValueError("preselected Hybrid opportunities require selected job IDs")
+        raw = base + ", raw_opportunities AS (SELECT base_opportunities.*,NULL AS hybrid_canonical_job_id FROM base_opportunities)"
+        return raw + _subject_opportunity_projection_cte(
+            formal_hybrid=True, slim=slim)
     return base + """,
     confirmed_canonicals AS (
         SELECT DISTINCT fc.canonical_job_id,fc.production_job_id
@@ -5778,6 +5916,101 @@ def _audience_filter_clause(value):
     return "(" + " OR ".join(
         _AUDIENCE_FILTER_PREDICATES[item] for item in dict.fromkeys(requested)
     ) + ")"
+
+
+def _job_information_quality_score_sql():
+    chinese_position = (
+        "COALESCE(opp.position,'') ~ '[一-鿿]'"
+        if db.database_backend(DB_PATH) == "postgresql"
+        else "COALESCE(opp.position,'') GLOB '*[一-鿿]*'"
+    )
+    return "+".join([
+        "CASE WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=120 THEN 16 "
+        "WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=40 THEN 10 "
+        "WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 4 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.company,'')) NOT IN ('','企业未公开') THEN 8 ELSE 0 END",
+        "CASE WHEN COALESCE(job_company.source_reliability_score,0)>=80 THEN 6 "
+        "WHEN COALESCE(job_company.source_reliability_score,0)>=50 THEN 4 "
+        "WHEN COALESCE(job_company.source_reliability_score,0)>0 THEN 2 ELSE 0 END",
+        "CASE WHEN COALESCE(job_company.profile_completeness_score,0)>=80 THEN 6 "
+        "WHEN COALESCE(job_company.profile_completeness_score,0)>=50 THEN 4 "
+        "WHEN COALESCE(job_company.profile_completeness_score,0)>0 THEN 2 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 8 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(t.position_zh,''))<>'' OR " + chinese_position
+        + " THEN 1 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 9 ELSE 0 END",
+        "CASE WHEN COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') "
+        "OR COALESCE(g.audience_type,'UNCERTAIN') NOT IN ('UNCERTAIN','UNKNOWN') THEN 8 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(e.education_text,''))<>'' THEN 5 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(e.experience_text,''))<>'' THEN 5 ELSE 0 END",
+        "CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' "
+        "OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 10 ELSE 0 END",
+        "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 8 "
+        "WHEN opp.opening_quality='structured' THEN 4 ELSE 0 END",
+        "CASE WHEN COALESCE(opp.deadline_status,'UNKNOWN') IN "
+        "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 6 "
+        "WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN' THEN 2 ELSE 0 END",
+        "CASE WHEN TRIM(COALESCE(opp.last_change_at,opp.first_seen_at,''))<>'' THEN 4 ELSE 0 END",
+    ])
+
+
+def _job_quality_page_order_sql(prefix=""):
+    return (
+        "CAST((" + prefix + "information_completeness) / 10 AS INTEGER) DESC,"
+        + prefix + "company_quality_rank,"
+        + prefix + "information_completeness DESC,"
+        "CASE WHEN " + prefix + "deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 "
+        "WHEN " + prefix + "deadline_status='UNKNOWN' THEN 1 ELSE 2 END,"
+        "CASE WHEN " + prefix + "opening_quality IN ('verified','verified_record') THEN 0 "
+        "WHEN " + prefix + "opening_quality='structured' THEN 1 ELSE 2 END,"
+        "CASE WHEN LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'http://%' "
+        "OR LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,"
+        "COALESCE(" + prefix + "last_change_at," + prefix + "first_seen_at,'') DESC,"
+        + prefix + "job_id"
+    )
+
+
+def _cached_public_quality_page(hybrid, page, page_size, filters=None):
+    generation = get_catalog_data_generation()
+    key = (str(generation), bool(hybrid))
+    filters = filters or {}
+    meaningful = {
+        name: value for name, value in filters.items()
+        if name not in ("_uid", "sort", "record_kind") and value
+    }
+    if set(meaningful) - {"enterprise_nature"}:
+        return None
+    with _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE_LOCK:
+        cached = _PUBLIC_OPPORTUNITY_QUALITY_ORDER_CACHE.get(key)
+        if not cached:
+            return None
+        order = cached["order"]
+        requested_natures = company_org.split_enterprise_natures(
+            meaningful.get("enterprise_nature"))
+        if requested_natures:
+            explicit_values = {
+                value for value in requested_natures
+                if value != company_org.PENDING_LABEL
+            }
+            include_pending = company_org.PENDING_LABEL in requested_natures
+            order = tuple(job_id for job_id in order if (
+                (cached["metadata"][job_id]["enterprise_nature_status"]
+                 in company_org.EXPLICIT_STATUSES
+                 and cached["metadata"][job_id]["enterprise_nature"]
+                 in explicit_values)
+                or (include_pending
+                    and cached["metadata"][job_id]["enterprise_nature_status"]
+                    in company_org.PENDING_STATUSES)
+            ))
+        start = (int(page) - 1) * int(page_size)
+        selected = tuple(order[start:start + int(page_size)])
+        return {
+            "generation": generation,
+            "total": len(order),
+            "job_ids": selected,
+            "metadata": {job_id: cached["metadata"][job_id]
+                         for job_id in selected},
+        }
 
 
 def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
@@ -5934,24 +6167,20 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         # The catalog API immediately projects the row through
         # ``_JOB_LIST_PUBLIC_FIELDS``. Keep the database row narrow on this hot
         # path so window/sort work does not carry unused governance columns.
-        opportunity_fields = """opp.job_id,opp.root_job_id,opp.job_key,opp.company,
+        opportunity_fields = """opp.job_id,opp.root_job_id,opp.company,
             opp.position,opp.location,opp.industry,opp.batch,opp.jiebie_years,
             opp.requirements,opp.apply_url,opp.deadline_status,opp.days_left,
-            opp.deadline_at,opp.first_seen_at,opp.last_change_at,opp.sources,
+            opp.deadline_at,opp.first_seen_at,opp.last_change_at,
             opp.user_display_status,opp.data_quality,opp.recruit_status,
             opp.company_nature,opp.industry_basis,opp.company_nature_basis,
             opp.canonical_enterprise_nature AS enterprise_nature,
-            opp.enterprise_nature AS legacy_enterprise_nature,
             opp.enterprise_nature_status,
             CASE WHEN opp.canonical_enterprise_nature IS NULL THEN '企业性质待确认'
                  ELSE opp.canonical_enterprise_nature END AS enterprise_nature_display,
             opp.canonical_employer_id,opp.canonical_employer_name,opp.entity_type,
             opp.recruiting_organization_id,opp.recruiting_organization_name,
             opp.recruiting_organization_type,opp.job_display_subject,
-            opp.source_display_subject,opp.enterprise_nature_evidence_type,
-            opp.enterprise_nature_evidence_url,opp.enterprise_nature_evidence_detail,
-            opp.enterprise_nature_evidence_captured_at,
-            opp.enterprise_nature_evidence_confidence,opp.enterprise_nature_rule_version,
+            opp.source_display_subject,
             opp.parent_job_id,opp.recommendation_target,
             opp.opening_quality,opp.opening_confidence,opp.position_scope,
             opp.information_status,opp.information_reason"""
@@ -6040,30 +6269,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         if db.database_backend(DB_PATH) == "postgresql"
         else "COALESCE(opp.location,'') GLOB '*[一-鿿]*'"
     )
-    information_quality_score = "+".join([
-        "CASE WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=120 THEN 16 "
-        "WHEN LENGTH(TRIM(COALESCE(e.description,opp.requirements,'')))>=40 THEN 10 "
-        "WHEN TRIM(COALESCE(e.description,opp.requirements,''))<>'' THEN 4 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.company,'')) NOT IN ('','企业未公开') THEN 8 ELSE 0 END",
-        "CASE WHEN COALESCE(job_company.source_reliability_score,0)>=80 THEN 6 "
-        "WHEN COALESCE(job_company.source_reliability_score,0)>=50 THEN 4 "
-        "WHEN COALESCE(job_company.source_reliability_score,0)>0 THEN 2 ELSE 0 END",
-        "CASE WHEN COALESCE(job_company.profile_completeness_score,0)>=80 THEN 6 "
-        "WHEN COALESCE(job_company.profile_completeness_score,0)>=50 THEN 4 "
-        "WHEN COALESCE(job_company.profile_completeness_score,0)>0 THEN 2 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.position,''))<>'' THEN 8 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(t.position_zh,''))<>'' OR COALESCE(opp.position,'') "
-        + ("~ '[一-鿿]'" if db.database_backend(DB_PATH) == "postgresql" else "GLOB '*[一-鿿]*'")
-        + " THEN 1 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.location,''))<>'' THEN 9 ELSE 0 END",
-        "CASE WHEN COALESCE(opp.jiebie_years,'') NOT IN ('','[]','null') OR COALESCE(g.audience_type,'UNCERTAIN') NOT IN ('UNCERTAIN','UNKNOWN') THEN 8 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(e.education_text,''))<>'' THEN 5 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(e.experience_text,''))<>'' THEN 5 ELSE 0 END",
-        "CASE WHEN LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'http://%' OR LOWER(TRIM(COALESCE(opp.apply_url,''))) LIKE 'https://%' THEN 10 ELSE 0 END",
-        "CASE WHEN opp.opening_quality IN ('verified','verified_record') THEN 8 WHEN opp.opening_quality='structured' THEN 4 ELSE 0 END",
-        "CASE WHEN COALESCE(opp.deadline_status,'UNKNOWN') IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 6 WHEN COALESCE(opp.deadline_status,'UNKNOWN')='UNKNOWN' THEN 2 ELSE 0 END",
-        "CASE WHEN TRIM(COALESCE(opp.last_change_at,opp.first_seen_at,''))<>'' THEN 4 ELSE 0 END",
-    ])
+    information_quality_score = _job_information_quality_score_sql()
     completeness_score = information_quality_score
     # Catalog order is public and stable across accounts. Personalized scores
     # are enriched only for the bounded page after this query returns.
@@ -6084,19 +6290,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
 
     def quality_page_order(prefix=""):
         """Order the narrow quality-ranking projection without recomputing scores."""
-        return (
-            "CAST((" + prefix + "information_completeness) / 10 AS INTEGER) DESC,"
-            + prefix + "company_quality_rank,"
-            + prefix + "information_completeness DESC,"
-            "CASE WHEN " + prefix + "deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING') THEN 0 "
-            "WHEN " + prefix + "deadline_status='UNKNOWN' THEN 1 ELSE 2 END,"
-            "CASE WHEN " + prefix + "opening_quality IN ('verified','verified_record') THEN 0 "
-            "WHEN " + prefix + "opening_quality='structured' THEN 1 ELSE 2 END,"
-            "CASE WHEN LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'http://%' "
-            "OR LOWER(TRIM(COALESCE(" + prefix + "apply_url,''))) LIKE 'https://%' THEN 0 ELSE 1 END,"
-            "COALESCE(" + prefix + "last_change_at," + prefix + "first_seen_at,'') DESC,"
-            + prefix + "job_id"
-        )
+        return _job_quality_page_order_sql(prefix)
 
     company_rank = (
         "ROW_NUMBER() OVER(PARTITION BY company_key(opp.company) ORDER BY "
@@ -6116,6 +6310,17 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         and effective_sort == "quality"
         and not search_term
     )
+    cached_quality_page = (
+        _cached_public_quality_page(hybrid, page, page_size, filters)
+        if fast_quality_page else None
+    )
+    if (cached_quality_page is not None
+            and _connection_catalog_data_generation(c)
+            != cached_quality_page["generation"]):
+        cached_quality_page = None
+    if cached_quality_page is not None and not cached_quality_page["job_ids"]:
+        c.close()
+        return [], cached_quality_page["total"], page, page_size
     if fast_quality_page:
         # The list serializer needs only the public opportunity projection;
         # omit governance-only source columns before Hybrid joins and windows.
@@ -6182,12 +6387,41 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         filtered_total = c.execute(
             opportunity_cte + " SELECT COUNT(*)" + count_from_sql + where_sql,
             cte_params + params).fetchone()[0]
-    if fast_quality_page:
+    if cached_quality_page is not None:
+        selected_job_ids = cached_quality_page["job_ids"]
+        opportunity_cte = _opportunity_cte(
+            hybrid=hybrid, slim=True, selected_job_ids=selected_job_ids,
+            preselected_hybrid=bool(hybrid))
+        selected_sql = (
+            opportunity_cte + " SELECT " + opportunity_fields + ","
+            + enrichment_fields + "," + translation_fields + ","
+            + visibility_fields + ","
+            + "CASE WHEN opp.opening_quality IN ('verified','verified_record') "
+            "THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability,"
+            + "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 "
+            "END AS direct_apply_available"
+            + from_sql + where_sql)
+        rows = c.execute(selected_sql, cte_params + params).fetchall()
+        if (_connection_catalog_data_generation(c)
+                != cached_quality_page["generation"]):
+            c.close()
+            raise RuntimeError("catalog generation changed during cached page read")
+        order_index = {job_id: index for index, job_id in enumerate(selected_job_ids)}
+        rows.sort(key=lambda row: order_index.get(row["job_id"], len(order_index)))
+        if len(rows) != len(selected_job_ids):
+            c.close()
+            raise RuntimeError("cached public quality page no longer matches public scope")
+        total = cached_quality_page["total"]
+    elif fast_quality_page:
         # The narrow ranking/window stages are roughly 10MB each on the
         # current catalog. Keep their temporary state in this transaction's
         # memory instead of spilling to PostgreSQL temp files. This is local
         # to the request and does not alter the server-wide setting.
         c.execute("SET LOCAL work_mem='128MB'")
+        # LLVM setup dominates this one bounded 48k-row ranking query in
+        # PostgreSQL 16. Keep the production statement timeout unchanged and
+        # disable JIT only for the current read transaction.
+        c.execute("SET LOCAL jit=off")
         materialized = " MATERIALIZED"
         rank_input_fields = """opp.job_id,opp.company,opp.deadline_status,
             opp.opening_quality,opp.apply_url,opp.last_change_at,opp.first_seen_at,
@@ -6240,7 +6474,9 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         rows = c.execute(sql + " LIMIT ? OFFSET ?",
                          cte_params + params + order_params
                          + [page_size, (page - 1) * page_size]).fetchall()
-    if cached_unfiltered_total is not None:
+    if cached_quality_page is not None:
+        total = cached_quality_page["total"]
+    elif cached_unfiltered_total is not None:
         total = cached_unfiltered_total
     elif filtered_total is not None:
         total = filtered_total
@@ -6256,6 +6492,12 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     for row in rows:
         item = dict(row)
         item.pop("__catalog_total", None)
+        if cached_quality_page is not None:
+            quality_metadata = cached_quality_page["metadata"][item["job_id"]]
+            item["information_completeness"] = quality_metadata[
+                "information_completeness"]
+            item["company_quality_rank"] = quality_metadata[
+                "company_quality_rank"]
         if not list_view:
             item["legacy_enterprise_nature"] = item.get("enterprise_nature")
             item["enterprise_nature"] = item.pop("canonical_enterprise_nature", None)

@@ -68,11 +68,17 @@ def profile_keywords(P):
                        P.get("school_grad"), P.get("degree"), P.get("experiences")))
     return career, bg
 
+
+def _stable_keywords(values):
+    """Order evidence keywords independently of hash seed and host locale."""
+    return sorted(values, key=lambda value: str(value).encode("utf-8"))
+
+
 def _career_hits(career, text, position=""):
     """画像短语与具体岗位双向包含，避免“海外AI产品经理”无法命中“AI产品经理”。"""
     pos = str(position or "").lower().strip()
     hits = []
-    for keyword in career:
+    for keyword in _stable_keywords(career):
         word = str(keyword or "").lower().strip()
         if not word:
             continue
@@ -504,7 +510,10 @@ def judge_capability(job, P):
     c_hits = _career_hits(career, text, job.get("position"))
     if c_hits:
         inferred.append("方向契合:" + "、".join(c_hits[:3])); score += 12
-    b_hits = [w for w in bg if w and (w.lower() in req or w.lower() in text)]
+    b_hits = [
+        w for w in _stable_keywords(bg)
+        if w and (w.lower() in req or w.lower() in text)
+    ]
     if b_hits:
         inferred.append("背景可迁移:" + "、".join(b_hits[:3])); score += 8
     score = max(0, min(100, score))

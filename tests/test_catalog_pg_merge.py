@@ -63,6 +63,18 @@ class CatalogMergeTests(unittest.TestCase):
         payload["plan_sha256"] = "new"
         self.assertEqual(first, module._plan_sha(payload))
 
+    def test_plan_hash_ignores_only_volatile_health_ping(self):
+        payload = {
+            "system_meta": {"target_key_hashes": {
+                "deploy_kind": "stable", "health_ping": "first",
+            }},
+        }
+        first = module._plan_sha(payload)
+        payload["system_meta"]["target_key_hashes"]["health_ping"] = "second"
+        self.assertEqual(first, module._plan_sha(payload))
+        payload["system_meta"]["target_key_hashes"]["deploy_kind"] = "changed"
+        self.assertNotEqual(first, module._plan_sha(payload))
+
     def test_table_level_blockers_do_not_authorize_writes_to_blocked_table(self):
         source = Path(SCRIPT).read_text(encoding="utf-8")
         self.assertIn('if plan["blockers"]:', source)

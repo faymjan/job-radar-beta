@@ -28,6 +28,7 @@ ROOT_EXCLUDED_DIRECTORY_NAMES = {
     "data",
     "logs",
     "reports",
+    "releases",
     "uploads",
 }
 EXCLUDED_DIRECTORY_NAMES = {
@@ -108,6 +109,8 @@ def _excluded(parts: tuple[str, ...], *, is_directory: bool) -> bool:
     if is_directory:
         return False
     if name in EXCLUDED_FILE_NAMES or name.endswith(EXCLUDED_FILE_SUFFIXES):
+        return True
+    if name.startswith("._"):
         return True
     # Runtime environment files may contain secrets. Examples remain release
     # inputs and are included (for example deploy/.env.production.example).

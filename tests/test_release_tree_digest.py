@@ -58,7 +58,9 @@ class ReleaseTreeDigestTests(unittest.TestCase):
             root = Path(tmp)
             self._tree(root)
             initial = module.calculate_release_tree_digest(root)
-            for directory in (".runtime", "reports", "backups", "uploads", "data"):
+            for directory in (
+                    ".runtime", "reports", "backups", "uploads", "data",
+                    "releases"):
                 path = root / directory
                 path.mkdir()
                 (path / "changed.bin").write_bytes(os.urandom(32))

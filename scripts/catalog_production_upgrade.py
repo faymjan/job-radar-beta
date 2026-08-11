@@ -17,7 +17,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
+import platform
 from pathlib import Path
 from typing import Optional
 
@@ -36,14 +38,15 @@ SELF_TEST_TARGET = (
     "jobradar_rehearsal_production_upgrade_20260808",
 )
 TARGETS = {"production": PRODUCTION_TARGET, "self-test": SELF_TEST_TARGET}
-AUTHORIZATION_VERSION = 2
+AUTHORIZATION_VERSION = 3
+ENVIRONMENT_CONTRACT = sync.ROOT / "deploy" / "production-environment-contract-v1.json"
 DEFAULT_AUTHORIZATION_TTL_MINUTES = 90
 DEFAULT_BACKUP_MAX_AGE_MINUTES = 120
 AUTHORIZATION_KEYS = {
     "authorization_version", "authorization_sha256", "backup", "bundle",
     "compose", "expires_at", "generated_at", "health", "maintenance_window",
     "manifest", "mode", "pre_write_preserve_hashes", "registration_mode",
-    "release", "schema", "target",
+    "release", "schema", "target", "environment",
 }
 
 
@@ -146,7 +149,118 @@ def _require_operational_environment() -> tuple[str, str]:
         "JOBRADAR_MAINTENANCE_WINDOW_CONFIRMED", "").strip()
     if maintenance != "1":
         raise sync.CatalogSyncRefused("maintenance window confirmation is required")
+    if os.environ.get("SOURCE_AUTH_ENABLED", "").strip() != "0":
+        raise sync.CatalogSyncRefused("effective SOURCE_AUTH_ENABLED must be 0")
     return registration, maintenance
+
+
+def _load_environment_contract(path: Path = ENVIRONMENT_CONTRACT) -> dict:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise sync.CatalogSyncRefused("production environment contract is unreadable") from exc
+    if payload.get("contract_version") != 1 or set(payload) != {
+            "contract_version", "application", "python", "postgresql"}:
+        raise sync.CatalogSyncRefused("production environment contract is invalid")
+    return payload
+
+
+def _environment_contract_proof(connection, health_url: str) -> dict:
+    """Verify the executor runtime and PostgreSQL session before authorization."""
+    contract = _load_environment_contract()
+    try:
+        import psycopg
+        import psycopg_pool
+    except ImportError as exc:
+        raise sync.CatalogSyncRefused("production psycopg runtime is incomplete") from exc
+    python_actual = {
+        "major_minor": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "platform": platform.system().lower(),
+        "psycopg": psycopg.__version__,
+        "psycopg_pool": psycopg_pool.__version__,
+    }
+    if python_actual != contract["python"]:
+        raise sync.CatalogSyncRefused("Python/psycopg environment contract mismatch")
+    parsed = urllib.parse.urlsplit(health_url)
+    application_actual = {
+        "health_host": parsed.hostname,
+        "health_port": parsed.port,
+        "registration_mode": os.environ.get("REGISTRATION_MODE", "").strip().lower(),
+        "source_auth_enabled": os.environ.get("SOURCE_AUTH_ENABLED", "").strip(),
+    }
+    if application_actual != contract["application"]:
+        raise sync.CatalogSyncRefused("application environment contract mismatch")
+    row = connection.execute("""
+        SELECT current_setting('server_version_num')::integer,
+               d.datcollate,d.datctype,d.datlocprovider,
+               current_setting('server_encoding'),
+               current_setting('client_encoding'),
+               current_setting('TimeZone'),current_setting('DateStyle'),
+               current_setting('IntervalStyle'),
+               current_setting('extra_float_digits'),
+               current_setting('lc_numeric'),
+               current_setting('standard_conforming_strings'),
+               current_setting('bytea_output'),
+               current_setting('transaction_read_only')
+          FROM pg_database d WHERE d.datname=current_database()
+    """).fetchone()
+    keys = (
+        "server_version_num", "datcollate", "datctype", "datlocprovider",
+        "server_encoding", "client_encoding", "TimeZone", "DateStyle",
+        "IntervalStyle", "extra_float_digits", "lc_numeric",
+        "standard_conforming_strings", "bytea_output", "transaction_read_only",
+    )
+    postgres_actual = dict(zip(keys, row))
+    role_row = connection.execute("""
+        SELECT rolbypassrls,rolcanlogin,rolcreatedb,rolcreaterole,
+               rolreplication,rolsuper FROM pg_roles WHERE rolname=current_user
+    """).fetchone()
+    postgres_actual["role"] = dict(zip(
+        ("rolbypassrls", "rolcanlogin", "rolcreatedb", "rolcreaterole",
+         "rolreplication", "rolsuper"), role_row))
+    extensions = sorted(row[0] for row in connection.execute(
+        "SELECT extname FROM pg_extension WHERE extname<>'plpgsql'"))
+    required = contract["postgresql"]["required_extensions"]
+    postgres_actual["required_extensions"] = required
+    if not set(required).issubset(extensions):
+        raise sync.CatalogSyncRefused("required PostgreSQL extension is missing")
+    manifest = sync.load_manifest(sync.DEFAULT_MANIFEST)
+    all_tables = sorted(
+        table for tables in manifest["categories"].values() for table in tables)
+    write_tables = sorted(set(
+        manifest["categories"]["LOCAL_CATALOG_SYNC"]
+        + manifest["categories"]["MERGE_REQUIRED"]
+        + manifest["categories"]["REBUILD_AFTER_IMPORT"]))
+    db_permissions = connection.execute("""
+        SELECT has_database_privilege(current_user,current_database(),'CONNECT'),
+               has_database_privilege(current_user,current_database(),'TEMPORARY')
+    """).fetchone()
+    read_missing = int(connection.execute("""
+        SELECT COUNT(*) FROM unnest(%s::text[]) AS requested(table_name)
+         WHERE NOT has_table_privilege(
+           current_user,format('public.%%I',requested.table_name),'SELECT')
+    """, (all_tables,)).fetchone()[0])
+    write_missing = int(connection.execute("""
+        SELECT COUNT(*) FROM unnest(%s::text[]) AS requested(table_name)
+         WHERE NOT has_table_privilege(
+           current_user,format('public.%%I',requested.table_name),
+           'INSERT,UPDATE,DELETE')
+    """, (write_tables,)).fetchone()[0])
+    postgres_actual["permissions"] = {
+        "database_connect_temporary": all(bool(value) for value in db_permissions),
+        "manifest_tables_read": read_missing == 0,
+        "catalog_targets_write": write_missing == 0,
+    }
+    if postgres_actual != contract["postgresql"]:
+        raise sync.CatalogSyncRefused("PostgreSQL environment contract mismatch")
+    return {
+        "contract_version": contract["contract_version"],
+        "contract_sha256": _file_sha256(ENVIRONMENT_CONTRACT),
+        "python": python_actual,
+        "postgresql": postgres_actual,
+        "application": application_actual,
+        "extension_inventory": extensions,
+    }
 
 
 def _health_check(url: str) -> dict:
@@ -316,13 +430,17 @@ def build_authorization(args, manifest: dict) -> dict:
         args.backup_path, args.backup_sha256, args.backup_toc_count,
         args.backup_max_age_minutes)
     compose = _compose_proof(args.compose_config)
-    health = _health_check(args.health_url)
     import psycopg
     with psycopg.connect(sync.read_only_url(args.target_url)) as target:
         target.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        environment = _environment_contract_proof(target, args.health_url)
         schema = _schema_proof(target, expected)
         preserve = sync.category_snapshot(
             target, manifest["categories"]["PRODUCTION_PRESERVE"])
+    # The health endpoint updates the preserved system_meta.health_ping key.
+    # Keep that single volatile write behind every database read-only proof so
+    # an environment, schema, or Preserve mismatch remains write-free.
+    health = _health_check(args.health_url)
     generated = _utc_now()
     expires = generated + dt.timedelta(minutes=args.authorization_ttl_minutes)
     payload = {
@@ -343,6 +461,7 @@ def build_authorization(args, manifest: dict) -> dict:
             "confirmed": True, "id": args.maintenance_window_id,
         },
         "schema": schema,
+        "environment": environment,
         "pre_write_preserve_hashes": preserve,
         "generated_at": _timestamp(generated),
         "expires_at": _timestamp(expires),
@@ -431,6 +550,10 @@ def _validate_authorized_context(args, manifest: dict) -> tuple[dict, dict]:
         raise sync.CatalogSyncRefused("authorized health proof is invalid")
     import psycopg
     with psycopg.connect(sync.read_only_url(args.target_url)) as target:
+        environment = _environment_contract_proof(
+            target, authorization["health"]["url"])
+        if environment != authorization.get("environment"):
+            raise sync.CatalogSyncRefused("production environment contract drift")
         schema = _schema_proof(target, expected)
         if schema != authorization["schema"]:
             raise sync.CatalogSyncRefused("schema identity drift after preflight")

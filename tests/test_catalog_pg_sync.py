@@ -116,8 +116,12 @@ class CatalogPgSyncTests(unittest.TestCase):
 
     def test_canonicalization_contract_is_explicit_and_fail_closed(self):
         contract = catalog_sync.canonicalization_contract()
-        self.assertEqual(contract["version"], "postgresql-typed-v2")
+        self.assertEqual(contract["version"], "postgresql-typed-v3")
         self.assertTrue(contract["column_types_required"])
+        self.assertEqual(
+            contract["primary_key_order_version"],
+            "declared-pk-order-collate-c-text-v1",
+        )
         with self.assertRaisesRegex(
                 catalog_sync.CatalogSyncRefused, "type count mismatch"):
             catalog_sync._row_digest((1, 0.4), ["int4"])
@@ -130,10 +134,33 @@ class CatalogPgSyncTests(unittest.TestCase):
             catalog_sync._canonical("value", None)
         with self.assertRaisesRegex(
                 catalog_sync.CatalogSyncRefused, "unsupported.*UDT"):
-            catalog_sync.validate_postgres_type_inventory([
+                catalog_sync.validate_postgres_type_inventory([
                 {"column": "empty_value", "data_type": "USER-DEFINED",
                  "udt_name": "unreviewed_domain"},
             ])
+
+    def test_primary_key_order_is_declared_type_aware_and_fail_closed(self):
+        columns = ["company_id", "rank", "evidence_url"]
+        types = ["text", "int4", "varchar"]
+        self.assertEqual(
+            catalog_sync.primary_key_order_clause(
+                columns, ["company_id", "rank", "evidence_url"], types),
+            '"company_id" COLLATE "C","rank","evidence_url" COLLATE "C"',
+        )
+        key = catalog_sync.canonical_primary_key(
+            ("中文-A", 7, "https://example.test/a"), columns,
+            ["company_id", "rank", "evidence_url"], types)
+        self.assertEqual(len(key), 3)
+        self.assertTrue(all(isinstance(value, bytes) for value in key))
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "NULL is not allowed"):
+            catalog_sync.canonical_primary_key(
+                (None, 7, "https://example.test/a"), columns,
+                ["company_id", "rank", "evidence_url"], types)
+        with self.assertRaisesRegex(
+                catalog_sync.CatalogSyncRefused, "primary-key order UDT"):
+            catalog_sync.primary_key_order_clause(
+                ["payload"], ["payload"], ["jsonb"])
 
     def test_production_and_user_domains_cannot_enter_catalog_copy(self):
         categories = self.manifest["categories"]

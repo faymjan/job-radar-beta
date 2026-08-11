@@ -28,12 +28,23 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "deploy" / "catalog-sync-manifest-v1.json"
-CANONICAL_ROW_FORMAT_VERSION = "postgresql-typed-v2"
+CANONICAL_ROW_FORMAT_VERSION = "postgresql-typed-v3"
+CANONICAL_PRIMARY_KEY_ORDER_VERSION = (
+    "declared-pk-order-collate-c-text-v1"
+)
 SUPPORTED_CANONICAL_UDTS = frozenset({
     "bool", "bytea", "date", "float4", "float8", "int2", "int4", "int8",
     "json", "jsonb", "numeric", "text", "time", "timestamp", "timestamptz",
     "timetz", "uuid", "varchar", "bpchar", "name",
 })
+COLLATABLE_TEXT_UDTS = frozenset({"text", "varchar", "bpchar", "name"})
+# JSON values deliberately do not participate in the primary-key order
+# contract. PostgreSQL's JSON ordering is not an approved cross-version key
+# contract for catalog transport, even if an individual installation accepts
+# such an index.
+DETERMINISTIC_PRIMARY_KEY_UDTS = (
+    SUPPORTED_CANONICAL_UDTS - {"json", "jsonb"}
+)
 DEFAULT_SOURCE_URL = "postgresql://faymeg@127.0.0.1:55441/jobradar_local"
 DEFAULT_TARGET_URL = (
     "postgresql://faymeg@127.0.0.1:55442/"
@@ -195,6 +206,11 @@ def canonicalization_contract() -> dict:
         "bytea": "content-sha256",
         "json": "parsed-value-object-order-preserving",
         "jsonb": "parsed-value-object-keys-sorted",
+        "primary_key_order": (
+            "declared-postgresql-btree-order;collatable-text-collate-C"
+        ),
+        "primary_key_order_version": CANONICAL_PRIMARY_KEY_ORDER_VERSION,
+        "primary_key_identity": "typed-canonical-json-utf8-bytes",
     }
 
 
@@ -224,6 +240,80 @@ def validate_postgres_type_inventory(postgres_types) -> list[str]:
     if not isinstance(postgres_types, (list, tuple)):
         raise CatalogSyncRefused("canonical PostgreSQL type inventory is invalid")
     return [_require_supported_type(item) for item in postgres_types]
+
+
+def _primary_key_type_names(columns: list[str], pk_columns: list[str],
+                            postgres_types) -> list[str]:
+    if len(postgres_types) != len(columns):
+        raise CatalogSyncRefused("canonical primary-key type count mismatch")
+    positions = {column: index for index, column in enumerate(columns)}
+    if len(positions) != len(columns) or not pk_columns:
+        raise CatalogSyncRefused("canonical primary key is invalid")
+    try:
+        return [_require_supported_type(postgres_types[positions[column]])
+                for column in pk_columns]
+    except KeyError as exc:
+        raise CatalogSyncRefused(
+            "canonical primary key column is absent from type inventory") from exc
+
+
+def primary_key_order_clause(columns: list[str], pk_columns: list[str],
+                             postgres_types) -> str:
+    """Return locale-independent SQL ordering for a declared primary key."""
+    type_names = _primary_key_type_names(columns, pk_columns, postgres_types)
+    expressions = []
+    for column, type_name in zip(pk_columns, type_names):
+        quoted = _quote(column)
+        if type_name in COLLATABLE_TEXT_UDTS:
+            expressions.append(quoted + ' COLLATE "C"')
+        elif type_name in DETERMINISTIC_PRIMARY_KEY_UDTS:
+            expressions.append(quoted)
+        else:
+            raise CatalogSyncRefused(
+                "unsupported canonical primary-key order UDT: " + type_name)
+    return ",".join(expressions)
+
+
+def canonical_primary_key(row, columns: list[str], pk_columns: list[str],
+                          postgres_types) -> tuple[bytes, ...]:
+    """Encode key identity without Python object comparison or repr()."""
+    type_names = _primary_key_type_names(columns, pk_columns, postgres_types)
+    positions = {column: index for index, column in enumerate(columns)}
+    encoded = []
+    for column, type_name in zip(pk_columns, type_names):
+        value = row[positions[column]]
+        if value is None:
+            raise CatalogSyncRefused(
+                "NULL is not allowed in canonical primary-key rows")
+        encoded.append(json.dumps(
+            _canonical(value, type_name), ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8"))
+    return tuple(encoded)
+
+
+def canonical_primary_key_sha256(key: tuple[bytes, ...]) -> str:
+    if not isinstance(key, tuple) or not key or any(
+            not isinstance(component, bytes) for component in key):
+        raise CatalogSyncRefused("canonical primary-key bytes are invalid")
+    digest = hashlib.sha256()
+    for component in key:
+        digest.update(component)
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def decode_canonical_text_primary_key(component: bytes) -> str:
+    """Decode a text primary-key component for an explicit internal lookup."""
+    if not isinstance(component, bytes):
+        raise CatalogSyncRefused("canonical text primary-key bytes are invalid")
+    try:
+        value = json.loads(component.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CatalogSyncRefused("canonical text primary-key bytes are invalid") from exc
+    if not isinstance(value, str):
+        raise CatalogSyncRefused("canonical primary key is not PostgreSQL text")
+    return value
 
 
 def _canonical_float(value, postgres_type: str):
@@ -486,34 +576,49 @@ def dependency_order(catalog: list[str], edges: list[dict], deferred: dict) -> l
     return result
 
 
+def _state_from_ordered_rows(rows_iter, columns: list[str], pk_columns: list[str],
+                             postgres_types, *, table: str = "<row-stream>") -> dict:
+    """Hash rows after SQL has applied the canonical primary-key order."""
+    if not pk_columns:
+        raise CatalogSyncRefused("catalog table has no primary key")
+    if len(postgres_types) != len(columns):
+        raise CatalogSyncRefused("canonical type count mismatch")
+    validate_postgres_type_inventory(postgres_types)
+    rows: dict[tuple, str] = {}
+    digest = hashlib.sha256()
+    for row in rows_iter:
+        if len(row) != len(columns):
+            raise CatalogSyncRefused("canonical row column count mismatch")
+        key = canonical_primary_key(row, columns, pk_columns, postgres_types)
+        row_hash = _row_digest(row, postgres_types)
+        if key in rows:
+            raise CatalogSyncRefused(f"duplicate primary key in {table}: {key!r}")
+        rows[key] = row_hash
+        for component in key:
+            digest.update(component)
+            digest.update(b"\0")
+        digest.update(row_hash.encode("ascii"))
+        digest.update(b"\n")
+    return {"count": len(rows), "sha256": digest.hexdigest(), "rows": rows}
+
+
 def table_state(connection, table: str, columns: list[str], pk_columns: list[str],
                 postgres_types=None) -> dict:
     if not pk_columns:
         raise CatalogSyncRefused(f"catalog table {table} has no primary key")
     if postgres_types is None:
         postgres_types = table_type_names(connection, table, columns)
-    if len(postgres_types) != len(columns):
-        raise CatalogSyncRefused(f"canonical type count mismatch for {table}")
-    validate_postgres_type_inventory(postgres_types)
-    positions = [columns.index(column) for column in pk_columns]
     query = "SELECT " + ",".join(_quote(column) for column in columns)
     query += " FROM " + _quote(table)
-    query += " ORDER BY " + ",".join(_quote(column) for column in pk_columns)
-    rows: dict[tuple, str] = {}
-    digest = hashlib.sha256()
+    query += " ORDER BY " + primary_key_order_clause(
+        columns, pk_columns, postgres_types)
     cursor = connection.cursor(name="catalog_hash_" + table)
-    cursor.execute(query)
-    for row in cursor:
-        key = tuple(
-            _canonical(row[index], postgres_types[index]) for index in positions)
-        row_hash = _row_digest(row, postgres_types)
-        if key in rows:
-            raise CatalogSyncRefused(f"duplicate primary key in {table}: {key!r}")
-        rows[key] = row_hash
-        digest.update(json.dumps(key, ensure_ascii=False).encode("utf-8"))
-        digest.update(row_hash.encode("ascii"))
-    cursor.close()
-    return {"count": len(rows), "sha256": digest.hexdigest(), "rows": rows}
+    try:
+        cursor.execute(query)
+        return _state_from_ordered_rows(
+            cursor, columns, pk_columns, postgres_types, table=table)
+    finally:
+        cursor.close()
 
 
 def table_snapshot(connection, table: str) -> dict:
@@ -700,7 +805,11 @@ def build_plan(source, target, manifest: dict, store_module=None) -> dict:
             " FROM " + _quote(reference["table"]) +
             " WHERE " + _quote(reference["column"]) + " IS NOT NULL"
         ).fetchall()
-        referenced = {(_canonical(row[0], "text"),) for row in rows}
+        referenced = {
+            canonical_primary_key(row, [reference["column"]],
+                                  [reference["column"]], ["text"])
+            for row in rows
+        }
         blocked = stale & referenced
         if blocked:
             blockers.append({

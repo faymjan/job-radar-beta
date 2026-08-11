@@ -127,10 +127,14 @@ class CatalogCanonicalRoundTripPostgresTests(unittest.TestCase):
             columns = sync.table_columns(source, "company_source_evidence")
             primary_key = sync.primary_key_columns(
                 source, "company_source_evidence")
+            postgres_types = sync.postgres_column_types(
+                source, "company_source_evidence")
             source_state = sync.table_state(
-                source, "company_source_evidence", columns, primary_key)
+                source, "company_source_evidence", columns, primary_key,
+                postgres_types)
             with source.cursor().copy(offline._copy_query(
-                    "company_source_evidence", columns, primary_key)) as copy:
+                    "company_source_evidence", columns, primary_key,
+                    postgres_types)) as copy:
                 for block in copy:
                     copy_bytes.write(bytes(block))
 

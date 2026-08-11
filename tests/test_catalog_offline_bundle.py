@@ -25,6 +25,18 @@ class CatalogOfflineBundleTests(unittest.TestCase):
     def setUpClass(cls):
         cls.manifest = bundle_tool.sync.load_manifest(MANIFEST)
 
+    def test_merge_plan_hash_ignores_only_volatile_health_ping(self):
+        payload = {
+            "system_meta": {"target_key_hashes": {
+                "deploy_kind": "stable", "health_ping": "first",
+            }},
+        }
+        first = bundle_tool._plan_sha(payload)
+        payload["system_meta"]["target_key_hashes"]["health_ping"] = "second"
+        self.assertEqual(first, bundle_tool._plan_sha(payload))
+        payload["system_meta"]["target_key_hashes"]["deploy_kind"] = "changed"
+        self.assertNotEqual(first, bundle_tool._plan_sha(payload))
+
     def _make_empty_bundle(self, root: Path) -> dict:
         (root / "tables").mkdir(parents=True)
         empty_hash = hashlib.sha256(b"").hexdigest()
@@ -61,7 +73,7 @@ class CatalogOfflineBundleTests(unittest.TestCase):
             "transport": {
                 "format": "POSTGRESQL_COPY_CSV", "encoding": "UTF8",
                 "null": "\\N", "header": False,
-                "row_order": "PRIMARY_KEY_ASC",
+                "row_order": bundle_tool.sync.CANONICAL_PRIMARY_KEY_ORDER_VERSION,
             },
             "table_count": len(tables),
             "total_rows": 0,
@@ -119,6 +131,18 @@ class CatalogOfflineBundleTests(unittest.TestCase):
             with self.assertRaisesRegex(
                     bundle_tool.sync.CatalogSyncRefused,
                     "canonicalization contract"):
+                bundle_tool.validate_bundle(root, self.manifest)
+
+    def test_strict_v2_bundle_is_refused_after_v3_ordering_contract_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = self._make_empty_bundle(root)
+            payload["bundle_format_version"] = 2
+            payload["canonicalization"]["version"] = "postgresql-typed-v2"
+            bundle_tool._write_json(root / "catalog-bundle-manifest.json", payload)
+            with self.assertRaisesRegex(
+                    bundle_tool.sync.CatalogSyncRefused,
+                    "unsupported bundle format version"):
                 bundle_tool.validate_bundle(root, self.manifest)
 
     def test_unknown_udt_is_refused_even_for_an_empty_table(self):

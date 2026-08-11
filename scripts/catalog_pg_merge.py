@@ -28,13 +28,23 @@ PRESERVE_TABLES = (
     "sqlite_import_runs",
     "sqlite_import_tables",
 )
+VOLATILE_SYSTEM_META_PLAN_KEYS = frozenset({"health_ping"})
+
+
+def _plan_hash_payload(payload: dict) -> dict:
+    value = json.loads(json.dumps(payload, ensure_ascii=False))
+    value.pop("plan_sha256", None)
+    target_hashes = value.get("system_meta", {}).get("target_key_hashes")
+    if isinstance(target_hashes, dict):
+        for key in VOLATILE_SYSTEM_META_PLAN_KEYS:
+            target_hashes.pop(key, None)
+    return value
 
 
 def _plan_sha(payload: dict) -> str:
-    value = dict(payload)
-    value.pop("plan_sha256", None)
     encoded = json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        _plan_hash_payload(payload), ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -167,9 +177,7 @@ def build_merge_plan(source, target, manifest: dict) -> dict:
             ),
             "conflicts": [
                 {
-                    "primary_key_sha256": hashlib.sha256(
-                        json.dumps(key, ensure_ascii=False).encode("utf-8")
-                    ).hexdigest(),
+                    "primary_key_sha256": sync.canonical_primary_key_sha256(key),
                     "source_row_sha256": source_state["rows"][key],
                     "target_row_sha256": target_state["rows"][key],
                     "semantic_classification": (
@@ -181,11 +189,13 @@ def build_merge_plan(source, target, manifest: dict) -> dict:
                         if table == "source_import_batch" else None
                     ),
                     "source_catalog_reference_counts": (
-                        _batch_conflict_references(source, str(key[0]))
+                        _batch_conflict_references(
+                            source, sync.decode_canonical_text_primary_key(key[0]))
                         if table == "source_import_batch" else {}
                     ),
                     "target_catalog_reference_counts": (
-                        _batch_conflict_references(target, str(key[0]))
+                        _batch_conflict_references(
+                            target, sync.decode_canonical_text_primary_key(key[0]))
                         if table == "source_import_batch" else {}
                     ),
                 }

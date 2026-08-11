@@ -14,7 +14,7 @@ services:
       context: ../app
       dockerfile: ../deploy/Dockerfile
       args:
-        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-1}
+        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-0}
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: job-radar-beta:latest
     restart: unless-stopped

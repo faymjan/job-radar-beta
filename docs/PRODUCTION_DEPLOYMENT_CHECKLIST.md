@@ -79,10 +79,11 @@ python3 scripts/catalog_offline_bundle.py validate \
 2. Validate the offline catalog bundle without a database connection. Verify
    the 40 Preserve, 46 Catalog, 17 Rebuild, and 8 Merge table classes and that
    only the 46 Catalog table files are present.
-   Require bundle format 2 and canonical row contract `postgresql-typed-v2`;
+   Require bundle format 3 and canonical row contract `postgresql-typed-v3`;
    unknown PostgreSQL UDTs fail closed even when the affected table is empty.
    The attached inventory must match the reviewed 46-table schema before any
-   typed staging COPY begins.
+   typed staging COPY begins. Collatable primary-key text columns must use the
+   v3 explicit `COLLATE "C"` ordering contract; format 2 bundles are refused.
 3. Run bundle dry-run and apply only with the exact dry-run plan SHA, then run
    the explicit offline merge and bounded rebuild tools with their own plan SHA
    checks.
@@ -107,9 +108,9 @@ approval is recorded:
 2. Deploy exactly the C1 release artifact with `REGISTRATION_MODE=invite` and
    keep both systemd timers disabled. Recompute the canonical release digest in
    the deployed working tree and require it to equal the C1 value.
-3. Apply migrations v0022-v0026 using the separate migration runner. Verify
-   `schema_migrations` max is exactly `0026`; schema success is not catalog
-   success.
+3. Verify `schema_migrations` max is exactly `0026`. Production has already
+   applied v0022-v0026, so do not rerun those migrations during this replay.
+   Schema identity is a prerequisite and is not catalog success.
 4. Only now run `scripts/catalog_production_upgrade.py preflight`. This is the
    **post-migration catalog-write authorization**, not a read-only preflight for
    a schema-0021 target. It independently recomputes the deployed release tree
@@ -152,8 +153,8 @@ export JOBRADAR_MAINTENANCE_WINDOW_CONFIRMED=1
 export JOBRADAR_RELEASE_COMMIT=<approved-40-hex-commit>
 export JOBRADAR_RELEASE_TREE_SHA256=<approved-64-hex-release-tree-digest>
 export PRODUCTION_DATABASE_URL=postgresql://jobradar_deploy@127.0.0.1:15432/jobradar
-export CATALOG_BUNDLE_DIR=/tmp/jobradar-catalog-bundle-v2
-export CATALOG_BUNDLE_ARCHIVE=/tmp/jobradar-catalog-bundle-v2.tar.gz
+export CATALOG_BUNDLE_DIR=/tmp/jobradar-catalog-bundle-v3
+export CATALOG_BUNDLE_ARCHIVE=/tmp/jobradar-catalog-bundle-v3.tar.gz
 export CATALOG_BUNDLE_ARCHIVE_SHA256=<approved-archive-sha256>
 export CATALOG_BUNDLE_SEMANTIC_SHA256=<approved-bundle-semantic-sha256>
 export PRODUCTION_BACKUP_PATH=/tmp/jobradar-production-immediate.dump
@@ -178,11 +179,11 @@ docker compose -f deploy/docker-compose.yml config > "$PRODUCTION_COMPOSE_CONFIG
 ```
 
 After explicit production-write authorization opens the maintenance window,
-complete C3 and its isolated restore proof, deploy the C1 release with
-`REGISTRATION_MODE=invite`, and only then run the migration runner. The commands
-below are templates for the authorized production operator; none are local
-development commands. The catalog executor refuses to run unless migration max
-is already `0026`:
+complete C3 and its isolated restore proof, then deploy the C1 release with
+`REGISTRATION_MODE=invite`. Do not rerun v0022-v0026: the commands below are
+templates for the authorized production operator, not local development
+commands, and the catalog executor refuses to run unless migration max is
+already `0026`:
 
 ```bash
 pg_dump --format=custom --file="$PRODUCTION_BACKUP_PATH" \
@@ -191,10 +192,8 @@ sha256sum "$PRODUCTION_BACKUP_PATH"
 pg_restore --list "$PRODUCTION_BACKUP_PATH" | wc -l
 
 # Deploy exactly the C1 release artifact here. Keep REGISTRATION_MODE=invite
-# and both JobRadar systemd timers disabled during migration and catalog work.
-
-DATABASE_BACKEND=postgresql DATABASE_URL="$PRODUCTION_DATABASE_URL" \
-  python3 scripts/manage_postgres_migrations.py apply --target-version 0026
+# and both JobRadar systemd timers disabled during catalog work. Verify the
+# existing migration ledger is 0026; do not execute the migration runner.
 
 python3 scripts/catalog_production_upgrade.py preflight \
   --mode production --target-url "$PRODUCTION_DATABASE_URL" \
@@ -207,7 +206,7 @@ python3 scripts/catalog_production_upgrade.py preflight \
   --backup-sha256 "$PRODUCTION_BACKUP_SHA256" \
   --backup-toc-count "$PRODUCTION_BACKUP_TOC_COUNT" \
   --compose-config "$PRODUCTION_COMPOSE_CONFIG" \
-  --health-url http://127.0.0.1:38081/api/health \
+  --health-url http://127.0.0.1:38080/api/health \
   --maintenance-window-id <approved-window-id> \
   --output /tmp/jobradar-catalog-preflight.json
 ```

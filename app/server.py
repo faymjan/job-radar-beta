@@ -3159,8 +3159,14 @@ def serve():
     compatibility = check_schema_compatibility()
     reference_metrics = store.preload_public_references(
         hybrid=config.ENABLE_HYBRID_JOB_READ)
+    database_config = db.load_database_config(config.DB_PATH)
+    if database_config.backend == "postgresql":
+        database_identity = db.mask_database_url(database_config.database_url)
+    else:
+        database_identity = database_config.sqlite_path
     srv = ThreadingHTTPServer((config.APP_BIND_HOST, config.APP_PORT), Handler)
     print(f"[job-radar-beta] serving on {config.APP_BIND_HOST}:{config.APP_PORT} "
-          f"db={config.DB_PATH} schema={compatibility['status']} "
+          f"backend={database_config.backend} database={database_identity} "
+          f"schema={compatibility['status']} "
           f"public_reference_preload={reference_metrics['preload_count']}", flush=True)
     srv.serve_forever()

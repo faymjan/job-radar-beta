@@ -1,9 +1,9 @@
 # job-radar-beta v4 · Python 服务 + 可选登录型文档授权浏览器
 # 构建上下文 = app/ 目录(见 docker-compose.yml 的 build.context)
 # 登录型来源(SOURCE_AUTH_ENABLED=1)需要 Chromium; 关闭时可用 INSTALL_PLAYWRIGHT=0 跳过以加速构建。
-FROM python:3.11-slim
+FROM python:3.10-slim
 
-ARG INSTALL_PLAYWRIGHT=1
+ARG INSTALL_PLAYWRIGHT=0
 ARG PIP_INDEX_URL=https://pypi.org/simple
 
 WORKDIR /app
