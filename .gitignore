@@ -28,6 +28,10 @@ backups/*
 .runtime/
 .tmp/
 
+# Private, portable profile transfer bundles and logical rollback snapshots.
+profile-transfers/
+*-profile-export-*/
+
 *.db
 *.sqlite
 *.sqlite3
