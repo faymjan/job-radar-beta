@@ -87,6 +87,19 @@ def _resolve_public_reference(kind, value, *, hybrid=True):
     return store.resolve_public_reference(kind, value, hybrid=hybrid)
 
 
+def _jobs_catalog_total(catalog_stats, stats_freshness, *, hybrid, filtered,
+                        filtered_total):
+    """Choose a catalog total without calculating one inside a filtered request."""
+    total = None
+    if not (stats_freshness or {}).get("stale"):
+        total = (catalog_stats or {}).get("visibleRows")
+    if total is None:
+        total = store.peek_cached_public_opportunity_total(hybrid=hybrid)
+    if total is None and not filtered:
+        total = filtered_total
+    return total
+
+
 def _job_public(job, include_internal=False, full_content_access=False, list_view=False):
     """Stable v2 representation; never includes user data from another account."""
     if not job: return None
@@ -1416,12 +1429,15 @@ class Handler(BaseHTTPRequestHandler):
                         meaningful_job_filters = any(
                             value for key, value in filters.items()
                             if key not in ("_uid", "sort", "record_kind"))
-                        catalog_total = (payload.get("catalogStats") or {}).get("visibleRows")
-                        if catalog_total is None:
-                            catalog_total = (store.get_public_opportunity_total(
-                                hybrid=bool(hybrid_meta.get("enabled")))
-                                if meaningful_job_filters else total)
-                        payload["hybridJobTotal"] = catalog_total
+                        catalog_total = _jobs_catalog_total(
+                            payload.get("catalogStats"),
+                            (payload.get("aggregateFreshness") or {}).get(
+                                "catalogStats", {}),
+                            hybrid=bool(hybrid_meta.get("enabled")),
+                            filtered=meaningful_job_filters,
+                            filtered_total=total)
+                        if catalog_total is not None:
+                            payload["hybridJobTotal"] = catalog_total
                         payload["filteredTotal"] = total
                         payload["dataGeneration"] = store.get_catalog_data_generation()
                     return _send_json(self, 200, payload)

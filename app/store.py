@@ -6013,6 +6013,15 @@ def _cached_public_quality_page(hybrid, page, page_size, filters=None):
         }
 
 
+def peek_cached_public_opportunity_total(hybrid=False):
+    """Return the exact total for the current frozen catalog generation only."""
+    generation = get_catalog_data_generation()
+    with _PUBLIC_OPPORTUNITY_TOTAL_CACHE_LOCK:
+        total = _PUBLIC_OPPORTUNITY_TOTAL_CACHE.get(
+            (str(generation), bool(hybrid)))
+    return int(total) if total is not None else None
+
+
 def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
                              list_view=False):
     """面向求职者的岗位机会视图。
@@ -6305,10 +6314,16 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     # 12-row page. On PostgreSQL, rank a deliberately narrow projection first,
     # then join the completed public fields only for the selected page. The
     # score, per-company rank, and final sort keys remain identical.
+    postgresql = db.database_backend(DB_PATH) == "postgresql"
     fast_quality_page = (
-        db.database_backend(DB_PATH) == "postgresql"
+        postgresql
         and effective_sort == "quality"
         and not search_term
+    )
+    fast_search_quality_page = (
+        postgresql
+        and effective_sort == "quality"
+        and bool(search_term)
     )
     cached_quality_page = (
         _cached_public_quality_page(hybrid, page, page_size, filters)
@@ -6321,7 +6336,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     if cached_quality_page is not None and not cached_quality_page["job_ids"]:
         c.close()
         return [], cached_quality_page["total"], page, page_size
-    if fast_quality_page:
+    if fast_quality_page or fast_search_quality_page:
         # The list serializer needs only the public opportunity projection;
         # omit governance-only source columns before Hybrid joins and windows.
         opportunity_cte = _opportunity_cte(
@@ -6356,10 +6371,11 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
            + query_from_sql + query_where_sql)
     order_sql = sort_sql[effective_sort]
     order_params = []
+    search_relevance_sql = ""
     if search_term:
         search_prefix = search_term + "%"
         search_contains = "%" + search_term + "%"
-        order_sql = """CASE
+        search_relevance_sql = """CASE
           WHEN opp.job_display_subject=? OR opp.source_display_subject=? THEN 0
           WHEN opp.canonical_employer_name=? THEN 1
           WHEN EXISTS (SELECT 1 FROM employer_aliases rank_alias
@@ -6370,11 +6386,14 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
             OR opp.source_display_subject LIKE ? OR opp.recruiting_organization_name LIKE ? THEN 4
           WHEN opp.job_display_subject LIKE ? OR opp.canonical_employer_name LIKE ?
             OR opp.source_display_subject LIKE ? OR opp.recruiting_organization_name LIKE ? THEN 5
-          ELSE 6 END,""" + order_sql
+          ELSE 6 END"""
+        order_sql = search_relevance_sql + "," + order_sql
         order_params = ([search_term] * 5 + [search_prefix] * 4
                         + [search_contains] * 4)
     sql += " ORDER BY " + order_sql
-    if meaningful_total_filters and not fast_quality_page:
+    if (meaningful_total_filters
+            and not fast_quality_page
+            and not fast_search_quality_page):
         count_from_sql = " FROM opportunities opp"
         if re.search(r"\be\.", where_sql):
             count_from_sql += (" LEFT JOIN job_enrichments e"
@@ -6387,6 +6406,7 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         filtered_total = c.execute(
             opportunity_cte + " SELECT COUNT(*)" + count_from_sql + where_sql,
             cte_params + params).fetchone()[0]
+    page_quality_metadata = None
     if cached_quality_page is not None:
         selected_job_ids = cached_quality_page["job_ids"]
         opportunity_cte = _opportunity_cte(
@@ -6412,6 +6432,85 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
             c.close()
             raise RuntimeError("cached public quality page no longer matches public scope")
         total = cached_quality_page["total"]
+    elif fast_search_quality_page:
+        # Search keeps the complete 14-field predicate and relevance tiers, but
+        # the catalog scan emits only identity and quality-order keys. Hydrate
+        # the bounded page in a second, ID-constrained projection so large public
+        # rows never flow through the count/window/sort stages.
+        c.execute("SET LOCAL work_mem='128MB'")
+        c.execute("SET LOCAL jit=off")
+        search_input_fields = """opp.job_id,opp.company,opp.deadline_status,
+            opp.opening_quality,opp.apply_url,opp.last_change_at,opp.first_seen_at,
+            """ + information_quality_score + """ AS information_completeness,
+            company_key(opp.company) AS company_group_key,
+            """ + search_relevance_sql + """ AS search_relevance"""
+        candidate_sql = (opportunity_cte + """,
+        catalog_search_inputs AS MATERIALIZED (
+            SELECT """ + search_input_fields + from_sql + where_sql + """
+        ), catalog_search_ranked AS MATERIALIZED (
+            SELECT catalog_search_inputs.*,
+                   ROW_NUMBER() OVER (
+                     PARTITION BY company_group_key
+                     ORDER BY information_completeness DESC,
+                              COALESCE(last_change_at,first_seen_at,'') DESC,job_id
+                   ) AS company_quality_rank,
+                   COUNT(*) OVER() AS __catalog_total
+              FROM catalog_search_inputs
+        )
+        SELECT job_id,information_completeness,company_quality_rank,
+               search_relevance,__catalog_total
+          FROM catalog_search_ranked
+         ORDER BY search_relevance,""" + quality_page_order() + """
+         LIMIT ? OFFSET ?""")
+        candidate_rows = c.execute(
+            candidate_sql,
+            cte_params + order_params + params
+            + [page_size, (page - 1) * page_size],
+        ).fetchall()
+        if candidate_rows:
+            filtered_total = int(candidate_rows[0]["__catalog_total"] or 0)
+        elif page == 1:
+            filtered_total = 0
+        else:
+            filtered_total = int(c.execute(
+                opportunity_cte + " SELECT COUNT(*) FROM opportunities opp"
+                + from_sql.replace(" FROM opportunities opp", "", 1)
+                + where_sql,
+                cte_params + params,
+            ).fetchone()[0] or 0)
+        selected_job_ids = tuple(row["job_id"] for row in candidate_rows)
+        page_quality_metadata = {
+            row["job_id"]: {
+                "information_completeness": int(
+                    row["information_completeness"] or 0),
+                "company_quality_rank": int(row["company_quality_rank"] or 1),
+            }
+            for row in candidate_rows
+        }
+        if selected_job_ids:
+            selected_cte = _opportunity_cte(
+                hybrid=hybrid, slim=True, selected_job_ids=selected_job_ids,
+                preselected_hybrid=bool(hybrid))
+            selected_sql = (
+                selected_cte + " SELECT " + opportunity_fields + ","
+                + enrichment_fields + "," + translation_fields + ","
+                + visibility_fields + ","
+                + "CASE WHEN opp.opening_quality IN ('verified','verified_record') "
+                "THEN 'verified_source' ELSE 'source_traceable' END AS source_reliability,"
+                + "CASE WHEN TRIM(COALESCE(opp.apply_url,''))<>'' THEN 1 ELSE 0 "
+                "END AS direct_apply_available"
+                + from_sql + where_sql)
+            rows = c.execute(selected_sql, cte_params + params).fetchall()
+            order_index = {
+                job_id: index for index, job_id in enumerate(selected_job_ids)}
+            rows.sort(key=lambda row: order_index.get(
+                row["job_id"], len(order_index)))
+            if len(rows) != len(selected_job_ids):
+                c.close()
+                raise RuntimeError(
+                    "search candidate page no longer matches public scope")
+        else:
+            rows = []
     elif fast_quality_page:
         # The narrow ranking/window stages are roughly 10MB each on the
         # current catalog. Keep their temporary state in this transaction's
@@ -6492,8 +6591,11 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
     for row in rows:
         item = dict(row)
         item.pop("__catalog_total", None)
-        if cached_quality_page is not None:
-            quality_metadata = cached_quality_page["metadata"][item["job_id"]]
+        if cached_quality_page is not None or page_quality_metadata is not None:
+            quality_metadata = (
+                cached_quality_page["metadata"][item["job_id"]]
+                if cached_quality_page is not None
+                else page_quality_metadata[item["job_id"]])
             item["information_completeness"] = quality_metadata[
                 "information_completeness"]
             item["company_quality_rank"] = quality_metadata[

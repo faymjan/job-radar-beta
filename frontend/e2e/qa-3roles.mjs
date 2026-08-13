@@ -57,6 +57,18 @@ async function waitForJobs(page) {
   return sel
 }
 
+async function searchAndWait(page, keyword) {
+  const response = page.waitForResponse((candidate) => {
+    if (candidate.request().method() !== 'GET') return false
+    const url = new URL(candidate.url())
+    return url.pathname === '/api/v2/jobs' && (url.searchParams.get('keyword') || '') === keyword
+  }, { timeout: 15000 })
+  await page.locator('#global-search').fill(keyword)
+  const completed = await response
+  if (!completed.ok()) throw new Error(`jobs API returned ${completed.status()}`)
+  return completed.json()
+}
+
 async function checkLeak(page, label) {
   const txt = await page.evaluate(() => document.body.innerText)
   const hits = LEAK_PATTERNS.filter(p => txt.includes(p))
@@ -86,28 +98,31 @@ async function runAccount(account) {
 
       // Search interaction
       await step('search', async () => {
-        const before = await page.locator('.result-count strong').innerText()
-        await page.locator('#global-search').fill('上海')
-        await page.waitForTimeout(1200)
-        const after = await page.locator('.result-count strong').innerText()
-        if (before === after) return { detail: `count unchanged (${before})` }
-        return { detail: `count ${before} -> ${after}` }
+        const baseline = Number((await page.locator('.result-count strong').innerText()).replace(/,/g, ''))
+        const payload = await searchAndWait(page, '上海')
+        const total = Number(payload.filteredTotal ?? payload.total)
+        if (!Number.isFinite(total) || total <= 0) throw new Error(`invalid 上海 total: ${total}`)
+        if (total >= baseline) throw new Error(`上海 total ${total} is not below baseline ${baseline}`)
+        await page.waitForFunction((expected) => {
+          const value = Number((document.querySelector('.result-count strong')?.textContent || '').replace(/,/g, ''))
+          return value === expected
+        }, total, { timeout: 10000 })
+        return { detail: `count ${baseline} -> ${total}` }
       })
       results.push(await checkLeak(page, 'after-search'))
 
       // Empty state (gibberish search)
       await step('empty-state', async () => {
-        await page.locator('#global-search').fill('zzzqqq___no_such_job_2026')
-        await page.waitForTimeout(1200)
-        const empty = await page.getByText('没有找到符合条件的岗位').count()
-        if (!empty) throw new Error('empty state not shown')
+        const payload = await searchAndWait(page, 'zzzqqq___no_such_job_2026')
+        const total = Number(payload.filteredTotal ?? payload.total)
+        if (total !== 0) throw new Error(`no-result keyword returned ${total}`)
+        await page.getByText('没有找到符合条件的岗位').waitFor({ state: 'visible', timeout: 10000 })
         return {}
       })
 
       // Clear search
       await step('clear-search', async () => {
         await page.locator('#global-search').fill('')
-        await page.waitForTimeout(1000)
         await waitForJobs(page)
         return {}
       })
@@ -185,14 +200,14 @@ async function runAccount(account) {
           await page.getByRole('heading', { level: 1 }).waitFor({ state: 'attached', timeout: 8000 })
           // back button inside detail
           await page.getByRole('button', { name: /返回岗位库/ }).click()
-          await page.waitForURL('**/jobs-next', { timeout: 10000 })
+          await page.waitForURL(url => url.pathname === '/jobs-next', { timeout: 10000 })
           return {}
         })
         await step('detail-browser-back-forward', async () => {
           await page.locator('.result-item').first().click()
           await page.waitForURL('**/jobs-next/job/**', { timeout: 10000 })
           await page.goBack()
-          await page.waitForURL('**/jobs-next', { timeout: 10000 })
+          await page.waitForURL(url => url.pathname === '/jobs-next', { timeout: 10000 })
           await page.goForward()
           await page.waitForURL('**/jobs-next/job/**', { timeout: 10000 })
           return {}
@@ -237,7 +252,12 @@ async function runAccount(account) {
 }
 
 for (const a of accounts) {
-  if (!a.email || !a.password) { console.log(`SKIP ${a.key}: missing credentials`); continue }
+  if (!a.email || !a.password) {
+    const results = [{ name: 'credentials', passed: false, detail: 'missing formal QA credentials' }]
+    allResults.push({ account: a.key, viewport: 'not-run', results })
+    console.log(`[${a.key}/not-run] FAIL  credentials — missing formal QA credentials`)
+    continue
+  }
   await runAccount(a)
 }
 if (browser) await browser.close()
