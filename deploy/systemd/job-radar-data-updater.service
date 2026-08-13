@@ -1,0 +1,22 @@
+[Unit]
+Description=JobRadar approved data release updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jobradar
+Group=jobradar
+WorkingDirectory=/opt/job-radar-beta
+EnvironmentFile=/etc/job-radar-beta/job-radar-beta.env
+Environment=JOBRADAR_DATA_RELEASE_STORE=/srv/jobradar-data-releases
+ExecStart=/opt/job-radar-beta/.venv/bin/python app/daily_data_cli.py apply-dry-run
+ExecStart=/opt/job-radar-beta/.venv/bin/python app/daily_data_cli.py apply-once
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/srv/jobradar-data-releases
+
+[Install]
+# Deliberately not WantedBy: production enablement requires a separate approval.

@@ -227,8 +227,12 @@ def canonical_job_url(value=""):
     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
         return ""
     query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-    kept = [(key, val) for key, val in query if key.lower() not in _TRACKING_QUERY_KEYS
-            and not key.lower().startswith("utm_")]
+    kept = sorted(
+        ((key, val) for key, val in query
+         if key.lower() not in _TRACKING_QUERY_KEYS
+         and not key.lower().startswith("utm_")),
+        key=lambda pair: (pair[0].casefold(), pair[0], pair[1]),
+    )
     host = parsed.hostname.lower().rstrip(".")
     if host.startswith("www."):
         host = host[4:]
@@ -3952,18 +3956,32 @@ def stable_source_record_key(source_id, source_job):
         ("source_job_id", source_job.get("source_job_id")),
         ("external_application_id", source_job.get("external_application_id")),
         ("permanent_row_id", source_job.get("permanent_row_id")),
-        ("job_id", source_job.get("job_id")),
     )
     for label, value in candidates:
         value = _identity_text(value, remove_whitespace=True)
         if value:
+            if label == "source_record_key" and value.startswith((
+                    "source_record_key:", "source_job_key:", "external_job_id:",
+                    "external_requisition_id:", "requisition_id:",
+                    "source_job_id:", "external_application_id:",
+                    "permanent_row_id:", "canonical_url:", "job_id:",
+                    "fingerprint:")):
+                return value[:500]
             return f"{label}:{value}"[:500]
+    canonical_url = canonical_job_url(
+        source_job.get("canonical_url") or source_job.get("official_url")
+        or source_job.get("apply_url") or source_job.get("application_url") or "")
+    if canonical_url:
+        return ("canonical_url:" + canonical_url)[:500]
+    job_id = _identity_text(source_job.get("job_id"), remove_whitespace=True)
+    if job_id:
+        return ("job_id:" + job_id)[:500]
     company = re.sub(r"[^\w\u4e00-\u9fff]+", "", _identity_text(
         source_job.get("company"), remove_whitespace=True).lower())
     title = opening_normalization.normalize_position(
         _identity_text(source_job.get("position")))
     location = normalize_job_location(_identity_text(source_job.get("location")))
-    apply_url = canonical_job_url(source_job.get("apply_url") or "")
+    apply_url = canonical_url
     campaign = _identity_text(source_job.get("batch"), remove_whitespace=True)
     req = _identity_text(source_job.get("external_requisition_id")
                          or source_job.get("requisition_id"),
@@ -4563,7 +4581,9 @@ def _upsert_source_record(c, job_id, sources, j, ts, source_records=None):
         raw_fields = (
             "company", "position", "position_direction", "location", "industry",
             "company_nature", "batch", "jiebie_years", "education", "major",
-            "experience", "salary", "headcount", "requirements", "apply_url",
+            "experience", "salary", "headcount", "requirements", "description",
+            "recruiting_organization", "job_category", "employment_type",
+            "source_job_id", "requisition_id", "canonical_url", "apply_url",
             "apply_instruction", "notice_url", "deadline_at", "deadline_raw",
             "recruit_status", "company_name_status", "public_name_status",
             "public_name_reasons",
