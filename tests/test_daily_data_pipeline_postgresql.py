@@ -2,6 +2,7 @@
 """PostgreSQL-only daily release validation on an explicitly guarded test DB."""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import shutil
@@ -44,7 +45,7 @@ def source(company, records):
 def job(token, identifier):
     return {
         "source_job_id": identifier, "job_id": f"daily-pg-job-{token}-{identifier}",
-        "company": "Daily PG " + token, "position": "数据工程师 " + identifier,
+        "company": "Daily PG " + token, "position": "数据工程师",
         "location": "上海", "requirements": "SQL Python",
         "apply_url": f"https://example.test/{token}/{identifier}",
         "recruit_status": "OPEN", "batch": "校招", "jiebie_years": [2027],
@@ -254,37 +255,97 @@ def main():
               COALESCE(jobs.public_job_count,0) FROM employer_entities e
               LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
               WHERE e.employer_id=?""", (company_id,)).fetchone()[0] or 0)
-        assert public_count == aggregate_count == 2
+        public_diagnostics = [dict(row) for row in connection.execute(
+            """SELECT j.job_id,j.position_is_single,j.position_is_multi_scope,
+                      j.data_quality,j.deadline_status,a.assignment_status,
+                      e.public_tier,e.public_tier_rule_version,e.mapping_status,
+                      e.employer_status
+                 FROM jobs j
+                 LEFT JOIN job_subject_assignments a
+                   ON a.canonical_job_id=j.job_id
+                 LEFT JOIN employer_entities e
+                   ON e.employer_id=a.canonical_employer_id
+                WHERE j.job_id LIKE ? ORDER BY j.job_id""",
+            (f"daily-pg-job-{token}-%",)).fetchall()]
+        assert public_count == aggregate_count == 2, (
+            "public/aggregate counts", public_count, aggregate_count,
+            public_diagnostics)
         assert connection.execute(
             """SELECT COUNT(*) FROM job_source_records
                  WHERE source_id=? AND source_record_key IN (?,?)""",
             ("daily:pg:" + company.lower(), "source_job_id:one",
              "source_job_id:two")).fetchone()[0] == 2
 
+        connection.execute(
+            """UPDATE jobs
+                  SET company_nature='人工确认',company_nature_basis='manual'
+                WHERE job_id=?""", (f"daily-pg-job-{token}-one",))
+        connection.commit()
+        governed_one = job(token, "one")
+        governed_one.update({
+            "requirements": "SQL Python Spark", "company_nature": "自动值"})
+        governed_scan = pipeline.build_scan_snapshot([
+            source(company, [governed_one, job(token, "two")])],
+            "2026-08-16T00:00:00Z")
+        governed_release = pipeline.create_release(
+            governed_scan, release_store,
+            {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
+            previous_release=release, gate_config=gate)
+        release_ids.append(governed_release["manifest"]["release_id"])
+        governed_result = pipeline.apply_release(governed_release["release_dir"])
+        assert governed_result["rows_updated"] == 0
+        assert governed_result["delta_counts"]["unchanged"] == 2
+        governed_row = connection.execute(
+            """SELECT requirements,company_nature,company_nature_basis
+                 FROM jobs WHERE job_id=?""",
+            (f"daily-pg-job-{token}-one",)).fetchone()
+        assert governed_row["requirements"] == "SQL Python Spark"
+        assert governed_row["company_nature"] == "人工确认"
+        assert governed_row["company_nature_basis"] == "manual"
+        source_evidence = json.loads(connection.execute(
+            """SELECT raw_json FROM job_source_records
+                 WHERE source_id=? AND source_record_key=?""",
+            ("daily:pg:" + company.lower(),
+             "source_job_id:one")).fetchone()[0])
+        assert source_evidence["company_nature"] == "自动值", source_evidence
+        unaffected_match_scored_at = connection.execute(
+            """SELECT scored_at FROM user_job_matches
+                 WHERE user_id=? AND job_id=?""",
+            (user_id, f"daily-pg-job-{token}-two")).fetchone()[0]
+
         closed_one = job(token, "one")
         closed_one["requirements"] = "SQL Python Spark"
         closed_one["recruit_status"] = "CLOSED"
         closed_scan = pipeline.build_scan_snapshot([
             source(company, [closed_one, job(token, "two")])],
-            "2026-08-16T00:00:00Z")
+            "2026-08-17T00:00:00Z")
         closed_release = pipeline.create_release(
             closed_scan, release_store,
             {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
-            previous_release=release, gate_config=gate)
+            previous_release=governed_release, gate_config=gate)
         release_ids.append(closed_release["manifest"]["release_id"])
         assert pipeline.apply_release(closed_release["release_dir"])["rows_closed"] == 1
-        assert connection.execute(
+        closed_match = connection.execute(
             "SELECT eligible FROM user_job_matches WHERE user_id=? AND job_id=?",
-            (user_id, f"daily-pg-job-{token}-one")).fetchone()[0] is False
-        assert connection.execute(
+            (user_id, f"daily-pg-job-{token}-one")).fetchone()[0]
+        closed_status = connection.execute(
+            "SELECT deadline_status FROM jobs WHERE job_id=?",
+            (f"daily-pg-job-{token}-one",)).fetchone()[0]
+        assert not bool(closed_match), (closed_match, closed_status)
+        assert not bool(connection.execute(
             "SELECT active FROM job_source_occurrences WHERE source_id=? AND source_job_key=?",
-            ("daily:pg:" + company.lower(), "source_job_id:one")).fetchone()[0] is False
+            ("daily:pg:" + company.lower(), "source_job_id:one")).fetchone()[0])
+        assert connection.execute(
+            """SELECT scored_at FROM user_job_matches
+                 WHERE user_id=? AND job_id=?""",
+            (user_id, f"daily-pg-job-{token}-two")).fetchone()[0] == (
+                unaffected_match_scored_at)
 
         reopened_one = job(token, "one")
         reopened_one["requirements"] = "SQL Python Spark"
         reopened_scan = pipeline.build_scan_snapshot([
             source(company, [reopened_one, job(token, "two")])],
-            "2026-08-17T00:00:00Z")
+            "2026-08-18T00:00:00Z")
         reopened_release = pipeline.create_release(
             reopened_scan, release_store,
             {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
@@ -292,19 +353,87 @@ def main():
         release_ids.append(reopened_release["manifest"]["release_id"])
         assert pipeline.apply_release(
             reopened_release["release_dir"])["rows_reopened"] == 1
-        assert connection.execute(
+        assert bool(connection.execute(
             "SELECT eligible FROM user_job_matches WHERE user_id=? AND job_id=?",
-            (user_id, f"daily-pg-job-{token}-one")).fetchone()[0] is True
+            (user_id, f"daily-pg-job-{token}-one")).fetchone()[0])
         assert pipeline.applied_release_cursor() == (
             reopened_release["manifest"]["release_id"])
         assert connection.execute(
-            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0] == 5
+            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0] == 6
         assert pipeline.apply_release(release["release_dir"])["status"] == (
             "NOOP_ALREADY_APPLIED")
+
+        fork_store = tempfile.mkdtemp(
+            prefix="jobradar-daily-pg-fork-", dir=release_store)
+        fork_two = job(token, "two")
+        fork_two["location"] = "苏州"
+        fork_scan = pipeline.build_scan_snapshot([
+            source(company, [reopened_one, fork_two])],
+            "2026-08-19T00:00:00Z")
+        fork_release = pipeline.create_release(
+            fork_scan, fork_store,
+            {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
+            previous_release=reopened_release, gate_config=gate)
+        release_ids.append(fork_release["manifest"]["release_id"])
+        fork_delta_path = Path(fork_release["release_dir"]) / "delta.json"
+        original_fork_delta = fork_delta_path.read_bytes()
+        fork_delta_path.write_bytes(original_fork_delta + b" ")
+        cursor_before_rejections = pipeline.applied_release_cursor()
+        ledger_before_rejections = connection.execute(
+            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0]
+        try:
+            pipeline.apply_release(fork_release["release_dir"])
+            raise AssertionError("tampered delta must be rejected")
+        except pipeline.PipelineError as exc:
+            assert exc.code == "CHECKSUM_MISMATCH"
+        assert pipeline.applied_release_cursor() == cursor_before_rejections
+        assert connection.execute(
+            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0] == (
+                ledger_before_rejections)
+        fork_delta_path.write_bytes(original_fork_delta)
+
+        unsafe = job(token, "three")
+        unsafe["company"] = "company_key:internal"
+        review_scan = pipeline.build_scan_snapshot([
+            source(company, [reopened_one, job(token, "two"), unsafe])],
+            "2026-08-19T01:00:00Z")
+        review_release = pipeline.create_release(
+            review_scan, release_store,
+            {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
+            previous_release=reopened_release, gate_config=gate)
+        release_ids.append(review_release["manifest"]["release_id"])
+        review_result = pipeline.apply_release(review_release["release_dir"])
+        assert review_result["review_items"] >= 1
+        assert connection.execute(
+            """SELECT COUNT(*) FROM data_release_review_items
+                 WHERE release_id=? AND review_status='PENDING'
+                   AND reason_code='UNSAFE_PUBLIC_COMPANY_NAME'""",
+            (review_release["manifest"]["release_id"],)).fetchone()[0] == 1
+        assert connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id=?",
+            (f"daily-pg-job-{token}-three",)).fetchone()[0] == 0
+        assert connection.execute(
+            "SELECT canonical_name FROM employer_entities WHERE employer_id=?",
+            (company_id,)).fetchone()[0] == company
+
+        post_review_cursor = pipeline.applied_release_cursor()
+        post_review_ledger = connection.execute(
+            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0]
+        try:
+            pipeline.apply_release(fork_release["release_dir"])
+            raise AssertionError("stale fork release must be rejected")
+        except pipeline.PipelineError as exc:
+            assert exc.code == "RELEASE_CHAIN_MISMATCH"
+        assert pipeline.applied_release_cursor() == post_review_cursor
+        assert connection.execute(
+            "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0] == (
+                post_review_ledger)
         print("daily data pipeline PostgreSQL: PASS migration=0027 "
               "dry_run=PASS advisory_lock=PASS rollback=PASS "
               "idempotency=PASS subject_assignment=PASS hybrid_count=2 "
-              "close_reopen=PASS matches=2")
+              "close_reopen=PASS matches=2 human_governance=PASS "
+              "review_item=PASS checksum=PASS release_chain=PASS "
+              "affected_only=PASS")
         return 0
     finally:
         cleanup(connection, token, release_ids, company_id, user_id)

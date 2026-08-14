@@ -1568,6 +1568,28 @@ def _validated_employer(connection, record, source_id):
     raise PipelineError("CANONICAL_EMPLOYER_BINDING_REQUIRED", source_id)
 
 
+def _source_payload(record, identity, observed_at):
+    payload = dict(record.get("source_evidence") or record.get("raw_record") or {})
+    payload.update({
+        field: record.get(field) for field in (
+            "position", "location", "requirements", "description",
+            "education", "major", "employment_type", "job_category",
+            "recruiting_organization", "apply_url", "deadline_at",
+            "recruit_status", "batch", "jiebie_years", "source_job_id",
+            "requisition_id",
+        )
+    })
+    payload.update({
+        "company": record.get("source_company") or record.get("company"),
+        "canonical_url": record.get("apply_url"),
+        "source_record_key": identity,
+        "_imported_at": observed_at,
+    })
+    payload.pop("job_id", None)
+    payload.pop("job_key", None)
+    return payload
+
+
 def _job_payload(record, existing=None):
     raw = dict(record.get("source_evidence") or record.get("raw_record") or {})
     for field in HUMAN_GOVERNED_FIELDS | {
@@ -1740,16 +1762,8 @@ def _upsert_source_enrichment(connection, job_id, record):
 def _update_explicit_closed_source(connection, source_id, identity, job_id,
                                    incoming_job_id, record, observed_at):
     """Persist the new closure evidence without routing it through jobs upsert."""
-    payload = dict(record.get("source_evidence") or record.get("raw_record") or {})
-    payload.update({
-        "source_record_key": identity,
-        "company": record.get("source_company") or record.get("company") or "",
-        "position": record.get("position") or "",
-        "location": record.get("location") or "",
-        "requirements": record.get("requirements") or "",
-        "apply_url": record.get("apply_url") or "",
-        "recruit_status": record.get("recruit_status") or "CLOSED",
-    })
+    payload = _source_payload(record, identity, observed_at)
+    payload["recruit_status"] = payload.get("recruit_status") or "CLOSED"
     store._upsert_source_record(
         connection, job_id, [source_id], payload, observed_at,
         source_records={source_id: payload})
@@ -2109,39 +2123,11 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                         != _name_key(employer["canonical_name"])):
                     raise PipelineError(
                         "HUMAN_GOVERNED_COMPANY_CONFLICT", existing_id)
-                source_payload = dict(
-                    record.get("source_evidence") or record.get("raw_record") or {})
-                source_payload.update({
-                    "source_record_key": event["source_identity"],
-                    "company": record.get("source_company")
-                    or record.get("company") or "",
-                    "position": record.get("position") or "",
-                    "location": record.get("location") or "",
-                    "requirements": record.get("requirements") or "",
-                    "apply_url": record.get("apply_url") or "",
-                    "recruit_status": record.get("recruit_status") or "",
-                })
-                source_row = connection.execute(
-                    """SELECT source_record_key FROM job_source_records
-                        WHERE source_id=? AND (source_record_key=? OR job_id=?)
-                        ORDER BY CASE WHEN source_record_key=? THEN 0 ELSE 1 END
-                        LIMIT 1""",
-                    (event["source_id"], event["source_identity"], existing_id,
-                     event["source_identity"]),
-                ).fetchone()
-                if source_row:
-                    connection.execute(
-                        """UPDATE job_source_records
-                              SET source_record_key=?,last_seen_at=?
-                            WHERE source_id=? AND
-                                  (source_record_key=? OR job_id=?)""",
-                        (event["source_identity"], observed_at, event["source_id"],
-                         source_row["source_record_key"], existing_id),
-                    )
-                else:
-                    store._upsert_source_record(
-                        connection, existing_id, [event["source_id"]], source_payload,
-                        observed_at, source_records={event["source_id"]: source_payload})
+                source_payload = _source_payload(
+                    record, event["source_identity"], observed_at)
+                store._upsert_source_record(
+                    connection, existing_id, [event["source_id"]], source_payload,
+                    observed_at, source_records={event["source_id"]: source_payload})
                 store.upsert_source_record_identity(
                     event["source_id"], event["source_identity"],
                     event.get("job_id"), existing_id, source_payload, "SKIP",
@@ -2257,13 +2243,7 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                 continue
             if not existing_row and action == "UPDATED":
                 raise PipelineError("UPDATED_IDENTITY_NOT_FOUND", identity)
-            source_payload = dict(payload)
-            source_payload.update(
-                record.get("source_evidence") or record.get("raw_record") or {})
-            source_payload["company"] = record.get("source_company") or record.get("company")
-            source_payload["source_record_key"] = identity
-            source_payload.pop("job_id", None)
-            source_payload.pop("job_key", None)
+            source_payload = _source_payload(record, identity, observed_at)
             outcome = store.upsert_job(
                 payload, source_records={source_id: source_payload}, connection=connection,
                 resolve_identity=False)
