@@ -621,6 +621,46 @@ def _governed_employer_index(governance_index=None):
     return employer_by_id, by_key
 
 
+def _approved_baseline_governance_index(previous_release):
+    """Return the verified baseline governance index, never a local fallback.
+
+    An imported production-equivalent baseline is deliberately usable from an
+    isolated scanner.  Its employer IDs therefore must be checked against the
+    governance snapshot that was verified with the baseline artifact, not
+    against whichever database happens to be configured on the scanner host.
+    """
+    manifest = dict((previous_release or {}).get("manifest") or {})
+    if manifest.get("approval_status") != "APPROVED_BASELINE":
+        return None
+    governance_index = (previous_release or {}).get("governance_index")
+    if not isinstance(governance_index, dict):
+        raise PipelineError("APPROVED_BASELINE_GOVERNANCE_REQUIRED")
+    employers = governance_index.get("employers_by_id")
+    bindings = governance_index.get("source_bindings_by_id")
+    if (not isinstance(employers, dict) or not employers
+            or not isinstance(bindings, dict)):
+        raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
+    # Validate the supplied JSON shape before it reaches the gate.  This is
+    # intentionally stricter than a failed FK check: no malformed artifact can
+    # make the scanner silently consult its local database.
+    for employer_id, employer in employers.items():
+        if (not isinstance(employer, dict)
+                or _text(employer_id) != _text(employer.get("employer_id"))
+                or not _text(employer.get("canonical_name"))
+                or unsafe_public_name(employer.get("canonical_name"))
+                or not isinstance(employer.get("verified_aliases") or [], list)):
+            raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
+    for source_id, source_bindings in bindings.items():
+        if not _text(source_id) or not isinstance(source_bindings, list):
+            raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
+        for binding in source_bindings:
+            if (not isinstance(binding, dict)
+                    or _text(binding.get("source_id")) != _text(source_id)
+                    or _text(binding.get("canonical_employer_id")) not in employers):
+                raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
+    return governance_index
+
+
 def bind_governed_employers(source_results, governance_index=None):
     """Attach only existing canonical or verified-alias employer bindings."""
     employer_by_id, by_key = _governed_employer_index(governance_index)
@@ -1682,6 +1722,11 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
             == current_scan.get("snapshot_id")):
         return {**latest_approved, "created": False}
     previous_release = previous_release or load_latest_approved(store_root)
+    approved_baseline_governance = _approved_baseline_governance_index(
+        previous_release)
+    if (approved_baseline_governance is not None
+            and mode != "MANUAL_APPROVAL"):
+        raise PipelineError("APPROVED_BASELINE_REQUIRES_MANUAL_APPROVAL")
     if bootstrap:
         if previous_release:
             raise PipelineError("BASELINE_ALREADY_EXISTS")
@@ -1738,7 +1783,8 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         inherited_baseline["scanner_open_companies"] = len({
             row.get("company_id") for row in effective_snapshot["records"]
             if row.get("lifecycle") != "CLOSED" and row.get("company_id")})
-    governed_employers, _ = _governed_employer_index()
+    governed_employers, _ = _governed_employer_index(
+        approved_baseline_governance)
     previous_company_counts = {}
     for row in previous_snapshot.get("records", []):
         company_id = row.get("company_id")

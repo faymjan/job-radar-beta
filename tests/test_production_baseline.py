@@ -4,6 +4,7 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -145,6 +146,95 @@ class ProductionBaselineImportTests(unittest.TestCase):
             with self.assertRaises(baseline.BaselineImportError):
                 baseline.load_approved_baseline_artifact(
                     path, expected_public_jobs=2, expected_public_companies=2)
+
+    def test_approved_baseline_release_uses_artifact_governance_without_local_db(self):
+        imported = self.import_payload()
+        previous = {
+            "manifest": {
+                "release_id": "bl_fixture",
+                "approval_status": "APPROVED_BASELINE",
+                "scan_finished_at": "2026-08-17T08:00:00Z",
+            },
+            "snapshot": pipeline.build_production_baseline_snapshot(imported),
+            "governance_index": imported["governance_index"],
+        }
+        current = pipeline.build_scan_snapshot(
+            imported["source_results"], "2026-08-18T08:00:00Z")
+        gate = pipeline.GateConfig(
+            closure_absolute=100, public_drop_absolute=100, new_absolute=100,
+            updated_absolute=100, failed_source_absolute=100)
+        with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+            with mock.patch.object(
+                    pipeline.store, "conn",
+                    side_effect=AssertionError("local database must not be opened")):
+                release = pipeline.create_release(
+                    current, root, imported["metrics"], mode="MANUAL_APPROVAL",
+                    previous_release=previous, gate_config=gate)
+        self.assertEqual(release["manifest"]["quality_gate_status"], "PASS")
+        self.assertEqual(release["manifest"]["approval_status"], "PENDING_APPROVAL")
+        checks = {item["name"]: item["status"]
+                  for item in release["manifest"]["quality_gate"]["checks"]}
+        self.assertEqual(checks["source_company_fk_present"], "PASS")
+
+    def test_approved_baseline_missing_or_invalid_governance_fails_closed(self):
+        imported = self.import_payload()
+        previous = {
+            "manifest": {
+                "release_id": "bl_fixture",
+                "approval_status": "APPROVED_BASELINE",
+                "scan_finished_at": "2026-08-17T08:00:00Z",
+            },
+            "snapshot": pipeline.build_production_baseline_snapshot(imported),
+            "governance_index": imported["governance_index"],
+        }
+        current = pipeline.build_scan_snapshot(
+            imported["source_results"], "2026-08-18T08:00:00Z")
+        invalid = {
+            **previous,
+            "governance_index": {
+                "employers_by_id": {"emp-1": {"employer_id": "different"}},
+                "source_bindings_by_id": {},
+            },
+        }
+        with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+            with mock.patch.object(
+                    pipeline.store, "conn",
+                    side_effect=AssertionError("local database must not be opened")):
+                missing = dict(previous)
+                missing.pop("governance_index")
+                with self.assertRaisesRegex(
+                        pipeline.PipelineError,
+                        "APPROVED_BASELINE_GOVERNANCE_REQUIRED"):
+                    pipeline.create_release(
+                        current, root, imported["metrics"],
+                        mode="MANUAL_APPROVAL", previous_release=missing)
+                with self.assertRaisesRegex(
+                        pipeline.PipelineError,
+                        "APPROVED_BASELINE_GOVERNANCE_INVALID"):
+                    pipeline.create_release(
+                        current, root, imported["metrics"],
+                        mode="MANUAL_APPROVAL", previous_release=invalid)
+
+    def test_approved_baseline_requires_manual_approval_mode(self):
+        imported = self.import_payload()
+        previous = {
+            "manifest": {
+                "release_id": "bl_fixture",
+                "approval_status": "APPROVED_BASELINE",
+                "scan_finished_at": "2026-08-17T08:00:00Z",
+            },
+            "snapshot": pipeline.build_production_baseline_snapshot(imported),
+            "governance_index": imported["governance_index"],
+        }
+        current = pipeline.build_scan_snapshot(
+            imported["source_results"], "2026-08-18T08:00:00Z")
+        with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+            with self.assertRaisesRegex(
+                    pipeline.PipelineError,
+                    "APPROVED_BASELINE_REQUIRES_MANUAL_APPROVAL"):
+                pipeline.create_release(
+                    current, root, imported["metrics"], mode="AUTO",
+                    previous_release=previous)
 
     def test_structured_opening_projection_can_share_one_source_root(self):
         payload = export_payload()

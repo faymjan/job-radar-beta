@@ -468,7 +468,71 @@ def parse_workable(payload, feed):
                    item.get("employment_type", ""), item.get("industry") or item.get("department") or feed.get("industry", ""))
         if job:
             result.append(job)
+    return _coalesce_workable_locations(result)
+
+
+def _coalesce_workable_locations(jobs):
+    """Combine only exact Workable duplicates which differ solely by location.
+
+    Workable can emit one native job code once per eligible office.  Those rows
+    describe one source occurrence, so retaining each row would manufacture a
+    duplicate source identity downstream.  A merge is safe only when every
+    non-location, non-derived-id field agrees exactly.  Conflicts deliberately
+    remain separate for the daily pipeline's ``NEEDS_REVIEW`` quarantine.
+    """
+    grouped = {}
+    for job in jobs:
+        key = str(job.get("source_job_key") or "").strip()
+        if not key:
+            # ``_job`` always supplies a key today, but do not make an
+            # assumption that could accidentally combine malformed records.
+            key = "__missing__:" + str(len(grouped))
+        grouped.setdefault(key, []).append(job)
+
+    result = []
+    ignored = {"location", "job_id", "job_key"}
+    for key in sorted(grouped):
+        rows = grouped[key]
+        if len(rows) == 1:
+            result.extend(rows)
+            continue
+        signatures = {
+            json.dumps(
+                {field: value for field, value in row.items() if field not in ignored},
+                ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            )
+            for row in rows
+        }
+        if len(signatures) != 1:
+            # Retain all evidence. ``build_scan_snapshot`` marks the shared
+            # identity as a review item rather than selecting a winner.
+            result.extend(sorted(rows, key=lambda row: (
+                str(row.get("job_id") or ""), str(row.get("location") or ""))))
+            continue
+        canonical = min(rows, key=lambda row: (
+            str(row.get("job_id") or ""), str(row.get("location") or "")))
+        merged = dict(canonical)
+        merged["location"] = _merge_location_texts(
+            row.get("location") for row in rows)
+        result.append(merged)
     return result
+
+
+def _merge_location_texts(values):
+    """Produce a stable, de-duplicated display value from ATS location rows."""
+    result, seen = [], set()
+    for value in sorted({
+            str(value or "").strip() for value in values if str(value or "").strip()}):
+        # ``_location`` uses the Chinese enumeration delimiter.  Splitting it
+        # lets ``Houston、Texas、United States`` and
+        # ``Rio de Janeiro、Texas、United States`` retain their shared context
+        # only once without applying geographic inference.
+        for part in value.split("、"):
+            part = part.strip()
+            if part and part not in seen:
+                seen.add(part)
+                result.append(part)
+    return "、".join(result)
 
 
 PARSERS = {
