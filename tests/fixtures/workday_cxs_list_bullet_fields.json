@@ -1,0 +1,15 @@
+{
+  "total": 1,
+  "jobPostings": [
+    {
+      "jobPostingId": "REQ-123",
+      "title": "Backend Engineer",
+      "externalPath": "/job/REQ-123",
+      "locationsText": "Shanghai",
+      "bulletFields": [
+        "Full time",
+        "Engineering"
+      ]
+    }
+  ]
+}

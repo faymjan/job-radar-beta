@@ -11,6 +11,7 @@ import ipaddress
 import json
 import re
 import time
+from collections.abc import Mapping
 from contextlib import nullcontext
 import urllib.parse
 import urllib.request
@@ -205,6 +206,162 @@ def parse_ashby(payload, feed):
     return result
 
 
+class WorkdayPayloadError(ValueError):
+    """Raised when a Workday response does not match a supported JSON shape."""
+
+
+def _workday_postings(payload):
+    """Return validated posting rows from a Workday CXS response.
+
+    The documented response uses ``jobPostings``; a few tenants expose the
+    equivalent collection as ``jobs``.  Treat every other shape as an error so
+    an outage or API contract change cannot be mistaken for an empty snapshot.
+    """
+    if not isinstance(payload, Mapping):
+        raise WorkdayPayloadError("workday_response_object_required")
+    if "jobPostings" in payload:
+        items = payload["jobPostings"]
+    elif "jobs" in payload:
+        items = payload["jobs"]
+    else:
+        raise WorkdayPayloadError("workday_postings_field_missing")
+    if not isinstance(items, list):
+        raise WorkdayPayloadError("workday_postings_list_required")
+    for index, item in enumerate(items):
+        if not isinstance(item, Mapping):
+            raise WorkdayPayloadError(
+                f"workday_posting_object_required:{index}")
+    return items
+
+
+def _workday_scalar_text(value, path="bulletFields"):
+    """Flatten JSON scalar values for description text, rejecting odd objects."""
+    if value is None:
+        return []
+    if isinstance(value, (str, int, float, bool)):
+        text = str(value).strip()
+        return [text] if text else []
+    if isinstance(value, Mapping):
+        result = []
+        for key, nested in value.items():
+            result.extend(_workday_scalar_text(nested, f"{path}.{key}"))
+        return result
+    if isinstance(value, (list, tuple)):
+        result = []
+        for index, nested in enumerate(value):
+            result.extend(_workday_scalar_text(nested, f"{path}[{index}]"))
+        return result
+    raise WorkdayPayloadError(f"workday_bullet_value_invalid:{path}")
+
+
+_WORKDAY_FIELD_KEY_NAMES = (
+    "fieldName", "field_name", "name", "key", "id", "label", "title",
+)
+_WORKDAY_FIELD_VALUE_NAMES = (
+    "value", "text", "displayValue", "display_value", "description",
+)
+_WORKDAY_WRAPPER_FIELD_NAMES = {
+    re.sub(r"[^a-z0-9]", "", name.lower())
+    for name in _WORKDAY_FIELD_KEY_NAMES + _WORKDAY_FIELD_VALUE_NAMES
+}
+
+
+def _workday_key(value):
+    return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
+
+
+def _workday_mapping_value(mapping, names):
+    wanted = {_workday_key(name) for name in names}
+    for key, value in mapping.items():
+        if _workday_key(key) in wanted:
+            return value
+    return None
+
+
+def _normalize_workday_bullet_fields(raw):
+    """Normalize Workday ``bulletFields`` dict/list variants.
+
+    Workday tenants return either a mapping (legacy CXS shape) or a list of
+    scalar labels / ``{label, value}`` objects.  The returned mapping is used
+    only for identity hints; text is flattened independently for descriptions.
+    Unsupported values raise ``WorkdayPayloadError`` so the source remains
+    failed-closed.
+    """
+    if raw is None:
+        return {}, []
+    if not isinstance(raw, (Mapping, list, tuple)):
+        raise WorkdayPayloadError("workday_bullet_fields_object_or_list_required")
+
+    fields = {}
+    text_values = []
+
+    def add_field(key, value):
+        if key is not None and str(key).strip():
+            key = str(key).strip()
+            # Preserve the first non-empty value if a list repeats a label.
+            if key not in fields or fields[key] in (None, ""):
+                fields[key] = value
+        text_values.extend(_workday_scalar_text(value, f"bulletFields.{key}"))
+
+    if isinstance(raw, Mapping):
+        for key, value in raw.items():
+            add_field(key, value)
+        return fields, text_values
+
+    for index, item in enumerate(raw):
+        if item is None:
+            continue
+        if isinstance(item, Mapping):
+            field_key = _workday_mapping_value(item, _WORKDAY_FIELD_KEY_NAMES)
+            field_value = _workday_mapping_value(item, _WORKDAY_FIELD_VALUE_NAMES)
+            if field_key is not None and field_value is not None:
+                add_field(field_key, field_value)
+                # Preserve additional scalar detail in the description while
+                # avoiding duplicate key/value text from the wrapper object.
+                for key, value in item.items():
+                    if _workday_key(key) not in _WORKDAY_WRAPPER_FIELD_NAMES:
+                        text_values.extend(
+                            _workday_scalar_text(value, f"bulletFields[{index}].{key}")
+                        )
+            else:
+                for key, value in item.items():
+                    add_field(key, value)
+            continue
+        if isinstance(item, (str, int, float, bool)):
+            add_field(str(index), item)
+            continue
+        raise WorkdayPayloadError(
+            f"workday_bullet_entry_invalid:bulletFields[{index}]")
+    return fields, text_values
+
+
+def _workday_field(fields, *names):
+    wanted = {_workday_key(name) for name in names}
+    for key, value in fields.items():
+        if _workday_key(key) in wanted and value not in (None, ""):
+            return value
+    return ""
+
+
+def _workday_identity_text(value, field):
+    """Return a stable native identifier or reject a changed response shape."""
+    if value in (None, ""):
+        return ""
+    if isinstance(value, (str, int)) and not isinstance(value, bool):
+        text = str(value).strip()
+        return text
+    raise WorkdayPayloadError(f"workday_identity_scalar_required:{field}")
+
+
+def _workday_first_identity(*candidates):
+    """Select a native ID without silently stringifying JSON objects or lists."""
+    for field, value in candidates:
+        text = _workday_identity_text(value, field)
+        if text:
+            return text
+    return ""
+
+
 def parse_workday(payload, feed):
     """Parse the public Workday CXS list response.
 
@@ -212,37 +369,48 @@ def parse_workday(payload, feed):
     per company and the request body is handled by the fetcher.
     """
     result = []
-    items = payload.get("jobPostings") if isinstance(payload, dict) else []
-    for item in items or []:
-        if not isinstance(item, dict):
-            continue
+    items = _workday_postings(payload)
+    for item in items:
         status = str(item.get("status") or item.get("jobStatus") or "").lower()
         if item.get("isActive") is False or status in {"closed", "inactive", "expired"}:
             continue
-        bullet = item.get("bulletFields") or {}
+        bullet, bullet_text = _normalize_workday_bullet_fields(
+            item.get("bulletFields"))
         description = "\n".join(filter(None, [
             item.get("jobDescription"),
             item.get("description"),
             item.get("jobDescriptionPlainText"),
-            *[str(value) for value in bullet.values()],
+            *bullet_text,
         ]))
         external_path = item.get("externalPath") or item.get("externalUrl") or ""
         apply_url = external_path
         if apply_url and apply_url.startswith("/"):
             apply_url = str(feed.get("careersUrl") or "").rstrip("/") + apply_url
-        source_key = (
-            item.get("jobPostingId") or item.get("externalJobId")
-            or bullet.get("jobPostingId") or bullet.get("requisitionId")
-            or external_path
+        source_key = _workday_first_identity(
+            ("jobPostingId", item.get("jobPostingId")),
+            ("externalJobId", item.get("externalJobId")),
+            ("bulletFields.jobPostingId", _workday_field(bullet, "jobPostingId")),
+            ("bulletFields.requisitionId", _workday_field(
+                bullet, "requisitionId", "requisition")),
+            ("bulletFields.externalJobId", _workday_field(
+                bullet, "externalJobId")),
+            ("externalPath", external_path),
+        )
+        if not source_key:
+            raise WorkdayPayloadError("workday_native_identity_required")
+        requisition_id = _workday_first_identity(
+            ("requisitionId", item.get("requisitionId")),
+            ("bulletFields.requisitionId", _workday_field(
+                bullet, "requisitionId", "requisition")),
+            ("externalJobId", item.get("externalJobId")),
+            ("sourceKey", source_key),
         )
         job = _job(
             feed, source_key,
             item.get("title") or item.get("jobPostingTitle"),
             item.get("locationsText") or item.get("location"),
             description, apply_url, item.get("timeType") or item.get("employmentType") or "",
-            feed.get("industry", ""), requisition_id=(
-                item.get("requisitionId") or bullet.get("requisitionId")
-                or item.get("externalJobId") or source_key or ""),
+            feed.get("industry", ""), requisition_id=requisition_id,
         )
         if job:
             job["posted_date"] = item.get("postedOn") or item.get("postedDate") or ""
@@ -400,7 +568,8 @@ def _workday_fetch_all(feed, fetcher=None):
     page_size = max(1, min(int(feed.get("pageSize") or 20), 20))
     max_pages = max(1, min(int(feed.get("maxPages") or 100), 250))
     locale = str(feed.get("locale") or "en-US")
-    all_items, total_hint, pages = [], 0, 0
+    all_items, total_hint, pages, terminal_page = [], 0, 0, False
+    seen_page_hashes = set()
     while pages < max_pages:
         offset = pages * page_size
         if fetcher:
@@ -419,15 +588,32 @@ def _workday_fetch_all(feed, fetcher=None):
             payload = payload[0]
         if not isinstance(payload, dict):
             payload = json.loads(str(payload))
-        items = payload.get("jobPostings") or payload.get("jobs") or []
-        try:
-            total_hint = max(total_hint, int(payload.get("total") or payload.get("totalFound") or 0))
-        except (TypeError, ValueError):
-            pass
+        items = _workday_postings(payload)
+        for total_field in ("total", "totalFound"):
+            value = payload.get(total_field)
+            if value in (None, ""):
+                continue
+            try:
+                total_hint = max(total_hint, int(value))
+            except (TypeError, ValueError) as exc:
+                raise WorkdayPayloadError(
+                    f"workday_total_invalid:{total_field}") from exc
+        if items:
+            page_hash = hashlib.sha256(json.dumps(
+                items, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":")).encode("utf-8")).hexdigest()
+            if page_hash in seen_page_hashes:
+                raise WorkdayPayloadError("workday_repeated_page")
+            seen_page_hashes.add(page_hash)
         all_items.extend(item for item in items if isinstance(item, dict))
         pages += 1
-        if not items or len(items) < page_size or (total_hint and len(all_items) >= total_hint):
+        if not items or len(items) < page_size:
+            terminal_page = True
             break
+        if total_hint and len(all_items) >= total_hint:
+            break
+    complete = bool(total_hint and len(all_items) >= total_hint) or (
+        terminal_page and not total_hint)
     combined = {
         "total": total_hint or len(all_items),
         "jobPostings": all_items,
@@ -437,7 +623,7 @@ def _workday_fetch_all(feed, fetcher=None):
                 max(1, (total_hint + page_size - 1) // page_size)
                 if total_hint else pages
             ),
-            "complete": not total_hint or len(all_items) >= total_hint,
+            "complete": complete,
         },
     }
     return combined

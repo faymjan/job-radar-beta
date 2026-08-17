@@ -31,6 +31,17 @@ SCHEMA_VERSION = "0027"
 PIPELINE_VERSION = "daily-data-pipeline-v1"
 TERMINAL_CLOSED = {"CLOSED", "EXPIRED", "OFFICIAL_CLOSED", "INACTIVE"}
 OPEN_STATUSES = {"OPEN", "ACTIVE", "REOPENED", "ROLLING", "UNKNOWN", ""}
+_STRICT_DEADLINE_RE = re.compile(
+    r"^(?P<date>\d{4}[-/]\d{2}[-/]\d{2})"
+    r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?"
+    r"(?:Z|[+-]\d{2}:?\d{2})?)?$")
+_DEADLINE_FIELDS = (
+    "deadline_at", "valid_through", "application_deadline", "applicationDeadline",
+)
+_REOPEN_OR_EXTENSION_MARKERS = (
+    "reopened", "re-opened", "open again", "重新开放", "重新开启", "恢复招聘",
+    "重新招聘", "延期", "延长", "extended", "extension",
+)
 SEMANTIC_FIELDS = (
     "position", "company", "recruiting_organization", "location", "industry",
     "job_category", "requirements", "description", "education", "major",
@@ -292,6 +303,7 @@ def semantic_record(source, record):
         "company_id": company_id,
         "expected_company": expected_company,
         "job_id": _text(raw.get("job_id")),
+        "canonical_job_id": _text(raw.get("canonical_job_id")),
         "position": _text(raw.get("position") or raw.get("title")),
         "company": expected_company if governed_binding else source_company,
         "source_company": source_company,
@@ -355,6 +367,119 @@ def _closure_evidence(raw, record):
     return ""
 
 
+def _scan_reference_date(value):
+    """Return the scanner-local calendar date, or ``None`` when unparseable.
+
+    A malformed scan timestamp must not turn a stale source date into a close.
+    Daily scans use Asia/Shanghai as the business calendar when the timestamp
+    carries an offset; a date-only timestamp remains the source-provided date.
+    """
+    text = _text(value)
+    if not text:
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(
+            text.replace("Z", "+00:00") if text.endswith("Z") else text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(store.TZ).date()
+    return parsed.date()
+
+
+def _strict_deadline_date(value):
+    """Parse only one complete ISO-like application deadline value.
+
+    This intentionally rejects prose, ranges, partial dates, and trailing
+    annotations.  Those forms are useful source evidence but are not safe
+    enough to hide a public job automatically.
+    """
+    text = _text(value)
+    matched = _STRICT_DEADLINE_RE.fullmatch(text)
+    if not matched:
+        return None
+    normalized = text.replace("/", "-")
+    try:
+        parsed = datetime.datetime.fromisoformat(
+            normalized.replace("Z", "+00:00") if normalized.endswith("Z")
+            else normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(store.TZ).date()
+    return parsed.date()
+
+
+def _explicit_reopen_or_extension(raw, record):
+    """Return an explicit reopen/extension marker that blocks date closure."""
+    raw = raw if isinstance(raw, dict) else {}
+    values = [
+        raw.get("recruit_status"), raw.get("record_status"),
+        raw.get("deadline_status"), raw.get("application_status"),
+        raw.get("status"), raw.get("deadline_raw"), raw.get("deadline_evidence"),
+        record.get("recruit_status"),
+    ]
+    for value in values:
+        lowered = _text(value).casefold()
+        marker = next((item for item in _REOPEN_OR_EXTENSION_MARKERS
+                       if item.casefold() in lowered), "")
+        if marker:
+            return marker
+    return ""
+
+
+def _expired_deadline_evidence(raw, record, reference_date):
+    """Return strict expiry evidence, never an inferred date-only closure.
+
+    A closing candidate requires exactly one unambiguous, fully parsed source
+    deadline and a scanner date after it.  Explicit reopening or extension
+    evidence wins over an otherwise stale deadline.
+    """
+    if reference_date is None or _explicit_reopen_or_extension(raw, record):
+        return {}
+    raw = raw if isinstance(raw, dict) else {}
+    candidates = []
+    for field in _DEADLINE_FIELDS:
+        if field not in raw:
+            continue
+        value = _text(raw.get(field))
+        if value:
+            candidates.append((field, value))
+    if not candidates:
+        value = _text(record.get("deadline_at"))
+        if value:
+            candidates.append(("deadline_at", value))
+    if not candidates:
+        return {}
+    parsed = []
+    for field, value in candidates:
+        deadline = _strict_deadline_date(value)
+        if deadline is None:
+            return {}
+        parsed.append((field, value, deadline))
+    dates = {value[2] for value in parsed}
+    if len(dates) != 1:
+        return {}
+    deadline = parsed[0][2]
+    if deadline >= reference_date:
+        return {}
+    return {
+        "closure": "expired_application_deadline",
+        "deadline_field": parsed[0][0],
+        "deadline_at": parsed[0][1],
+        "deadline_date": deadline.isoformat(),
+        "reference_date": reference_date.isoformat(),
+    }
+
+
+def _reopened_stale_deadline(raw, record, reference_date):
+    """Whether a reopen marker conflicts with an otherwise expired date."""
+    if reference_date is None or not _explicit_reopen_or_extension(raw, record):
+        return False
+    deadline = _strict_deadline_date(record.get("deadline_at"))
+    return bool(deadline and deadline < reference_date)
+
+
 def _explicit_invalid(raw, record):
     status = _text(record.get("recruit_status")).upper()
     return bool(raw.get("is_valid_job") is False or status in {
@@ -391,7 +516,8 @@ def _scan_core(sources):
     }
 
 
-def build_scan_snapshot(source_results, created_at=None, started_at=None, finished_at=None):
+def build_scan_snapshot(source_results, created_at=None, started_at=None, finished_at=None,
+                        public_projection=None):
     created_at = created_at or _now()
     started_at = started_at or created_at
     finished_at = finished_at or created_at
@@ -406,6 +532,7 @@ def build_scan_snapshot(source_results, created_at=None, started_at=None, finish
                 job_id_counts[job_id] = job_id_counts.get(job_id, 0) + 1
         for record in normalized:
             if (record.get("source_identity")
+                    and not record.get("canonical_job_id")
                     and job_id_counts.get(record.get("job_id") or "", 0) > 1):
                 record["job_id"] = "j_daily_" + _sha256_bytes(
                     (item["source_id"] + "\0" + record["source_identity"])
@@ -437,6 +564,7 @@ def build_scan_snapshot(source_results, created_at=None, started_at=None, finish
     identity = {
         **core, "created_at": created_at,
         "started_at": started_at, "finished_at": finished_at,
+        "public_projection": public_projection or [],
     }
     return {
         **core,
@@ -444,10 +572,30 @@ def build_scan_snapshot(source_results, created_at=None, started_at=None, finish
         "created_at": created_at,
         "started_at": started_at,
         "finished_at": finished_at,
+        "public_projection": _public_projection_rows(public_projection),
     }
 
 
-def _governed_employer_index():
+def _governed_employer_index(governance_index=None):
+    if governance_index is not None:
+        if not isinstance(governance_index, dict):
+            raise PipelineError("INVALID_GOVERNANCE_INDEX")
+        employers = governance_index.get("employers_by_id") or {}
+        bindings = governance_index.get("source_bindings_by_id") or {}
+        if not isinstance(employers, dict) or not isinstance(bindings, dict):
+            raise PipelineError("INVALID_GOVERNANCE_INDEX")
+        employer_by_id = {
+            str(employer_id): dict(row) for employer_id, row in employers.items()
+            if isinstance(row, dict) and not unsafe_public_name(row.get("canonical_name"))
+        }
+        by_key = {}
+        for employer_id, row in employer_by_id.items():
+            by_key.setdefault(_name_key(row.get("canonical_name")), set()).add(
+                employer_id)
+            for alias in row.get("verified_aliases") or []:
+                if not unsafe_public_name(alias):
+                    by_key.setdefault(_name_key(alias), set()).add(employer_id)
+        return employer_by_id, by_key
     connection = store.conn()
     try:
         employers = [dict(row) for row in connection.execute(
@@ -473,21 +621,31 @@ def _governed_employer_index():
     return employer_by_id, by_key
 
 
-def bind_governed_employers(source_results):
+def bind_governed_employers(source_results, governance_index=None):
     """Attach only existing canonical or verified-alias employer bindings."""
-    employer_by_id, by_key = _governed_employer_index()
+    employer_by_id, by_key = _governed_employer_index(governance_index)
+    source_bindings = ((governance_index or {}).get("source_bindings_by_id") or {})
     bound = []
     for source in source_results:
         item = dict(source)
         records = []
         for value in item.get("records", []):
             record = dict(value)
-            explicit_id = _text(
-                record.get("canonical_employer_id") or record.get("company_id"))
+            explicit_id = _text(record.get("canonical_employer_id"))
+            if governance_index is None and not explicit_id:
+                explicit_id = _text(record.get("company_id"))
             employer = employer_by_id.get(explicit_id) if explicit_id else None
             if not employer:
                 company = _text(record.get("company"))
                 candidates = by_key.get(_name_key(company), set()) if company else set()
+                source_id = source.get("source_id") or ""
+                allowed = {
+                    _text(binding.get("canonical_employer_id"))
+                    for binding in source_bindings.get(source_id, [])
+                    if isinstance(binding, dict) and binding.get("canonical_employer_id")
+                }
+                if allowed:
+                    candidates = candidates & allowed
                 if len(candidates) == 1:
                     employer = employer_by_id[next(iter(candidates))]
             if employer:
@@ -507,7 +665,7 @@ def bind_governed_employers(source_results):
     return bound
 
 
-def scan_external_snapshot(path, created_at=None):
+def scan_external_snapshot(path, created_at=None, governance_index=None):
     """Normalize a trusted-client or source-results artifact without DB writes."""
     if os.environ.get("JOBRADAR_DATA_UPDATE_MODE", "").upper() == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
@@ -544,9 +702,34 @@ def scan_external_snapshot(path, created_at=None):
         raise PipelineError("INVALID_EXTERNAL_SCAN_FORMAT")
     timestamp = created_at or _now()
     return build_scan_snapshot(
-        bind_governed_employers(results), created_at=timestamp,
+        bind_governed_employers(results, governance_index=governance_index),
+        created_at=timestamp,
         started_at=payload.get("started_at") or timestamp,
         finished_at=payload.get("finished_at") or timestamp)
+
+
+def build_production_baseline_snapshot(imported_baseline, created_at=None):
+    """Turn a validated production export into the scanner's previous state.
+
+    This is a filesystem/control-plane operation. It does not open the local
+    or production database and it preserves the export's explicit public
+    opening-to-canonical-root projection.
+    """
+    if not isinstance(imported_baseline, dict):
+        raise PipelineError("INVALID_BASELINE_IMPORT")
+    source_results = imported_baseline.get("source_results")
+    governance_index = imported_baseline.get("governance_index")
+    if not isinstance(source_results, list) or not isinstance(governance_index, dict):
+        raise PipelineError("INVALID_BASELINE_IMPORT")
+    projection = imported_baseline.get("public_projection") or {}
+    rows = projection.get("public_job_roots") or []
+    timestamp = created_at or (imported_baseline.get("provenance") or {}).get("exported_at")
+    if not timestamp:
+        raise PipelineError("BASELINE_TIMESTAMP_REQUIRED")
+    return build_scan_snapshot(
+        bind_governed_employers(source_results, governance_index=governance_index),
+        created_at=timestamp, started_at=timestamp, finished_at=timestamp,
+        public_projection=rows)
 
 
 def _previous_source_counts(store_root):
@@ -607,7 +790,8 @@ def _scan_feed(row, feed, previous_count=0, fetcher=None):
 
 
 def scan_registered_sources(store_root, source_ids=None, limit=0, max_workers=4,
-                            due_only=False, fetcher=None, created_at=None):
+                            due_only=False, fetcher=None, created_at=None,
+                            governance_index=None):
     """Read the verified source registry and write no database business rows."""
     if os.environ.get("JOBRADAR_DATA_UPDATE_MODE", "").upper() == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
@@ -656,7 +840,8 @@ def scan_registered_sources(store_root, source_ids=None, limit=0, max_workers=4,
             results.append(future.result())
     finished_at = created_at or _now()
     return build_scan_snapshot(
-        bind_governed_employers(results), created_at=finished_at,
+        bind_governed_employers(results, governance_index=governance_index),
+        created_at=finished_at,
         started_at=started_at, finished_at=finished_at)
 
 
@@ -708,6 +893,7 @@ def _business_record(record):
         if key not in {
             "first_seen_at", "last_seen_at", "last_scanned_at", "last_changed_at",
             "missing_successes", "lifecycle", "raw_record", "review_reasons",
+            "_closure_evidence_detail",
         }
     }
     if "raw_record" in record:
@@ -764,6 +950,251 @@ def _url_identity_migrations(previous, current_scan):
     return migrations, ambiguous
 
 
+_LEGACY_SOURCE_IDENTITY_PREFIXES = {
+    "source_record_key", "source_job_key", "external_job_id",
+    "external_requisition_id", "requisition_id", "source_job_id",
+    "external_application_id", "permanent_row_id",
+}
+
+
+def _legacy_source_identity_value(identity):
+    """Return the native suffix of a current typed identity, if it is safe.
+
+    Older source-occurrence rows stored the native key without a type prefix.
+    The scanner now consistently uses ``store.stable_source_record_key`` and
+    therefore emits typed identities.  This compatibility rule is intentionally
+    limited to source-native ID fields, never title/company or a fuzzy key.
+    """
+    prefix, separator, value = str(identity or "").partition(":")
+    if separator and prefix in _LEGACY_SOURCE_IDENTITY_PREFIXES and value:
+        return value
+    return ""
+
+
+def _legacy_identity_migrations(previous, current_scan):
+    """Map a unique typed scanner identity onto one legacy bare prior key."""
+    prior_by_native = {}
+    current_by_native = {}
+    for source_id, identity in previous:
+        # Only a pre-typed value can be an old storage key. A current typed
+        # identity must retain its exact representation.
+        if identity and not _legacy_source_identity_value(identity):
+            prior_by_native.setdefault((source_id, identity), []).append(identity)
+    for source in current_scan.get("sources", []):
+        if (source.get("health") != "HEALTHY"
+                or source.get("status") != "COMPLETE_SUCCESS"):
+            continue
+        source_id = source.get("source_id") or ""
+        for record in source.get("records", []):
+            identity = record.get("source_identity") or ""
+            native = _legacy_source_identity_value(identity)
+            if native:
+                current_by_native.setdefault((source_id, native), []).append(identity)
+    migrations = {}
+    for key, current_identities in current_by_native.items():
+        prior_identities = prior_by_native.get(key, [])
+        if len(current_identities) == 1 and len(prior_identities) == 1:
+            current_identity = current_identities[0]
+            prior_identity = prior_identities[0]
+            if current_identity != prior_identity:
+                migrations[(key[0], current_identity)] = prior_identity
+    return migrations
+
+
+def _closure_aggregates(events):
+    """Classify CLOSED events without conflating expiry and source removal."""
+    aggregates = {
+        "expired_by_deadline": 0,
+        "explicitly_closed": 0,
+        "closed_by_consecutive_miss": 0,
+    }
+    for event in events:
+        if event.get("action") != "CLOSED":
+            continue
+        reason = _text((event.get("evidence") or {}).get("closure"))
+        if reason == "expired_application_deadline":
+            aggregates["expired_by_deadline"] += 1
+        elif reason == "consecutive_complete_absences":
+            aggregates["closed_by_consecutive_miss"] += 1
+        else:
+            # Record-level 404/410 and reachable explicit removal are source
+            # evidence, not absence inference, so retain them here too.
+            aggregates["explicitly_closed"] += 1
+    return aggregates
+
+
+def _visible_job_key(record):
+    """Return the only safe cross-source key available before an apply.
+
+    The canonical job ID is authoritative when present.  A source-local key
+    is a deliberately conservative fallback; never group by title/company.
+    """
+    job_id = _text((record or {}).get("job_id"), compact=True)
+    if job_id:
+        return "job:" + job_id
+    source_id = _text((record or {}).get("source_id"), compact=True)
+    identity = _text((record or {}).get("source_identity"), compact=True)
+    if source_id and identity:
+        return "source:" + source_id + "\0" + identity
+    return ""
+
+
+def _record_is_publicly_visible(record):
+    if not record or record.get("lifecycle") == "CLOSED":
+        return False
+    # A production-equivalent export may carry an explicit visibility flag.
+    # Keep a missing flag backward compatible with historical snapshots.
+    return record.get("public_visible") is not False
+
+
+def _public_projection_rows(value):
+    """Validate the optional public-opportunity-to-root projection contract.
+
+    The import uses a flat, immutable list of rows so a hybrid public
+    opportunity can be counted separately even when several opportunities
+    share one canonical source job::
+
+      {"public_job_id": "...", "canonical_job_id": "...",
+       "canonical_employer_id": "..."}
+    """
+    if value in (None, []):
+        return []
+    if not isinstance(value, list):
+        raise PipelineError("INVALID_PUBLIC_PROJECTION")
+    rows, seen = [], set()
+    for raw in value:
+        if not isinstance(raw, dict):
+            raise PipelineError("INVALID_PUBLIC_PROJECTION")
+        public_job_id = _text(raw.get("public_job_id"), compact=True)
+        canonical_job_id = _text(raw.get("canonical_job_id"), compact=True)
+        canonical_employer_id = _text(
+            raw.get("canonical_employer_id"), compact=True)
+        if not public_job_id or not canonical_job_id or not canonical_employer_id:
+            raise PipelineError("INVALID_PUBLIC_PROJECTION")
+        if public_job_id in seen:
+            raise PipelineError("DUPLICATE_PUBLIC_PROJECTION_JOB", public_job_id)
+        seen.add(public_job_id)
+        rows.append({
+            "public_job_id": public_job_id,
+            "canonical_job_id": canonical_job_id,
+            "canonical_employer_id": canonical_employer_id,
+        })
+    return sorted(rows, key=lambda row: (
+        row["public_job_id"], row["canonical_job_id"],
+        row["canonical_employer_id"]))
+
+
+def _visibility_projection(previous_records, effective_records, events,
+                           public_projection=None):
+    """Compute job/company visibility transitions from source snapshots.
+
+    Per-source events are not public-job deltas: one canonical job can have
+    several active source occurrences.  Compare the before/after state by
+    canonical job ID instead, falling back only to its source identity.
+    """
+    root_projection = {}
+    for row in _public_projection_rows(public_projection):
+        item = root_projection.setdefault("job:" + row["canonical_job_id"], {
+            "public_job_ids": set(), "company_ids": set(),
+        })
+        item["public_job_ids"].add(row["public_job_id"])
+        item["company_ids"].add(row["canonical_employer_id"])
+
+    def state(rows):
+        result = {}
+        for row in rows:
+            key = _visible_job_key(row)
+            if not key:
+                continue
+            item = result.setdefault(key, {"visible": False, "companies": set()})
+            if _record_is_publicly_visible(row):
+                item["visible"] = True
+                company_id = _text(row.get("company_id"), compact=True)
+                if company_id:
+                    item["companies"].add(company_id)
+        return result
+
+    before = state(previous_records)
+    after = state(effective_records)
+    actions_by_key = {}
+    for event in events:
+        if event.get("action") not in {"NEW", "REOPENED", "CLOSED"}:
+            continue
+        key = _visible_job_key(
+            event.get("record") or event.get("previous_record") or {
+                "source_id": event.get("source_id"),
+                "source_identity": event.get("source_identity"),
+                "job_id": event.get("job_id"),
+            })
+        if key:
+            actions_by_key.setdefault(key, set()).add(event["action"])
+
+    new_jobs = reopened_jobs = closed_jobs = 0
+    previous_companies, effective_companies = set(), set()
+    for key, item in before.items():
+        if item["visible"]:
+            previous_companies.update(
+                root_projection.get(key, {}).get("company_ids") or item["companies"])
+    for key, item in after.items():
+        if item["visible"]:
+            effective_companies.update(
+                root_projection.get(key, {}).get("company_ids") or item["companies"])
+
+    def public_weight(key):
+        projected = root_projection.get(key, {}).get("public_job_ids") or set()
+        return len(projected) or 1
+
+    for key in sorted(set(before) | set(after)):
+        was_visible = bool(before.get(key, {}).get("visible"))
+        is_visible = bool(after.get(key, {}).get("visible"))
+        if not was_visible and is_visible:
+            if "REOPENED" in actions_by_key.get(key, set()):
+                reopened_jobs += public_weight(key)
+            else:
+                new_jobs += public_weight(key)
+        elif was_visible and not is_visible:
+            closed_jobs += public_weight(key)
+    return {
+        "basis": ("production_public_projection" if root_projection
+                  else "canonical_job_visibility"),
+        "previous_visible_jobs": sum(
+            public_weight(key) for key, item in before.items() if item["visible"]),
+        "effective_visible_jobs": sum(
+            public_weight(key) for key, item in after.items() if item["visible"]),
+        "new_public_jobs": new_jobs,
+        "reopened_public_jobs": reopened_jobs,
+        "closed_public_jobs": closed_jobs,
+        "updated_public_jobs_added": 0,
+        "updated_public_jobs_removed": 0,
+        "net_public_jobs": new_jobs + reopened_jobs - closed_jobs,
+        "previous_visible_companies": len(previous_companies),
+        "effective_visible_companies": len(effective_companies),
+        "new_public_companies": len(effective_companies - previous_companies),
+        "closed_public_companies": len(previous_companies - effective_companies),
+        "net_public_companies": len(effective_companies) - len(previous_companies),
+    }
+
+
+def _empty_visibility_projection():
+    """Return an explicit zero-delta visibility projection for a bootstrap."""
+    return {
+        "basis": "baseline_bootstrap_no_delta",
+        "previous_visible_jobs": 0,
+        "effective_visible_jobs": 0,
+        "new_public_jobs": 0,
+        "reopened_public_jobs": 0,
+        "closed_public_jobs": 0,
+        "updated_public_jobs_added": 0,
+        "updated_public_jobs_removed": 0,
+        "net_public_jobs": 0,
+        "previous_visible_companies": 0,
+        "effective_visible_companies": 0,
+        "new_public_companies": 0,
+        "closed_public_companies": 0,
+        "net_public_companies": 0,
+    }
+
+
 def build_delta(previous_snapshot, current_scan, missing_threshold=None):
     """Build a deterministic delta plus the next effective source snapshot."""
     threshold = max(2, int(
@@ -771,11 +1202,17 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
             "JOBRADAR_DAILY_CLOSE_MISSING_SUCCESSES",
             config.SOURCE_CLOSE_MISSING_SUCCESSES)))
     previous = _previous_records(previous_snapshot)
+    public_projection = _public_projection_rows(
+        (previous_snapshot or {}).get("public_projection")
+        or current_scan.get("public_projection"))
     effective = {}
     events = []
     current_keys = set()
     source_state = {}
+    reference_date = _scan_reference_date(current_scan.get("created_at"))
     url_migrations, ambiguous_url_migrations = _url_identity_migrations(
+        previous, current_scan)
+    legacy_identity_migrations = _legacy_identity_migrations(
         previous, current_scan)
 
     for source in current_scan.get("sources", []):
@@ -798,8 +1235,20 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
             continue
         for source_record in source.get("records", []):
             record = dict(source_record)
+            if not record.get("closure_evidence"):
+                deadline_evidence = _expired_deadline_evidence(
+                    record.get("raw_record"), record, reference_date)
+                if deadline_evidence:
+                    record["closure_evidence"] = deadline_evidence["closure"]
+                    record["explicit_closed"] = True
+                    record["_closure_evidence_detail"] = {
+                        key: value for key, value in deadline_evidence.items()
+                        if key != "closure"
+                    }
             scanned_identity = record["source_identity"]
-            migrated_from = url_migrations.get((source_id, scanned_identity))
+            migrated_from = (url_migrations.get((source_id, scanned_identity))
+                             or legacy_identity_migrations.get(
+                                 (source_id, scanned_identity)))
             ambiguous_prior = ambiguous_url_migrations.get(
                 (source_id, scanned_identity), ())
             if migrated_from:
@@ -844,6 +1293,13 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
             state = _business_record(record)
             if before and before.get("job_id"):
                 state["job_id"] = before["job_id"]
+            reopened_stale_deadline = _reopened_stale_deadline(
+                record.get("raw_record"), record, reference_date)
+            if reopened_stale_deadline:
+                # Keep the raw source evidence for review, but do not hand a
+                # known stale deadline to store.classify_deadline(), which
+                # would immediately hide a source that explicitly reopened.
+                state["deadline_at"] = ""
             state.update({
                 "first_seen_at": (before or {}).get("first_seen_at") or now,
                 "last_seen_at": now,
@@ -872,17 +1328,30 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
                 state["last_changed_at"] = before.get("last_changed_at")
                 changed = []
             effective[key] = state
+            event_evidence = {}
+            if action == "CLOSED":
+                event_evidence = {"closure": record.get("closure_evidence")}
+                event_evidence.update(record.get("_closure_evidence_detail") or {})
+            elif reopened_stale_deadline:
+                event_evidence = {
+                    "deadline": "stale_date_suppressed_by_explicit_reopen",
+                    "source_deadline_at": record.get("deadline_at") or "",
+                }
+            elif migrated_from:
+                event_evidence = {
+                    "identity": (
+                        "unique_semantic_url_migration"
+                        if (source_id, scanned_identity) in url_migrations
+                        else "legacy_source_identity_rekey"),
+                    "scanned_identity": scanned_identity,
+                }
             events.append({
                 "action": action, "source_id": source_id,
                 "source_identity": record["source_identity"],
                 "job_id": state.get("job_id") or "", "record": _business_record(state),
                 "previous_record": _business_record(before) if before else None,
                 "changed_fields": changed,
-                "evidence": ({"closure": record.get("closure_evidence")}
-                             if action == "CLOSED" else {
-                                 "identity": "unique_semantic_url_migration",
-                                 "scanned_identity": scanned_identity,
-                             } if migrated_from else {}),
+                "evidence": event_evidence,
             })
 
     for key, before in sorted(previous.items()):
@@ -936,6 +1405,11 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
         "INVALID", "NEEDS_REVIEW")}
     for event in events:
         counts[event["action"].lower()] += 1
+    aggregates = {
+        "closures": _closure_aggregates(events),
+        "visibility": _visibility_projection(
+            previous.values(), effective_rows, events, public_projection),
+    }
     return {
         "format_version": FORMAT_VERSION,
         "previous_snapshot_id": (previous_snapshot or {}).get("snapshot_id"),
@@ -947,12 +1421,16 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
                 int(source.get("duplicate_identity_count") or 0)
                 for source in current_scan.get("sources", [])),
         },
+        "aggregates": aggregates,
         "events": events,
     }, {
         "format_version": FORMAT_VERSION,
-        "snapshot_id": "effective_" + _sha256_json(effective_rows)[:32],
+        "snapshot_id": "effective_" + _sha256_json({
+            "records": effective_rows, "public_projection": public_projection,
+        })[:32],
         "source_scan_id": current_scan["snapshot_id"],
         "records": effective_rows,
+        "public_projection": public_projection,
     }
 
 
@@ -976,10 +1454,42 @@ def quality_gate(delta, effective_snapshot, source_count, baseline_metrics,
     baseline_records = int(baseline.get("scanner_open_records") or 0)
     baseline_public = int(baseline.get("public_jobs") or 0)
     baseline_companies = int(baseline.get("public_companies") or 0)
-    projected_public = max(0, baseline_public + counts["new"] + counts["reopened"] - counts["closed"])
-    baseline_scanner_companies = int(baseline.get("scanner_open_companies") or 0)
-    projected_companies = max(
-        0, baseline_companies + len(open_companies) - baseline_scanner_companies)
+    visibility = dict((delta.get("aggregates") or {}).get("visibility") or {})
+    if visibility:
+        job_additions = (int(visibility.get("new_public_jobs") or 0)
+                         + int(visibility.get("reopened_public_jobs") or 0)
+                         + int(visibility.get("updated_public_jobs_added") or 0))
+        job_removals = (int(visibility.get("closed_public_jobs") or 0)
+                        + int(visibility.get("updated_public_jobs_removed") or 0))
+        company_additions = int(visibility.get("new_public_companies") or 0)
+        company_removals = int(visibility.get("closed_public_companies") or 0)
+        projected_public = max(0, baseline_public + job_additions - job_removals)
+        projected_companies = max(
+            0, baseline_companies + company_additions - company_removals)
+    else:
+        # Releases written before visibility transitions existed retain the
+        # former event-count calculation for read compatibility only.
+        job_additions = counts["new"] + counts["reopened"]
+        job_removals = counts["closed"]
+        company_additions = len(open_companies)
+        baseline_scanner_companies = int(
+            baseline.get("scanner_open_companies") or 0)
+        company_removals = baseline_scanner_companies
+        projected_public = max(0, baseline_public + job_additions - job_removals)
+        projected_companies = max(
+            0, baseline_companies + company_additions - company_removals)
+        visibility = {
+            "basis": "legacy_event_counts",
+            "new_public_jobs": counts["new"],
+            "reopened_public_jobs": counts["reopened"],
+            "closed_public_jobs": counts["closed"],
+            "updated_public_jobs_added": 0,
+            "updated_public_jobs_removed": 0,
+            "net_public_jobs": job_additions - job_removals,
+            "new_public_companies": company_additions,
+            "closed_public_companies": company_removals,
+            "net_public_companies": company_additions - company_removals,
+        }
     closed_ratio = counts["closed"] / max(1, baseline_records or len(open_records))
     comparison_records = baseline_records or baseline_public
     new_ratio = counts["new"] / max(1, comparison_records)
@@ -1077,6 +1587,11 @@ def quality_gate(delta, effective_snapshot, source_count, baseline_metrics,
             "scanner_open_companies": len(open_companies),
             "projected_public_jobs": projected_public,
             "projected_public_companies": projected_companies,
+            "visibility_projection": visibility,
+            "projected_public_job_additions": job_additions,
+            "projected_public_job_removals": job_removals,
+            "projected_public_company_additions": company_additions,
+            "projected_public_company_removals": company_removals,
         },
     }
 
@@ -1210,6 +1725,12 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         delta["counts"] = {name: 0 for name in delta["counts"]}
         for event in delta["events"]:
             delta["counts"][event["action"].lower()] += 1
+        delta["aggregates"] = {
+            "closures": _closure_aggregates(delta["events"]),
+            # A bootstrap declares the scan as the already-public baseline;
+            # it must not project an insert, close, or visibility mutation.
+            "visibility": _empty_visibility_projection(),
+        }
         delta["release_kind"] = release_kind
         inherited_baseline["scanner_open_records"] = sum(
             row.get("lifecycle") != "CLOSED"
@@ -1263,6 +1784,9 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         "error_code": source.get("error_code") or "",
         "duration_ms": int(source.get("duration_ms") or 0),
     } for source in current_scan.get("sources", [])]
+    closure_aggregates = dict((delta.get("aggregates") or {}).get("closures") or {})
+    visibility_projection = dict(
+        ((gate.get("metrics") or {}).get("visibility_projection") or {}))
     manifest = {
         "format_version": FORMAT_VERSION,
         "release_kind": release_kind,
@@ -1282,6 +1806,13 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         "records_scanned": sum(source.get("records_scanned", 0)
                                for source in current_scan.get("sources", [])),
         **{name + "_count": value for name, value in delta["counts"].items()},
+        "expired_by_deadline_count": int(
+            closure_aggregates.get("expired_by_deadline") or 0),
+        "explicitly_closed_count": int(
+            closure_aggregates.get("explicitly_closed") or 0),
+        "closed_by_consecutive_miss_count": int(
+            closure_aggregates.get("closed_by_consecutive_miss") or 0),
+        "visibility_projection": visibility_projection,
         "source_health": source_health,
         "source_runs": source_runs,
         "affected_jobs": affected_jobs,
@@ -2004,7 +2535,9 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                   fail_after_events=None):
     if os.environ.get("JOBRADAR_DATA_UPDATE_MODE", "").upper() == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
-    verified = verify_release(release_dir, require_approved=True)
+    # Pending releases may be inspected by the explicit dry-run path. A real
+    # apply remains restricted to an immutable APPROVED release.
+    verified = verify_release(release_dir, require_approved=not dry_run)
     manifest, delta = verified["manifest"], verified["delta"]
     release_id = manifest["release_id"]
     started_at = _now()
@@ -2038,7 +2571,8 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                 },
             }
         expected = str(manifest.get("previous_release_id") or "")
-        if current != expected:
+        baseline_root = expected.startswith("bl_")
+        if current != expected and not (dry_run and not current and baseline_root):
             raise PipelineError(
                 "RELEASE_CHAIN_MISMATCH", f"current={current or '<root>'} expected={expected or '<root>'}")
         if manifest.get("schema_compatibility") != {
@@ -2229,12 +2763,15 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                     """SELECT COUNT(*) FROM job_source_occurrences
                         WHERE job_id=? AND active=1""", (job_id,)).fetchone()[0]
                 if int(other or 0) == 0:
+                    expired = closure_evidence == "expired_application_deadline"
+                    deadline_status = "EXPIRED" if expired else "OFFICIAL_CLOSED"
+                    recruit_status = "已截止" if expired else "已下线"
                     changed = connection.execute(
-                        """UPDATE jobs SET deadline_status='OFFICIAL_CLOSED',days_left=0,
-                             recruit_status='已下线',last_change_at=?,job_version=job_version+1
+                        """UPDATE jobs SET deadline_status=?,days_left=0,
+                             recruit_status=?,last_change_at=?,job_version=job_version+1
                            WHERE job_id=? AND COALESCE(deadline_status,'')
-                             NOT IN ('OFFICIAL_CLOSED','CLOSED')""",
-                        (store.now_iso(), job_id),
+                             NOT IN ('EXPIRED','OFFICIAL_CLOSED','CLOSED')""",
+                        (deadline_status, recruit_status, store.now_iso(), job_id),
                     ).rowcount
                     counters["closed"] += max(0, int(changed or 0))
                     if changed:
@@ -2332,6 +2869,20 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
         }
         if dry_run:
             connection.rollback()
+            result.update({
+                "transaction_rolled_back": "PASS",
+                "production_effective_business_write_count": 0,
+                "planned_inserts": counters["inserted"],
+                "planned_updates": counters["updated"],
+                "planned_closures": counters["closed"],
+                "planned_reopens": counters["reopened"],
+                "planned_expired_hides": int(
+                    manifest.get("expired_by_deadline_count") or 0),
+                "planned_affected_companies": len(affected_companies),
+                "incremental_match_jobs": len(affected_jobs),
+                "full_rebuild": False,
+                "full_user_match_rebuild": False,
+            })
             return result
         connection.execute(
             """INSERT INTO data_release_ledger(

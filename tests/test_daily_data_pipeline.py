@@ -108,6 +108,36 @@ class PurePipelineTests(unittest.TestCase):
         self.assertEqual(ambiguous["counts"]["needs_review"], 2)
         self.assertEqual(ambiguous["counts"]["closed"], 0)
 
+    def test_legacy_bare_source_identity_rekeys_to_typed_scanner_identity(self):
+        prior = {
+            "format_version": pipeline.FORMAT_VERSION,
+            "snapshot_id": "baseline-production",
+            "records": [{
+                **pipeline.semantic_record(source([]), job("legacy-42")),
+                "source_identity": "legacy-42",
+                "job_id": "production-job-42",
+                "lifecycle": "OPEN",
+                "first_seen_at": "2026-08-10T00:00:00Z",
+                "last_seen_at": "2026-08-10T00:00:00Z",
+                "last_scanned_at": "2026-08-10T00:00:00Z",
+                "last_changed_at": "2026-08-10T00:00:00Z",
+                "missing_successes": 0,
+            }],
+        }
+        current = pipeline.build_scan_snapshot(
+            [source([job("legacy-42")])], "2026-08-14T00:00:00Z")
+        self.assertEqual(
+            current["sources"][0]["records"][0]["source_identity"],
+            "source_job_id:legacy-42")
+        delta, effective = pipeline.build_delta(prior, current)
+        self.assertEqual(delta["counts"]["new"], 0)
+        self.assertEqual(delta["counts"]["unchanged"], 1)
+        self.assertEqual(delta["events"][0]["job_id"], "production-job-42")
+        self.assertEqual(
+            delta["events"][0]["evidence"]["identity"],
+            "legacy_source_identity_rekey")
+        self.assertEqual(effective["records"][0]["source_identity"], "legacy-42")
+
     def test_duplicate_parser_job_ids_do_not_collapse_native_siblings(self):
         scan = pipeline.build_scan_snapshot([source([
             job("native-a", job_id="derived-same"),
@@ -162,11 +192,59 @@ class PurePipelineTests(unittest.TestCase):
         self.assertEqual(closed_delta["counts"]["closed"], 1)
         self.assertEqual(closed_delta["events"][0]["evidence"]["closure"],
                          "record_http_410")
+        self.assertEqual(
+            closed_delta["aggregates"]["closures"]["explicitly_closed"], 1)
         invalid = pipeline.build_scan_snapshot([source([job(
             is_valid_job=False)])], "2026-08-15T00:00:00Z")
         invalid_delta, _ = pipeline.build_delta(previous, invalid)
         self.assertEqual(invalid_delta["counts"]["invalid"], 1)
         self.assertEqual(invalid_delta["counts"]["closed"], 0)
+
+    def test_expired_deadline_requires_one_strict_date_and_no_reopen(self):
+        initial = pipeline.build_scan_snapshot([source([job(
+            deadline_at="2026-08-15")])], "2026-08-14T00:00:00Z")
+        _, previous = pipeline.build_delta(None, initial)
+
+        expired = pipeline.build_scan_snapshot([source([job(
+            deadline_at="2026-08-15")])], "2026-08-16T00:00:00Z")
+        expired_delta, expired_snapshot = pipeline.build_delta(previous, expired)
+        self.assertEqual(expired_delta["counts"]["closed"], 1)
+        self.assertEqual(expired_delta["events"][0]["evidence"], {
+            "closure": "expired_application_deadline",
+            "deadline_field": "deadline_at",
+            "deadline_at": "2026-08-15",
+            "deadline_date": "2026-08-15",
+            "reference_date": "2026-08-16",
+        })
+        self.assertEqual(
+            expired_delta["aggregates"]["closures"]["expired_by_deadline"], 1)
+        self.assertEqual(
+            expired_delta["aggregates"]["visibility"]["closed_public_jobs"], 1)
+        self.assertEqual(expired_snapshot["records"][0]["lifecycle"], "CLOSED")
+
+        malformed = pipeline.build_scan_snapshot([source([job(
+            deadline_at="2026-08-15 (tentative)")])], "2026-08-16T00:00:00Z")
+        malformed_delta, _ = pipeline.build_delta(previous, malformed)
+        self.assertEqual(malformed_delta["counts"]["closed"], 0)
+
+        ambiguous = pipeline.build_scan_snapshot([source([job(
+            deadline_at="2026-08-15", valid_through="2026-08-20")])],
+            "2026-08-16T00:00:00Z")
+        ambiguous_delta, _ = pipeline.build_delta(previous, ambiguous)
+        self.assertEqual(ambiguous_delta["counts"]["closed"], 0)
+
+        reopened = pipeline.build_scan_snapshot([source([job(
+            deadline_at="2026-08-15", recruit_status="REOPENED")])],
+            "2026-08-16T00:00:00Z")
+        reopened_delta, reopened_effective = pipeline.build_delta(
+            expired_snapshot, reopened)
+        self.assertEqual(reopened_delta["counts"]["closed"], 0)
+        self.assertEqual(reopened_delta["counts"]["reopened"], 1)
+        self.assertEqual(reopened_delta["events"][0]["evidence"], {
+            "deadline": "stale_date_suppressed_by_explicit_reopen",
+            "source_deadline_at": "2026-08-15",
+        })
+        self.assertEqual(reopened_effective["records"][0]["deadline_at"], "")
 
     def test_fetch_failure_never_closes_or_advances_miss(self):
         scan = pipeline.build_scan_snapshot([source([job()])], "2026-08-14T00:00:00Z")
@@ -189,6 +267,76 @@ class PurePipelineTests(unittest.TestCase):
         missing2 = pipeline.build_scan_snapshot([source([])], "2026-08-16T00:00:00Z")
         delta2, _ = pipeline.build_delta(snapshot1, missing2, missing_threshold=2)
         self.assertEqual(delta2["counts"]["closed"], 1)
+        self.assertEqual(
+            delta2["aggregates"]["closures"]["closed_by_consecutive_miss"], 1)
+
+    def test_visibility_projection_ignores_new_closed_and_source_duplicates(self):
+        config = pipeline.GateConfig(
+            closure_absolute=1000, public_drop_absolute=1000,
+            new_absolute=1000, updated_absolute=1000,
+            failed_source_absolute=1000, duplicate_absolute=1000)
+        baseline = {"public_jobs": 100, "public_companies": 10,
+                    "scanner_open_records": 2, "scanner_open_companies": 1}
+
+        new_closed_scan = pipeline.build_scan_snapshot([source([job(
+            "already-closed", recruit_status="CLOSED")])], "2026-08-14T00:00:00Z")
+        new_closed_delta, new_closed_effective = pipeline.build_delta(
+            None, new_closed_scan)
+        self.assertEqual(new_closed_delta["counts"]["closed"], 1)
+        self.assertEqual(
+            new_closed_delta["aggregates"]["visibility"]["closed_public_jobs"], 0)
+        new_closed_gate = pipeline.quality_gate(
+            new_closed_delta, new_closed_effective, 1, baseline, config)
+        self.assertEqual(
+            new_closed_gate["metrics"]["projected_public_jobs"], 100)
+
+        first = pipeline.build_scan_snapshot([
+            source([job("shared", job_id="canonical-shared")], source_id="ats:test:a"),
+            source([job("shared", job_id="canonical-shared")], source_id="ats:test:b"),
+        ], "2026-08-14T00:00:00Z")
+        _, prior = pipeline.build_delta(None, first)
+        prior["public_projection"] = [{
+            "public_job_id": "opening-shared-1",
+            "canonical_job_id": "canonical-shared",
+            "canonical_employer_id": store.company_key("Acme科技"),
+        }, {
+            "public_job_id": "opening-shared-2",
+            "canonical_job_id": "canonical-shared",
+            "canonical_employer_id": store.company_key("Acme科技"),
+        }]
+        one_closed = pipeline.build_scan_snapshot([
+            source([job("shared", job_id="canonical-shared", recruit_status="CLOSED")],
+                   source_id="ats:test:a"),
+            source([job("shared", job_id="canonical-shared")], source_id="ats:test:b"),
+        ], "2026-08-15T00:00:00Z")
+        one_closed_delta, one_closed_effective = pipeline.build_delta(prior, one_closed)
+        self.assertEqual(one_closed_delta["counts"]["closed"], 1)
+        self.assertEqual(
+            one_closed_delta["aggregates"]["visibility"]["closed_public_jobs"], 0)
+        self.assertEqual(
+            one_closed_delta["aggregates"]["visibility"]["basis"],
+            "production_public_projection")
+        one_closed_gate = pipeline.quality_gate(
+            one_closed_delta, one_closed_effective, 2, baseline, config)
+        self.assertEqual(
+            one_closed_gate["metrics"]["projected_public_jobs"], 100)
+
+        both_closed = pipeline.build_scan_snapshot([
+            source([job("shared", job_id="canonical-shared", recruit_status="CLOSED")],
+                   source_id="ats:test:a"),
+            source([job("shared", job_id="canonical-shared", recruit_status="CLOSED")],
+                   source_id="ats:test:b"),
+        ], "2026-08-16T00:00:00Z")
+        both_closed_delta, both_closed_effective = pipeline.build_delta(
+            one_closed_effective, both_closed)
+        self.assertEqual(
+            both_closed_delta["aggregates"]["visibility"]["closed_public_jobs"], 2)
+        self.assertEqual(
+            both_closed_delta["aggregates"]["visibility"]["closed_public_companies"], 1)
+        both_closed_gate = pipeline.quality_gate(
+            both_closed_delta, both_closed_effective, 2, baseline, config)
+        self.assertEqual(
+            both_closed_gate["metrics"]["projected_public_jobs"], 98)
 
     def test_human_company_conflict_and_internal_names_need_review(self):
         conflict = pipeline.semantic_record(
@@ -492,6 +640,33 @@ class SQLiteApplyTests(unittest.TestCase):
                 pipeline.PipelineError, "INVALID_RELEASE_APPROVAL_STATE"):
             pipeline.apply_release(pending["release_dir"])
 
+    def test_quality_gated_pending_release_supports_rollback_dry_run_only(self):
+        scan = pipeline.build_scan_snapshot([
+            source([job()], company=self.company)], "2026-08-14T00:00:00Z")
+        pending = pipeline.create_release(
+            scan, self.release_store,
+            {"public_jobs": 48447, "public_companies": 29361},
+            mode="MANUAL_APPROVAL",
+            gate_config=pipeline.GateConfig(
+                closure_absolute=5000, public_drop_absolute=5000,
+                new_absolute=5000, updated_absolute=5000,
+                failed_source_absolute=100))
+        self.assertEqual(pending["manifest"]["approval_status"], "PENDING_APPROVAL")
+        dry_run = pipeline.apply_release(pending["release_dir"], dry_run=True)
+        self.assertEqual(dry_run["status"], "DRY_RUN_OK")
+        self.assertEqual(dry_run["transaction_rolled_back"], "PASS")
+        self.assertEqual(dry_run["production_effective_business_write_count"], 0)
+        self.assertEqual(dry_run["planned_inserts"], 1)
+        self.assertFalse(dry_run["full_rebuild"])
+        self.assertFalse(dry_run["full_user_match_rebuild"])
+        connection = store.conn()
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM data_release_apply_runs").fetchone()[0], 1)
+        connection.close()
+        with self.assertRaisesRegex(pipeline.PipelineError, "RELEASE_NOT_APPROVED"):
+            pipeline.apply_release(pending["release_dir"])
+
     def test_transaction_rollback_and_concurrent_duplicate_protection(self):
         scan = pipeline.build_scan_snapshot([source([
             job(), job("two", apply_url=job()["apply_url"])])],
@@ -583,6 +758,35 @@ class SQLiteApplyTests(unittest.TestCase):
         self.assertEqual(connection.execute(
             "SELECT eligible FROM user_job_matches WHERE job_id='job-one'"
         ).fetchone()[0], 1)
+        connection.close()
+
+    def test_expired_deadline_hides_without_physical_delete(self):
+        release1 = self.release(pipeline.build_scan_snapshot([
+            source([job(deadline_at="2031-08-14")], company=self.company)],
+            "2031-08-14T00:00:00Z"))
+        pipeline.apply_release(release1["release_dir"])
+        release2 = self.release(pipeline.build_scan_snapshot([
+            source([job(deadline_at="2031-08-14")], company=self.company)],
+            "2031-08-15T00:00:00Z"), previous=release1)
+        self.assertEqual(release2["manifest"]["expired_by_deadline_count"], 1)
+        self.assertEqual(
+            release2["delta"]["events"][0]["evidence"]["closure"],
+            "expired_application_deadline")
+        result = pipeline.apply_release(release2["release_dir"])
+        self.assertEqual(result["rows_closed"], 1)
+        connection = store.conn()
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id='job-one'"
+        ).fetchone()[0], 1)
+        self.assertEqual(connection.execute(
+            "SELECT deadline_status FROM jobs WHERE job_id='job-one'"
+        ).fetchone()[0], "EXPIRED")
+        self.assertEqual(connection.execute(
+            "SELECT active FROM job_source_occurrences WHERE source_id='ats:test:acme'"
+        ).fetchone()[0], 0)
+        self.assertEqual(connection.execute(
+            "SELECT eligible FROM user_job_matches WHERE job_id='job-one'"
+        ).fetchone()[0], 0)
         connection.close()
 
     def test_first_seen_closed_record_becomes_review_not_phantom_close(self):

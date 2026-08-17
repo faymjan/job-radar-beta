@@ -6,6 +6,7 @@ import os
 
 import config
 import daily_data_pipeline as pipeline
+import production_baseline as baseline
 
 
 def _store(value=None):
@@ -28,9 +29,19 @@ def main():
     scan.add_argument("--limit", type=int, default=0)
     scan.add_argument("--workers", type=int, default=4)
     scan.add_argument("--due-only", action="store_true")
+    scan.add_argument(
+        "--baseline", help="verified APPROVED_BASELINE artifact used for governance")
+    baseline_cmd = sub.add_parser(
+        "baseline-import", help="validate a read-only production export into an approved baseline")
+    baseline_cmd.add_argument("--export", required=True)
+    baseline_cmd.add_argument("--output", required=True)
+    baseline_cmd.add_argument("--expected-public-jobs", type=int, default=48_447)
+    baseline_cmd.add_argument("--expected-public-companies", type=int, default=29_361)
     release = sub.add_parser("release-once", help="diff, gate, and create a release")
     release.add_argument("--store")
     release.add_argument("--scan")
+    release.add_argument(
+        "--baseline", help="verified APPROVED_BASELINE artifact used as previous state")
     release.add_argument("--mode", choices=("AUTO", "MANUAL_APPROVAL", "PAUSED"),
                          default=os.environ.get(
                              "JOBRADAR_DATA_UPDATE_MODE", "MANUAL_APPROVAL").upper())
@@ -53,13 +64,39 @@ def main():
     args = parser.parse_args()
     root = _store(args.store)
     try:
+        baseline_context = None
+        baseline_path = getattr(args, "baseline", None) or os.environ.get(
+            "JOBRADAR_APPROVED_BASELINE_PATH", "")
+        if baseline_path and args.command in {"scan-once", "release-once"}:
+            baseline_context = baseline.load_approved_baseline_artifact(
+                baseline_path, expected_public_jobs=48_447,
+                expected_public_companies=29_361)
+        if args.command == "baseline-import":
+            imported = baseline.load_production_baseline_export(
+                args.export, expected_public_jobs=args.expected_public_jobs,
+                expected_public_companies=args.expected_public_companies)
+            snapshot = pipeline.build_production_baseline_snapshot(imported)
+            artifact = baseline.write_approved_baseline_artifact(
+                imported, snapshot, args.output)
+            _print({
+                "status": "APPROVED_BASELINE",
+                "baseline_release_id": artifact["manifest"]["release_id"],
+                "artifact_dir": artifact["artifact_dir"],
+                "public_jobs": artifact["manifest"]["public_jobs"],
+                "public_companies": artifact["manifest"]["public_companies"],
+                "quarantine_count": artifact["manifest"]["quarantined_rows"],
+            })
+            return 0
         if args.command == "scan-once":
             if args.input:
-                snapshot = pipeline.scan_external_snapshot(args.input)
+                snapshot = pipeline.scan_external_snapshot(
+                    args.input,
+                    governance_index=(baseline_context or {}).get("governance_index"))
             else:
                 snapshot = pipeline.scan_registered_sources(
                     root, source_ids=args.source, limit=args.limit,
-                    max_workers=args.workers, due_only=args.due_only)
+                    max_workers=args.workers, due_only=args.due_only,
+                    governance_index=(baseline_context or {}).get("governance_index"))
             path = pipeline.write_scan_snapshot(snapshot, root)
             _print({
                 "status": "SCAN_COMPLETE", "snapshot_id": snapshot["snapshot_id"],
@@ -86,7 +123,8 @@ def main():
             }
             result = pipeline.create_release(
                 snapshot, root, metrics, mode=args.mode,
-                bootstrap=args.bootstrap_baseline)
+                bootstrap=args.bootstrap_baseline,
+                previous_release=baseline_context)
             manifest = result["manifest"]
             _print({
                 "status": manifest["approval_status"],
