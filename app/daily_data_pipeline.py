@@ -29,6 +29,7 @@ import store
 FORMAT_VERSION = 1
 SCHEMA_VERSION = "0027"
 PIPELINE_VERSION = "daily-data-pipeline-v1"
+QUARANTINE_CONTROL_VERSION = 1
 TERMINAL_CLOSED = {"CLOSED", "EXPIRED", "OFFICIAL_CLOSED", "INACTIVE"}
 OPEN_STATUSES = {"OPEN", "ACTIVE", "REOPENED", "ROLLING", "UNKNOWN", ""}
 _STRICT_DEADLINE_RE = re.compile(
@@ -65,7 +66,7 @@ HUMAN_GOVERNED_FIELDS = {
     "enterprise_nature_evidence_confidence", "enterprise_nature_rule_version",
 }
 _INTERNAL_NAME = re.compile(
-    r"^(?:opt[\w:.-]*|company[_:-]?key(?:[_:-].*)?|co_[0-9a-f]{8,}|"
+    r"^(?:opt[\w:.-]*|org[_:-].*|company[_:-]?key(?:[_:-].*)?|co[_:-].*|"
     r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
     re.IGNORECASE,
 )
@@ -209,7 +210,10 @@ def _name_key(value):
 
 def unsafe_public_name(value):
     text = _text(value)
-    return bool(not text or _INTERNAL_NAME.fullmatch(text))
+    if not text or _INTERNAL_NAME.fullmatch(text):
+        return True
+    tokens = [item for item in re.split(r"\s+", text) if item]
+    return len(tokens) > 1 and all(_INTERNAL_NAME.fullmatch(item) for item in tokens)
 
 
 def install_sqlite_release_schema(connection):
@@ -516,8 +520,118 @@ def _scan_core(sources):
     }
 
 
+def _baseline_quarantine_control(records):
+    """Validate frozen baseline roots and index only their exact lineage.
+
+    Quarantine is a local-control-plane feature.  It cannot use title,
+    employer, location, URL similarity, or an inferred canonical job to match
+    a subsequent scan.  A record without exact source lineage is therefore
+    unsafe for delta analysis and blocks before any event can be generated.
+    """
+
+    if records in (None, []):
+        return {
+            "records": [], "by_root": {}, "by_lineage": {},
+            "contract_sha256": _sha256_json([]),
+        }
+    if not isinstance(records, list):
+        raise PipelineError("APPROVED_BASELINE_QUARANTINE_INVALID")
+    try:
+        from baseline_quarantine import quarantine_index
+        by_root = quarantine_index(records)
+    except (ImportError, TypeError, ValueError) as exc:
+        raise PipelineError("APPROVED_BASELINE_QUARANTINE_INVALID") from exc
+    normalized = [by_root[root] for root in sorted(by_root)]
+    by_lineage = {}
+    for root, record in by_root.items():
+        lineage = record.get("source_lineage") or []
+        if not lineage:
+            raise PipelineError("QUARANTINE_DELTA_LINEAGE_REQUIRED", root)
+        for item in lineage:
+            source_id = _text(item.get("source_id"), compact=True)
+            identity = _text(item.get("source_identity"), compact=True)
+            if not source_id or not identity:
+                raise PipelineError("QUARANTINE_DELTA_LINEAGE_REQUIRED", root)
+            key = (source_id, identity)
+            existing = by_lineage.get(key)
+            if existing and existing["root_job_id"] != root:
+                raise PipelineError("QUARANTINE_DELTA_LINEAGE_CONFLICT", source_id)
+            by_lineage[key] = record
+    return {
+        "records": normalized,
+        "by_root": by_root,
+        "by_lineage": by_lineage,
+        "contract_sha256": _sha256_json(normalized),
+    }
+
+
+def _quarantine_control_manifest(control):
+    """Return the immutable, release-level declaration of baseline quarantine.
+
+    A release with even one frozen root is deliberately review-only.  The
+    boolean is duplicated in the manifest so callers cannot mistake a passing
+    content-quality gate for permission to apply a partial baseline.
+    """
+
+    records = list(control.get("records") or [])
+    return {
+        "version": QUARANTINE_CONTROL_VERSION,
+        "root_count": len(control.get("by_root") or {}),
+        "lineage_count": len(control.get("by_lineage") or {}),
+        "contract_sha256": control.get("contract_sha256") or _sha256_json(records),
+        "apply_allowed": not bool(records),
+        "local_review_only": bool(records),
+    }
+
+
+def _validate_quarantine_control_manifest(value, control):
+    """Prove a manifest declares exactly the sidecar carried by its snapshot."""
+
+    if not isinstance(value, dict):
+        raise PipelineError("RELEASE_QUARANTINE_CONTROL_INVALID")
+    expected = _quarantine_control_manifest(control)
+    if set(value) != set(expected):
+        raise PipelineError("RELEASE_QUARANTINE_CONTROL_INVALID")
+    if value != expected:
+        raise PipelineError("RELEASE_QUARANTINE_CONTROL_MISMATCH")
+    return expected
+
+
+def _release_baseline_quarantine(previous_release):
+    """Load the only quarantine format that can participate in delta analysis.
+
+    Older production-baseline imports also expose a row-level ``quarantine``
+    list for importer diagnostics.  That format has no frozen state or exact
+    source lineage and must never be treated as this control plane sidecar.
+    """
+
+    previous_release = previous_release or {}
+    snapshot = dict(previous_release.get("snapshot") or {})
+    control = _baseline_quarantine_control(snapshot.get("baseline_quarantine", []))
+    # The recovered-baseline helper may hand a context directly to this
+    # function before it has been written as a release artifact.  Accept a
+    # top-level *contract-shaped* sidecar only when it is byte-for-byte the
+    # same normalized control carried by the snapshot.  Do not interpret the
+    # legacy importer diagnostic list (row_number/reason_code) as a sidecar.
+    direct = previous_release.get("quarantine")
+    contract_shaped = (
+        isinstance(direct, list)
+        and any(isinstance(item, dict) and (
+            "contract_version" in item or item.get("status") == "BASELINE_QUARANTINED")
+                for item in direct))
+    if contract_shaped:
+        direct_control = _baseline_quarantine_control(direct)
+        if direct_control["contract_sha256"] != control["contract_sha256"]:
+            raise PipelineError("RELEASE_QUARANTINE_SIDECAR_MISMATCH")
+    manifest = dict(previous_release.get("manifest") or {})
+    declared = manifest.get("quarantine_control")
+    if declared is not None:
+        _validate_quarantine_control_manifest(declared, control)
+    return control
+
+
 def build_scan_snapshot(source_results, created_at=None, started_at=None, finished_at=None,
-                        public_projection=None):
+                        public_projection=None, baseline_quarantine=None):
     created_at = created_at or _now()
     started_at = started_at or created_at
     finished_at = finished_at or created_at
@@ -561,12 +675,15 @@ def build_scan_snapshot(source_results, created_at=None, started_at=None, finish
         item.setdefault("error_detail", "")
         sources.append(item)
     core = _scan_core(sources)
+    quarantine = _baseline_quarantine_control(baseline_quarantine)
     identity = {
         **core, "created_at": created_at,
         "started_at": started_at, "finished_at": finished_at,
         "public_projection": public_projection or [],
     }
-    return {
+    if quarantine["records"]:
+        identity["baseline_quarantine"] = quarantine["records"]
+    snapshot = {
         **core,
         "snapshot_id": "scan_" + _sha256_json(identity)[:32],
         "created_at": created_at,
@@ -574,6 +691,9 @@ def build_scan_snapshot(source_results, created_at=None, started_at=None, finish
         "finished_at": finished_at,
         "public_projection": _public_projection_rows(public_projection),
     }
+    if quarantine["records"]:
+        snapshot["baseline_quarantine"] = quarantine["records"]
+    return snapshot
 
 
 def _governed_employer_index(governance_index=None):
@@ -582,11 +702,22 @@ def _governed_employer_index(governance_index=None):
             raise PipelineError("INVALID_GOVERNANCE_INDEX")
         employers = governance_index.get("employers_by_id") or {}
         bindings = governance_index.get("source_bindings_by_id") or {}
+        raw_public_company_ids = governance_index.get("public_company_ids")
+        if (raw_public_company_ids is not None
+                and not isinstance(raw_public_company_ids, (list, tuple, set))):
+            raise PipelineError("INVALID_GOVERNANCE_INDEX")
+        public_company_ids = {
+            _text(value) for value in (raw_public_company_ids or []) if _text(value)
+        }
         if not isinstance(employers, dict) or not isinstance(bindings, dict):
             raise PipelineError("INVALID_GOVERNANCE_INDEX")
         employer_by_id = {
             str(employer_id): dict(row) for employer_id, row in employers.items()
-            if isinstance(row, dict) and not unsafe_public_name(row.get("canonical_name"))
+            if isinstance(row, dict)
+            and (not public_company_ids or str(employer_id) in public_company_ids)
+            and _text(row.get("employer_status") or "ACTIVE").upper() == "ACTIVE"
+            and _text(row.get("mapping_status") or "MAPPED").upper() == "MAPPED"
+            and not unsafe_public_name(row.get("canonical_name"))
         }
         by_key = {}
         for employer_id, row in employer_by_id.items():
@@ -637,8 +768,14 @@ def _approved_baseline_governance_index(previous_release):
         raise PipelineError("APPROVED_BASELINE_GOVERNANCE_REQUIRED")
     employers = governance_index.get("employers_by_id")
     bindings = governance_index.get("source_bindings_by_id")
+    public_company_ids = governance_index.get("public_company_ids")
     if (not isinstance(employers, dict) or not employers
-            or not isinstance(bindings, dict)):
+            or not isinstance(bindings, dict)
+            or not isinstance(public_company_ids, (list, tuple, set))
+            or not public_company_ids):
+        raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
+    public_company_ids = {_text(value) for value in public_company_ids if _text(value)}
+    if not public_company_ids:
         raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
     # Validate the supplied JSON shape before it reaches the gate.  This is
     # intentionally stricter than a failed FK check: no malformed artifact can
@@ -648,6 +785,9 @@ def _approved_baseline_governance_index(previous_release):
                 or _text(employer_id) != _text(employer.get("employer_id"))
                 or not _text(employer.get("canonical_name"))
                 or unsafe_public_name(employer.get("canonical_name"))
+                or _text(employer.get("employer_status") or "ACTIVE").upper() != "ACTIVE"
+                or _text(employer.get("mapping_status") or "MAPPED").upper() != "MAPPED"
+                or _text(employer_id) not in public_company_ids
                 or not isinstance(employer.get("verified_aliases") or [], list)):
             raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
     for source_id, source_bindings in bindings.items():
@@ -659,6 +799,18 @@ def _approved_baseline_governance_index(previous_release):
                     or _text(binding.get("canonical_employer_id")) not in employers):
                 raise PipelineError("APPROVED_BASELINE_GOVERNANCE_INVALID")
     return governance_index
+
+
+def _approved_baseline_quarantine(previous_release):
+    """Return the validated local-only control for a quarantined baseline."""
+
+    manifest = dict((previous_release or {}).get("manifest") or {})
+    if manifest.get("approval_status") != "APPROVED_BASELINE":
+        return _release_baseline_quarantine(previous_release)
+    try:
+        return _release_baseline_quarantine(previous_release)
+    except PipelineError as exc:
+        raise PipelineError("APPROVED_BASELINE_QUARANTINE_INVALID") from exc
 
 
 def bind_governed_employers(source_results, governance_index=None):
@@ -748,7 +900,8 @@ def scan_external_snapshot(path, created_at=None, governance_index=None):
         finished_at=payload.get("finished_at") or timestamp)
 
 
-def build_production_baseline_snapshot(imported_baseline, created_at=None):
+def build_production_baseline_snapshot(imported_baseline, created_at=None,
+                                       baseline_quarantine=None):
     """Turn a validated production export into the scanner's previous state.
 
     This is a filesystem/control-plane operation. It does not open the local
@@ -766,10 +919,17 @@ def build_production_baseline_snapshot(imported_baseline, created_at=None):
     timestamp = created_at or (imported_baseline.get("provenance") or {}).get("exported_at")
     if not timestamp:
         raise PipelineError("BASELINE_TIMESTAMP_REQUIRED")
-    return build_scan_snapshot(
+    baseline_scan = build_scan_snapshot(
         bind_governed_employers(source_results, governance_index=governance_index),
         created_at=timestamp, started_at=timestamp, finished_at=timestamp,
-        public_projection=rows)
+        public_projection=rows, baseline_quarantine=baseline_quarantine)
+    # A scan snapshot contains raw source results; a subsequent delta needs an
+    # effective snapshot with a flat ``records`` state.  Materialize that
+    # state locally so a production-equivalent baseline cannot reclassify its
+    # current records as NEW on the first real scan.
+    _, effective_snapshot = build_delta(
+        {}, baseline_scan, quarantine_records=baseline_quarantine)
+    return effective_snapshot
 
 
 def _previous_source_counts(store_root):
@@ -1125,7 +1285,7 @@ def _public_projection_rows(value):
 
 
 def _visibility_projection(previous_records, effective_records, events,
-                           public_projection=None):
+                           public_projection=None, quarantine_records=None):
     """Compute job/company visibility transitions from source snapshots.
 
     Per-source events are not public-job deltas: one canonical job can have
@@ -1156,6 +1316,31 @@ def _visibility_projection(previous_records, effective_records, events,
 
     before = state(previous_records)
     after = state(effective_records)
+    frozen_public_weights = {}
+
+    # Quarantined roots are intentionally absent from scanner records.  Their
+    # last observed public state is nevertheless part of the production
+    # baseline, so add it to both sides of the projection.  This freezes their
+    # public count without letting a scan update, close, reopen, remap, or
+    # rename them.
+    for quarantine in quarantine_records or []:
+        root = _text(quarantine.get("root_job_id"), compact=True)
+        current_state = dict(quarantine.get("current_state") or {})
+        if not root or current_state.get("public_visible") is not True:
+            continue
+        key = "job:" + root
+        observed_openings = quarantine.get("observed_openings") or []
+        frozen_public_weights[key] = len({
+            _text(item.get("public_job_id"), compact=True)
+            for item in observed_openings if isinstance(item, dict)
+            and _text(item.get("public_job_id"), compact=True)
+        }) or 1
+        company_id = _text(current_state.get("canonical_employer_id"), compact=True)
+        for collection in (before, after):
+            item = collection.setdefault(key, {"visible": False, "companies": set()})
+            item["visible"] = True
+            if company_id:
+                item["companies"].add(company_id)
     actions_by_key = {}
     for event in events:
         if event.get("action") not in {"NEW", "REOPENED", "CLOSED"}:
@@ -1182,7 +1367,7 @@ def _visibility_projection(previous_records, effective_records, events,
 
     def public_weight(key):
         projected = root_projection.get(key, {}).get("public_job_ids") or set()
-        return len(projected) or 1
+        return len(projected) or frozen_public_weights.get(key, 1)
 
     for key in sorted(set(before) | set(after)):
         was_visible = bool(before.get(key, {}).get("visible"))
@@ -1235,7 +1420,8 @@ def _empty_visibility_projection():
     }
 
 
-def build_delta(previous_snapshot, current_scan, missing_threshold=None):
+def build_delta(previous_snapshot, current_scan, missing_threshold=None,
+                quarantine_records=None):
     """Build a deterministic delta plus the next effective source snapshot."""
     threshold = max(2, int(
         missing_threshold or os.environ.get(
@@ -1245,9 +1431,13 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
     public_projection = _public_projection_rows(
         (previous_snapshot or {}).get("public_projection")
         or current_scan.get("public_projection"))
+    quarantine = _baseline_quarantine_control(
+        (previous_snapshot or {}).get("baseline_quarantine", [])
+        if quarantine_records is None else quarantine_records)
     effective = {}
     events = []
     current_keys = set()
+    quarantined_seen = set()
     source_state = {}
     reference_date = _scan_reference_date(current_scan.get("created_at"))
     url_migrations, ambiguous_url_migrations = _url_identity_migrations(
@@ -1275,6 +1465,23 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
             continue
         for source_record in source.get("records", []):
             record = dict(source_record)
+            scanned_identity = _text(record.get("source_identity"), compact=True)
+            quarantined = quarantine["by_lineage"].get((source_id, scanned_identity))
+            if quarantined:
+                quarantined_seen.add((source_id, scanned_identity))
+                events.append({
+                    "action": "NEEDS_REVIEW",
+                    "source_id": source_id,
+                    "source_identity": scanned_identity,
+                    "job_id": "",
+                    "record": _business_record(record),
+                    "evidence": {
+                        "reasons": ["BASELINE_QUARANTINED"],
+                        "quarantine_root_id": quarantined["root_job_id"],
+                        "destructive_action_eligible": False,
+                    },
+                })
+                continue
             if not record.get("closure_evidence"):
                 deadline_evidence = _expired_deadline_evidence(
                     record.get("raw_record"), record, reference_date)
@@ -1398,6 +1605,11 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
         if key in current_keys or key in effective:
             continue
         source_id, identity = key
+        if (source_id, identity) in quarantine["by_lineage"]:
+            # A malformed/inherited snapshot may still contain a frozen root.
+            # Its exact lineage is never eligible for missing-streak progress
+            # or a closure, even when the current scan omitted it.
+            continue
         source = source_state.get(source_id)
         healthy = bool(source and source.get("health") == "HEALTHY"
                        and source.get("status") == "COMPLETE_SUCCESS")
@@ -1436,6 +1648,26 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
                 },
             })
 
+    for (source_id, identity), quarantined in sorted(quarantine["by_lineage"].items()):
+        if (source_id, identity) in quarantined_seen:
+            continue
+        source = source_state.get(source_id)
+        healthy = bool(source and source.get("health") == "HEALTHY"
+                       and source.get("status") == "COMPLETE_SUCCESS")
+        if not healthy:
+            continue
+        events.append({
+            "action": "NEEDS_REVIEW",
+            "source_id": source_id,
+            "source_identity": identity,
+            "job_id": "",
+            "evidence": {
+                "reasons": ["BASELINE_QUARANTINED_MISSING_FROM_HEALTHY_SOURCE"],
+                "quarantine_root_id": quarantined["root_job_id"],
+                "destructive_action_eligible": False,
+            },
+        })
+
     events.sort(key=lambda item: (
         item["source_id"], item["source_identity"], item["action"], item.get("job_id", "")))
     effective_rows = sorted(effective.values(), key=lambda item: (
@@ -1448,7 +1680,8 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
     aggregates = {
         "closures": _closure_aggregates(events),
         "visibility": _visibility_projection(
-            previous.values(), effective_rows, events, public_projection),
+            previous.values(), effective_rows, events, public_projection,
+            quarantine["records"]),
     }
     return {
         "format_version": FORMAT_VERSION,
@@ -1460,6 +1693,8 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
             "duplicate_identity_count": sum(
                 int(source.get("duplicate_identity_count") or 0)
                 for source in current_scan.get("sources", [])),
+            "quarantined_lineage_count": len(quarantine["by_lineage"]),
+            "quarantined_root_count": len(quarantine["by_root"]),
         },
         "aggregates": aggregates,
         "events": events,
@@ -1467,10 +1702,12 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None):
         "format_version": FORMAT_VERSION,
         "snapshot_id": "effective_" + _sha256_json({
             "records": effective_rows, "public_projection": public_projection,
+            "baseline_quarantine": quarantine["records"],
         })[:32],
         "source_scan_id": current_scan["snapshot_id"],
         "records": effective_rows,
         "public_projection": public_projection,
+        "baseline_quarantine": quarantine["records"],
     }
 
 
@@ -1724,9 +1961,12 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
     previous_release = previous_release or load_latest_approved(store_root)
     approved_baseline_governance = _approved_baseline_governance_index(
         previous_release)
+    baseline_quarantine = _approved_baseline_quarantine(previous_release)
     if (approved_baseline_governance is not None
             and mode != "MANUAL_APPROVAL"):
         raise PipelineError("APPROVED_BASELINE_REQUIRES_MANUAL_APPROVAL")
+    if baseline_quarantine["records"] and mode != "MANUAL_APPROVAL":
+        raise PipelineError("QUARANTINED_BASELINE_REQUIRES_MANUAL_APPROVAL")
     if bootstrap:
         if previous_release:
             raise PipelineError("BASELINE_ALREADY_EXISTS")
@@ -1759,7 +1999,9 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         for key, value in (baseline_metrics or {}).items():
             if value not in (None, "", 0, 0.0):
                 inherited_baseline[key] = value
-    delta, effective_snapshot = build_delta(previous_snapshot, current_scan)
+    delta, effective_snapshot = build_delta(
+        previous_snapshot, current_scan,
+        quarantine_records=baseline_quarantine["records"])
     release_kind = "BASELINE" if bootstrap else "DELTA"
     if bootstrap:
         for event in delta["events"]:
@@ -1803,9 +2045,13 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
     release_id = _base_release_id(
         release_kind, previous_release_id, current_scan["snapshot_id"],
         delta_checksum, snapshot_checksum)
-    approved = gate["status"] == "PASS" and mode == "AUTO"
+    quarantine_control = _quarantine_control_manifest(baseline_quarantine)
+    approved = (gate["status"] == "PASS" and mode == "AUTO"
+                and quarantine_control["apply_allowed"])
     status = ("APPROVED" if approved else
-              "PENDING_APPROVAL" if gate["status"] == "PASS" else
+              "PENDING_REVIEW_ONLY" if (gate["status"] == "PASS"
+                                         and quarantine_control["local_review_only"])
+              else "PENDING_APPROVAL" if gate["status"] == "PASS" else
               "REJECTED_QUALITY")
     affected_events = [event for event in delta["events"]
                        if event["action"] in {"NEW", "UPDATED", "CLOSED", "REOPENED"}]
@@ -1869,6 +2115,7 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         },
         "quality_gate_status": gate["status"],
         "quality_gate": gate,
+        "quarantine_control": quarantine_control,
     }
     root = Path(store_root)
     root.mkdir(parents=True, exist_ok=True)
@@ -1931,7 +2178,18 @@ def verify_release(release_dir, require_approved=True):
     snapshot = _read_json(release_dir / "snapshot.json")
     delta_checksum = manifest["artifacts"]["delta"]["sha256"]
     snapshot_checksum = manifest["artifacts"]["snapshot"]["sha256"]
+    quarantine = _baseline_quarantine_control(snapshot.get("baseline_quarantine", []))
+    declared_quarantine_control = manifest.get("quarantine_control")
+    if declared_quarantine_control is None:
+        if quarantine["records"]:
+            raise PipelineError("RELEASE_QUARANTINE_CONTROL_REQUIRED")
+        quarantine_control = _quarantine_control_manifest(quarantine)
+    else:
+        quarantine_control = _validate_quarantine_control_manifest(
+            declared_quarantine_control, quarantine)
     if manifest.get("approved_from"):
+        if not quarantine_control["apply_allowed"]:
+            raise PipelineError("QUARANTINE_RELEASE_APPROVAL_FORBIDDEN")
         expected_release_id = _approval_release_id(
             manifest["approved_from"], manifest.get("approved_at"),
             manifest.get("approved_by"),
@@ -1945,7 +2203,9 @@ def verify_release(release_dir, require_approved=True):
             manifest.get("source_scan_id"), delta_checksum, snapshot_checksum)
         gate_pass = manifest.get("quality_gate_status") == "PASS"
         expected_status = (
-            "APPROVED" if gate_pass and manifest.get("pipeline_mode") == "AUTO"
+            "PENDING_REVIEW_ONLY" if gate_pass and quarantine_control["local_review_only"]
+            and manifest.get("pipeline_mode") == "MANUAL_APPROVAL"
+            else "APPROVED" if gate_pass and manifest.get("pipeline_mode") == "AUTO"
             else "PENDING_APPROVAL" if gate_pass
             and manifest.get("pipeline_mode") == "MANUAL_APPROVAL"
             else "REJECTED_QUALITY")
@@ -1964,6 +2224,31 @@ def verify_release(release_dir, require_approved=True):
         if int(manifest.get(name + "_count") or 0) != int(
                 (delta.get("counts") or {}).get(name) or 0):
             raise PipelineError("RELEASE_MANIFEST_MISMATCH", name + "_count")
+    quarantined_roots = set(quarantine["by_root"])
+    for event in delta.get("events", []):
+        if not isinstance(event, dict):
+            raise PipelineError("RELEASE_DELTA_EVENT_INVALID")
+        key = (_text(event.get("source_id"), compact=True),
+               _text(event.get("source_identity"), compact=True))
+        frozen = quarantine["by_lineage"].get(key)
+        evidence = dict(event.get("evidence") or {})
+        if frozen:
+            if (event.get("action") != "NEEDS_REVIEW"
+                    or evidence.get("quarantine_root_id") != frozen["root_job_id"]
+                    or evidence.get("destructive_action_eligible") is not False):
+                raise PipelineError("QUARANTINE_RELEASE_EVENT_FORBIDDEN")
+            continue
+        event_record = event.get("record") if isinstance(event.get("record"), dict) else {}
+        previous_record = (
+            event.get("previous_record")
+            if isinstance(event.get("previous_record"), dict) else {})
+        event_root_ids = {
+            _text(event.get("job_id"), compact=True),
+            _text(event_record.get("job_id"), compact=True),
+            _text(previous_record.get("job_id"), compact=True),
+        }
+        if quarantined_roots & event_root_ids and event.get("action") != "NEEDS_REVIEW":
+            raise PipelineError("QUARANTINE_RELEASE_EVENT_FORBIDDEN")
     affected_events = [event for event in delta.get("events", [])
                        if event.get("action") in {
                            "NEW", "UPDATED", "CLOSED", "REOPENED"}]
@@ -1985,6 +2270,7 @@ def verify_release(release_dir, require_approved=True):
         "manifest_checksum": manifest_checksum,
         "delta": delta,
         "snapshot": snapshot,
+        "quarantine_control": quarantine_control,
     }
 
 
@@ -1997,6 +2283,8 @@ def approve_release(release_dir, store_root, approved_at=None,
     """
     pending = verify_release(release_dir, require_approved=False)
     manifest = pending["manifest"]
+    if not pending["quarantine_control"]["apply_allowed"]:
+        raise PipelineError("QUARANTINE_RELEASE_APPROVAL_FORBIDDEN")
     if manifest.get("approval_status") != "PENDING_APPROVAL":
         raise PipelineError("RELEASE_NOT_PENDING", manifest.get("release_id"))
     if manifest["quality_gate_status"] != "PASS":
@@ -2581,10 +2869,21 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                   fail_after_events=None):
     if os.environ.get("JOBRADAR_DATA_UPDATE_MODE", "").upper() == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
+    # Verify the immutable artifacts first, then reject quarantined releases
+    # before the normal approval check.  That produces a stable refusal for
+    # both dry-run and real apply without ever opening a database connection.
+    verified = verify_release(release_dir, require_approved=False)
+    manifest, delta = verified["manifest"], verified["delta"]
+    if not verified["quarantine_control"]["apply_allowed"]:
+        # This check intentionally precedes ``store.conn()`` below.  A local
+        # quarantine review must never create an apply-run row or even open a
+        # production database connection, including for dry-run inspection.
+        raise PipelineError("QUARANTINE_RELEASE_APPLY_FORBIDDEN")
     # Pending releases may be inspected by the explicit dry-run path. A real
     # apply remains restricted to an immutable APPROVED release.
-    verified = verify_release(release_dir, require_approved=not dry_run)
-    manifest, delta = verified["manifest"], verified["delta"]
+    if not dry_run and (manifest.get("approval_status") != "APPROVED"
+                        or manifest.get("quality_gate_status") != "PASS"):
+        raise PipelineError("RELEASE_NOT_APPROVED", manifest.get("release_id"))
     release_id = manifest["release_id"]
     started_at = _now()
     run_id = "dra_" + _sha256_json({

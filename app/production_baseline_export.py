@@ -37,7 +37,7 @@ _IDENTITY_PREFIXES = (
     "job_id:",
 )
 _INTERNAL_PUBLIC_NAME = re.compile(
-    r"^(?:opt[\w:.-]*|company[_:-]?.*|co_[0-9a-f]{8,}|"
+    r"^(?:opt[\w:.-]*|org[_:-].*|company[_:-]?.*|co[_:-].*|"
     r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-"
     r"[0-9a-f]{12})$", re.IGNORECASE)
 
@@ -53,6 +53,16 @@ class ProductionBaselineExportError(RuntimeError):
 
 def _text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _unsafe_public_name(value: Any) -> bool:
+    """Reject empty, opaque, and compound-opaque display values."""
+
+    text = _text(value)
+    if not text or _INTERNAL_PUBLIC_NAME.fullmatch(text):
+        return True
+    tokens = [item for item in re.split(r"\s+", text) if item]
+    return len(tokens) > 1 and all(_INTERNAL_PUBLIC_NAME.fullmatch(item) for item in tokens)
 
 
 def _json_value(value: Any) -> Any:
@@ -553,7 +563,7 @@ def build_export_payload(*, public_opportunities: Iterable[Mapping[str, Any]],
         name = _text(item.get("canonical_name"))
         if not employer_id or not name:
             raise ProductionBaselineExportError("GOVERNED_EMPLOYER_INVALID", employer_id)
-        if _INTERNAL_PUBLIC_NAME.fullmatch(name):
+        if _unsafe_public_name(name):
             raise ProductionBaselineExportError("UNSAFE_PUBLIC_EMPLOYER_NAME", employer_id)
         if employer_id in governed:
             raise ProductionBaselineExportError("DUPLICATE_GOVERNED_EMPLOYER", employer_id)

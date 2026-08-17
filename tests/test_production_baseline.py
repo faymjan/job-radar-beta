@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "app"))
 
 import production_baseline as baseline
 import daily_data_pipeline as pipeline
+import baseline_quarantine as quarantine
 
 
 def export_payload():
@@ -172,6 +173,8 @@ class ProductionBaselineImportTests(unittest.TestCase):
                     previous_release=previous, gate_config=gate)
         self.assertEqual(release["manifest"]["quality_gate_status"], "PASS")
         self.assertEqual(release["manifest"]["approval_status"], "PENDING_APPROVAL")
+        self.assertEqual(release["manifest"]["new_count"], 0)
+        self.assertEqual(release["manifest"]["updated_count"], 0)
         checks = {item["name"]: item["status"]
                   for item in release["manifest"]["quality_gate"]["checks"]}
         self.assertEqual(checks["source_company_fk_present"], "PASS")
@@ -215,6 +218,50 @@ class ProductionBaselineImportTests(unittest.TestCase):
                         current, root, imported["metrics"],
                         mode="MANUAL_APPROVAL", previous_release=invalid)
 
+    def test_approved_baseline_rejects_non_public_or_inactive_governed_employer(self):
+        imported = self.import_payload()
+        previous = {
+            "manifest": {
+                "release_id": "bl_fixture",
+                "approval_status": "APPROVED_BASELINE",
+                "scan_finished_at": "2026-08-17T08:00:00Z",
+            },
+            "snapshot": pipeline.build_production_baseline_snapshot(imported),
+            "governance_index": imported["governance_index"],
+        }
+        current = pipeline.build_scan_snapshot(
+            imported["source_results"], "2026-08-18T08:00:00Z")
+        for field, value in (("employer_status", "INACTIVE"),
+                             ("mapping_status", "UNMAPPED")):
+            invalid_governance = {
+                **imported["governance_index"],
+                "employers_by_id": {
+                    "emp-1": {
+                        **imported["governance_index"]["employers_by_id"]["emp-1"],
+                        field: value,
+                    },
+                },
+            }
+            with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+                with self.assertRaisesRegex(
+                        pipeline.PipelineError,
+                        "APPROVED_BASELINE_GOVERNANCE_INVALID"):
+                    pipeline.create_release(
+                        current, root, imported["metrics"], mode="MANUAL_APPROVAL",
+                        previous_release={**previous, "governance_index": invalid_governance})
+
+        with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+            missing_public = {
+                **imported["governance_index"],
+                "public_company_ids": [],
+            }
+            with self.assertRaisesRegex(
+                    pipeline.PipelineError,
+                    "APPROVED_BASELINE_GOVERNANCE_INVALID"):
+                pipeline.create_release(
+                    current, root, imported["metrics"], mode="MANUAL_APPROVAL",
+                    previous_release={**previous, "governance_index": missing_public})
+
     def test_approved_baseline_requires_manual_approval_mode(self):
         imported = self.import_payload()
         previous = {
@@ -234,6 +281,33 @@ class ProductionBaselineImportTests(unittest.TestCase):
                     "APPROVED_BASELINE_REQUIRES_MANUAL_APPROVAL"):
                 pipeline.create_release(
                     current, root, imported["metrics"], mode="AUTO",
+                    previous_release=previous)
+
+    def test_incomplete_quarantined_baseline_refuses_delta_before_any_mutation(self):
+        imported = self.import_payload()
+        previous = {
+            "manifest": {
+                "release_id": "bl_fixture",
+                "approval_status": "APPROVED_BASELINE",
+                "scan_finished_at": "2026-08-17T08:00:00Z",
+            },
+            "snapshot": pipeline.build_production_baseline_snapshot(imported),
+            "governance_index": imported["governance_index"],
+            "quarantine": [quarantine.make_quarantine_record(
+                root_job_id="job-1", reason_codes=["SOURCE_IDENTITY_NEEDS_REVIEW"],
+                current_state={
+                    "public_visible": True, "public_status": "OPEN",
+                    "canonical_employer_id": "emp-1", "display_name": "Atlas Systems",
+                })],
+        }
+        current = pipeline.build_scan_snapshot(
+            imported["source_results"], "2026-08-18T08:00:00Z")
+        with tempfile.TemporaryDirectory(prefix="jobradar-baseline-release-") as root:
+            with self.assertRaisesRegex(
+                    pipeline.PipelineError,
+                    "APPROVED_BASELINE_QUARANTINE_INVALID"):
+                pipeline.create_release(
+                    current, root, imported["metrics"], mode="MANUAL_APPROVAL",
                     previous_release=previous)
 
     def test_structured_opening_projection_can_share_one_source_root(self):
@@ -335,6 +409,15 @@ class ProductionBaselineImportTests(unittest.TestCase):
                 baseline.BaselineImportError, "UNSAFE_PUBLIC_COMPANY_NAME") as raised:
             self.import_payload(payload)
         self.assertEqual(raised.exception.code, "UNSAFE_PUBLIC_COMPANY_NAME")
+
+    def test_org_co_and_compound_opt_internal_placeholders_are_never_public_names(self):
+        for value in (
+                "org_internal", "org:internal", "co_internal", "co-private",
+                "optOpaqueOne optOpaqueTwo"):
+            self.assertTrue(baseline.unsafe_public_name(value))
+            self.assertTrue(pipeline.unsafe_public_name(value))
+        self.assertFalse(baseline.unsafe_public_name("Optimus China"))
+        self.assertFalse(pipeline.unsafe_public_name("Optimus China"))
 
     def test_public_company_requires_active_mapped_governance(self):
         payload = export_payload()

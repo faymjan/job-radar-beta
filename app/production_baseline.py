@@ -32,7 +32,7 @@ _IDENTITY_PREFIXES = (
     "job_id:",
 )
 _INTERNAL_NAME = re.compile(
-    r"^(?:opt[\w:.-]*|company[_:-]?key(?:[_:-].*)?|co_[0-9a-f]{8,}|"
+    r"^(?:opt[\w:.-]*|org[_:-].*|company[_:-]?key(?:[_:-].*)?|co[_:-].*|"
     r"[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-"
     r"[0-9a-f]{12})$",
     re.IGNORECASE,
@@ -71,7 +71,10 @@ def unsafe_public_name(value: Any) -> bool:
     """Return whether a display name is empty or looks like an internal ID."""
 
     text = _text(value)
-    return not text or bool(_INTERNAL_NAME.fullmatch(text))
+    if not text or _INTERNAL_NAME.fullmatch(text):
+        return True
+    tokens = [item for item in re.split(r"\s+", text) if item]
+    return len(tokens) > 1 and all(_INTERNAL_NAME.fullmatch(item) for item in tokens)
 
 
 def is_prefixed_scanner_identity(value: Any) -> bool:
@@ -277,6 +280,7 @@ def import_production_baseline_export(
         },
         "source_results": source_results,
         "governance_index": {
+            "public_company_ids": sorted(public_companies),
             "employers_by_id": {
                 employer_id: deepcopy(employers[employer_id])
                 for employer_id in sorted(employers)

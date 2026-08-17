@@ -518,8 +518,22 @@ def _projection(manifest: Mapping[str, Any]) -> Dict[str, Optional[int]]:
     }
 
 
+def _quarantine_control(manifest: Mapping[str, Any]) -> Dict[str, Any]:
+    """Render the release-level quarantine declaration without private IDs."""
+
+    control = _mapping(manifest.get("quarantine_control"))
+    root_count = max(0, _as_int(control.get("root_count")))
+    local_review_only = control.get("local_review_only") is True or root_count > 0
+    return {
+        "root_count": root_count,
+        "local_review_only": local_review_only,
+        "apply_allowed": bool(control.get("apply_allowed") is True and not local_review_only),
+    }
+
+
 def _risks(delta: Mapping[str, Any], health: Mapping[str, Any],
-           gate: Mapping[str, Any], counts: Mapping[str, int]) -> Sequence[str]:
+           gate: Mapping[str, Any], counts: Mapping[str, int],
+           quarantine: Mapping[str, Any]) -> Sequence[str]:
     result = []
     if _as_int(health.get("failed")):
         result.append(
@@ -532,6 +546,10 @@ def _risks(delta: Mapping[str, Any], health: Mapping[str, Any],
         result.append(f"{duplicate_count} duplicate source identity finding(s) require review.")
     if _as_int(counts.get("needs_review")):
         result.append(f"{_as_int(counts.get('needs_review'))} record(s) are pending manual review.")
+    if quarantine.get("local_review_only"):
+        result.append(
+            f"{_as_int(quarantine.get('root_count'))} baseline root(s) are quarantined; "
+            "this release is local-review-only and cannot be approved or applied.")
     for failure in gate.get("failures") or []:
         result.append("Quality-gate failure: " + _display(_mapping(failure).get("name")))
     for warning in gate.get("warnings") or []:
@@ -551,6 +569,7 @@ def build_review_summary(verified_release: Mapping[str, Any], *, max_samples: in
     health = _source_health(manifest)
     gate = _quality_gate(manifest)
     projection = _projection(manifest)
+    quarantine = _quarantine_control(manifest)
     samples = _samples(delta, max_samples)
     closure = {
         "expired_by_deadline": _as_int(manifest.get("expired_by_deadline_count")),
@@ -572,13 +591,17 @@ def build_review_summary(verified_release: Mapping[str, Any], *, max_samples: in
             "scan_finished_at": _text(manifest.get("scan_finished_at")),
             "scanner_version": _text(manifest.get("scanner_version")),
             "code_version": _text(manifest.get("code_version")),
+            "local_review_only": quarantine["local_review_only"],
+            "apply_allowed": quarantine["apply_allowed"],
+            "quarantine_root_count": quarantine["root_count"],
         },
         "source_health": health,
         "counts": counts,
         "closure_breakdown": closure,
         "projection": projection,
         "quality_gate": gate,
-        "risks": _risks(delta, health, gate, counts),
+        "quarantine_control": quarantine,
+        "risks": _risks(delta, health, gate, counts, quarantine),
         "samples": samples,
         "source_artifacts": {
             "manifest_sha256": _text(release.get("manifest_checksum")),
@@ -612,6 +635,7 @@ def render_review_markdown(summary: Mapping[str, Any]) -> str:
     closure = _mapping(summary.get("closure_breakdown"))
     projection = _mapping(summary.get("projection"))
     gate = _mapping(summary.get("quality_gate"))
+    quarantine = _mapping(summary.get("quarantine_control"))
     lines = [
         "# JobRadar Daily Data Release Review",
         "",
@@ -623,6 +647,11 @@ def render_review_markdown(summary: Mapping[str, Any]) -> str:
         "| Previous release | " + _markdown_cell(release.get("previous_release_id")) + " |",
         "| Status | " + _markdown_cell(release.get("status")) + " |",
         "| Mode | " + _markdown_cell(release.get("mode")) + " |",
+        "| Apply eligibility | " + (
+            "Cannot approve or apply (local review only; "
+            + str(_as_int(quarantine.get("root_count"))) + " quarantined root(s))"
+            if quarantine.get("local_review_only")
+            else "Eligible after normal approval") + " |",
         "| Scan | `" + _markdown_cell(release.get("scan_id")) + "` |",
         "| Scan window | " + _markdown_cell(_duration(
             _text(release.get("scan_started_at")), _text(release.get("scan_finished_at")))) + " |",

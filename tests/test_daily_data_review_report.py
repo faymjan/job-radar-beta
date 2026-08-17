@@ -224,6 +224,29 @@ class DailyDataReviewReportTests(unittest.TestCase):
         with self.assertRaisesRegex(report.ReviewReportError, "INVALID_SAMPLE_LIMIT"):
             report.build_review_summary(release, max_samples=21)
 
+    def test_local_quarantine_release_is_explicitly_not_applyable(self):
+        release = copy.deepcopy(self.release)
+        release["manifest"].update({
+            "approval_status": "PENDING_REVIEW_ONLY",
+            "quarantine_control": {
+                "version": 1,
+                "root_count": 7,
+                "lineage_count": 9,
+                "contract_sha256": "b" * 64,
+                "apply_allowed": False,
+                "local_review_only": True,
+            },
+        })
+
+        summary = report.build_review_summary(release)
+        markdown = report.render_review_markdown(summary)
+
+        self.assertTrue(summary["quarantine_control"]["local_review_only"])
+        self.assertFalse(summary["quarantine_control"]["apply_allowed"])
+        self.assertEqual(summary["quarantine_control"]["root_count"], 7)
+        self.assertIn("Cannot approve or apply", markdown)
+        self.assertIn("7 quarantined root(s)", markdown)
+
     def test_write_is_reproducible_from_a_verified_release_directory(self):
         release_dir = Path(self.temp.name) / self.release["manifest"]["release_id"]
         release_dir.mkdir()

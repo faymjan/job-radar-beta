@@ -133,6 +133,17 @@ class ProductionBaselineExportTransformTests(unittest.TestCase):
                 expected_public_jobs=2, expected_public_companies=1)
         self.assertEqual(raised.exception.code, "ACTIVE_OCCURRENCE_IDENTITY_UNRESOLVED")
 
+    def test_compound_internal_governed_name_fails_closed(self):
+        values = export_inputs()
+        values["public_companies"][0]["canonical_name"] = "optOpaqueOne optOpaqueTwo"
+        with self.assertRaisesRegex(
+                exporter.ProductionBaselineExportError,
+                "UNSAFE_PUBLIC_EMPLOYER_NAME") as raised:
+            exporter.build_export_payload(
+                **values, exported_at="2026-08-17T08:00:00Z",
+                expected_public_jobs=2, expected_public_companies=1)
+        self.assertEqual(raised.exception.code, "UNSAFE_PUBLIC_EMPLOYER_NAME")
+
 
 class _Cursor:
     def __init__(self, rows):
