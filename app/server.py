@@ -18,8 +18,6 @@ import db
 from db.migrations.runner import migration_status_read_only
 
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") != "0"
-_PROFILE_ANALYSIS_LOCK = threading.RLock()
-_PROFILE_ANALYSIS_RUNNING = set()
 
 def _infer_job_direction(job):
     """Fill a missing direction with a transparent, deterministic text classification."""
@@ -610,34 +608,6 @@ def _profile_payload(uid, is_vip):
         insights["premiumLocked"] = True
     return {"profile":_profile_public(profile), "hasProfile":profile is not None, "insights":insights,
             "analysisStatus":store.get_profile_analysis(uid)}
-
-
-def _run_profile_analysis(uid, profile_version):
-    try:
-        if not store.update_profile_analysis(uid, profile_version, "running"):
-            return
-        scoring.rescore_user(uid)
-        store.update_profile_analysis(uid, profile_version, "completed")
-    except Exception:
-        store.update_profile_analysis(uid, profile_version, "failed", "analysis_failed")
-    finally:
-        with _PROFILE_ANALYSIS_LOCK:
-            _PROFILE_ANALYSIS_RUNNING.discard(uid)
-        pending = store.get_profile_analysis(uid)
-        if pending.get("status") == "queued":
-            _start_profile_analysis(uid, pending.get("profileVersion"))
-
-
-def _start_profile_analysis(uid, profile_version):
-    with _PROFILE_ANALYSIS_LOCK:
-        if uid in _PROFILE_ANALYSIS_RUNNING:
-            return False
-        _PROFILE_ANALYSIS_RUNNING.add(uid)
-    worker = threading.Thread(
-        target=_run_profile_analysis, args=(uid, int(profile_version)),
-        name="profile-analysis", daemon=True)
-    worker.start()
-    return True
 
 
 def _validated_profile_fields(payload, current=None):
@@ -2429,7 +2399,6 @@ class Handler(BaseHTTPRequestHandler):
                                 "message":exc.message,"field":exc.field}})
                         pv = store.upsert_profile(uid, self._norm_profile_fields(confirmed))
                         store.queue_profile_analysis(uid, pv)
-                        _start_profile_analysis(uid, pv)
                     store.save_recommendation_preferences(
                         uid, state.get("preferenceText"), proposal.get("structured") or {})
                     store.add_recommendation_message(uid, "assistant", "调整已确认，岗位匹配正在后台更新。", {"action":"confirmed"})
@@ -2635,7 +2604,6 @@ class Handler(BaseHTTPRequestHandler):
                     code, error_code, message = error_map[result]
                     return _send_json(self, code, {"error":{"code":error_code,"message":message}})
                 store.queue_profile_analysis(uid, pv)
-                _start_profile_analysis(uid, pv)
                 store.audit(uid, "user", "resume_profile_confirm", target_user_id=uid,
                             detail=f"resume={resume_id} draft={draft_id} fields={','.join(sorted(confirmed_fields))}")
                 return _send_json(self, 200, {"profile":_profile_public(store.get_profile(uid)),
@@ -2792,7 +2760,6 @@ class Handler(BaseHTTPRequestHandler):
                         "message":exc.message,"field":exc.field}})
                 pv = store.upsert_profile(uid, fields)
                 store.queue_profile_analysis(uid, pv)
-                _start_profile_analysis(uid, pv)
                 store.audit(uid,"user","profile_update",target_user_id=uid,detail=f"profile_version={pv}")
                 return _send_json(self, 200, _profile_payload(uid, is_vip))
             if u.path == "/api/profile/draft":
@@ -2831,9 +2798,9 @@ class Handler(BaseHTTPRequestHandler):
                 if res == "empty":
                     return _send_json(self, 400, {"error": "no_confirmed_fields"})
                 store.audit(uid, "user", "profile_draft_confirm", target_user_id=uid, detail=f"draft={draft_id} version={pv}")
-                # v4.2.1: _rate 已消费 api_write 计数
-                scoring.rescore_user(uid)  # 确认入库即重评本人
-                return _send_json(self, 200, {"ok": True, "profile_version": pv})
+                store.queue_profile_analysis(uid, pv)
+                return _send_json(self, 200, {"ok": True, "profile_version": pv,
+                    "analysisStatus": store.get_profile_analysis(uid)})
             if u.path == "/api/profile/draft/cancel":
                 if not is_vip:
                     return _send_json(self, 403, {"error":{"code":"vip_required","message":"求职画像为 VIP 专属功能"}})
@@ -2859,10 +2826,10 @@ class Handler(BaseHTTPRequestHandler):
                      "excluded_positions","career_direction","self_intro","experiences","languages","pref_weights"]}
                 fields = self._norm_profile_fields(fields)
                 pv = store.upsert_profile(uid, fields)
+                store.queue_profile_analysis(uid, pv)
                 store.audit(uid, "user", "profile_update", target_user_id=uid, detail=f"profile_version={pv}")
-                # v4.2.1: _rate 已消费 api_write 计数
-                scoring.rescore_user(uid)  # 改画像即重评本人
-                return _send_json(self, 200, {"ok": True, "profile_version": pv})
+                return _send_json(self, 200, {"ok": True, "profile_version": pv,
+                    "analysisStatus": store.get_profile_analysis(uid)})
             if u.path == "/api/applications":
                 job_id = _resolve_public_reference(
                     "job", str(p.get("job_id", "")),

@@ -27,4 +27,5 @@ MIGRATIONS = (
     "v0025_rebuild_location_boundary_rows",
     "v0026_company_organization_nature",
     "v0027_daily_data_releases",
+    "v0028_profile_analysis_hash",
 )

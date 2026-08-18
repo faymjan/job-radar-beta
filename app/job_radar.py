@@ -35,6 +35,7 @@
   python job_radar.py provision-acceptance-accounts  # 幂等创建/更新三组固定验收账号
   python job_radar.py prepare-notifications     # 为 VIP 生成 HTML 邮件队列
   python job_radar.py send-notifications        # 发送到期的 HTML 邮件
+  python job_radar.py profile-worker          # 独立进程消费画像评分队列
 """
 import sys, os, argparse
 
@@ -182,6 +183,7 @@ def main():
     p_send_notifications = sub.add_parser("send-notifications",
                                            help="通过已配置 SMTP 发送到期提醒")
     p_send_notifications.add_argument("--limit", type=int, default=20)
+    sub.add_parser("profile-worker", help="独立进程消费画像评分队列")
 
     args = ap.parse_args()
     cmd = args.cmd or "serve"
@@ -190,6 +192,13 @@ def main():
         config.require_secrets()
         import server
         server.serve()
+        return
+
+    if cmd == "profile-worker":
+        config.require_secrets()
+        store.init_db()
+        import profile_worker
+        profile_worker.run_forever()
         return
 
     if cmd == "migrate":

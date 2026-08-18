@@ -5,7 +5,7 @@
 可选 DeepSeek 增强: 仅当 DEEPSEEK_API_KEY 存在且真实调用成功时, 模式为 'deepseek';
 否则为 'rule' 降级, 且绝不把规则结果伪称为 AI 评分。
 """
-import json, re, hashlib, datetime
+import json, re, hashlib, datetime, os
 
 import config, store, opening_normalization
 
@@ -1321,12 +1321,13 @@ def deepseek_enrich(P, job):
         _mark_deepseek_proven(False)
         return None, False
 
-def rescore_user(uid):
-    """对该用户全部岗位评分; 返回 (scored, hits, mode)。mode=deepseek 仅当密钥存在且至少一次真实调用成功。
-    使用批量读/写(单连接单事务), 避免逐岗位开关连接导致大规模岗位池下过慢。
+def rescore_user(uid, batch_size=None):
+    """Rescore one user with bounded keyset reads and bounded writes.
 
-    验收 #三.5: 先做规则排序, 再对真正高优先级(top)候选做 AI 增强;
-      绝不随机处理数据文件中的前 6 个岗位。
+    The scoring function and AI top-six policy are unchanged.  Only the
+    transport is changed: jobs and cached matches are read in keyset pages,
+    rule results are upserted per page, and only six candidates are retained
+    for the optional AI pass.
     """
     P = store.profile_to_scoring(uid)
     if P is None:
@@ -1334,38 +1335,58 @@ def rescore_user(uid):
         return 0, 0, "rule"
     pv = (store.get_profile(uid) or {}).get("profile_version", 1)
     ppv = (store.get_profile(uid) or {}).get("preference_version", 1)
-    jobs = store.get_jobs()
-    cached = store.get_user_matches_map(uid)   # 一次查询, 缓存对比
+    size = max(50, min(int(batch_size or os.environ.get("PROFILE_SCORE_BATCH_SIZE", "500")), 2000))
     scored = hits = 0
     mode = "deepseek" if deepseek_available() else "rule"
-    # 1) 规则评分全部需重算岗位(先缓存命中跳过)
-    to_score = []
-    for job in jobs:
-        cm = cached.get(job["job_id"])
-        if cm and cm["job_version"] == job["job_version"] and \
-           cm["profile_version"] == pv and cm["preference_version"] == ppv and \
-           cm["model_version"] == config.MODEL_VERSION:
-            hits += 1; continue
-        to_score.append((job, score_one(job, P)))
-        scored += 1
-    # 2) 规则排序: 真正高优先级优先(验收 #三.5)
-    to_score.sort(key=lambda x: x[1]["overall_score"], reverse=True)
-    # 3) 仅对排序后的 top 若干做 AI 增强(预算可控)
+    # Keep only the globally highest six changed candidates for AI enrichment.
+    top_candidates = []
+    cursor = None
+    while True:
+        jobs, cursor = store.get_jobs_batch(cursor, size)
+        if not jobs:
+            break
+        cached = store.get_user_matches_map_for_jobs(uid, [job["job_id"] for job in jobs])
+        rows = []
+        for job in jobs:
+            cm = cached.get(job["job_id"])
+            if cm and cm["job_version"] == job["job_version"] and \
+               cm["profile_version"] == pv and cm["preference_version"] == ppv and \
+               cm["model_version"] == config.MODEL_VERSION:
+                hits += 1
+                continue
+            match = score_one(job, P)
+            scored += 1
+            match["scored_at"] = datetime.datetime.now(TZ).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+            rows.append((job["job_id"], match, job["job_version"], pv, ppv))
+            top_candidates.append((job, match))
+        if rows:
+            store.upsert_matches_bulk(uid, rows)
+        top_candidates.sort(key=lambda item: item[1]["overall_score"], reverse=True)
+        del top_candidates[6:]
+        del rows, cached, jobs
+        if cursor is None:
+            break
+
+    # Enrich only the same globally highest six candidates as the old full-list
+    # implementation, then write those six rows in one bounded transaction.
     deepseek_ok_once = False
     enrich_budget = 6
-    rows = []
-    for job, m in to_score:
+    enriched_rows = []
+    for job, m in top_candidates:
+        enriched = False
         if mode == "deepseek" and enrich_budget > 0:
             ai_txt, ok = deepseek_enrich(P, job)
             if ok:
                 deepseek_ok_once = True
                 if ai_txt: m["reasons"] = (m["reasons"] or []) + ["AI补充: " + ai_txt]
                 enrich_budget -= 1
+                enriched = True
             else:
                 mode = "rule"  # 真实调用失败 → 显式降级
-        m["scored_at"] = datetime.datetime.now(TZ).strftime("%Y-%m-%dT%H:%M:%S+08:00")
-        rows.append((job["job_id"], m, job["job_version"], pv, ppv))
-    store.upsert_matches_bulk(uid, rows)        # 单事务批量写入
+        if enriched:
+            enriched_rows.append((job["job_id"], m, job["job_version"], pv, ppv))
+    if enriched_rows:
+        store.upsert_matches_bulk(uid, enriched_rows)
     assign_daily_tiers(uid)
     if mode == "deepseek" and not deepseek_ok_once:
         mode = "rule"  # 从未成功 → 降级
@@ -1373,20 +1394,20 @@ def rescore_user(uid):
 
 def assign_daily_tiers(uid):
     c = store.conn()
-    rows = c.execute("""SELECT m.job_id,m.overall_score,j.deadline_status,m.rec_level FROM user_job_matches m
+    # Reset in one statement, then fetch only the 40 rows whose tier can differ.
+    c.execute("""UPDATE user_job_matches SET daily_tier='pool'
+                 WHERE user_id=? AND eligible=1 AND rec_level NOT IN ('不建议','待核验')""", (uid,))
+    rows = c.execute("""SELECT m.job_id,j.deadline_status,m.overall_score FROM user_job_matches m
                         JOIN jobs j ON j.job_id=m.job_id
-                        WHERE m.user_id=? AND m.eligible=1 AND m.rec_level NOT IN ('不建议','待核验')""",
-                     (uid,)).fetchall()
-    urg = {"DUE_TODAY":3,"CLOSING_SOON":2,"OPEN":1,"ROLLING":0,"UNKNOWN":1}
-    cand = sorted(rows, key=lambda r: (urg.get(r["deadline_status"],0), r["overall_score"]), reverse=True)
-    tier_of = {}
-    for i, r in enumerate(cand):
-        if i < 10: tier_of[r["job_id"]] = "prior"
-        elif i < 20: tier_of[r["job_id"]] = "sprint"
-        elif i < 40: tier_of[r["job_id"]] = "try"
-        else: tier_of[r["job_id"]] = "pool"
-    for jid, t in tier_of.items():
-        c.execute("UPDATE user_job_matches SET daily_tier=? WHERE user_id=? AND job_id=?", (t, uid, jid))
+                        WHERE m.user_id=? AND m.eligible=1 AND m.rec_level NOT IN ('不建议','待核验')
+                        ORDER BY CASE j.deadline_status WHEN 'DUE_TODAY' THEN 3
+                          WHEN 'CLOSING_SOON' THEN 2 WHEN 'OPEN' THEN 1
+                          WHEN 'UNKNOWN' THEN 1 ELSE 0 END DESC,
+                          m.overall_score DESC LIMIT 40""", (uid,)).fetchall()
+    for i, row in enumerate(rows):
+        tier = "prior" if i < 10 else "sprint" if i < 20 else "try"
+        c.execute("UPDATE user_job_matches SET daily_tier=? WHERE user_id=? AND job_id=?",
+                  (tier, uid, row["job_id"]))
     c.commit(); c.close()
 
 # ---------- 画像草稿(验收 #三.2) ----------

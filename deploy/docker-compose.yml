@@ -82,3 +82,38 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+  # Profile scoring is isolated from the HTTP process.  A failed or
+  # unexpectedly large analysis can restart this worker without producing
+  # a web 502 or recycling the app container.
+  profile-worker:
+    build:
+      context: ../app
+      dockerfile: ../deploy/Dockerfile
+      args:
+        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-0}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: job-radar-beta:latest
+    restart: unless-stopped
+    cpus: "1.0"
+    mem_limit: "768m"
+    pids_limit: 128
+    env_file:
+      - .env
+    environment:
+      DATABASE_BACKEND: postgresql
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in deploy/.env}
+      JOBRADAR_DATA_DIR: /app/data
+      PROFILE_SCORE_BATCH_SIZE: ${PROFILE_SCORE_BATCH_SIZE:-500}
+      PROFILE_WORKER_POLL_SECONDS: ${PROFILE_WORKER_POLL_SECONDS:-1}
+    volumes:
+      - ../data:/app/data
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["python", "job_radar.py", "profile-worker"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

@@ -490,6 +490,7 @@ def init_db():
     c.execute("""CREATE TABLE IF NOT EXISTS profile_analysis_jobs (
       user_id TEXT PRIMARY KEY,
       profile_version INTEGER NOT NULL,
+      profile_hash TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL,
       steps_json TEXT NOT NULL DEFAULT '[]',
       error_code TEXT,
@@ -501,6 +502,10 @@ def init_db():
     )""")
     c.execute("""CREATE INDEX IF NOT EXISTS idx_profile_analysis_status
                  ON profile_analysis_jobs(status,updated_at,user_id)""")
+    try:
+        c.execute("ALTER TABLE profile_analysis_jobs ADD COLUMN profile_hash TEXT NOT NULL DEFAULT ''")
+    except Exception:
+        pass
     c.execute("""CREATE TABLE IF NOT EXISTS company_public_summaries (
       company_key TEXT PRIMARY KEY,
       summary_text TEXT NOT NULL,
@@ -2664,21 +2669,41 @@ def get_profile(uid):
     return d
 
 
+def profile_hash(profile):
+    """Stable digest of scoring inputs; metadata/version counters are excluded."""
+    if not profile:
+        return ""
+    payload = {
+        key: profile.get(key)
+        for key in REQUIRED_PROFILE_FIELDS + ["pref_weights"]
+    }
+    return hashlib.sha256(json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")).hexdigest()
+
+
 def queue_profile_analysis(uid, profile_version):
+    digest = profile_hash(get_profile(uid))
+    if not digest:
+        return {"queued": False, "reason": "profile_missing", "profileHash": ""}
     ts = now_iso()
     steps = [{"key": "saved", "label": "资料已保存", "status": "completed"},
              {"key": "matching", "label": "更新岗位匹配", "status": "pending"}]
     c = conn()
     c.execute("""INSERT INTO profile_analysis_jobs(
-        user_id,profile_version,status,steps_json,error_code,queued_at,
+        user_id,profile_version,profile_hash,status,steps_json,error_code,queued_at,
         started_at,completed_at,updated_at)
-        VALUES(?,?,'queued',?,NULL,?,NULL,NULL,?)
+        VALUES(?,?,?,'queued',?,NULL,?,NULL,NULL,?)
         ON CONFLICT(user_id) DO UPDATE SET
-          profile_version=excluded.profile_version,status='queued',
+          profile_version=excluded.profile_version,profile_hash=excluded.profile_hash,status='queued',
           steps_json=excluded.steps_json,error_code=NULL,queued_at=excluded.queued_at,
-          started_at=NULL,completed_at=NULL,updated_at=excluded.updated_at""",
-        (uid, int(profile_version), json.dumps(steps, ensure_ascii=False), ts, ts))
+          started_at=NULL,completed_at=NULL,updated_at=excluded.updated_at
+        WHERE profile_analysis_jobs.profile_hash<>excluded.profile_hash""",
+        (uid, int(profile_version), digest, json.dumps(steps, ensure_ascii=False), ts, ts))
+    changed = c._last_rowcount
     c.commit(); c.close()
+    return {"queued": changed > 0, "reason": "queued" if changed > 0 else "unchanged", "profileHash": digest}
 
 
 def update_profile_analysis(uid, profile_version, status, error_code=None):
@@ -2705,21 +2730,53 @@ def update_profile_analysis(uid, profile_version, status, error_code=None):
 
 def get_profile_analysis(uid):
     c = conn()
-    row = c.execute("""SELECT profile_version,status,steps_json,error_code,
+    row = c.execute("""SELECT profile_version,profile_hash,status,steps_json,error_code,
         queued_at,started_at,completed_at,updated_at
         FROM profile_analysis_jobs WHERE user_id=?""", (uid,)).fetchone()
     c.close()
     if not row:
-        return {"status": "idle", "profileVersion": None, "steps": [],
+        return {"status": "idle", "profileVersion": None, "profileHash": "", "steps": [],
                 "errorCode": None, "updatedAt": None}
     item = dict(row)
     return {
         "status": item["status"], "profileVersion": item["profile_version"],
+        "profileHash": item.get("profile_hash") or "",
         "steps": json.loads(item.get("steps_json") or "[]"),
         "errorCode": item.get("error_code"), "queuedAt": item.get("queued_at"),
         "startedAt": item.get("started_at"),
         "completedAt": item.get("completed_at"), "updatedAt": item.get("updated_at"),
     }
+
+
+def claim_profile_analysis_job():
+    """Atomically claim one queued profile job for the external worker."""
+    c = conn()
+    postgres = db.database_backend(DB_PATH) == "postgresql"
+    try:
+        c.begin(immediate=not postgres)
+        query = ("SELECT user_id,profile_version,profile_hash FROM profile_analysis_jobs "
+                 "WHERE status='queued' ORDER BY queued_at,user_id LIMIT 1")
+        if postgres:
+            query = ("SELECT user_id,profile_version,profile_hash FROM profile_analysis_jobs "
+                     "WHERE status='queued' ORDER BY queued_at,user_id LIMIT 1 FOR UPDATE SKIP LOCKED")
+        row = c.execute(query).fetchone()
+        if not row:
+            c.commit(); c.close()
+            return None
+        ts = now_iso()
+        c.execute("""UPDATE profile_analysis_jobs
+            SET status='running',started_at=COALESCE(started_at,?),updated_at=?
+            WHERE user_id=? AND profile_version=? AND status='queued'""",
+                  (ts, ts, row["user_id"], int(row["profile_version"])))
+        if c._last_rowcount != 1:
+            c.rollback(); c.close()
+            return None
+        c.commit()
+        return {"user_id": row["user_id"], "profile_version": row["profile_version"],
+                "profile_hash": row.get("profile_hash") or ""}
+    except Exception:
+        c.rollback(); c.close()
+        raise
 
 
 def get_profile_recommendation_preview(uid, limit=40):
@@ -5351,6 +5408,27 @@ def get_jobs(limit=None):
     if limit: q += f" LIMIT {int(limit)}"
     rows = c.execute(q).fetchall(); c.close()
     return [dict(r) for r in rows]
+
+
+def get_jobs_batch(after=None, limit=500):
+    """Keyset page of scoring inputs; never materializes the full catalog."""
+    size = max(1, min(int(limit), 2000))
+    c = conn()
+    if after:
+        rows = c.execute("""SELECT * FROM jobs
+            WHERE (company > ? OR (company = ? AND position > ?)
+              OR (company = ? AND position = ? AND job_id > ?))
+            ORDER BY company,position,job_id LIMIT ?""",
+            (after[0], after[0], after[1], after[0], after[1], after[2], size)).fetchall()
+    else:
+        rows = c.execute("SELECT * FROM jobs ORDER BY company,position,job_id LIMIT ?", (size,)).fetchall()
+    c.close()
+    items = [dict(row) for row in rows]
+    cursor = None
+    if items:
+        last = items[-1]
+        cursor = (last.get("company") or "", last.get("position") or "", last["job_id"])
+    return items, cursor
 
 def get_jobs_paginated(page=1, page_size=None):
     """分页获取岗位(防止一次性返回全量池); 默认 20, 最大 50。返回 (items, total, page, page_size)。"""
@@ -9317,6 +9395,20 @@ def get_user_matches_map(uid):
     rows = c.execute("SELECT * FROM user_job_matches WHERE user_id=?", (uid,)).fetchall()
     c.close()
     return {r["job_id"]: dict(r) for r in rows}
+
+
+def get_user_matches_map_for_jobs(uid, job_ids):
+    """Fetch one bounded scoring batch of cached matches."""
+    ids = [str(job_id) for job_id in job_ids if job_id]
+    if not ids:
+        return {}
+    c = conn()
+    placeholders = ",".join("?" for _ in ids)
+    rows = c.execute(
+        f"SELECT * FROM user_job_matches WHERE user_id=? AND job_id IN ({placeholders})",
+        [uid] + ids).fetchall()
+    c.close()
+    return {row["job_id"]: dict(row) for row in rows}
 
 def get_user_matches_for_jobs(uid, job_ids):
     """Fetch only the current page's per-user matches for the v2 job workspace."""
