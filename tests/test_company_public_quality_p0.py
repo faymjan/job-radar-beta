@@ -28,7 +28,8 @@ def main():
             value, supported_names=(value,))
         assert not ready and "NAME_INTERNAL_ID" in reasons, (value, reasons)
 
-    for value in ("OPPO", "3M", "IBM", "Recruitment", "AppLovin", "CompanyX"):
+    for value in ("OPPO", "3M", "IBM", "Recruitment", "AppLovin", "CompanyX",
+                  "Optiver", "Optiver Shanghai CareerKickstarter", "OPT奥普特"):
         assert not public_contracts.is_internal_identifier_like(value), value
         assert public_contracts.validate_public_subject_name(
             value, {}, "company")["is_public_safe"], value
@@ -36,7 +37,7 @@ def main():
     predicates = " AND ".join(store._public_company_predicates("e", jobs_alias="jobs"))
     for fragment in (
         "company_key", "employer_entity_id", "source_record_id", "opening_id",
-        "'opt_'", "'org_'", "'source_'", "'opening_'",
+        "'opt_'", "'org_'", "'source_'", "'opening_'", "SUBSTR(",
     ):
         assert fragment in predicates, fragment
     print("company public quality P0: PASS")

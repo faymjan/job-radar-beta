@@ -107,7 +107,7 @@ _SUBJECT_ID_TOKEN = re.compile(
 def _provider_token_is_opaque(token: str) -> bool:
     """Avoid classifying ordinary words such as ``Recruitment`` as IDs."""
     folded = str(token or "").casefold()
-    for prefix in ("rec", "tbl", "fld", "view", "app", "doc"):
+    for prefix in ("rec", "tbl", "fld", "view", "app", "doc", "opt"):
         if folded.startswith(prefix) and len(token) > len(prefix):
             suffix = str(token)[len(prefix):]
             if suffix.isalpha() and suffix.islower():

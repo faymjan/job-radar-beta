@@ -182,7 +182,11 @@ def main():
             "央企": 1, "其他国有企业": 1, "民营企业": 2, "待确认": 2}
         organizations = {row["value"]: row["count"]
                          for row in facets["recruitingOrganizations"]}
-        assert organizations == {"org_alpha": 1}
+        assert len(organizations) == 1
+        organization_reference = next(iter(organizations))
+        assert organization_reference.startswith("organization-public-")
+        assert "org_alpha" not in organization_reference
+        assert organizations[organization_reference] == 1
 
         applications = store.get_applications(user_id, hybrid=False)
         assert len(applications) == 1
@@ -218,16 +222,18 @@ def main():
         detail = store.get_company_catalog(
             "contract-user", alpha_id, page=1, page_size=20, hybrid=False)
         assert detail and detail["total"] == canonical_total
-        assert detail["recruitingOrganizations"] == [{
-            "recruiting_organization_id": "org_alpha",
-            "recruiting_organization_name": "Alpha集团招聘中心",
-            "recruiting_organization_type": "CENTER",
-            "current_job_count": 1,
-            "confirmed_assignment_count": 2,
-            "unresolved_assignment_count": 0,
-            "current_job_count_status": "PUBLIC",
-            "current_job_count_display": "1 个岗位",
-        }]
+        assert len(detail["recruitingOrganizations"]) == 1
+        detail_organization = detail["recruitingOrganizations"][0]
+        assert detail_organization["recruiting_organization_id"].startswith(
+            "organization-public-")
+        assert "org_alpha" not in detail_organization["recruiting_organization_id"]
+        assert detail_organization["recruiting_organization_name"] == "Alpha集团招聘中心"
+        assert detail_organization["recruiting_organization_type"] == "CENTER"
+        assert detail_organization["current_job_count"] == 1
+        assert detail_organization["confirmed_assignment_count"] == 2
+        assert detail_organization["unresolved_assignment_count"] == 0
+        assert detail_organization["current_job_count_status"] == "PUBLIC"
+        assert detail_organization["current_job_count_display"] == "1 个岗位"
         assert len({row["job_id"] for row in detail["items"]}) == detail["total"]
 
         print("company organization public contract: PASS")

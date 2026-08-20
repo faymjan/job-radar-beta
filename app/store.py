@@ -7358,6 +7358,24 @@ def _company_identity_predicates(alias="e", include_non_public=False):
         "'record_id','row_id','option_id','hash')",
         "NOT (LOWER(SUBSTR(" + display_name + ",1,4)) IN "
         "('opt_','opt:','opt-','org_','org:','org-'))",
+        # Provider option IDs also occur as ``optABC123``.  Keep ordinary
+        # names such as ``Optiver`` (all-lowercase suffix) while rejecting
+        # mixed-case or numeric opaque tokens, matching public_contracts.
+        "NOT (LOWER(SUBSTR(" + display_name + ",1,3))='opt' AND "
+        "LENGTH(" + display_name + ")>=6 AND (("
+        + display_name + " NOT LIKE '% %' AND ("
+        "LOWER(SUBSTR(" + display_name + ",4))<>SUBSTR(" + display_name + ",4) OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%0%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%1%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%2%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%3%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%4%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%5%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%6%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%7%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%8%' OR "
+        "SUBSTR(" + display_name + ",4) LIKE '%9%')) OR "
+        "LOWER(" + display_name + ") LIKE '% opt%'))",
         "NOT (LOWER(SUBSTR(" + display_name + ",1,3)) IN "
         "('co_','co:','co-','j_','j:','j-'))",
         "NOT (LOWER(SUBSTR(" + display_name + ",1,7)) IN "
