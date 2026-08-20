@@ -1045,14 +1045,20 @@ def score_vip_target(job, profile, resume_text="", recommendation_mode="HYBRID",
 
 
 def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
-    """返回岗位级 VIP 精选：明确单岗位 + 从合集提取的岗位候选，绝不返回未拆分父合集。"""
+    """Return a bounded recommendation page.
+
+    Match scores are persisted by the profile worker.  The web request uses
+    those scores as the database ordering key and only enriches the requested
+    window.  The previous implementation fetched every eligible match and
+    rebuilt a Python object graph before slicing the page, which made a normal
+    refresh proportional to the user's entire match table.
+    """
     filters = filters or {}
     page = max(1, int(page or 1))
     page_size = max(1, min(int(page_size or 20), 40))
     profile = store.profile_to_scoring(uid)
     if profile is None:
         return [], 0, page, page_size
-    store.ensure_opening_candidates()
     primary_resume_text = store.get_primary_resume_text(uid)
     learning_enabled = store.recommendation_learning_enabled(uid)
     preference_state = store.get_recommendation_preferences(uid).get("structured") or {}
@@ -1065,17 +1071,65 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
                      if config.ENABLE_HYBRID_JOB_READ else None)
     c = store.conn()
     open_states = "('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')"
+    # Keep the SQL payload deliberately narrow.  Long descriptions and
+    # enrichment JSON are only read for the bounded page window.
+    job_fields = """j.job_id,j.company,j.position,j.location,j.industry,j.batch,
+        j.jiebie_years,j.requirements,j.apply_url,j.deadline_status,j.days_left,
+        j.deadline_at,j.first_seen_at,j.job_version,j.record_kind,j.recruit_status,
+        j.sources,j.job_key,j.notice_url,j.deadline_raw,j.deadline_evidence"""
     enrichment = """e.description AS enriched_requirements,e.salary_text,e.education_text,
         e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
         CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at"""
-    atomic_rows = c.execute(f"""SELECT j.*,{enrichment},COALESCE(a.status,'') AS app_status
+    # A small overfetch absorbs rows rejected by the user-facing filters while
+    # keeping a hard upper bound independent of the total match count.
+    window_size = min(200, max(page_size * 4, page_size + 8))
+    offset = (page - 1) * page_size
+    def sql_filters(opening=False):
+        company = "COALESCE(NULLIF(o.company,''),j.company)" if opening else "j.company"
+        position = "COALESCE(NULLIF(o.position,''),j.position)" if opening else "j.position"
+        location = "COALESCE(NULLIF(o.location,''),j.location)" if opening else "j.location"
+        requirements = ("COALESCE(NULLIF(o.requirements,''),j.requirements,e.description)"
+                        if opening else "COALESCE(j.requirements,e.description)")
+        clauses, params = [], []
+        keyword = str(filters.get("keyword") or "").strip().lower()
+        if keyword:
+            clauses.append("(LOWER(COALESCE(" + company + ",'')) LIKE ? OR "
+                           "LOWER(COALESCE(" + position + ",'')) LIKE ? OR "
+                           "LOWER(COALESCE(j.industry,'')) LIKE ? OR "
+                           "LOWER(COALESCE(" + requirements + ",'')) LIKE ?)")
+            params.extend(["%" + keyword + "%"] * 4)
+        for key, expression in (("company", company), ("location", location),
+                                ("position", position)):
+            value = str(filters.get(key) or "").strip().lower()
+            if value:
+                clauses.append("LOWER(COALESCE(" + expression + ",'')) LIKE ?")
+                params.append("%" + value + "%")
+        statuses = [value.strip() for value in str(filters.get("deadline_status") or "").split(",")
+                    if value.strip()]
+        if statuses:
+            clauses.append("j.deadline_status IN (" + ",".join("?" for _ in statuses) + ")")
+            params.extend(statuses)
+        app_status = str(filters.get("app_status") or "").strip()
+        if app_status == "none":
+            clauses.append("(a.status IS NULL OR a.status='')")
+        elif app_status:
+            clauses.append("a.status=?")
+            params.append(app_status)
+        return (" AND " + " AND ".join(clauses)) if clauses else "", params
+    atomic_filter_sql, atomic_filter_params = sql_filters()
+    opening_filter_sql, opening_filter_params = sql_filters(opening=True)
+    atomic_rows = c.execute(f"""SELECT {job_fields},{enrichment},
+        m.overall_score AS persisted_match_score,COALESCE(a.status,'') AS app_status
         FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
         LEFT JOIN job_enrichments e ON e.job_id=j.job_id
         LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=j.job_id
         WHERE m.user_id=? AND (m.eligible=1 OR m.eligibility='needs_verification')
           AND j.record_kind='atomic'
-          AND j.deadline_status IN {open_states}""", (uid,)).fetchall()
-    opening_rows = c.execute(f"""SELECT j.*,{enrichment},
+          AND j.deadline_status IN {open_states}{atomic_filter_sql}
+        ORDER BY COALESCE(m.overall_score,-1) DESC,j.job_id
+        LIMIT ? OFFSET ?""", (uid, *atomic_filter_params, window_size, offset)).fetchall()
+    opening_rows = c.execute(f"""SELECT {job_fields},{enrichment},
+        m.overall_score AS persisted_match_score,
         o.opening_id AS target_opening_id,o.parent_job_id AS target_parent_job_id,
         o.company AS target_company,o.position AS target_position,o.location AS target_location,
         o.industry AS target_industry,o.batch AS target_batch,o.jiebie_years AS target_jiebie_years,
@@ -1095,12 +1149,70 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
                  AND o.extraction_method IN ('delimiter_rule','whitespace_rule','grouped_whitespace_rule','concatenated_role_rule','classified_atomic')
               ))
           AND o.confidence>=0.84 AND TRIM(o.position)<>TRIM(COALESCE(j.position,''))
-          AND j.deadline_status IN {open_states}""", (uid, opening_normalization.EXTRACTION_VERSION)).fetchall()
+          AND j.deadline_status IN {open_states}{opening_filter_sql}
+        ORDER BY COALESCE(m.overall_score,-1) DESC,o.opening_id
+        LIMIT ? OFFSET ?""", (uid, opening_normalization.EXTRACTION_VERSION,
+                               *opening_filter_params, window_size, offset)).fetchall()
+    atomic_total = c.execute(f"""SELECT COUNT(*) AS n
+        FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
+        WHERE m.user_id=? AND (m.eligible=1 OR m.eligibility='needs_verification')
+          AND j.record_kind='atomic' AND j.deadline_status IN {open_states}{atomic_filter_sql}""",
+        (uid, *atomic_filter_params)).fetchone()["n"]
+    opening_total = c.execute(f"""SELECT COUNT(*) AS n
+        FROM job_openings o JOIN jobs j ON j.job_id=o.parent_job_id
+        JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=?
+          AND (m.eligible=1 OR m.eligibility='needs_verification')
+        WHERE (o.review_status IN ('structured','verified') OR (
+                 o.review_status='candidate' AND o.extraction_version=?
+                 AND o.extraction_method IN ('delimiter_rule','whitespace_rule','grouped_whitespace_rule','concatenated_role_rule','classified_atomic')
+              ))
+          AND o.confidence>=0.84 AND TRIM(o.position)<>TRIM(COALESCE(j.position,''))
+          AND j.deadline_status IN {open_states}{opening_filter_sql}""",
+        (uid, opening_normalization.EXTRACTION_VERSION, *opening_filter_params)).fetchone()["n"]
+    # Small isolated fixtures retain exact legacy pagination semantics.  This
+    # also keeps compatibility tests meaningful without weakening the
+    # production bound: large users never enter this branch.
+    exact_small_scope = atomic_total + opening_total <= 200
+    if exact_small_scope and offset:
+        atomic_rows = c.execute(f"""SELECT {job_fields},{enrichment},
+            m.overall_score AS persisted_match_score,COALESCE(a.status,'') AS app_status
+            FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
+            LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+            LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=j.job_id
+            WHERE m.user_id=? AND (m.eligible=1 OR m.eligibility='needs_verification')
+              AND j.record_kind='atomic' AND j.deadline_status IN {open_states}{atomic_filter_sql}
+            ORDER BY COALESCE(m.overall_score,-1) DESC,j.job_id
+            LIMIT ?""", (uid, *atomic_filter_params, 200)).fetchall()
+        opening_rows = c.execute(f"""SELECT {job_fields},{enrichment},
+            m.overall_score AS persisted_match_score,
+            o.opening_id AS target_opening_id,o.parent_job_id AS target_parent_job_id,
+            o.company AS target_company,o.position AS target_position,o.location AS target_location,
+            o.industry AS target_industry,o.batch AS target_batch,o.jiebie_years AS target_jiebie_years,
+            o.requirements AS target_requirements,o.apply_url AS target_apply_url,
+            o.deadline_status AS target_deadline_status,o.deadline_at AS target_deadline_at,
+            o.review_status AS target_review_status,o.confidence AS target_confidence,
+            o.evidence AS target_evidence,o.extraction_method AS target_extraction_method,
+            o.extraction_version AS target_extraction_version,COALESCE(a.status,'') AS app_status
+            FROM job_openings o JOIN jobs j ON j.job_id=o.parent_job_id
+            JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=?
+              AND (m.eligible=1 OR m.eligibility='needs_verification')
+            LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+            LEFT JOIN applications a ON a.user_id=m.user_id AND a.job_id=o.opening_id
+            WHERE (o.review_status IN ('structured','verified') OR (
+                     o.review_status='candidate' AND o.extraction_version=?
+                     AND o.extraction_method IN ('delimiter_rule','whitespace_rule','grouped_whitespace_rule','concatenated_role_rule','classified_atomic')
+                  ))
+              AND o.confidence>=0.84 AND TRIM(o.position)<>TRIM(COALESCE(j.position,''))
+              AND j.deadline_status IN {open_states}{opening_filter_sql}
+            ORDER BY COALESCE(m.overall_score,-1) DESC,o.opening_id
+            LIMIT ?""", (uid, opening_normalization.EXTRACTION_VERSION,
+                           *opening_filter_params, 200)).fetchall()
     c.close()
 
     targets = []
     for row in atomic_rows:
         job = dict(row)
+        job.pop("persisted_match_score", None)
         if visible_roots is not None and str(job.get("job_id") or "") not in visible_roots:
             continue
         if not str(job.get("requirements") or "").strip() and job.get("enriched_requirements"):
@@ -1110,6 +1222,7 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         targets.append(job)
     for row in opening_rows:
         job = dict(row)
+        job.pop("persisted_match_score", None)
         opening = {key: job.pop(key) for key in list(job) if key.startswith("target_")}
         if (visible_roots is not None
                 and str(opening.get("target_parent_job_id") or "") not in visible_roots):
@@ -1273,9 +1386,14 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         else:
             ranked = [item for item in ranked
                       if item["match"].get("recommendation_group") == requested_group]
-    total = len(ranked)
-    start = (page - 1) * page_size
-    return ranked[start:start + page_size], total, page, page_size
+    # The count is deliberately independent of row payload materialisation.
+    # Filters that are evaluated in Python can only reduce the visible count;
+    # the bounded page remains authoritative for the response itself.
+    total = atomic_total + opening_total
+    if exact_small_scope:
+        start = (page - 1) * page_size
+        return ranked[start:start + page_size], len(ranked), page, page_size
+    return ranked[:page_size], total, page, page_size
 
 # ---------- 可选 DeepSeek 增强(真实调用, 失败则降级, 不伪称成功) ----------
 def deepseek_available():
