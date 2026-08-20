@@ -7348,6 +7348,22 @@ def _company_identity_predicates(alias="e", include_non_public=False):
         "LOWER(" + display_name + ") NOT LIKE 'sha1:%'",
         "LOWER(" + display_name + ") NOT LIKE 'sha256:%'",
         "LOWER(" + display_name + ") NOT LIKE 'md5:%'",
+        # Keep the SQL projection aligned with public_contracts' fail-closed
+        # identifier matcher. These are structured lineage/key values, not
+        # human-facing employer names.
+        "LOWER(" + display_name + ") NOT IN ("
+        "'company_key','employer_id','employer_entity_id',"
+        "'canonical_employer_id','source_id','source_record_id',"
+        "'source_record_key','opening_id','canonical_job_id','job_id',"
+        "'record_id','row_id','option_id','hash')",
+        "NOT (LOWER(SUBSTR(" + display_name + ",1,4)) IN "
+        "('opt_','opt:','opt-','org_','org:','org-'))",
+        "NOT (LOWER(SUBSTR(" + display_name + ",1,3)) IN "
+        "('co_','co:','co-','j_','j:','j-'))",
+        "NOT (LOWER(SUBSTR(" + display_name + ",1,7)) IN "
+        "('source_','source:','source-'))",
+        "NOT (LOWER(SUBSTR(" + display_name + ",1,8)) IN "
+        "('opening_','opening:','opening-'))",
         prefix + "public_quality_status NOT IN "
         "('INVALID_PLACEHOLDER','IDENTITY_CONFLICT','DISABLED')",
         "(" + prefix + "public_quality_rule_version<>"

@@ -35,6 +35,8 @@ def main():
             "optDJ2ojo5", "optS3C1FDp optU8OXTQL", "co_1aa3fe2ab7514e388f",
             "org_8effbe1f73bde8e9ab9b", "job_internal_1234", "op_opening1234",
             "cj_canonical1234", "srcjob_record1234", "record_internal1234",
+            "opt_123", "org_123", "co_123", "company_key", "employer_entity_id",
+            "canonical_employer_id", "source_record_id", "opening_id", "hash",
             "550e8400-e29b-41d4-a716-446655440000",
             "$550e8400-e29b-41d4-a716-446655440000",
             "4c2f1793e8a94ed39efc4a0d", "recvkSwKdxNhDQ", "tblA1B2C3D4E5",

@@ -86,12 +86,18 @@ _SUBJECT_UUID_TOKEN = re.compile(
 _SUBJECT_HEX_HASH = re.compile(r"^(?:[0-9a-f]{24,128}|(?:sha1|sha256|md5):[0-9a-f]+)$", re.I)
 _SUBJECT_NUMERIC_IDENTIFIER = re.compile(r"^\d+$")
 _SUBJECT_URL = re.compile(r"^https?://", re.I)
+_SUBJECT_INTERNAL_EXACT = frozenset({
+    "company_key", "employer_id", "employer_entity_id", "canonical_employer_id",
+    "source_id", "source_record_id", "source_record_key", "opening_id",
+    "canonical_job_id", "job_id", "record_id", "row_id", "option_id", "hash",
+})
 _SUBJECT_ID_TOKEN = re.compile(
     r"(?<![A-Za-z0-9])(?:"
-    r"opt[A-Za-z0-9]{6,}|"
-    r"(?:co|org|j|job|root|op|cj|srcjob|source_record|company_key|"
-    r"employer_entity_id|table|record|row|option|rec|tbl|fld|view|app|doc)"
-    r"[_:-][A-Za-z0-9][A-Za-z0-9._:-]{3,}|"
+    r"opt(?:[_:-][A-Za-z0-9][A-Za-z0-9._:-]*|[A-Z0-9][A-Za-z0-9._:-]{2,})|"
+    r"(?:co|org|j|job|root|op|cj|srcjob|source_record|source|opening|company_key|"
+    r"employer_entity_id|canonical_employer_id|source_id|opening_id|"
+    r"table|record|row|option|rec|tbl|fld|view|app|doc)"
+    r"[_:-][A-Za-z0-9][A-Za-z0-9._:-]*|"
     r"(?:rec|tbl|fld|view|app|doc)[A-Za-z0-9]{8,}"
     r")(?![A-Za-z0-9])",
     re.IGNORECASE,
@@ -114,6 +120,27 @@ def normalize_text(value: object) -> str:
         "NFKC", str(value if value is not None else ""))).strip()
 
 
+def is_internal_identifier_like(value: object) -> bool:
+    """Return whether a value is an opaque lineage/key token, not a name.
+
+    This is intentionally conservative for public display: exact field/key
+    labels, provider option IDs, UUIDs, hashes and structured ``co_``/``org_``
+    style tokens are never promoted to a company or organization name.
+    """
+    text = normalize_text(value)
+    if not text:
+        return False
+    folded = text.casefold()
+    return bool(
+        folded in _SUBJECT_INTERNAL_EXACT
+        or _SUBJECT_UUID.fullmatch(text)
+        or (text.startswith("$") and _SUBJECT_UUID.fullmatch(text[1:]))
+        or _SUBJECT_HEX_HASH.fullmatch(text)
+        or any(_provider_token_is_opaque(match.group(0))
+               for match in _SUBJECT_ID_TOKEN.finditer(text))
+    )
+
+
 def public_subject_rejection_reasons(value: object, provenance=None) -> list[str]:
     """Return deterministic reasons a subject value cannot be shown publicly."""
     text = normalize_text(value)
@@ -131,8 +158,7 @@ def public_subject_rejection_reasons(value: object, provenance=None) -> list[str
         reasons.append("SUBJECT_NUMERIC_IDENTIFIER")
     if _SUBJECT_URL.match(text):
         reasons.append("SUBJECT_URL")
-    if any(_provider_token_is_opaque(match.group(0))
-           for match in _SUBJECT_ID_TOKEN.finditer(text)):
+    if is_internal_identifier_like(text):
         reasons.append("SUBJECT_INTERNAL_IDENTIFIER")
     provenance = provenance if isinstance(provenance, dict) else {}
     internal_values = {

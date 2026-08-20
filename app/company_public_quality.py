@@ -14,6 +14,8 @@ import json
 import re
 import unicodedata
 
+import public_contracts
+
 
 RULE_VERSION = "company-public-v2"
 TIER_RULE_VERSION = "company-tier-v1"
@@ -92,6 +94,8 @@ def _technical_name_reasons(value, employer_id=""):
         reasons.append("NAME_UUID")
     if (candidate == normalize_text(employer_id)
             or _INTERNAL_KEY_RE.fullmatch(candidate)):
+        reasons.append("NAME_INTERNAL_ID")
+    if public_contracts.is_internal_identifier_like(candidate):
         reasons.append("NAME_INTERNAL_ID")
     if _HASH_RE.fullmatch(candidate):
         reasons.append("NAME_INTERNAL_ID")

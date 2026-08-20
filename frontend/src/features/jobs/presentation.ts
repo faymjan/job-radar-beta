@@ -2,7 +2,12 @@ import type { Job, UserDisplayStatus } from '../../types'
 
 // Public subject fields are backend-owned, but keep a defensive presentation
 // guard so a stale response cannot render provider IDs as company names.
-const EXPLICIT_INTERNAL_SUBJECT_PATTERN = /(?:^|[\s/|,，、;；])(?:opt[A-Za-z0-9]{6,}|(?:co|org|j|job|root|op|cj|srcjob|source_record|company_key|employer_entity_id)[_:-][A-Za-z0-9][A-Za-z0-9._:-]{3,})(?=$|[\s/|,，、;；])/i
+const EXPLICIT_INTERNAL_SUBJECT_PATTERN = /(?:^|[\s/|,，、;；])(?:opt(?:[_:-][A-Za-z0-9][A-Za-z0-9._:-]*|[A-Z0-9][A-Za-z0-9._:-]{2,})|(?:co|org|j|job|root|op|cj|srcjob|source_record|source|opening|company_key|employer_entity_id|canonical_employer_id|source_id|opening_id)[_:-][A-Za-z0-9][A-Za-z0-9._:-]*)(?=$|[\s/|,，、;；])/i
+const INTERNAL_FIELD_NAME_SET = new Set([
+  'company_key', 'employer_id', 'employer_entity_id', 'canonical_employer_id',
+  'source_id', 'source_record_id', 'source_record_key', 'opening_id',
+  'canonical_job_id', 'job_id', 'record_id', 'row_id', 'option_id', 'hash',
+])
 const UUID_SUBJECT_PATTERN = /^\$?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HASH_SUBJECT_PATTERN = /^(?:[0-9a-f]{24,128}|(?:sha1|sha256|md5):[0-9a-f]+)$/i
 const PROVIDER_SUBJECT_PATTERN = /(?:^|[\s/|,，、;；])((?:rec|tbl|fld|view|app|doc)[A-Za-z0-9]{8,})(?=$|[\s/|,，、;；])/g
@@ -20,7 +25,9 @@ const hasOpaqueProviderId = (text: string) => [...text.matchAll(PROVIDER_SUBJECT
 
 export const displayPublicSubject = (value?: string | null, fallback = '') => {
   const text = (value || '').trim()
-  const unsafe = EXPLICIT_INTERNAL_SUBJECT_PATTERN.test(text)
+  const folded = text.toLowerCase()
+  const unsafe = INTERNAL_FIELD_NAME_SET.has(folded)
+    || EXPLICIT_INTERNAL_SUBJECT_PATTERN.test(text)
     || UUID_SUBJECT_PATTERN.test(text)
     || HASH_SUBJECT_PATTERN.test(text)
     || hasOpaqueProviderId(text)
