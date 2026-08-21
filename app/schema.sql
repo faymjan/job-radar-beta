@@ -744,6 +744,77 @@ CREATE TABLE IF NOT EXISTS user_job_matches (
   PRIMARY KEY (user_id, job_id)
 );
 
+-- 已完成推荐版本与构建中版本并存。HTTP 只读取 current 指针指向的完整版本，
+-- profile-worker 在 staging 版本完成全部评分和排序后才原子切换指针。
+CREATE TABLE IF NOT EXISTS recommendation_versions (
+  user_id TEXT NOT NULL,
+  recommendation_version TEXT NOT NULL,
+  profile_version INTEGER NOT NULL,
+  profile_hash TEXT NOT NULL,
+  status TEXT NOT NULL,
+  item_count INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  completed_at TEXT,
+  PRIMARY KEY (user_id, recommendation_version),
+  FOREIGN KEY(user_id) REFERENCES users(user_id)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_current_versions (
+  user_id TEXT PRIMARY KEY,
+  recommendation_version TEXT NOT NULL,
+  profile_version INTEGER NOT NULL,
+  profile_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(user_id, recommendation_version)
+    REFERENCES recommendation_versions(user_id, recommendation_version)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_version_items (
+  user_id TEXT NOT NULL,
+  recommendation_version TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  root_job_id TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  final_eligible INTEGER NOT NULL DEFAULT 1,
+  final_score INTEGER NOT NULL,
+  rec_level TEXT,
+  eligibility TEXT,
+  direction_key TEXT NOT NULL,
+  direction_precision TEXT,
+  evidence_gate TEXT,
+  recommendation_group TEXT NOT NULL,
+  is_today_new INTEGER NOT NULL DEFAULT 0,
+  daily_tier TEXT NOT NULL DEFAULT 'pool',
+  sort_quality INTEGER NOT NULL DEFAULT 0,
+  direction_exact INTEGER NOT NULL DEFAULT 0,
+  opening_quality_rank INTEGER NOT NULL DEFAULT 0,
+  normalized_company TEXT NOT NULL,
+  normalized_position TEXT NOT NULL,
+  company TEXT NOT NULL,
+  position TEXT NOT NULL,
+  location TEXT,
+  industry TEXT,
+  requirements TEXT,
+  deadline_status TEXT,
+  rank_position INTEGER,
+  job_json TEXT NOT NULL,
+  match_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, recommendation_version, target_id),
+  FOREIGN KEY(user_id, recommendation_version)
+    REFERENCES recommendation_versions(user_id, recommendation_version)
+);
+CREATE INDEX IF NOT EXISTS idx_recommendation_versions_status
+  ON recommendation_versions(status,created_at,user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_recommendation_items_rank
+  ON recommendation_version_items(user_id,recommendation_version,rank_position)
+  WHERE rank_position IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_recommendation_items_page
+  ON recommendation_version_items(user_id,recommendation_version,final_eligible,rank_position,target_id);
+CREATE INDEX IF NOT EXISTS idx_recommendation_items_filters
+  ON recommendation_version_items(user_id,recommendation_version,rec_level,deadline_status,rank_position);
+
 -- 投递记录(按 user_id 隔离)
 -- 状态枚举: intended(想投)/applied(已投递)/written(笔试)/interview(面试)/
 --           offer(Offer)/rejected(拒绝)/ignored(暂不考虑)

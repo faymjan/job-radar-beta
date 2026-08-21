@@ -28,4 +28,5 @@ MIGRATIONS = (
     "v0026_company_organization_nature",
     "v0027_daily_data_releases",
     "v0028_profile_analysis_hash",
+    "v0029_recommendation_final_versions",
 )

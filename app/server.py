@@ -2366,6 +2366,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not state:
                     return _send_json(self, 400, {"error":{"code":"invalid_recommendation_mode",
                         "message":"推荐策略无效"}})
+                profile = store.get_profile(uid)
+                if profile:
+                    store.queue_profile_analysis(uid, profile["profile_version"])
                 store.audit(uid, "user", "recommendation_mode_confirm", target_user_id=uid,
                             detail=f"mode={state['recommendationMode']}")
                 return _send_json(self, 200, {"recommendationStrategy":{
@@ -2387,6 +2390,7 @@ class Handler(BaseHTTPRequestHandler):
                             "messages":store.list_recommendation_messages(uid),
                             "preferences":store.get_recommendation_preferences(uid)})
                     profile_patch = proposal.get("profilePatch") or {}
+                    pv = None
                     if profile_patch:
                         try:
                             current_profile = store.get_profile(uid)
@@ -2398,9 +2402,12 @@ class Handler(BaseHTTPRequestHandler):
                             return _send_json(self, 400, {"error":{"code":exc.code,
                                 "message":exc.message,"field":exc.field}})
                         pv = store.upsert_profile(uid, self._norm_profile_fields(confirmed))
-                        store.queue_profile_analysis(uid, pv)
                     store.save_recommendation_preferences(
                         uid, state.get("preferenceText"), proposal.get("structured") or {})
+                    current_profile = store.get_profile(uid)
+                    if current_profile:
+                        store.queue_profile_analysis(
+                            uid, pv or current_profile["profile_version"])
                     store.add_recommendation_message(uid, "assistant", "调整已确认，岗位匹配正在后台更新。", {"action":"confirmed"})
                     store.audit(uid, "user", "recommendation_preference_confirm",
                                 target_user_id=uid, detail="fields=" + ",".join(sorted(profile_patch)))

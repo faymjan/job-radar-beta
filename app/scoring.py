@@ -1044,7 +1044,7 @@ def score_vip_target(job, profile, resume_text="", recommendation_mode="HYBRID",
     return match
 
 
-def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
+def _obsolete_overfetch_vip_recommendations(uid, filters=None, page=1, page_size=20):
     """Return a bounded recommendation page.
 
     Match scores are persisted by the profile worker.  The web request uses
@@ -1396,6 +1396,214 @@ def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
         return ranked[start:start + page_size], len(ranked), page, page_size
     return ranked[:page_size], total, page, page_size
 
+
+class RecommendationInputChanged(RuntimeError):
+    """The worker finished an obsolete profile/preference snapshot."""
+
+
+def _recommendation_target(candidate):
+    """Project one bounded SQL candidate into the legacy scoring job shape."""
+    job = dict(candidate)
+    target_kind = job.pop("target_kind")
+    root_job_id = str(job.get("job_id") or "")
+    if target_kind == "atomic":
+        if not str(job.get("requirements") or "").strip() and job.get("enriched_requirements"):
+            job["requirements"] = job["enriched_requirements"]
+        job["recommendation_target"] = "atomic"
+        job["opening_quality"] = "verified_record"
+        return job, root_job_id, target_kind
+    opening = {key: job.pop(key) for key in list(job) if key.startswith("target_")}
+    if opening.get("target_review_status") == "candidate":
+        try:
+            evidence = json.loads(opening.get("target_evidence") or "{}")
+        except (TypeError, ValueError):
+            evidence = {}
+        quote = str(evidence.get("quote") or "").strip()
+        source_text = str(evidence.get("source_text") or "")
+        if (not quote or quote not in source_text
+                or opening_normalization.normalize_position(quote)
+                   != opening_normalization.normalize_position(
+                       opening.get("target_position"))
+                or not opening_normalization.is_single_position(
+                    opening.get("target_position"))):
+            return None, root_job_id, target_kind
+    job.update({
+        "job_id": opening.get("target_opening_id"),
+        "parent_job_id": opening.get("target_parent_job_id"),
+        "company": opening.get("target_company") or job.get("company") or "",
+        "position": opening.get("target_position") or "",
+        "location": opening.get("target_location") or job.get("location") or "",
+        "industry": opening.get("target_industry") or job.get("industry") or "",
+        "batch": opening.get("target_batch") or job.get("batch") or "",
+        "jiebie_years": opening.get("target_jiebie_years") or job.get("jiebie_years") or "[]",
+        "requirements": (opening.get("target_requirements") or job.get("requirements")
+                         or job.get("enriched_requirements") or ""),
+        "apply_url": opening.get("target_apply_url") or job.get("apply_url") or "",
+        "deadline_status": (opening.get("target_deadline_status")
+                            or job.get("deadline_status") or "UNKNOWN"),
+        "deadline_at": opening.get("target_deadline_at") or job.get("deadline_at") or "",
+        "recommendation_target": "opening",
+        "opening_quality": ("verified" if opening.get("target_review_status") == "verified"
+                            else "source_extracted"),
+        "opening_confidence": float(opening.get("target_confidence") or 0),
+        "record_kind": "atomic",
+    })
+    return job, root_job_id, target_kind
+
+
+def _recommendation_job_quality(job):
+    requirements = str(job.get("requirements") or "").strip()
+    apply_url = str(job.get("apply_url") or "").strip().lower()
+    return (
+        30 if len(requirements) >= 120 else 20 if len(requirements) >= 40
+        else 8 if requirements else 0
+    ) + (15 if str(job.get("location") or "").strip() else 0) + (
+        15 if str(job.get("jiebie_years") or "").strip() not in ("", "[]", "null") else 0
+    ) + (20 if apply_url.startswith(("http://", "https://")) else 0) + (
+        15 if job.get("deadline_status") in ("OPEN", "CLOSING_SOON", "DUE_TODAY", "ROLLING")
+        else 5 if job.get("deadline_status") == "UNKNOWN" else 0
+    ) + (10 if job.get("opening_quality") in ("verified", "verified_record") else 5)
+
+
+def _apply_recommendation_preference_bonus(job, match, preference_state, reputation):
+    def contains(value, needle):
+        return str(needle or "").lower() in str(value or "").lower()
+    preference_bonus = 0
+    if any(contains(job.get("company"), value)
+           for value in preference_state.get("companies", [])):
+        preference_bonus += 3
+    if any(contains(job.get("location"), value)
+           for value in preference_state.get("locations", [])):
+        preference_bonus += 3
+    if preference_state.get("remote_preference") and re.search(
+            r"远程|remote|hybrid|混合办公", str(job.get("requirements") or ""), re.I):
+        preference_bonus += 3
+    if reputation:
+        if (preference_state.get("worklife_priority")
+                and reputation.get("worklife_score") is not None):
+            preference_bonus += max(
+                -5, min(5, round((int(reputation["worklife_score"]) - 60) / 8)))
+        if (preference_state.get("benefits_priority")
+                and reputation.get("benefits_score") is not None):
+            preference_bonus += max(
+                -4, min(4, round((int(reputation["benefits_score"]) - 60) / 10)))
+        if preference_state.get("avoid_overtime") and reputation.get("overtime_risk") == "high":
+            preference_bonus -= 8
+        match["company_reputation"] = reputation
+    if preference_bonus:
+        match["overall_score"] = max(
+            0, min(100, int(match.get("overall_score") or 0) + preference_bonus))
+        match.setdefault("confidence_reasons", []).append(
+            f"已按对话偏好调整 {preference_bonus:+d} 分；企业风评仅使用已核验证据")
+
+
+def _build_final_recommendation_version(uid, profile, profile_version, profile_digest,
+                                        batch_size):
+    """Persist final membership/scoring in bounded batches, then publish once."""
+    preference_state = store.get_recommendation_preferences(uid).get("structured") or {}
+    recommendation_mode = preference_state.get("recommendation_mode")
+    if recommendation_mode not in ("AI_DISCOVERY", "HYBRID", "USER_INTENT"):
+        recommendation_mode = "AI_DISCOVERY"
+    resume_text = store.get_primary_resume_text(uid)
+    version = store.begin_recommendation_version(
+        uid, profile_version, profile_digest)
+    excluded = [str(value).lower() for value in preference_state.get("exclude_keywords", [])]
+    readiness = _recommendation_readiness(profile)[1]
+    today = store.today_str()
+    try:
+        for phase in ("atomic", "opening"):
+            cursor = ""
+            while True:
+                candidates, next_cursor = store.get_recommendation_candidates_batch(
+                    uid, phase=phase, after=cursor, limit=batch_size)
+                if not candidates:
+                    break
+                projected = []
+                for candidate in candidates:
+                    job, root_job_id, target_kind = _recommendation_target(candidate)
+                    if job is not None:
+                        projected.append((job, root_job_id, target_kind))
+                reputations = store.verified_company_reputations_for_companies(
+                    [item[0].get("company") for item in projected])
+                rows = []
+                for job, root_job_id, target_kind in projected:
+                    if not all(str(job.get(key) or "").strip()
+                               for key in ("company", "position")):
+                        continue
+                    searchable = " ".join(str(job.get(key) or "")
+                                          for key in ("company", "position", "industry")).lower()
+                    if any(value and value in searchable for value in excluded):
+                        continue
+                    match = score_vip_target(
+                        job, profile, resume_text, recommendation_mode,
+                        confirmed_preferences=preference_state)
+                    if not match or match.get("hard_excluded"):
+                        continue
+                    _apply_recommendation_preference_bonus(
+                        job, match, preference_state,
+                        reputations.get(store.company_key(job.get("company"))))
+                    if (readiness < 80 or match.get("eligibility") == "needs_verification"
+                            or (match.get("capability_evidence") or {}).get("preliminary_only")
+                            or match.get("evidence_gate") == "insufficient"):
+                        group = "insufficient_information"
+                    elif int(match.get("overall_score") or 0) >= 78:
+                        group = "high_match"
+                    else:
+                        group = "worth_trying"
+                    is_today_new = str(job.get("first_seen_at") or "")[:10] == today
+                    match["recommendation_group"] = group
+                    match["is_today_new"] = is_today_new
+                    match["daily_tier"] = "pool"
+                    rows.append({
+                        "target_id": str(job.get("job_id") or ""),
+                        "root_job_id": root_job_id,
+                        "target_kind": target_kind,
+                        "final_score": int(match.get("overall_score") or 0),
+                        "rec_level": match.get("rec_level"),
+                        "eligibility": match.get("eligibility"),
+                        "direction_key": match.get("career_direction_key") or "role_exploration",
+                        "direction_precision": match.get("direction_precision"),
+                        "evidence_gate": match.get("evidence_gate"),
+                        "recommendation_group": group,
+                        "is_today_new": is_today_new,
+                        "sort_quality": _recommendation_job_quality(job),
+                        "direction_exact": match.get("direction_precision") == "exact",
+                        "opening_quality_rank": (
+                            1 if job.get("opening_quality") in ("verified", "verified_record") else 0),
+                        "normalized_company": _normalized_role(job.get("company")),
+                        "normalized_position": _normalized_role(job.get("position")),
+                        "company": str(job.get("company") or ""),
+                        "position": str(job.get("position") or ""),
+                        "location": str(job.get("location") or ""),
+                        "industry": str(job.get("industry") or ""),
+                        "requirements": str(job.get("requirements") or ""),
+                        "deadline_status": str(job.get("deadline_status") or ""),
+                        "job": job,
+                        "match": match,
+                    })
+                store.write_recommendation_items_batch(uid, version, rows)
+                del rows, reputations, projected, candidates
+                if next_cursor is None:
+                    break
+                cursor = next_cursor
+        if store.recommendation_input_hash(uid) != profile_digest:
+            store.fail_recommendation_version(uid, version, "input_changed")
+            raise RecommendationInputChanged("recommendation inputs changed during build")
+        if not store.finalize_recommendation_version(
+                uid, version, profile_version, profile_digest,
+                hybrid=config.ENABLE_HYBRID_JOB_READ):
+            raise RecommendationInputChanged("recommendation build was superseded")
+        return version
+    except Exception:
+        store.fail_recommendation_version(uid, version)
+        raise
+
+
+def search_vip_recommendations(uid, filters=None, page=1, page_size=20):
+    """Read one completed final recommendation version; never score in HTTP."""
+    return store.search_completed_recommendations(
+        uid, filters=filters, page=page, page_size=page_size)
+
 # ---------- 可选 DeepSeek 增强(真实调用, 失败则降级, 不伪称成功) ----------
 def deepseek_available():
     return bool(config.DEEPSEEK_API_KEY)
@@ -1452,8 +1660,10 @@ def rescore_user(uid, batch_size=None):
     if P is None:
         # 无画像用户: 跳过(页面会提示先完善画像)
         return 0, 0, "rule"
-    pv = (store.get_profile(uid) or {}).get("profile_version", 1)
-    ppv = (store.get_profile(uid) or {}).get("preference_version", 1)
+    profile_row = store.get_profile(uid) or {}
+    pv = profile_row.get("profile_version", 1)
+    ppv = profile_row.get("preference_version", 1)
+    input_digest = store.recommendation_input_hash(uid)
     size = max(50, min(int(batch_size or os.environ.get("PROFILE_SCORE_BATCH_SIZE", "500")), 2000))
     scored = hits = 0
     mode = "deepseek" if deepseek_available() else "rule"
@@ -1507,6 +1717,7 @@ def rescore_user(uid, batch_size=None):
     if enriched_rows:
         store.upsert_matches_bulk(uid, enriched_rows)
     assign_daily_tiers(uid)
+    _build_final_recommendation_version(uid, P, pv, input_digest, size)
     if mode == "deepseek" and not deepseek_ok_once:
         mode = "rule"  # 从未成功 → 降级
     return scored, hits, mode

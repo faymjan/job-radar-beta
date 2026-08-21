@@ -2683,8 +2683,28 @@ def profile_hash(profile):
     ).encode("utf-8")).hexdigest()
 
 
+def recommendation_input_hash(uid):
+    """Digest every persisted input that can change final recommendations."""
+    profile = get_profile(uid)
+    if not profile:
+        return ""
+    preferences = get_recommendation_preferences(uid).get("structured") or {}
+    resume_text = get_primary_resume_text(uid)
+    payload = {
+        "profile": profile_hash(profile),
+        "preferences": preferences,
+        "primary_resume": hashlib.sha256(
+            str(resume_text or "").encode("utf-8")).hexdigest(),
+        "model_version": config.MODEL_VERSION,
+    }
+    return hashlib.sha256(json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")).hexdigest()
+
+
 def queue_profile_analysis(uid, profile_version):
-    digest = profile_hash(get_profile(uid))
+    digest = recommendation_input_hash(uid)
     if not digest:
         return {"queued": False, "reason": "profile_missing", "profileHash": ""}
     ts = now_iso()
@@ -2781,19 +2801,15 @@ def claim_profile_analysis_job():
 
 def get_profile_recommendation_preview(uid, limit=40):
     """Return a cheap cached preview; profile reads never run full scoring."""
-    c = conn()
-    rows = c.execute("""SELECT m.job_id,m.overall_score,m.rec_level,
-        j.company,j.position FROM user_job_matches m
-        JOIN jobs j ON j.job_id=m.job_id
-        WHERE m.user_id=? AND m.eligible=1
-        ORDER BY m.overall_score DESC,m.job_id DESC LIMIT ?""",
-        (uid, max(1, min(int(limit), 40)))).fetchall()
-    c.close()
+    rows, _, _, _ = search_completed_recommendations(
+        uid, page=1, page_size=max(1, min(int(limit), 40)))
     return [{"job": public_contracts.sanitize_public_subject_fields({
-                          "job_id": row["job_id"], "company": row["company"],
-                          "position": row["position"]}),
-             "match": {"overall_score": row["overall_score"],
-                       "rec_level": row["rec_level"]}} for row in rows]
+                          "job_id": item["job"].get("job_id"),
+                          "company": item["job"].get("company"),
+                          "position": item["job"].get("position")}),
+             "match": {"overall_score": item["match"].get("overall_score"),
+                       "rec_level": item["match"].get("rec_level")}}
+            for item in rows]
 
 # ============ VIP 简历管理（按 user_id 隔离） ============
 RESUME_MAX_BYTES = 5 * 1024 * 1024
@@ -9473,6 +9489,388 @@ def get_user_matches_for_jobs(uid, job_ids):
     ).fetchall()
     c.close()
     return {r["job_id"]: dict(r) for r in rows}
+
+def begin_recommendation_version(uid, profile_version, profile_digest):
+    """Create a private build version without changing the readable pointer."""
+    version = "rv_" + str(profile_digest)[:16] + "_" + secrets.token_hex(8)
+    ts = now_iso()
+    c = conn()
+    try:
+        c.execute("BEGIN")
+        c.execute("""INSERT INTO recommendation_versions(
+            user_id,recommendation_version,profile_version,profile_hash,status,
+            item_count,error_code,created_at,completed_at)
+            VALUES(?,?,?,?,'building',0,NULL,?,NULL)""",
+            (uid, version, int(profile_version), profile_digest, ts))
+        c.execute("""DELETE FROM recommendation_version_items
+            WHERE user_id=? AND recommendation_version=?""", (uid, version))
+        c.commit()
+        return version
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def fail_recommendation_version(uid, version, error_code="analysis_failed"):
+    c = conn()
+    c.execute("""UPDATE recommendation_versions
+        SET status='failed',error_code=?,completed_at=?
+        WHERE user_id=? AND recommendation_version=? AND status='building'""",
+        (str(error_code or "analysis_failed")[:120], now_iso(), uid, version))
+    c.commit(); c.close()
+
+
+def get_recommendation_candidates_batch(uid, phase="atomic", after="", limit=500):
+    """Read one final-scoring candidate keyset page from base matches."""
+    size = max(1, min(int(limit), 2000))
+    fields = """j.job_id,j.company,j.position,j.location,j.industry,j.batch,
+        j.jiebie_years,j.requirements,j.apply_url,j.deadline_status,j.days_left,
+        j.deadline_at,j.first_seen_at,j.job_version,j.record_kind,j.recruit_status,
+        j.sources,j.job_key,j.notice_url,j.deadline_raw,j.deadline_evidence,
+        e.description AS enriched_requirements,e.salary_text,e.education_text,
+        e.experience_text,e.employment_type,e.skills,e.date_posted,e.valid_through,
+        CASE WHEN e.status='enriched' THEN e.fetched_at ELSE NULL END AS enriched_at"""
+    c = conn()
+    if phase == "atomic":
+        rows = c.execute(f"""SELECT {fields},'atomic' AS target_kind
+            FROM user_job_matches m JOIN jobs j ON j.job_id=m.job_id
+            LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+            WHERE m.user_id=? AND (m.eligible=1 OR m.eligibility='needs_verification')
+              AND j.record_kind='atomic'
+              AND j.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')
+              AND j.job_id>?
+            ORDER BY j.job_id LIMIT ?""", (uid, str(after or ""), size)).fetchall()
+    elif phase == "opening":
+        rows = c.execute(f"""SELECT {fields},'opening' AS target_kind,
+            o.opening_id AS target_opening_id,o.parent_job_id AS target_parent_job_id,
+            o.company AS target_company,o.position AS target_position,
+            o.location AS target_location,o.industry AS target_industry,
+            o.batch AS target_batch,o.jiebie_years AS target_jiebie_years,
+            o.requirements AS target_requirements,o.apply_url AS target_apply_url,
+            o.deadline_status AS target_deadline_status,o.deadline_at AS target_deadline_at,
+            o.review_status AS target_review_status,o.confidence AS target_confidence,
+            o.evidence AS target_evidence,o.extraction_method AS target_extraction_method,
+            o.extraction_version AS target_extraction_version
+            FROM job_openings o JOIN jobs j ON j.job_id=o.parent_job_id
+            JOIN user_job_matches m ON m.job_id=j.job_id AND m.user_id=?
+              AND (m.eligible=1 OR m.eligibility='needs_verification')
+            LEFT JOIN job_enrichments e ON e.job_id=j.job_id
+            WHERE (o.review_status IN ('structured','verified') OR (
+                    o.review_status='candidate' AND o.extraction_version=?
+                    AND o.extraction_method IN (
+                      'delimiter_rule','whitespace_rule','grouped_whitespace_rule',
+                      'concatenated_role_rule','classified_atomic')))
+              AND o.confidence>=0.84
+              AND TRIM(o.position)<>TRIM(COALESCE(j.position,''))
+              AND j.deadline_status IN ('OPEN','CLOSING_SOON','DUE_TODAY','ROLLING','UNKNOWN')
+              AND o.opening_id>?
+            ORDER BY o.opening_id LIMIT ?""",
+            (uid, opening_normalization.EXTRACTION_VERSION, str(after or ""), size)).fetchall()
+    else:
+        c.close()
+        raise ValueError("unknown recommendation candidate phase")
+    c.close()
+    items = [dict(row) for row in rows]
+    if not items:
+        return [], None
+    last = (items[-1].get("target_opening_id") if phase == "opening"
+            else items[-1].get("job_id"))
+    return items, str(last or "")
+
+
+def verified_company_reputations_for_companies(companies):
+    keys = sorted({company_key(company) for company in companies if company})
+    if not keys:
+        return {}
+    c = conn()
+    placeholders = ",".join("?" for _ in keys)
+    rows = c.execute(f"""SELECT company_key,company_name,worklife_score,benefits_score,
+        overtime_risk,summary,evidence_title,evidence_date
+        FROM company_reputations
+        WHERE review_status='verified' AND company_key IN ({placeholders})""", keys).fetchall()
+    c.close()
+    return {row["company_key"]: dict(row) for row in rows}
+
+
+def write_recommendation_items_batch(uid, version, rows):
+    """Persist one bounded final-scoring batch into a non-readable version."""
+    if not rows:
+        return 0
+    sql = """INSERT INTO recommendation_version_items(
+        user_id,recommendation_version,target_id,root_job_id,target_kind,
+        final_eligible,final_score,rec_level,eligibility,direction_key,
+        direction_precision,evidence_gate,recommendation_group,is_today_new,daily_tier,
+        sort_quality,direction_exact,opening_quality_rank,normalized_company,
+        normalized_position,company,position,location,industry,requirements,
+        deadline_status,rank_position,job_json,match_json,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?,?,?)
+        ON CONFLICT(user_id,recommendation_version,target_id) DO UPDATE SET
+          root_job_id=excluded.root_job_id,target_kind=excluded.target_kind,
+          final_eligible=excluded.final_eligible,final_score=excluded.final_score,
+          rec_level=excluded.rec_level,eligibility=excluded.eligibility,
+          direction_key=excluded.direction_key,direction_precision=excluded.direction_precision,
+          evidence_gate=excluded.evidence_gate,recommendation_group=excluded.recommendation_group,
+          is_today_new=excluded.is_today_new,daily_tier=excluded.daily_tier,
+          sort_quality=excluded.sort_quality,direction_exact=excluded.direction_exact,
+          opening_quality_rank=excluded.opening_quality_rank,
+          normalized_company=excluded.normalized_company,
+          normalized_position=excluded.normalized_position,company=excluded.company,
+          position=excluded.position,location=excluded.location,industry=excluded.industry,
+          requirements=excluded.requirements,deadline_status=excluded.deadline_status,
+          rank_position=NULL,job_json=excluded.job_json,match_json=excluded.match_json,
+          created_at=excluded.created_at"""
+    ts = now_iso()
+    values = []
+    for row in rows:
+        values.append((
+            uid, version, row["target_id"], row["root_job_id"], row["target_kind"],
+            bool(row.get("final_eligible", True)), int(row["final_score"]),
+            row.get("rec_level"), row.get("eligibility"), row["direction_key"],
+            row.get("direction_precision"), row.get("evidence_gate"),
+            row["recommendation_group"], bool(row.get("is_today_new")), "pool",
+            int(row.get("sort_quality") or 0), bool(row.get("direction_exact")),
+            int(row.get("opening_quality_rank") or 0), row["normalized_company"],
+            row["normalized_position"], row["company"], row["position"],
+            row.get("location"), row.get("industry"), row.get("requirements"),
+            row.get("deadline_status"),
+            json.dumps(row["job"], ensure_ascii=False, separators=(",", ":"), default=str),
+            json.dumps(row["match"], ensure_ascii=False, separators=(",", ":"), default=str),
+            ts,
+        ))
+    c = conn()
+    try:
+        c.execute("BEGIN")
+        c.executemany(sql, values)
+        c.commit()
+        return len(values)
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def finalize_recommendation_version(uid, version, profile_version, profile_digest,
+                                    hybrid=False):
+    """Rank a complete build and atomically publish it if its input is current."""
+    c = conn()
+    try:
+        c.execute("BEGIN")
+        profile = c.execute(
+            "SELECT profile_version FROM user_profiles WHERE user_id=?", (uid,)).fetchone()
+        analysis = c.execute(
+            "SELECT profile_hash FROM profile_analysis_jobs WHERE user_id=?", (uid,)).fetchone()
+        current = bool(profile and int(profile["profile_version"]) == int(profile_version))
+        if analysis and analysis.get("profile_hash"):
+            current = current and analysis["profile_hash"] == profile_digest
+        if not current:
+            c.execute("""UPDATE recommendation_versions SET status='superseded',
+                error_code='input_changed',completed_at=?
+                WHERE user_id=? AND recommendation_version=?""",
+                (now_iso(), uid, version))
+            c.commit()
+            return False
+        if hybrid:
+            c.execute(_opportunity_cte(hybrid=True) + """
+                DELETE FROM recommendation_version_items
+                WHERE user_id=? AND recommendation_version=?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM opportunities
+                    WHERE opportunities.root_job_id=
+                          recommendation_version_items.root_job_id)""", (uid, version))
+        c.execute("""UPDATE recommendation_version_items SET rank_position=NULL,daily_tier='pool'
+            WHERE user_id=? AND recommendation_version=?""", (uid, version))
+        order_cte = """WITH candidate_order AS (
+              SELECT target_id,evidence_gate,direction_key,final_score,
+                     ROW_NUMBER() OVER (
+                       ORDER BY final_score DESC,sort_quality DESC,direction_exact DESC,
+                                opening_quality_rank DESC,company DESC,target_id DESC
+                     ) AS global_rank,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY normalized_company,normalized_position
+                       ORDER BY final_score DESC,sort_quality DESC,direction_exact DESC,
+                                opening_quality_rank DESC,company DESC,target_id DESC
+                     ) AS duplicate_rank
+                FROM recommendation_version_items
+               WHERE user_id=? AND recommendation_version=? AND final_eligible
+            ), deduplicated AS (
+              SELECT target_id,evidence_gate,direction_key,final_score,global_rank
+                FROM candidate_order WHERE duplicate_rank=1
+            ), diversified AS (
+              SELECT target_id,evidence_gate,final_score,global_rank,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY direction_key ORDER BY global_rank
+                     ) AS direction_round,
+                     MIN(global_rank) OVER (PARTITION BY direction_key) AS direction_first_rank
+                FROM deduplicated
+            ), final_order AS MATERIALIZED (
+              SELECT target_id,ROW_NUMBER() OVER (
+                       ORDER BY
+                         CASE WHEN COALESCE(evidence_gate,'')='insufficient' THEN 1 ELSE 0 END,
+                         CASE WHEN COALESCE(evidence_gate,'')<>'insufficient'
+                              THEN direction_round END,
+                         CASE WHEN COALESCE(evidence_gate,'')<>'insufficient'
+                              THEN final_score END DESC,
+                         CASE WHEN COALESCE(evidence_gate,'')<>'insufficient'
+                              THEN direction_first_rank END,
+                         CASE WHEN COALESCE(evidence_gate,'')='insufficient'
+                              THEN global_rank END,
+                         target_id DESC
+                     ) AS final_rank
+                FROM diversified
+            ) """
+        # PostgreSQL can join the computed order once.  The compatibility
+        # SQLite path keeps its CTE-correlated update for older SQLite builds.
+        if db.database_backend(DB_PATH) == "postgresql":
+            # The planner can estimate the windowed CTE as one row and choose
+            # an O(n^2) nested loop for a large per-user version.  Scope this
+            # preference to this finalize transaction; it never changes the
+            # database-wide planner configuration.
+            c.execute("SET LOCAL enable_nestloop = off")
+            order_sql = order_cte + """
+            UPDATE recommendation_version_items AS items
+               SET rank_position=final_order.final_rank,
+                   daily_tier=CASE
+                     WHEN final_order.final_rank<=10 THEN 'prior'
+                     WHEN final_order.final_rank<=30 THEN 'sprint'
+                     WHEN final_order.final_rank<=100 THEN 'try'
+                     ELSE 'pool' END
+              FROM final_order
+             WHERE items.user_id=? AND items.recommendation_version=?
+               AND items.target_id=final_order.target_id"""
+        else:
+            order_sql = order_cte + """
+            UPDATE recommendation_version_items
+               SET rank_position=(SELECT final_rank FROM final_order
+                                   WHERE final_order.target_id=recommendation_version_items.target_id),
+                   daily_tier=CASE
+                     WHEN (SELECT final_rank FROM final_order
+                           WHERE final_order.target_id=recommendation_version_items.target_id)<=10 THEN 'prior'
+                     WHEN (SELECT final_rank FROM final_order
+                           WHERE final_order.target_id=recommendation_version_items.target_id)<=30 THEN 'sprint'
+                     WHEN (SELECT final_rank FROM final_order
+                           WHERE final_order.target_id=recommendation_version_items.target_id)<=100 THEN 'try'
+                     ELSE 'pool' END
+             WHERE user_id=? AND recommendation_version=?
+               AND target_id IN (SELECT target_id FROM final_order)"""
+        c.execute(order_sql, (uid, version, uid, version))
+        count = int(c.execute("""SELECT COUNT(*) AS n
+            FROM recommendation_version_items
+            WHERE user_id=? AND recommendation_version=? AND rank_position IS NOT NULL""",
+            (uid, version)).fetchone()["n"] or 0)
+        ts = now_iso()
+        c.execute("""UPDATE recommendation_versions
+            SET status='completed',item_count=?,error_code=NULL,completed_at=?
+            WHERE user_id=? AND recommendation_version=? AND status='building'""",
+            (count, ts, uid, version))
+        if c._last_rowcount != 1:
+            raise RuntimeError("recommendation version is not publishable")
+        c.execute("""INSERT INTO recommendation_current_versions(
+            user_id,recommendation_version,profile_version,profile_hash,updated_at)
+            VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+              recommendation_version=excluded.recommendation_version,
+              profile_version=excluded.profile_version,profile_hash=excluded.profile_hash,
+              updated_at=excluded.updated_at""",
+            (uid, version, int(profile_version), profile_digest, ts))
+        c.commit()
+        return True
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def get_current_recommendation_version(uid):
+    c = conn()
+    row = c.execute("""SELECT c.recommendation_version,c.profile_version,c.profile_hash,
+        c.updated_at,v.item_count,v.status
+        FROM recommendation_current_versions c
+        JOIN recommendation_versions v ON v.user_id=c.user_id
+          AND v.recommendation_version=c.recommendation_version
+        WHERE c.user_id=? AND v.status='completed'""", (uid,)).fetchone()
+    c.close()
+    return dict(row) if row else None
+
+
+def _completed_recommendation_predicate(filters):
+    clauses = ["i.user_id=?", "i.recommendation_version=?", "i.final_eligible",
+               "i.rank_position IS NOT NULL", "COALESCE(a.status,'')<>'ignored'",
+               "NOT EXISTS(SELECT 1 FROM user_job_feedback f WHERE f.user_id=i.user_id "
+               "AND f.job_id=i.target_id AND f.outcome IN ('not_interested','poor_fit'))"]
+    params = []
+    keyword = str(filters.get("keyword") or "").strip().lower()
+    if keyword:
+        clauses.append("(LOWER(COALESCE(i.company,'')) LIKE ? OR "
+                       "LOWER(COALESCE(i.position,'')) LIKE ? OR "
+                       "LOWER(COALESCE(i.industry,'')) LIKE ? OR "
+                       "LOWER(COALESCE(i.requirements,'')) LIKE ?)")
+        params.extend(["%" + keyword + "%"] * 4)
+    for key in ("company", "location", "position"):
+        value = str(filters.get(key) or "").strip().lower()
+        if value:
+            clauses.append(f"LOWER(COALESCE(i.{key},'')) LIKE ?")
+            params.append("%" + value + "%")
+    for key, column in (("rec_level", "i.rec_level"),
+                        ("deadline_status", "i.deadline_status")):
+        values = [value.strip() for value in str(filters.get(key) or "").split(",")
+                  if value.strip()]
+        if values:
+            clauses.append(column + " IN (" + ",".join("?" for _ in values) + ")")
+            params.extend(values)
+    app_status = str(filters.get("app_status") or "").strip()
+    if app_status == "none":
+        clauses.append("(a.status IS NULL OR a.status='')")
+    elif app_status:
+        clauses.append("a.status=?")
+        params.append(app_status)
+    group = str(filters.get("group") or "").strip()
+    if group == "today_new":
+        clauses.append("i.is_today_new")
+    elif group == "saved":
+        clauses.append("a.status='intended'")
+    elif group:
+        clauses.append("COALESCE(a.status,'')<>'intended'")
+        clauses.append("i.recommendation_group=?")
+        params.append(group)
+    return " AND ".join(clauses), params
+
+
+def search_completed_recommendations(uid, filters=None, page=1, page_size=20):
+    """Count and page one immutable completed result set with one predicate."""
+    filters = filters or {}
+    page = max(1, int(page or 1))
+    page_size = max(1, min(int(page_size or 20), 40))
+    current = get_current_recommendation_version(uid)
+    if not current:
+        return [], 0, page, page_size
+    version = current["recommendation_version"]
+    predicate, filter_params = _completed_recommendation_predicate(filters)
+    params = [uid, version] + filter_params
+    from_sql = """ FROM recommendation_version_items i
+        LEFT JOIN applications a ON a.user_id=i.user_id AND a.job_id=i.target_id
+        WHERE """ + predicate
+    c = conn()
+    total = int(c.execute("SELECT COUNT(*)" + from_sql, params).fetchone()[0] or 0)
+    rows = c.execute("""SELECT i.job_json,i.match_json,i.recommendation_group,
+        i.is_today_new,i.daily_tier,COALESCE(a.status,'') AS app_status"""
+        + from_sql + " ORDER BY i.rank_position,i.target_id LIMIT ? OFFSET ?",
+        params + [page_size, (page - 1) * page_size]).fetchall()
+    c.close()
+    items = []
+    for row in rows:
+        job = json.loads(row["job_json"] or "{}")
+        match = json.loads(row["match_json"] or "{}")
+        job["app_status"] = row["app_status"] or ""
+        match["recommendation_group"] = (
+            "saved" if row["app_status"] == "intended" else row["recommendation_group"])
+        match["is_today_new"] = bool(row["is_today_new"])
+        match["daily_tier"] = row["daily_tier"]
+        items.append({"job": job, "match": match})
+    return items, total, page, page_size
+
 
 def upsert_matches_bulk(uid, rows):
     """批量写入匹配(单连接单事务); rows: [(job_id, m, jv, pv, ppv), ...]。"""

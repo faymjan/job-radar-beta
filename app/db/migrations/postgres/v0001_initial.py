@@ -38,6 +38,12 @@ def _convert_schema(sqlite_sql):
         start = sqlite_sql.index(identity_marker)
         end = sqlite_sql.index(next_marker, start)
         sqlite_sql = sqlite_sql[:start] + "\n" + sqlite_sql[end:]
+    recommendation_marker = "\n-- 已完成推荐版本与构建中版本并存。"
+    applications_marker = "-- 投递记录(按 user_id 隔离)"
+    if recommendation_marker in sqlite_sql:
+        start = sqlite_sql.index(recommendation_marker)
+        end = sqlite_sql.index(applications_marker, start)
+        sqlite_sql = sqlite_sql[:start] + "\n" + sqlite_sql[end:]
     lines = [
         line for line in sqlite_sql.splitlines()
         if not line.strip().upper().startswith("PRAGMA ")

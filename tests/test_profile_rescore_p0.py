@@ -82,6 +82,7 @@ class ProfileRescoreP0Tests(unittest.TestCase):
              mock.patch.object(scoring.store, "upsert_matches_bulk", side_effect=lambda _u, rows: writes.append(rows)), \
              mock.patch.object(scoring, "score_one", side_effect=fake_score), \
              mock.patch.object(scoring, "assign_daily_tiers"), \
+             mock.patch.object(scoring, "_build_final_recommendation_version"), \
              mock.patch.object(scoring, "deepseek_available", return_value=False):
             result = scoring.rescore_user(self.uid, batch_size=4)
 
