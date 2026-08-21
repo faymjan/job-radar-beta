@@ -64,6 +64,8 @@ _JOB_LIST_PUBLIC_FIELDS = frozenset({
     "recruitment_targets", "graduation_cohorts", "opening_count", "source_count",
     "apply_urls",
     "canonical_employer_id", "canonical_employer_name", "entity_type",
+    "job_work_location_status",
+    "industry_status",
     "enterprise_nature_status", "enterprise_nature_display",
     "recruiting_organization_id", "recruiting_organization_name",
     "recruiting_organization_type", "job_display_subject", "source_display_subject",
@@ -157,7 +159,22 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         if key in out and out[key] is not None:
             out[key] = bool(out[key])
     out["company_nature"] = store.extract_company_nature(out.get("industry") or "", out.get("company_nature") or "")
+    # Governance facts are projected as internal aliases so the same effective
+    # company-level values reach detail and list responses without exposing the
+    # fact-layer implementation.
+    if str(out.get("governance_industry") or "").strip():
+        out["industry"] = out["governance_industry"]
+    out["industry_status"] = str(
+        out.get("governance_industry_status") or out.get("industry_status")
+        or "PENDING_REVIEW").strip().upper()
+    if str(out.get("governance_industry") or "").strip():
+        out["company_nature"] = store.extract_company_nature(
+            out.get("industry") or "", out.get("company_nature") or "")
+    out.pop("governance_industry", None)
+    out.pop("governance_industry_status", None)
     out["industry"] = store.clean_industry_label(out.get("industry") or "")
+    out["job_work_location_status"] = str(
+        out.get("job_work_location_status") or "PENDING_REVIEW").strip().upper()
     out["facts_verified"] = bool(
         str(out.get("industry") or "").strip()
         and str(out.get("company_nature") or "").strip()
@@ -564,6 +581,22 @@ def _send_json(h, code, obj, extra=None):
     if extra:
         for k, v in extra.items(): h.send_header(k, v)
     h.end_headers(); h.wfile.write(body)
+
+
+def _send_bytes(h, code, body, content_type, extra=None):
+    body = bytes(body or b"")
+    h.send_response(code)
+    h.send_header("Content-Type", content_type)
+    h.send_header("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet")
+    h.send_header("Cache-Control", "private, no-store")
+    h.send_header("Content-Length", str(len(body)))
+    h.send_header("Access-Control-Allow-Origin", config.ALLOWED_ORIGIN)
+    h.send_header("Access-Control-Allow-Credentials", "true")
+    if extra:
+        for key, value in extra.items():
+            h.send_header(key, value)
+    h.end_headers()
+    h.wfile.write(body)
 
 def _send_private_png(h, path):
     try:
@@ -1094,6 +1127,66 @@ class Handler(BaseHTTPRequestHandler):
                     return _send_json(self, 200, store.list_company_public_quality(
                         status=q.get("status", [""])[0], reason=q.get("reason", [""])[0],
                         page=page, page_size=page_size))
+                if u.path == "/api/v2/admin/governance/facts":
+                    if not is_governance_admin:
+                        return _send_json(self, 403, {"error":{
+                            "code":"faymeg_governance_required",
+                            "message":"仅指定治理管理员可查看治理事实"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    try:
+                        page = max(1, int(q.get("page", ["1"])[0] or 1))
+                    except ValueError:
+                        page = 1
+                    try:
+                        page_size = max(1, min(int(q.get("pageSize", ["50"])[0] or 50), 200))
+                    except ValueError:
+                        page_size = 50
+                    payload = store.list_governance_facts(
+                        subject_type=q.get("subjectType", [""])[0],
+                        field_name=q.get("fieldName", [""])[0],
+                        status=q.get("status", [""])[0],
+                        page=page, page_size=page_size)
+                    payload["handoffRequired"] = bool(
+                        payload.get("total") and str(q.get("status", [""])[0]).upper()
+                        in ("PENDING_REVIEW", "CONFLICT", "UNRESOLVED"))
+                    return _send_json(self, 200, payload)
+                if u.path == "/api/v2/admin/governance/reviews/export":
+                    if not is_governance_admin:
+                        return _send_json(self, 403, {"error":{
+                            "code":"faymeg_governance_required",
+                            "message":"仅指定治理管理员可导出治理复核清单"}})
+                    q = urllib.parse.parse_qs(u.query)
+                    requested_field = str(q.get("fieldName", [""])[0] or "").strip()
+                    allowed_fields = {
+                        "company_name": "company-name-review",
+                        "industry": "company-industry-review",
+                        "enterprise_nature": "enterprise-nature-review",
+                        "hq_location": "company-location-review",
+                        "job_work_location": "job-location-review",
+                    }
+                    if requested_field not in allowed_fields:
+                        return _send_json(self, 400, {"error":{
+                            "code":"invalid_governance_field",
+                            "message":"请指定可导出的治理字段"}})
+                    rows = []
+                    for pending_status in ("PENDING_REVIEW", "CONFLICT", "UNRESOLVED"):
+                        page = 1
+                        while len(rows) < 10000:
+                            result = store.list_governance_facts(
+                                field_name=requested_field, status=pending_status,
+                                page=page, page_size=200)
+                            batch = result.get("items") or []
+                            rows.extend(batch)
+                            if not batch or page >= int(result.get("totalPages") or 0):
+                                break
+                            page += 1
+                    import governance_exports
+                    body = governance_exports.unresolved_review_xlsx(rows, requested_field)
+                    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                    filename = f"{allowed_fields[requested_field]}-{stamp}.xlsx"
+                    return _send_bytes(self, 200, body,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        {"Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(filename)})
                 if u.path == "/api/v2/companies":
                     q = urllib.parse.parse_qs(u.query)
                     try: page = max(1, int(q.get("page", ["1"])[0] or 1))
