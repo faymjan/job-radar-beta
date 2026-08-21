@@ -43,7 +43,8 @@ describe('company governance workspace', () => {
       }],
       page: 1, pageSize: 50, total: 9771, totalPages: 196,
       summary: {
-        canonical_total: 9771, public_total: 9621, public_ready_total: 0,
+        canonical_total: 9771, public_total: 9621, public_display_ready_total: 9621,
+        strict_governance_ready_total: 0, public_ready_total: 0,
         name_pending: 0, location_pending: 9621, name_and_location_pending: 0,
         invalid_placeholder: 138, identity_conflict: 12, disabled: 0,
         rule_version: 'company-public-v2', strict_public_gate: false,

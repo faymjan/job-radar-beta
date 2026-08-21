@@ -103,8 +103,8 @@ const localLocation = (item: { country: string; province: string; city: string }
       </section>
 
       <section v-if="query.data.value" class="metrics" aria-label="公司公开质量概览">
-        <article><Building2 /><strong>{{ query.data.value.summary.public_total.toLocaleString() }}</strong><span>当前公开目录</span></article>
-        <article><CheckCircle2 /><strong>{{ query.data.value.summary.public_ready_total.toLocaleString() }}</strong><span>严格公开就绪</span></article>
+        <article><Building2 /><strong>{{ query.data.value.summary.public_display_ready_total.toLocaleString() }}</strong><span>当前公开目录</span></article>
+        <article><CheckCircle2 /><strong>{{ query.data.value.summary.strict_governance_ready_total.toLocaleString() }}</strong><span>严格治理完整</span></article>
         <article><MapPin /><strong>{{ query.data.value.summary.location_pending.toLocaleString() }}</strong><span>地点待补全</span></article>
         <article><AlertTriangle /><strong>{{ query.data.value.summary.invalid_placeholder.toLocaleString() }}</strong><span>无效占位实体</span></article>
         <article><ShieldCheck /><strong>{{ query.data.value.summary.identity_conflict.toLocaleString() }}</strong><span>身份冲突</span></article>

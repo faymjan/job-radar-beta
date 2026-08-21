@@ -21,6 +21,9 @@ RULE_VERSION = "company-public-v2"
 TIER_RULE_VERSION = "company-tier-v1"
 PUBLIC_TIERS = ("A", "B", "C", "Q")
 PUBLIC_READY = "PUBLIC_READY"
+# ``PUBLIC_READY`` is retained in the persisted ledger for compatibility. It
+# is the strict evidence-completeness state, not the ordinary directory gate.
+STRICT_GOVERNANCE_READY = PUBLIC_READY
 QUALITY_STATUSES = (
     PUBLIC_READY,
     "NAME_PENDING",
@@ -208,6 +211,17 @@ def assess_entity(entity, supported_names=(), normalized_conflict=False):
         status = "NAME_PENDING"
     else:
         status = "NAME_AND_LOCATION_PENDING"
+    # Public display intentionally depends on safe identity and resolved
+    # subject state. Location, industry, and enterprise-nature evidence remain
+    # governance fields and do not block an otherwise valid public directory
+    # entry. The SQL catalog predicate additionally requires public business
+    # basis (for example a current public job or recruitment region).
+    public_display_ready = bool(
+        name_ready and not normalized_conflict
+        and normalize_text(entity.get("employer_status")).upper() == "ACTIVE"
+        and normalize_text(entity.get("mapping_status") or "MAPPED").upper() == "MAPPED"
+        and status not in ("INVALID_PLACEHOLDER", "IDENTITY_CONFLICT", "DISABLED")
+    )
     evidence = dict(stored_evidence)
     prior_name_evidence = (evidence.get("name")
                            if isinstance(evidence.get("name"), dict) else {})
@@ -231,6 +245,7 @@ def assess_entity(entity, supported_names=(), normalized_conflict=False):
         "display_name": display_name,
         "name_ready": name_ready,
         "location_ready": location_ready,
+        "public_display_ready": public_display_ready,
         "status": status,
         "reasons": reasons,
         "rule_version": RULE_VERSION,
@@ -378,7 +393,11 @@ def backfill(connection, execute=False, now="", bump_generation=None):
         "reasonCounts": dict(sorted(reason_counts.items())),
         "nameReadyTotal": sum(1 for item in assessments if item["name_ready"]),
         "locationReadyTotal": sum(1 for item in assessments if item["location_ready"]),
-        "publicReadyTotal": counts.get(PUBLIC_READY, 0),
+        # Compatibility field: this is the strict governance ledger count.
+        "publicReadyTotal": counts.get(STRICT_GOVERNANCE_READY, 0),
+        "strictGovernanceReadyTotal": counts.get(STRICT_GOVERNANCE_READY, 0),
+        "publicDisplayReadyTotal": sum(
+            1 for item in assessments if item["public_display_ready"]),
         "pendingTaskTotal": task_count,
         "changedTotal": len(changes),
         "repairedDollarPrefixTotal": sum(

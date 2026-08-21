@@ -126,6 +126,8 @@ def main():
             "zero_job_location_ready_total": 0,
             "beta_public_total": 1,
             "location_pending_total": 2,
+            "public_display_ready_total": 1,
+            "strict_governance_ready_total": 0,
             "public_ready_total": 0,
             "public_quality_enforced": False,
             "public_company_total": 1,

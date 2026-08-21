@@ -8120,7 +8120,7 @@ def get_company_catalog_stats(hybrid=False):
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id""").fetchone()
     canonical_total = c.execute("""SELECT COUNT(*) FROM employer_entities e
         WHERE e.employer_status='ACTIVE' AND e.mapping_status='MAPPED'""").fetchone()[0]
-    public_ready_total = c.execute("""SELECT COUNT(*) FROM employer_entities e
+    strict_governance_ready_total = c.execute("""SELECT COUNT(*) FROM employer_entities e
         WHERE e.employer_status='ACTIVE' AND e.mapping_status='MAPPED'
           AND e.public_quality_status='PUBLIC_READY'
           AND e.public_quality_rule_version=?""",
@@ -8145,7 +8145,12 @@ def get_company_catalog_stats(hybrid=False):
             tier_values["tier_a_total"] + tier_values["tier_b_total"]
             if sum(tier_values.values()) else beta_public_total),
         **tier_values,
-        "public_ready_total": int(public_ready_total or 0),
+        # The directory scope and strict evidence ledger are deliberately
+        # separate dimensions. Keep the old key as a compatibility alias for
+        # the strict ledger so callers cannot mistake it for visibility.
+        "public_display_ready_total": beta_public_total,
+        "strict_governance_ready_total": int(strict_governance_ready_total or 0),
+        "public_ready_total": int(strict_governance_ready_total or 0),
         "public_quality_enforced": bool(config.ENFORCE_COMPANY_PUBLIC_QUALITY),
     })
     return result
@@ -8723,7 +8728,11 @@ def list_company_public_quality(status="", reason="", page=1, page_size=50):
             "zero_job_location_ready_total": scope_stats["zero_job_location_ready_total"],
             "beta_public_total": scope_stats["beta_public_total"],
             "location_pending_total": scope_stats["location_pending_total"],
-            "public_ready_total": by_status.get("PUBLIC_READY", 0),
+            # ``public_total`` is the actual public display scope. The legacy
+            # field remains the strict evidence-complete ledger count.
+            "public_display_ready_total": public_total,
+            "strict_governance_ready_total": scope_stats["strict_governance_ready_total"],
+            "public_ready_total": scope_stats["strict_governance_ready_total"],
             "name_pending": by_status.get("NAME_PENDING", 0),
             "location_pending": by_status.get("LOCATION_PENDING", 0),
             "name_and_location_pending": by_status.get("NAME_AND_LOCATION_PENDING", 0),

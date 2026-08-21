@@ -1,1 +1,0 @@
-import{d as o,a as n,e,t as s,M as c,o as r,_ as i}from"./index-4Sh_--4N.js";const l={class:"state"},d=o({__name:"EmptyState",props:{title:{},description:{}},setup(t){return(a,p)=>(r(),n("div",l,[e("h2",null,s(t.title),1),e("p",null,s(t.description),1),c(a.$slots,"default",{},void 0,!0)]))}}),m=i(d,[["__scopeId","data-v-54585dc8"]]);export{m as E};

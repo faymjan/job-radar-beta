@@ -390,6 +390,9 @@ def main():
         assert quality_ledger["summary"]["location_pending_total"] == (
             BASELINE["canonical_companies"] - BASELINE["invalid_placeholder"]
             - BASELINE["identity_conflict"])
+        assert quality_ledger["summary"]["public_display_ready_total"] == (
+            BASELINE["beta_public_companies"])
+        assert quality_ledger["summary"]["strict_governance_ready_total"] == 0
         assert quality_ledger["summary"]["public_ready_total"] == 0
         assert any(item["public_quality_reasons"] for item in quality_ledger["items"])
         assert all("source_names" in item and "original_name" in item

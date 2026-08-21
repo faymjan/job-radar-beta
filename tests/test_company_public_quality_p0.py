@@ -20,6 +20,37 @@ INTERNAL_VALUES = (
 
 
 def main():
+    now = "2026-08-21T00:00:00+00:00"
+    pending_governance = company_public_quality.assess_entity({
+        "employer_id": "co_pending_governance", "canonical_name": "合法公开公司",
+        "employer_status": "ACTIVE", "public_quality_evidence": "{}",
+        "industry": "", "enterprise_nature": "",
+        "enterprise_nature_status": "PENDING_REVIEW",
+    }, supported_names=("合法公开公司",))
+    assert pending_governance["public_display_ready"] is True
+    assert pending_governance["status"] == "LOCATION_PENDING"
+    assert pending_governance["location_ready"] is False
+
+    for unsafe_name in ("optABC123", "12345678-1234-1234-1234-123456789abc"):
+        unsafe = company_public_quality.assess_entity({
+            "employer_id": "co_unsafe", "canonical_name": unsafe_name,
+            "employer_status": "ACTIVE", "public_quality_evidence": "{}",
+        }, supported_names=(unsafe_name,))
+        assert unsafe["public_display_ready"] is False, unsafe
+
+    ambiguous = company_public_quality.assess_entity({
+        "employer_id": "co_ambiguous", "canonical_name": "主体待核验公司",
+        "employer_status": "ACTIVE", "public_quality_evidence": "{}",
+    }, supported_names=("主体待核验公司",), normalized_conflict=True)
+    assert ambiguous["public_display_ready"] is False
+
+    unresolved = company_public_quality.assess_entity({
+        "employer_id": "co_unresolved", "canonical_name": "未解析主体公司",
+        "employer_status": "ACTIVE", "mapping_status": "UNRESOLVED",
+        "public_quality_evidence": "{}",
+    }, supported_names=("未解析主体公司",))
+    assert unresolved["public_display_ready"] is False
+
     for value in INTERNAL_VALUES:
         assert public_contracts.is_internal_identifier_like(value), value
         result = public_contracts.validate_public_subject_name(value, {}, "company")
@@ -40,6 +71,7 @@ def main():
         "'opt_'", "'org_'", "'source_'", "'opening_'", "SUBSTR(",
     ):
         assert fragment in predicates, fragment
+
     print("company public quality P0: PASS")
     return 0
 

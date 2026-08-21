@@ -109,7 +109,10 @@ def main():
         for row in raw_rows if str(row.get("recruiting_organization_id") or "")
     }
     assert len(public_job_ids) == 48447, len(public_job_ids)
-    assert len(public_company_ids) == 29361, len(public_company_ids)
+    # The visibility/ledger split deliberately excludes the 188 OPT-like
+    # entities from the ordinary directory while preserving the 29,580
+    # canonical entity universe.
+    assert len(public_company_ids) == 29173, len(public_company_ids)
 
     preload = store.preload_public_references(hybrid=True)
     assert preload["preload_count"] == (
@@ -167,7 +170,7 @@ def main():
             public["canonical_employer_id"], "company")
         assert employer_id not in set(scalar_values(public))
         public_company_count += 1
-    assert public_company_count == 29361
+    assert public_company_count == 29173
 
     for value in LEGAL_COUNTEREXAMPLES:
         result = public_contracts.validate_public_subject_name(

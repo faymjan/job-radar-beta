@@ -219,6 +219,8 @@ def main():
         assert watched_total == 0 and watched == []
         stats = store.get_company_catalog_stats()
         assert stats["canonical_total"] == 13
+        assert stats["public_display_ready_total"] == 2
+        assert stats["strict_governance_ready_total"] == 2
         assert stats["public_ready_total"] == 2
         assert stats["total_employers"] == 2
         strict_cached, _ = store.get_cached_company_catalog_stats()
@@ -230,6 +232,8 @@ def main():
         admin = store.list_company_public_quality(status="INVALID_PLACEHOLDER")
         assert admin["total"] == 9
         assert admin["summary"]["canonical_total"] == 13
+        assert admin["summary"]["public_display_ready_total"] == 2
+        assert admin["summary"]["strict_governance_ready_total"] == 2
         assert admin["summary"]["location_pending"] == 2
         print("company public quality: PASS")
         return 0
