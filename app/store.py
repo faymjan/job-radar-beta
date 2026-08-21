@@ -6178,8 +6178,15 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         where.append("opp.canonical_employer_id=?")
         params.append(str(filters["canonical_employer_id"]).strip())
     if filters.get("recruiting_organization_id"):
+        organization_id = str(filters["recruiting_organization_id"]).strip()
+        # Public catalog responses expose HMAC-backed organization references.
+        # Accept those references at the store boundary too, while preserving
+        # the internal IDs used by trusted service-level callers and fixtures.
+        if public_references.is_public_reference(organization_id, "organization"):
+            organization_id = resolve_public_reference(
+                "organization", organization_id, hybrid=hybrid)
         where.append("opp.recruiting_organization_id=?")
-        params.append(str(filters["recruiting_organization_id"]).strip())
+        params.append(organization_id)
     if filters.get("_job_ids"):
         job_ids = list(dict.fromkeys(
             str(value) for value in filters["_job_ids"] if str(value)))

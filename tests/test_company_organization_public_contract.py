@@ -187,6 +187,10 @@ def main():
         assert organization_reference.startswith("organization-public-")
         assert "org_alpha" not in organization_reference
         assert organizations[organization_reference] == 1
+        public_organization_rows, public_organization_total, _, _ = search({
+            "recruiting_organization_id": organization_reference})
+        assert public_organization_total == 1
+        assert public_organization_rows[0]["job_id"] == "assigned-org"
 
         applications = store.get_applications(user_id, hybrid=False)
         assert len(applications) == 1
