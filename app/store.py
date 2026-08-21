@@ -7841,7 +7841,7 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
     # derived only from current public opportunities with an explicit opening
     # status; UNKNOWN records remain visible but never promote a company.
     quality_order = (
-        "CASE WHEN COALESCE(jobs.public_job_count,0)>0 THEN 1 ELSE 0 END DESC,"
+        "CASE WHEN COALESCE(jobs.active_job_count,0)>0 THEN 1 ELSE 0 END DESC,"
         "COALESCE(bp.priority,0) DESC,"
         "COALESCE(e.profile_completeness_score,0) DESC,"
         "COALESCE(jobs.public_job_count,0) DESC,"

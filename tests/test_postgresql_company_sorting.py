@@ -123,6 +123,36 @@ def main():
         assert store.upsert_job(
             payload, source_records={source_id: payload}) == "new"
 
+    # The current public opportunity contract resolves a job to its employer
+    # through a confirmed subject assignment.  The old fixture relied on the
+    # pre-0028 name-only fallback, so both jobs were intentionally invisible
+    # after the migration bootstrap and the sort assertion was stale.
+    assignment_connection = store.conn()
+    review_batch_id = f"pg-sort-batch-{token}"
+    assignment_connection.execute(
+        """INSERT INTO company_organization_review_batches(
+             review_batch_id,batch_type,batch_status,input_manifest,
+             input_manifest_sha256,created_at,updated_at)
+           VALUES(?,'test_fixture','APPROVED','{}','fixture',?,?)""",
+        (review_batch_id, now, now),
+    )
+    for suffix, company_id in (("active", active_id), ("unknown", unknown_brand_id)):
+        job_id = f"pg-sort-{suffix}-{token}"
+        assignment_connection.execute(
+            """INSERT INTO job_subject_assignments(
+                 assignment_id,canonical_employer_id,recruiting_organization_id,
+                 job_display_subject,raw_source_name,canonical_job_id,root_job_id,
+                 review_id,review_batch_id,assignment_status,idempotency_key,
+                 created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,'CONFIRMED',?,?,?)""",
+            (f"pg-sort-assignment-{suffix}-{token}", company_id, None,
+             "测试公开主体", "测试公开来源", job_id, job_id,
+             f"pg-sort-review-{suffix}-{token}", review_batch_id,
+             f"pg-sort-assignment-key-{suffix}-{token}", now, now),
+        )
+    assignment_connection.commit()
+    assignment_connection.close()
+
     items, total, _, _ = store.list_companies(
         "company-sort-user", keyword=prefix, page=1, page_size=20,
         sort="quality", hybrid=True)

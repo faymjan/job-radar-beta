@@ -54,6 +54,7 @@ import opening_normalization
 import provision_test_accounts
 import scoring
 import store
+from db.migrations.postgres import MIGRATIONS
 
 
 TOKEN = uuid.uuid4().hex[:12]
@@ -200,10 +201,9 @@ def main():
     connection = store.conn()
     versions = connection.execute(
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
-    assert [row["version"] for row in versions] == [
-        "0001", "0002", "0003", "0004", "0005", "0006", "0007", "0009",
-        "0010", "0011", "0012", "0013", "0014", "0015", "0016", "0017",
-        "0018", "0019", "0020", "0021"]
+    expected_versions = [name[1:5] for name in MIGRATIONS]
+    assert [row["version"] for row in versions] == expected_versions
+    assert expected_versions[-1] == "0028"
     # v0011/v0012 are additive and expose the same contract columns as SQLite.
     connection.execute(
         "SELECT company_location,company_location_type,recruitment_regions "
@@ -377,7 +377,9 @@ def main():
     connection.close()
     overlaid, metadata = hybrid_jobs.overlay_rows(visible_rows)
     by_id = {row["job_id"]: row for row in overlaid}
-    assert by_id[expected_openings[complete_id]]["position"] == "规范化产品经理"
+    # A concrete child opening keeps its identity-bearing title; the canonical
+    # root title is metadata only and must not overwrite the structured child.
+    assert by_id[expected_openings[complete_id]]["position"] == "产品经理"
     assert by_id[expected_openings[complete_id]]["hybrid_source"] == "canonical_overlay"
     assert by_id[expected_openings[incomplete_id]]["hybrid_source"] == "legacy"
     assert metadata["overlayCount"] >= 1
