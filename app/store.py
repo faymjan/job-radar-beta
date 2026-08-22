@@ -7603,6 +7603,26 @@ def get_company_visibility_audit():
         "definition": "有上游招聘记录不等于已有独立岗位；只有岗位名和企业证据足够明确的记录进入公司库，未公开岗位名的公司继续保留在治理层等待来源补充。",
     }
 
+def _company_job_locations_aggregate_sql():
+    """Return the portable public display aggregation for company job locations.
+
+    The historical PostgreSQL ``group_concat`` compatibility aggregate appends
+    text once per input row. It is suitable for small reports, but becomes
+    quadratic when the full public opportunity relation is grouped before a
+    company filter. PostgreSQL has a native, set-oriented aggregate; SQLite
+    retains its compatible built-in expression.
+    """
+    if db.database_backend(DB_PATH) == "postgresql":
+        aggregate = "STRING_AGG(DISTINCT {value},',')"
+    else:
+        aggregate = "GROUP_CONCAT(DISTINCT {value})"
+    job_locations = aggregate.format(value="company_jobs.location")
+    translated_locations = aggregate.format(
+        value="NULLIF(location_translation.location_zh,'')")
+    return ("COALESCE(" + job_locations + ",'') || ',' || "
+            "COALESCE(" + translated_locations + ",'')")
+
+
 def _employer_catalog_cte(hybrid=False, location_terms=(), location_indexed=False):
     base = _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
     company_job_aggregates AS (
@@ -7624,9 +7644,7 @@ def _employer_catalog_cte(hybrid=False, location_terms=(), location_indexed=Fals
                COUNT(DISTINCT CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY')
                               THEN company_jobs.job_id END) AS urgent_count,
                MIN(industry) AS job_industry,MIN(enterprise_nature) AS job_company_nature,
-               COALESCE(GROUP_CONCAT(DISTINCT company_jobs.location),'') || ',' ||
-               COALESCE(GROUP_CONCAT(DISTINCT NULLIF(location_translation.location_zh,'')),'')
-                 AS locations,
+               """ + _company_job_locations_aggregate_sql() + """ AS locations,
                MAX(last_change_at) AS last_updated
           FROM company_jobs
           LEFT JOIN job_translations location_translation
@@ -8894,9 +8912,7 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
                               THEN company_jobs.job_id END) AS historical_job_count,
                COUNT(DISTINCT CASE WHEN deadline_status IN ('CLOSING_SOON','DUE_TODAY')
                               THEN company_jobs.job_id END) AS urgent_count,
-               COALESCE(GROUP_CONCAT(DISTINCT company_jobs.location),'') || ',' ||
-               COALESCE(GROUP_CONCAT(DISTINCT NULLIF(location_translation.location_zh,'')),'')
-                 AS locations,
+               """ + _company_job_locations_aggregate_sql() + """ AS locations,
                MAX(last_change_at) AS last_updated
           FROM company_jobs
           LEFT JOIN job_translations location_translation

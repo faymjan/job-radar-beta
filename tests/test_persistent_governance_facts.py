@@ -222,6 +222,22 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(row["job_work_location_status"], self.facts.STATUS_CONFIRMED)
         self.assertEqual(row["job_work_location_governance_fact_present"], 1)
 
+    def test_company_catalog_location_aggregation_uses_native_postgres_sql(self):
+        """Filtered catalog reads must not use the quadratic compat aggregate."""
+        with mock.patch.object(self.store.db, "database_backend",
+                               return_value="postgresql"):
+            postgres_sql = self.store._company_job_locations_aggregate_sql()
+            catalog_sql = self.store._employer_catalog_cte(hybrid=True)
+        self.assertIn("STRING_AGG(DISTINCT company_jobs.location,',')", postgres_sql)
+        self.assertIn("STRING_AGG(DISTINCT company_jobs.location,',')", catalog_sql)
+        self.assertNotIn("GROUP_CONCAT(DISTINCT company_jobs.location)", postgres_sql)
+
+        with mock.patch.object(self.store.db, "database_backend",
+                               return_value="sqlite"):
+            sqlite_sql = self.store._company_job_locations_aggregate_sql()
+        self.assertIn("GROUP_CONCAT(DISTINCT company_jobs.location)", sqlite_sql)
+        self.assertNotIn("STRING_AGG", sqlite_sql)
+
     def test_hybrid_list_path_projects_location_fact_marker(self):
         """The public list SQL must carry the marker into Hybrid overlay rows."""
         import hybrid_jobs
