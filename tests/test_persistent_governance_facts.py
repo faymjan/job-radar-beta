@@ -222,6 +222,31 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(row["job_work_location_status"], self.facts.STATUS_CONFIRMED)
         self.assertEqual(row["job_work_location_governance_fact_present"], 1)
 
+    def test_hybrid_list_path_projects_location_fact_marker(self):
+        """The public list SQL must carry the marker into Hybrid overlay rows."""
+        import hybrid_jobs
+        import server
+        assets = {
+            "gov-filter-job": {
+                "canonical_job_id": "canonical-list-governance-fixture",
+                "canonical_location": "opt_internal_location_token",
+                "source_count": 1,
+                "quality_score": 90,
+                "quality_level": "A",
+            }
+        }
+        rows, total, _, _ = self.store.search_job_opportunities(
+            {"_job_ids": ["gov-filter-job"]}, page=1, page_size=20,
+            hybrid=True, list_view=True)
+        self.assertEqual(total, 1)
+        self.assertEqual(rows[0]["job_work_location_governance_fact_present"], 1)
+        with mock.patch.object(hybrid_jobs, "_canonical_rows", return_value=assets):
+            overlaid, _ = hybrid_jobs.overlay_rows(rows)
+        self.assertEqual(overlaid[0]["location"], "广州")
+        public = server._job_public(overlaid[0], list_view=True)
+        self.assertEqual(public["location"], "广州")
+        self.assertNotIn("job_work_location_governance_fact_present", public)
+
     def test_hybrid_overlay_preserves_confirmed_work_location(self):
         """Fusion's raw location must not replace a confirmed P1 fact."""
         import hybrid_jobs

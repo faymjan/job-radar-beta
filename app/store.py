@@ -6666,7 +6666,8 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         # ``_JOB_LIST_PUBLIC_FIELDS``. Keep the database row narrow on this hot
         # path so window/sort work does not carry unused governance columns.
         opportunity_fields = """opp.job_id,opp.root_job_id,opp.company,
-            opp.position,opp.location,opp.job_work_location_status,""" + effective_industry_sql + """ AS industry,
+            opp.position,opp.location,opp.job_work_location_status,
+            opp.job_work_location_governance_fact_present,""" + effective_industry_sql + """ AS industry,
             opp.governance_industry_status AS industry_status,opp.batch,opp.jiebie_years,
             opp.requirements,opp.apply_url,opp.deadline_status,opp.days_left,
             opp.deadline_at,opp.first_seen_at,opp.last_change_at,
