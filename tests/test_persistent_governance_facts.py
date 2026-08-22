@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zipfile
 from io import BytesIO
+from unittest import mock
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -108,6 +109,11 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             evidence={"value": "广州"},
         )
         store.upsert_governance_fact(
+            "job", "gov-filter-pending", "job_work_location", "",
+            source_type="review", source_ref="gov-fixture",
+            evidence={"pending": True}, review_required=True,
+        )
+        store.upsert_governance_fact(
             "company", store.company_key("治理筛选乙"), "industry", "",
             source_type="review", source_ref="gov-fixture",
             evidence={"pending": True}, review_required=True,
@@ -205,7 +211,8 @@ class PersistentGovernanceFactTests(unittest.TestCase):
                 governance_facts_available=True,
             )
             row = connection.execute(
-                cte + " SELECT job_work_location_status FROM opportunities "
+                cte + " SELECT job_work_location_status,"
+                "job_work_location_governance_fact_present FROM opportunities "
                 "WHERE job_id=?",
                 ("gov-filter-job",),
             ).fetchone()
@@ -213,6 +220,116 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             connection.close()
         self.assertIsNotNone(row)
         self.assertEqual(row["job_work_location_status"], self.facts.STATUS_CONFIRMED)
+        self.assertEqual(row["job_work_location_governance_fact_present"], 1)
+
+    def test_hybrid_overlay_preserves_confirmed_work_location(self):
+        """Fusion's raw location must not replace a confirmed P1 fact."""
+        import hybrid_jobs
+        row = {
+            "job_id": "gov-filter-job",
+            "position": "治理测试工程师",
+            "location": "广州",
+            "job_work_location_status": self.facts.STATUS_CONFIRMED,
+            "job_work_location_governance_fact_present": 1,
+            "requirements": "公开岗位要求",
+            "apply_url": "https://example.test/gov-filter-job",
+        }
+        asset = {
+            "gov-filter-job": {
+                "canonical_job_id": "canonical-governance-fixture",
+                "canonical_title": "治理后的标题",
+                "canonical_location": "opt_internal_location_token",
+                "requirement": "治理后的要求",
+                "application_url": "https://example.test/governed",
+                "source_count": 1,
+                "quality_score": 90,
+                "quality_level": "A",
+                "last_seen_at": "2099-01-01T00:00:00+00:00",
+                "official_url": "",
+            }
+        }
+        with mock.patch.object(hybrid_jobs, "_canonical_rows", return_value=asset):
+            rows, metadata = hybrid_jobs.overlay_rows([row])
+        self.assertEqual(metadata["overlayCount"], 1)
+        self.assertEqual(rows[0]["location"], "广州")
+        import server
+        public = server._job_public(rows[0])
+        self.assertEqual(public["location"], "广州")
+        self.assertEqual(public["job_work_location_status"], self.facts.STATUS_CONFIRMED)
+        self.assertEqual(rows[0]["position"], "治理后的标题")
+        self.assertEqual(rows[0]["requirements"], "治理后的要求")
+
+    def test_hybrid_overlay_preserves_pending_location_and_legacy_fallback(self):
+        """Only a job with no location fact may use a safe canonical location."""
+        import hybrid_jobs
+        import server
+        assets = {
+            "pending-location": {
+                "canonical_job_id": "canonical-pending",
+                "canonical_location": "北京",
+                "source_count": 1,
+                "quality_score": 90,
+                "quality_level": "A",
+            },
+            "legacy-location": {
+                "canonical_job_id": "canonical-legacy",
+                "canonical_location": "苏州",
+                "source_count": 1,
+                "quality_score": 90,
+                "quality_level": "A",
+            },
+        }
+        rows = [{
+            "job_id": "pending-location",
+            "company": "治理筛选乙",
+            "position": "工程师",
+            "location": self.facts.JOB_LOCATION_PENDING_LABEL,
+            "job_work_location_status": self.facts.STATUS_PENDING,
+            "job_work_location_governance_fact_present": 1,
+        }, {
+            "job_id": "legacy-location",
+            "company": "旧版公司",
+            "position": "工程师",
+            "location": "原始地点",
+            "job_work_location_status": self.facts.STATUS_CONFIRMED,
+            "job_work_location_governance_fact_present": 0,
+        }]
+        with mock.patch.object(hybrid_jobs, "_canonical_rows", return_value=assets):
+            overlaid, _ = hybrid_jobs.overlay_rows(rows)
+        self.assertEqual(overlaid[0]["location"], self.facts.JOB_LOCATION_PENDING_LABEL)
+        self.assertEqual(server._job_public(overlaid[0])["location"],
+                         self.facts.JOB_LOCATION_PENDING_LABEL)
+        self.assertEqual(overlaid[1]["location"], "苏州")
+        public_legacy = server._job_public(overlaid[1])
+        self.assertEqual(public_legacy["location"], "苏州")
+        self.assertNotIn("job_work_location_governance_fact_present", public_legacy)
+
+    def test_public_serialization_keeps_industry_and_nature_fact_precedence(self):
+        """Hybrid does not project these facts; the public boundary owns them."""
+        import server
+        confirmed = server._job_public({
+            "company": "治理筛选甲", "position": "工程师", "location": "上海",
+            "canonical_employer_id": "confirmed-nature-entity",
+            "canonical_employer_name": "治理筛选甲", "entity_type": "OTHER",
+            "industry": "金融", "governance_industry": "人工智能",
+            "governance_industry_status": self.facts.STATUS_CONFIRMED,
+            "enterprise_nature": "民营企业",
+            "enterprise_nature_status": "MANUAL_CONFIRMED",
+        })
+        self.assertEqual(confirmed["industry"], "人工智能")
+        self.assertEqual(confirmed["enterprise_nature"], "民营企业")
+        pending = server._job_public({
+            "company": "治理筛选丙", "position": "工程师", "location": "上海",
+            "canonical_employer_id": "pending-nature-entity",
+            "canonical_employer_name": "治理筛选丙", "entity_type": "OTHER",
+            "industry": "金融", "governance_industry": None,
+            "governance_industry_status": self.facts.STATUS_PENDING,
+            "enterprise_nature": "民营企业",
+            "enterprise_nature_status": "PENDING_REVIEW",
+        })
+        self.assertEqual(pending["industry"], self.facts.INDUSTRY_PENDING_LABEL)
+        self.assertIsNone(pending["enterprise_nature"])
+        self.assertEqual(pending["enterprise_nature_display"], "企业性质待确认")
 
     def test_legacy_projection_preserves_values_without_fact_aliases(self):
         # During additive migration, a 0029 query has no governance alias

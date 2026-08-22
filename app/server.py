@@ -241,8 +241,13 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     else:
         out["record_kind"] = store.classify_record_kind(out.get("position"), out.get("company"))
     out.pop("job_collection", None)
+    # This projection-only marker controls Hybrid precedence and must never
+    # become a public API field.
+    out.pop("job_work_location_governance_fact_present", None)
     out = enterprise_access.redact_job(
         out, entitled=bool(full_content_access or include_internal))
+    out["enterprise_nature_display"] = store.company_org.display_enterprise_nature(
+        out.get("enterprise_nature"), out.get("enterprise_nature_status"))
     if pending_subject:
         out["apply_url"] = None
         out["apply_urls"] = []

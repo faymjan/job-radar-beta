@@ -5894,7 +5894,8 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
     if slim:
         source_projection = """source.job_id,source.root_job_id,
                source.company,source.position,source.location,
-               source.job_work_location_status,source.industry,
+               source.job_work_location_status,
+               source.job_work_location_governance_fact_present,source.industry,
                source.batch,source.jiebie_years,source.requirements,source.apply_url,
                source.deadline_status,source.days_left,source.deadline_at,
                source.first_seen_at,source.last_change_at,source.sources,
@@ -6070,6 +6071,8 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
     opening_location_expr = "COALESCE(NULLIF(o.location,''),p.location)"
     job_location_status_expr = "NULL"
     opening_location_status_expr = "NULL"
+    job_location_fact_present_expr = "0"
+    opening_location_fact_present_expr = "0"
     if governance_facts_available:
         job_location_status = (
             "(SELECT gf.status FROM governance_facts gf WHERE gf.subject_type='job' "
@@ -6105,11 +6108,18 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
         )
         job_location_status_expr = "COALESCE(" + job_location_status + ",'CONFIRMED')"
         opening_location_status_expr = "COALESCE(" + opening_location_status + ",'CONFIRMED')"
+        job_location_fact_present_expr = (
+            "CASE WHEN " + job_location_status + " IS NULL THEN 0 ELSE 1 END"
+        )
+        opening_location_fact_present_expr = (
+            "CASE WHEN " + opening_location_status + " IS NULL THEN 0 ELSE 1 END"
+        )
     base = f"""WITH {location_filter_cte}base_opportunities AS (
         SELECT jobs.job_id,jobs.job_id AS root_job_id,{job_key} AS job_key,
                CASE WHEN TRIM(COALESCE(jobs.company,''))='' THEN '企业未公开' ELSE jobs.company END AS company,
                jobs.position AS position,
-               {job_location_expr} AS location,{job_location_status_expr} AS job_work_location_status,jobs.industry,
+               {job_location_expr} AS location,{job_location_status_expr} AS job_work_location_status,
+               {job_location_fact_present_expr} AS job_work_location_governance_fact_present,jobs.industry,
                jobs.batch,jobs.jiebie_years,jobs.requirements,jobs.apply_url,
                {apply_instruction} AS apply_instruction,
                {notice_url} AS notice_url,jobs.deadline_status,jobs.days_left,jobs.deadline_at,
@@ -6180,6 +6190,7 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
                o.position AS position,
                {opening_location_expr} AS location,
                {opening_location_status_expr} AS job_work_location_status,
+               {opening_location_fact_present_expr} AS job_work_location_governance_fact_present,
                COALESCE(NULLIF(o.industry,''),p.industry) AS industry,
                COALESCE(NULLIF(o.batch,''),p.batch) AS batch,
                COALESCE(NULLIF(o.jiebie_years,''),p.jiebie_years) AS jiebie_years,

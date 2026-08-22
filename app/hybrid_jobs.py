@@ -125,6 +125,16 @@ def overlay_rows(rows):
             if (target == "position" and is_child_opening
                     and str(row.get("position") or "").strip()):
                 continue
+            # Any P1 work-location fact is the public authority for this job:
+            # confirmed facts provide the value, while pending facts require
+            # the public pending label. Canonical fusion assets predate that
+            # field-level governance and may contain raw option identifiers.
+            # Only a job with no governance fact may use the legacy fallback.
+            if (target == "location"
+                    and str(row.get(
+                        "job_work_location_governance_fact_present") or ""
+                    ).strip().lower() in ("1", "true", "t", "yes")):
+                continue
             if str(asset.get(source) or "").strip():
                 row[target] = asset[source]
         if asset.get("job_description") and not str(row.get("enriched_requirements") or "").strip():
