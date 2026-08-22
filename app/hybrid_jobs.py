@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import config
+import public_contracts
 import store
 
 
@@ -135,8 +136,15 @@ def overlay_rows(rows):
                         "job_work_location_governance_fact_present") or ""
                     ).strip().lower() in ("1", "true", "t", "yes")):
                 continue
-            if str(asset.get(source) or "").strip():
-                row[target] = asset[source]
+            value = asset.get(source)
+            if target == "location":
+                # A canonical location can still contain a provider option ID.
+                # It is not a public location fact, so retain the safe legacy
+                # fallback (or let the public boundary mark it pending) instead
+                # of replacing a concrete city with an empty value.
+                value = public_contracts.sanitize_public_text(value)
+            if str(value or "").strip():
+                row[target] = value
         if asset.get("job_description") and not str(row.get("enriched_requirements") or "").strip():
             row["enriched_requirements"] = asset["job_description"]
         row["hybrid_source"] = "canonical_overlay"

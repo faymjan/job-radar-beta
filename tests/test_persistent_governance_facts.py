@@ -48,6 +48,7 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             ("gov-filter-job", "治理筛选甲", "原始地点", "原始行业"),
             ("gov-filter-pending", "治理筛选乙", "北京", "行业乙"),
             ("gov-filter-pending-nature", "治理筛选丙", "杭州", "行业丙"),
+            ("gov-filter-unsafe-location", "治理筛选丁", "optzjDOEkv", "行业丁"),
         ):
             assert store.upsert_job({
                 "job_id": job_id,
@@ -62,7 +63,7 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             }) == "new"
         now = store.now_iso()
         connection = store.conn()
-        for company in ("治理筛选甲", "治理筛选乙", "治理筛选丙"):
+        for company in ("治理筛选甲", "治理筛选乙", "治理筛选丙", "治理筛选丁"):
             employer_id = store.company_key(company)
             connection.execute(
                 """INSERT INTO employer_entities(
@@ -300,6 +301,11 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(rows[0]["position"], "治理后的标题")
         self.assertEqual(rows[0]["requirements"], "治理后的要求")
 
+        asset["gov-filter-job"]["canonical_location"] = "北京"
+        with mock.patch.object(hybrid_jobs, "_canonical_rows", return_value=asset):
+            rows, _ = hybrid_jobs.overlay_rows([row])
+        self.assertEqual(rows[0]["location"], "广州")
+
     def test_hybrid_overlay_preserves_pending_location_and_legacy_fallback(self):
         """Only a job with no location fact may use a safe canonical location."""
         import hybrid_jobs
@@ -344,6 +350,45 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         public_legacy = server._job_public(overlaid[1])
         self.assertEqual(public_legacy["location"], "苏州")
         self.assertNotIn("job_work_location_governance_fact_present", public_legacy)
+
+    def test_unsafe_legacy_location_fails_closed_and_cannot_match_city_filters(self):
+        """An ungoverned option token is pending, never a concrete city."""
+        import hybrid_jobs
+        import server
+        unsafe = {
+            "job_id": "gov-filter-unsafe-location",
+            "company": "治理筛选丁",
+            "position": "工程师",
+            "location": "optzjDOEkv",
+            "job_work_location_status": self.facts.STATUS_CONFIRMED,
+            "job_work_location_governance_fact_present": 0,
+        }
+        public = server._job_public(unsafe)
+        self.assertEqual(public["location"], self.facts.JOB_LOCATION_PENDING_LABEL)
+        self.assertEqual(public["job_work_location_status"], self.facts.STATUS_PENDING)
+
+        # Unsafe canonical data must not replace an otherwise safe legacy
+        # location, preserving the filter/display contract for that fallback.
+        asset = {
+            "gov-filter-unsafe-location": {
+                "canonical_job_id": "canonical-unsafe-location",
+                "canonical_location": "optzjDOEkv",
+                "source_count": 1,
+                "quality_score": 90,
+                "quality_level": "A",
+            }
+        }
+        safe_legacy = dict(unsafe, location="上海")
+        with mock.patch.object(hybrid_jobs, "_canonical_rows", return_value=asset):
+            overlaid, _ = hybrid_jobs.overlay_rows([safe_legacy])
+        self.assertEqual(overlaid[0]["location"], "上海")
+
+        for city in ("上海", "北京"):
+            rows, total, _, _ = self.store.search_job_opportunities(
+                {"_job_ids": ["gov-filter-unsafe-location"], "location": city},
+                page=1, page_size=20, hybrid=True)
+            self.assertEqual(rows, [])
+            self.assertEqual(total, 0)
 
     def test_public_serialization_keeps_industry_and_nature_fact_precedence(self):
         """Hybrid does not project these facts; the public boundary owns them."""

@@ -152,6 +152,11 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
                 "location", "location_zh", "batch", "employment_type"):
         if key in out:
             out[key] = public_contracts.sanitize_public_text(out.get(key))
+    # A raw legacy or Hybrid fallback that sanitizes to nothing is not a
+    # confirmed public location.  Treat it exactly as a pending governance
+    # field so it neither renders blank nor claims a concrete city status.
+    location_missing_after_sanitization = (
+        "location" in out and not str(out.get("location") or "").strip())
     if not str(out.get("company") or "").strip():
         out["company"] = "企业未公开"
     for key in ("accepts_current_students", "accepts_fresh_graduates",
@@ -193,6 +198,8 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     if governance_projection_present:
         out["job_work_location_status"] = str(
             out.get("job_work_location_status") or "PENDING_REVIEW").strip().upper()
+        if location_missing_after_sanitization:
+            out["job_work_location_status"] = "PENDING_REVIEW"
         if out["job_work_location_status"] != "CONFIRMED":
             out["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
     else:
@@ -200,6 +207,10 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
             out.get("job_work_location_status") or
             ("CONFIRMED" if str(out.get("location") or "").strip() else "PENDING_REVIEW")
         ).strip().upper()
+        if location_missing_after_sanitization:
+            out["job_work_location_status"] = "PENDING_REVIEW"
+        if out["job_work_location_status"] != "CONFIRMED":
+            out["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
     out["facts_verified"] = bool(
         out["industry_status"] == "CONFIRMED"
         and str(out.get("company_nature") or "").strip()
