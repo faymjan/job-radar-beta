@@ -195,6 +195,25 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             {"location": "原始地点"}, page=1, page_size=20)
         self.assertEqual(raw_total, 0)
 
+    def test_hybrid_slim_projection_keeps_location_status(self):
+        """The PostgreSQL fast list path needs this status after slim projection."""
+        connection = self.store.conn()
+        try:
+            cte = self.store._opportunity_cte(
+                hybrid=True,
+                slim=True,
+                governance_facts_available=True,
+            )
+            row = connection.execute(
+                cte + " SELECT job_work_location_status FROM opportunities "
+                "WHERE job_id=?",
+                ("gov-filter-job",),
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertIsNotNone(row)
+        self.assertEqual(row["job_work_location_status"], self.facts.STATUS_CONFIRMED)
+
     def test_legacy_projection_preserves_values_without_fact_aliases(self):
         # During additive migration, a 0029 query has no governance alias
         # columns.  It must continue serving legacy values until the new app

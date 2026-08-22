@@ -5893,7 +5893,8 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
     source_projection = "source.*"
     if slim:
         source_projection = """source.job_id,source.root_job_id,
-               source.company,source.position,source.location,source.industry,
+               source.company,source.position,source.location,
+               source.job_work_location_status,source.industry,
                source.batch,source.jiebie_years,source.requirements,source.apply_url,
                source.deadline_status,source.days_left,source.deadline_at,
                source.first_seen_at,source.last_change_at,source.sources,
