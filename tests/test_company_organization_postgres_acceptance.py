@@ -137,12 +137,13 @@ def main():
         pending_versions = [row["version"] for row in migrations
                             if row["state"] == "PENDING"]
         assert_equal(applied_versions[-1], "0026", "fixture applied head")
-        assert_equal(pending_versions, ["0027", "0028"],
+        assert_equal(pending_versions, ["0027", "0028", "0029", "0030"],
                      "fixture pending migration tail")
         assert_equal(
             {row["version"]: row["state"] for row in migrations
-             if row["version"] in {"0026", "0027", "0028"}},
-            {"0026": "APPLIED", "0027": "PENDING", "0028": "PENDING"},
+             if row["version"] in {"0026", "0027", "0028", "0029", "0030"}},
+            {"0026": "APPLIED", "0027": "PENDING", "0028": "PENDING",
+             "0029": "PENDING", "0030": "PENDING"},
             "current migration status contract",
         )
 

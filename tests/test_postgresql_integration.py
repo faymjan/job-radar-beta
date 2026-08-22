@@ -203,7 +203,7 @@ def main():
         "SELECT version FROM schema_migrations ORDER BY version").fetchall()
     expected_versions = [name[1:5] for name in MIGRATIONS]
     assert [row["version"] for row in versions] == expected_versions
-    assert expected_versions[-1] == "0028"
+    assert expected_versions[-1] == "0030"
     # v0011/v0012 are additive and expose the same contract columns as SQLite.
     connection.execute(
         "SELECT company_location,company_location_type,recruitment_regions "

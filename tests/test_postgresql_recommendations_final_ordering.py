@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Production-shaped PostgreSQL gate for the 0029 recommendation contract.
+"""Production-shaped PostgreSQL gate for the current recommendation contract.
 
 The target is deliberately supplied through ``postgres_test_guard`` and must
 be a disposable database whose name contains ``test``.  No production URL is
@@ -244,7 +244,7 @@ def _assert_schema(connection):
     status = runner.migration_status_read_only(connection)
     assert [item["version"] for item in status if item["state"] == "APPLIED"] == [
         name[1:5] for name in MIGRATIONS], status
-    assert status[-1]["version"] == "0029" and status[-1]["state"] == "APPLIED"
+    assert status[-1]["version"] == "0030" and status[-1]["state"] == "APPLIED"
     for table in (
             "recommendation_versions", "recommendation_current_versions",
             "recommendation_version_items"):
@@ -315,7 +315,7 @@ def main():
         assert chow_total == 50 and chow_first
 
         # The count and payload plans are both generated from the same private
-        # predicate and must be accepted by PostgreSQL on the 0029 schema.
+        # predicate and must be accepted by PostgreSQL on the current schema.
         current = store.get_current_recommendation_version(faymeg)
         predicate, params = store._completed_recommendation_predicate({"keyword": "needle"})
         plan_connection = store.conn()
@@ -332,7 +332,7 @@ def main():
         print("postgresql recommendations final ordering: PASS")
         print({
             "database": TARGET.database,
-            "schema": "0029",
+            "schema": "0030",
             "scaleRows": SCALE,
             "rowsMaterializedMax": 40,
             "memoryPeakBytes": peak,

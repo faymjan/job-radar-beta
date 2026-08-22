@@ -46,6 +46,7 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         for job_id, company, location, industry in (
             ("gov-filter-job", "治理筛选甲", "原始地点", "原始行业"),
             ("gov-filter-pending", "治理筛选乙", "北京", "行业乙"),
+            ("gov-filter-pending-nature", "治理筛选丙", "杭州", "行业丙"),
         ):
             assert store.upsert_job({
                 "job_id": job_id,
@@ -60,7 +61,7 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             }) == "new"
         now = store.now_iso()
         connection = store.conn()
-        for company in ("治理筛选甲", "治理筛选乙"):
+        for company in ("治理筛选甲", "治理筛选乙", "治理筛选丙"):
             employer_id = store.company_key(company)
             connection.execute(
                 """INSERT INTO employer_entities(
@@ -71,7 +72,8 @@ class PersistentGovernanceFactTests(unittest.TestCase):
                 (
                     employer_id,
                     company,
-                    "原始行业" if company == "治理筛选甲" else "行业乙",
+                    {"治理筛选甲": "原始行业", "治理筛选乙": "行业乙"}.get(
+                        company, "行业丙"),
                     cls.company_quality.RULE_VERSION,
                     cls.company_quality.TIER_RULE_VERSION,
                     '["北京"]',
@@ -114,6 +116,11 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             "company", store.company_key("治理筛选乙"), "enterprise_nature", "央企",
             source_type="manual", source_ref="gov-fixture",
             evidence={"value": "央企"},
+        )
+        store.upsert_governance_fact(
+            "company", store.company_key("治理筛选丙"), "enterprise_nature", "",
+            source_type="review", source_ref="gov-fixture",
+            evidence={"pending": True}, review_required=True,
         )
         store.upsert_governance_fact(
             "company", store.company_key("治理筛选乙"), "hq_location", "",
@@ -188,6 +195,46 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             {"location": "原始地点"}, page=1, page_size=20)
         self.assertEqual(raw_total, 0)
 
+    def test_legacy_projection_preserves_values_without_fact_aliases(self):
+        # During additive migration, a 0029 query has no governance alias
+        # columns.  It must continue serving legacy values until the new app
+        # projection is active; otherwise migration-first would blank the UI.
+        import server
+        item = server._job_public({
+            "company": "旧版公司",
+            "position": "工程师",
+            "location": "上海",
+            "industry": "制造业",
+            "company_nature": "民营企业",
+            "industry_basis": "legacy",
+            "company_nature_basis": "legacy",
+        })
+        self.assertEqual(item["industry"], "制造业")
+        self.assertEqual(item["industry_status"], "CONFIRMED")
+        self.assertEqual(item["location"], "上海")
+        self.assertEqual(item["job_work_location_status"], "CONFIRMED")
+
+    def test_legacy_projection_preserves_values_when_aliases_are_null(self):
+        # The old CTE shape still names the new aliases, but emits NULL for
+        # each one when governance_facts is unavailable.
+        import server
+        item = server._job_public({
+            "company": "旧版 SQL 公司",
+            "position": "分析师",
+            "location": "北京",
+            "industry": "金融/银行",
+            "company_nature": "民营企业",
+            "industry_basis": "legacy",
+            "company_nature_basis": "legacy",
+            "governance_industry": None,
+            "governance_industry_status": None,
+            "job_work_location_status": None,
+        })
+        self.assertEqual(item["industry"], "金融/银行")
+        self.assertEqual(item["industry_status"], "CONFIRMED")
+        self.assertEqual(item["location"], "北京")
+        self.assertEqual(item["job_work_location_status"], "CONFIRMED")
+
     def test_company_filters_and_statuses_are_field_scoped(self):
         rows, total, _, _ = self.store.list_companies(
             "governance-filter-user", industry="人工智能", page=1, page_size=20)
@@ -216,6 +263,10 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(total, 1)
         self.assertEqual(rows[0]["industry_status"], self.facts.STATUS_PENDING)
         self.assertEqual(rows[0]["enterprise_nature"], "央企")
+
+        facets = self.store.get_company_filter_facets(hybrid=False)
+        self.assertIn("待确认", facets["companyNatures"])
+        self.assertNotIn("原始企业性质", facets["companyNatures"])
 
     def test_xlsx_export_is_valid_and_contains_headers(self):
         body = self.exports.unresolved_review_xlsx([{

@@ -5905,7 +5905,7 @@ def _subject_opportunity_projection_cte(source="raw_opportunities", formal_hybri
                source.information_status,source.information_reason"""
     if governance_facts_available:
         governance_industry = (
-            "(SELECT gf.normalized_value FROM governance_facts gf "
+            "(SELECT COALESCE(NULLIF(gf.display_value,''),gf.normalized_value) FROM governance_facts gf "
             "WHERE gf.subject_type='company' AND gf.subject_id=entity.employer_id "
             "AND gf.field_name='industry' AND gf.status='CONFIRMED' "
             "ORDER BY gf.version DESC LIMIT 1)"
@@ -6000,15 +6000,20 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
         for value in location_terms:
             literal = "'%' || '" + value.replace("'", "''") + "' || '%'"
             job_clauses.append(
-                "(jobs.location LIKE " + literal + " OR EXISTS (SELECT 1 FROM governance_facts gf "
+                "(EXISTS (SELECT 1 FROM governance_facts gf "
                 "WHERE gf.subject_type='job' AND gf.subject_id=jobs.job_id "
                 "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
-                "AND gf.normalized_value LIKE " + literal + "))")
+                "AND gf.normalized_value LIKE " + literal + ") OR "
+                "(NOT EXISTS (SELECT 1 FROM governance_facts gf WHERE gf.subject_type='job' "
+                "AND gf.subject_id=jobs.job_id AND gf.field_name='job_work_location') "
+                "AND jobs.location LIKE " + literal + "))")
             opening_clauses.append(
-                "((COALESCE(o.location,p.location)) LIKE " + literal + " OR EXISTS "
-                "(SELECT 1 FROM governance_facts gf WHERE gf.subject_type='job' "
+                "(EXISTS (SELECT 1 FROM governance_facts gf WHERE gf.subject_type='job' "
                 "AND gf.subject_id=o.opening_id AND gf.field_name='job_work_location' "
-                "AND gf.status='CONFIRMED' AND gf.normalized_value LIKE " + literal + "))")
+                "AND gf.status='CONFIRMED' AND gf.normalized_value LIKE " + literal + ") OR "
+                "(NOT EXISTS (SELECT 1 FROM governance_facts gf WHERE gf.subject_type='job' "
+                "AND gf.subject_id=o.opening_id AND gf.field_name='job_work_location') "
+                "AND COALESCE(o.location,p.location) LIKE " + literal + "))")
         location_jobs_where = "AND (" + " OR ".join(job_clauses) + ")"
         location_openings_where = "AND (" + " OR ".join(opening_clauses) + ")"
     elif location_terms and location_indexed:
@@ -6065,29 +6070,40 @@ def _opportunity_cte(hybrid=False, location_terms=(), location_indexed=False,
     job_location_status_expr = "NULL"
     opening_location_status_expr = "NULL"
     if governance_facts_available:
-        job_location_expr = (
-            "COALESCE(NULLIF((SELECT gf.normalized_value FROM governance_facts gf "
-            "WHERE gf.subject_type='job' AND gf.subject_id=jobs.job_id "
-            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
-            "ORDER BY gf.version DESC LIMIT 1),''),jobs.location)"
-        )
-        opening_location_expr = (
-            "COALESCE(NULLIF((SELECT gf.normalized_value FROM governance_facts gf "
-            "WHERE gf.subject_type='job' AND gf.subject_id=o.opening_id "
-            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
-            "ORDER BY gf.version DESC LIMIT 1),''),"
-            "COALESCE(NULLIF(o.location,''),p.location))"
-        )
-        job_location_status_expr = (
+        job_location_status = (
             "(SELECT gf.status FROM governance_facts gf WHERE gf.subject_type='job' "
             "AND gf.subject_id=jobs.job_id AND gf.field_name='job_work_location' "
             "ORDER BY gf.version DESC LIMIT 1)"
         )
-        opening_location_status_expr = (
+        opening_location_status = (
             "(SELECT gf.status FROM governance_facts gf WHERE gf.subject_type='job' "
             "AND gf.subject_id=o.opening_id AND gf.field_name='job_work_location' "
             "ORDER BY gf.version DESC LIMIT 1)"
         )
+        job_location_expr = (
+            "CASE WHEN " + job_location_status + "='CONFIRMED' THEN "
+            "COALESCE(NULLIF((SELECT gf.display_value FROM governance_facts gf "
+            "WHERE gf.subject_type='job' AND gf.subject_id=jobs.job_id "
+            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
+            "ORDER BY gf.version DESC LIMIT 1),''),(SELECT gf.normalized_value FROM governance_facts gf "
+            "WHERE gf.subject_type='job' AND gf.subject_id=jobs.job_id "
+            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
+            "ORDER BY gf.version DESC LIMIT 1)) WHEN " + job_location_status + " IS NOT NULL THEN '" +
+            governance_facts.JOB_LOCATION_PENDING_LABEL + "' ELSE jobs.location END"
+        )
+        opening_location_expr = (
+            "CASE WHEN " + opening_location_status + "='CONFIRMED' THEN "
+            "COALESCE(NULLIF((SELECT gf.display_value FROM governance_facts gf "
+            "WHERE gf.subject_type='job' AND gf.subject_id=o.opening_id "
+            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
+            "ORDER BY gf.version DESC LIMIT 1),''),(SELECT gf.normalized_value FROM governance_facts gf "
+            "WHERE gf.subject_type='job' AND gf.subject_id=o.opening_id "
+            "AND gf.field_name='job_work_location' AND gf.status='CONFIRMED' "
+            "ORDER BY gf.version DESC LIMIT 1)) WHEN " + opening_location_status + " IS NOT NULL THEN '" +
+            governance_facts.JOB_LOCATION_PENDING_LABEL + "' ELSE COALESCE(NULLIF(o.location,''),p.location) END"
+        )
+        job_location_status_expr = "COALESCE(" + job_location_status + ",'CONFIRMED')"
+        opening_location_status_expr = "COALESCE(" + opening_location_status + ",'CONFIRMED')"
     base = f"""WITH {location_filter_cte}base_opportunities AS (
         SELECT jobs.job_id,jobs.job_id AS root_job_id,{job_key} AS job_key,
                CASE WHEN TRIM(COALESCE(jobs.company,''))='' THEN '企业未公开' ELSE jobs.company END AS company,
@@ -6447,7 +6463,14 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         location_indexed=location_indexed,
         governance_facts_available=governance_facts_available)
     cte_params = []
-    effective_industry_sql = "COALESCE(NULLIF(opp.governance_industry,''),opp.industry)"
+    if governance_facts_available:
+        effective_industry_sql = ("COALESCE(NULLIF(opp.governance_industry,''),'" +
+                                  governance_facts.INDUSTRY_PENDING_LABEL + "')")
+    else:
+        # Keep 0029/pre-fact-layer behavior during the additive migration
+        # window.  The governance projection is unavailable, so legacy
+        # industry values remain the source of the public text/filter.
+        effective_industry_sql = "COALESCE(NULLIF(opp.governance_industry,''),opp.industry)"
     effective_company_nature_sql = (
         "COALESCE(NULLIF(opp.canonical_enterprise_nature,''),"
         "NULLIF(opp.company_nature,''))"
@@ -6505,10 +6528,16 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
                 literals = ",".join(
                     "'" + value.replace("'", "''") + "'"
                     for value in requested_location_terms)
-                location_predicates.append(
+                indexed = (
                     "EXISTS (SELECT 1 FROM job_location_terms location_filter "
                     "WHERE location_filter.job_id=opp.job_id "
                     "AND location_filter.location_term IN (" + literals + "))")
+                if governance_facts_available:
+                    indexed = ("(" + indexed + " AND NOT EXISTS (SELECT 1 FROM governance_facts "
+                               "job_location_override WHERE job_location_override.subject_type='job' "
+                               "AND job_location_override.subject_id=opp.job_id "
+                               "AND job_location_override.field_name='job_work_location'))")
+                location_predicates.append(indexed)
             else:
                 clauses = []
                 for location in requested_location_terms:
@@ -6535,8 +6564,30 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         value = "%" + filters["position"] + "%"
         where.append("(opp.position LIKE ? OR " + effective_industry_sql + " LIKE ? OR opp.requirements LIKE ? OR e.description LIKE ? OR t.position_zh LIKE ? OR t.requirements_zh LIKE ?)")
         params += [value] * 6
-    if filters.get("industry"):
-        where.append(effective_industry_sql + " LIKE ?"); params.append("%" + filters["industry"] + "%")
+    requested_industries = [value.strip() for value in re.split(
+        r"[,，;；|｜]+", str(filters.get("industry") or "")) if value.strip()]
+    if requested_industries:
+        industry_clauses = []
+        explicit_industries = [value for value in requested_industries
+                               if value != governance_facts.INDUSTRY_PENDING_LABEL]
+        if explicit_industries:
+            if governance_facts_available:
+                industry_clauses.append(
+                    "(opp.governance_industry_status='CONFIRMED' AND opp.governance_industry IN ("
+                    + ",".join("?" for _ in explicit_industries) + "))")
+            else:
+                industry_clauses.append(
+                    "COALESCE(opp.industry,'') IN (" +
+                    ",".join("?" for _ in explicit_industries) + ")")
+            params.extend(explicit_industries)
+        if governance_facts.INDUSTRY_PENDING_LABEL in requested_industries:
+            if governance_facts_available:
+                industry_clauses.append(
+                    "COALESCE(opp.governance_industry_status,'PENDING_REVIEW')<>'CONFIRMED'")
+            else:
+                industry_clauses.append("TRIM(COALESCE(opp.industry,''))=''")
+        if industry_clauses:
+            where.append("(" + " OR ".join(industry_clauses) + ")")
     requested_natures = company_org.split_enterprise_natures(
         filters.get("enterprise_nature"))
     if requested_natures:
@@ -7023,9 +7074,25 @@ def search_job_opportunities(filters=None, page=1, page_size=None, hybrid=False,
         item.pop("__catalog_total", None)
         if str(item.get("governance_industry") or "").strip():
             item["industry"] = item["governance_industry"]
-        item["industry_status"] = str(
-            item.get("governance_industry_status") or item.get("industry_status")
-            or "PENDING_REVIEW").strip().upper()
+        if governance_facts_available:
+            item["industry_status"] = str(
+                item.get("governance_industry_status") or item.get("industry_status")
+                or "PENDING_REVIEW").strip().upper()
+        else:
+            item["industry_status"] = str(
+                item.get("industry_status") or
+                ("CONFIRMED" if str(item.get("industry") or "").strip()
+                 else "PENDING_REVIEW")
+            ).strip().upper()
+        if governance_facts_available and item["industry_status"] != "CONFIRMED":
+            item["industry"] = governance_facts.INDUSTRY_PENDING_LABEL
+        item["job_work_location_status"] = str(
+            item.get("job_work_location_status") or
+            ("CONFIRMED" if (not governance_facts_available and
+                              str(item.get("location") or "").strip())
+             else "PENDING_REVIEW")).strip().upper()
+        if governance_facts_available and item["job_work_location_status"] != "CONFIRMED":
+            item["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
         item.pop("governance_industry", None)
         item.pop("governance_industry_status", None)
         if cached_quality_page is not None or page_quality_metadata is not None:
@@ -8118,7 +8185,13 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
     else:
         where = _public_company_predicates("e", include_non_public, jobs_alias="jobs")
     params = [uid]
-    effective_industry = "COALESCE(NULLIF(" + fact_value("industry", "CONFIRMED") + ",''),NULLIF(e.industry,''),'')"
+    if facts_available:
+        effective_industry = ("CASE WHEN " + fact_status("industry") + "='CONFIRMED' THEN "
+                              "COALESCE(NULLIF(" + fact_value("industry", "CONFIRMED") + ",''),'" +
+                              governance_facts.INDUSTRY_PENDING_LABEL + "') ELSE '" +
+                              governance_facts.INDUSTRY_PENDING_LABEL + "' END")
+    else:
+        effective_industry = "COALESCE(NULLIF(e.industry,''),'')"
     effective_hq_location = "COALESCE(NULLIF(" + fact_value("hq_location", "CONFIRMED") + ",''),NULLIF(e.company_location,''),'')"
     effective_nature_status = (
         "CASE WHEN " + fact_status("enterprise_nature") + "='CONFIRMED' "
@@ -8130,9 +8203,28 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
                         + ") THEN COALESCE(NULLIF(" + fact_value("enterprise_nature", "CONFIRMED")
                         + ",''),e.enterprise_nature) ELSE NULL END")
     search_keyword = str(keyword or "").strip()
-    if industry:
-        where.append(effective_industry + " LIKE ?")
-        params.append("%" + str(industry).strip() + "%")
+    requested_industries = [value.strip() for value in re.split(
+        r"[,，;；|｜]+", str(industry or "")) if value.strip()]
+    if requested_industries:
+        clauses = []
+        explicit_industries = [value for value in requested_industries
+                               if value != governance_facts.INDUSTRY_PENDING_LABEL]
+        if explicit_industries:
+            if facts_available:
+                clauses.append("(" + fact_status("industry") + "='CONFIRMED' AND "
+                               + fact_value("industry", "CONFIRMED") + " IN ("
+                               + ",".join("?" for _ in explicit_industries) + "))")
+            else:
+                clauses.append("COALESCE(e.industry,'') IN (" +
+                               ",".join("?" for _ in explicit_industries) + ")")
+            params.extend(explicit_industries)
+        if governance_facts.INDUSTRY_PENDING_LABEL in requested_industries:
+            if facts_available:
+                clauses.append("COALESCE(" + fact_status("industry") + ",'PENDING_REVIEW')<>'CONFIRMED'")
+            else:
+                clauses.append("TRIM(COALESCE(e.industry,''))=''")
+        if clauses:
+            where.append("(" + " OR ".join(clauses) + ")")
     requested_natures = company_org.split_enterprise_natures(enterprise_nature)
     if requested_natures:
         clauses = []
@@ -8217,7 +8309,7 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
         """ + effective_nature + """ AS enterprise_nature,
         """ + effective_nature + """ AS company_nature,
         """ + effective_nature_status + """ AS enterprise_nature_status,
-        """ + fact_status("industry") + """ AS industry_status,
+        COALESCE(""" + fact_status("industry") + """,'PENDING_REVIEW') AS industry_status,
         """ + fact_status("enterprise_nature") + """ AS governance_enterprise_nature_status,
         """ + fact_status("hq_location") + """ AS hq_location_status,
         COALESCE(jobs.public_job_count,0) AS public_job_count,
@@ -8962,29 +9054,62 @@ def get_company_catalog(uid, key, page=1, page_size=40, hybrid=False,
 
 def _get_company_filter_facets_uncached(hybrid=False):
     c = conn()
+    facts_available = _governance_facts_available(c)
     public_where = " AND ".join(_public_company_predicates("e", jobs_alias="jobs"))
     cte = _employer_catalog_cte(hybrid=hybrid)
     base = """ FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
         WHERE """ + public_where
+    if facts_available:
+        industry_status = ("(SELECT gf.status FROM governance_facts gf WHERE "
+                           "gf.subject_type='company' AND gf.subject_id=e.employer_id "
+                           "AND gf.field_name='industry' ORDER BY gf.version DESC LIMIT 1)")
+        industry_fact = ("(SELECT COALESCE(NULLIF(gf.display_value,''),gf.normalized_value) "
+                         "FROM governance_facts gf WHERE gf.subject_type='company' "
+                         "AND gf.subject_id=e.employer_id AND gf.field_name='industry' "
+                         "AND gf.status='CONFIRMED' ORDER BY gf.version DESC LIMIT 1)")
+        nature_status = ("(SELECT gf.status FROM governance_facts gf WHERE "
+                         "gf.subject_type='company' AND gf.subject_id=e.employer_id "
+                         "AND gf.field_name='enterprise_nature' ORDER BY gf.version DESC LIMIT 1)")
+        nature_fact = ("(SELECT COALESCE(NULLIF(gf.display_value,''),gf.normalized_value) "
+                       "FROM governance_facts gf WHERE gf.subject_type='company' "
+                       "AND gf.subject_id=e.employer_id AND gf.field_name='enterprise_nature' "
+                       "AND gf.status='CONFIRMED' ORDER BY gf.version DESC LIMIT 1)")
+    else:
+        industry_status, industry_fact = "NULL", "NULL"
+        nature_status, nature_fact = "NULL", "NULL"
+    if facts_available:
+        industry_value = ("CASE WHEN " + industry_status + "='CONFIRMED' THEN "
+                          "COALESCE(NULLIF(" + industry_fact + ",''),'" +
+                          governance_facts.INDUSTRY_PENDING_LABEL + "') ELSE '" +
+                          governance_facts.INDUSTRY_PENDING_LABEL + "' END")
+    else:
+        industry_value = ("COALESCE(NULLIF(TRIM(e.industry),''),'" +
+                          governance_facts.INDUSTRY_PENDING_LABEL + "')")
+    # A field-level pending/conflict fact must mask the legacy value.  The
+    # legacy status is only a reusable authority when no governance fact for
+    # this field exists at all; otherwise facets must agree with list output
+    # and keep the company in the explicit pending bucket.
+    nature_value = ("CASE WHEN " + nature_status + "='CONFIRMED' THEN " + nature_fact +
+                    " WHEN " + nature_status + " IS NOT NULL THEN '" +
+                    company_org.PENDING_LABEL + "' WHEN e.enterprise_nature_status IN ("
+                    "'MANUAL_CONFIRMED','SAFE_NORMALIZED','CONDITIONAL_NORMALIZED') "
+                    "THEN e.enterprise_nature ELSE '" + company_org.PENDING_LABEL + "' END")
     rows = c.execute(cte + """ SELECT
-          COALESCE(NULLIF(TRIM(e.industry),''),'') AS industry_value,
-          CASE
-          WHEN e.enterprise_nature_status IN (
-            'MANUAL_CONFIRMED','SAFE_NORMALIZED','CONDITIONAL_NORMALIZED'
-          ) THEN e.enterprise_nature ELSE '待确认' END AS nature_value,
+          """ + industry_value + """ AS industry_value,
+          """ + nature_value + """ AS nature_value,
           COUNT(*) AS n""" + base + " GROUP BY industry_value,nature_value").fetchall()
     industry_counts = {}
     counts = {}
     for row in rows:
         value = row["industry_value"]
         count = int(row["n"] or 0)
-        if value:
-            industry_counts[value] = industry_counts.get(value, 0) + count
+        industry_counts[value] = industry_counts.get(value, 0) + count
         nature = row["nature_value"]
         counts[nature] = counts.get(nature, 0) + count
-    industries = [value for value, _count in sorted(
-        industry_counts.items(), key=lambda item: (-item[1], item[0]))[:50]]
+    industries = [value for value in (*governance_facts.INDUSTRY_TAXONOMY,
+                                      governance_facts.INDUSTRY_PENDING_LABEL)
+                  if industry_counts.get(value, 0) > 0]
     company_natures = [value for value in (*company_org.ENTERPRISE_NATURES,
                                             company_org.PENDING_LABEL)
                        if counts.get(value, 0) > 0]
@@ -9433,6 +9558,9 @@ def recommendation_learning_enabled(uid):
 def _get_job_filter_facets_uncached(hybrid=False):
     """只从岗位实体生成筛选选项；空字段继续补全但不制造虚假筛选值。"""
     c = conn()
+    facts_available = _governance_facts_available(c)
+    opportunity_cte = _opportunity_cte(
+        hybrid=hybrid, governance_facts_available=facts_available)
     published = """WITH published AS (
         SELECT industry,company_nature,batch,jiebie_years
         FROM jobs
@@ -9459,13 +9587,16 @@ def _get_job_filter_facets_uncached(hybrid=False):
             (limit,),
         ).fetchall()
         return [row["value"] for row in rows]
-    industry_counts = {}
-    for row in c.execute(published + " SELECT industry,COUNT(*) AS n FROM published WHERE TRIM(COALESCE(industry,''))<>'' GROUP BY industry"):
-        label = clean_industry_label(row["industry"] or "")
-        if label:
-            industry_counts[label] = industry_counts.get(label, 0) + row["n"]
-    industries = [label for label, _count in sorted(industry_counts.items(), key=lambda item: (-item[1], item[0]))[:40]]
-    nature_rows = c.execute(_opportunity_cte(hybrid=hybrid) + """
+    industry_rows = c.execute(opportunity_cte + """
+        SELECT COALESCE(NULLIF(governance_industry,''),'所属行业待确认') AS value,
+               COUNT(*) AS n
+          FROM opportunities
+         GROUP BY value""").fetchall()
+    industry_counts = {row["value"]: int(row["n"] or 0) for row in industry_rows}
+    industries = [value for value in (*governance_facts.INDUSTRY_TAXONOMY,
+                                      governance_facts.INDUSTRY_PENDING_LABEL)
+                  if industry_counts.get(value, 0) > 0]
+    nature_rows = c.execute(opportunity_cte + """
         SELECT CASE WHEN enterprise_nature_status IN (
           'MANUAL_CONFIRMED','SAFE_NORMALIZED','CONDITIONAL_NORMALIZED'
         ) THEN canonical_enterprise_nature ELSE '待确认' END AS value,
@@ -9476,7 +9607,7 @@ def _get_job_filter_facets_uncached(hybrid=False):
     company_natures = [value for value in (*company_org.ENTERPRISE_NATURES,
                                             company_org.PENDING_LABEL)
                        if nature_counts.get(value, 0) > 0]
-    organization_rows = c.execute(_opportunity_cte(hybrid=hybrid) + """
+    organization_rows = c.execute(opportunity_cte + """
         SELECT recruiting_organization_id AS value,
                recruiting_organization_name AS label,
                canonical_employer_id,canonical_employer_name,
@@ -9498,7 +9629,7 @@ def _get_job_filter_facets_uncached(hybrid=False):
             if 2020 <= year <= 2035:
                 years.add(year)
     audience_row = c.execute(
-        _opportunity_cte(hybrid=hybrid) + """
+        opportunity_cte + """
         SELECT
           SUM(CASE WHEN COALESCE(g.accepts_current_students,FALSE) THEN 1 ELSE 0 END)
             AS student,

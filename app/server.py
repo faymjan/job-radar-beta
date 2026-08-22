@@ -13,7 +13,7 @@
 import base64, binascii, json, os, re, urllib.parse, secrets, time, hmac, hashlib, datetime, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access, public_references
+import config, store, auth, scoring, pages, job_translation, public_contracts, enterprise_access, public_references, governance_facts
 import db
 from db.migrations.runner import migration_status_read_only
 
@@ -159,24 +159,49 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         if key in out and out[key] is not None:
             out[key] = bool(out[key])
     out["company_nature"] = store.extract_company_nature(out.get("industry") or "", out.get("company_nature") or "")
-    # Governance facts are projected as internal aliases so the same effective
-    # company-level values reach detail and list responses without exposing the
-    # fact-layer implementation.
-    if str(out.get("governance_industry") or "").strip():
-        out["industry"] = out["governance_industry"]
-    out["industry_status"] = str(
-        out.get("governance_industry_status") or out.get("industry_status")
-        or "PENDING_REVIEW").strip().upper()
-    if str(out.get("governance_industry") or "").strip():
-        out["company_nature"] = store.extract_company_nature(
-            out.get("industry") or "", out.get("company_nature") or "")
+    # New queries project governance aliases.  Older 0029 (or pre-0030) app
+    # queries do not select those columns; preserve their legacy values during
+    # the additive migration window instead of converting every result to a
+    # pending placeholder.
+    # The additive CTE keeps the governance alias columns in its SELECT list
+    # even when the fact table is unavailable, in which case old 0029 rows
+    # carry those aliases as NULL.  Presence of a column alone therefore
+    # cannot distinguish an active 0030 projection from the legacy fallback.
+    governance_projection_present = any(
+        key in out and out.get(key) is not None
+        for key in ("governance_industry", "governance_industry_status",
+                    "job_work_location_status"))
+    if governance_projection_present:
+        if str(out.get("governance_industry") or "").strip():
+            out["industry"] = out["governance_industry"]
+        out["industry_status"] = str(
+            out.get("governance_industry_status") or out.get("industry_status")
+            or "PENDING_REVIEW").strip().upper()
+        if out["industry_status"] != "CONFIRMED":
+            out["industry"] = governance_facts.INDUSTRY_PENDING_LABEL
+        if str(out.get("governance_industry") or "").strip():
+            out["company_nature"] = store.extract_company_nature(
+                out.get("industry") or "", out.get("company_nature") or "")
+    else:
+        out["industry_status"] = str(
+            out.get("industry_status") or
+            ("CONFIRMED" if str(out.get("industry") or "").strip() else "PENDING_REVIEW")
+        ).strip().upper()
     out.pop("governance_industry", None)
     out.pop("governance_industry_status", None)
     out["industry"] = store.clean_industry_label(out.get("industry") or "")
-    out["job_work_location_status"] = str(
-        out.get("job_work_location_status") or "PENDING_REVIEW").strip().upper()
+    if governance_projection_present:
+        out["job_work_location_status"] = str(
+            out.get("job_work_location_status") or "PENDING_REVIEW").strip().upper()
+        if out["job_work_location_status"] != "CONFIRMED":
+            out["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
+    else:
+        out["job_work_location_status"] = str(
+            out.get("job_work_location_status") or
+            ("CONFIRMED" if str(out.get("location") or "").strip() else "PENDING_REVIEW")
+        ).strip().upper()
     out["facts_verified"] = bool(
-        str(out.get("industry") or "").strip()
+        out["industry_status"] == "CONFIRMED"
         and str(out.get("company_nature") or "").strip()
         and str(out.get("industry_basis") or "").strip()
         and str(out.get("company_nature_basis") or "").strip()
