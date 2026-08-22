@@ -7623,6 +7623,33 @@ def _company_job_locations_aggregate_sql():
             "COALESCE(" + translated_locations + ",'')")
 
 
+def _company_governance_projection_cte():
+    """Project company governance fields once for public catalog reads.
+
+    The fact table has one current row per subject and field. A set-based
+    projection avoids evaluating correlated fact lookups for every public
+    company in a filtered, paginated catalog request.
+    """
+    return """,
+    company_governance_projection AS (
+        SELECT subject_id AS employer_id,
+               MAX(CASE WHEN field_name='industry' THEN status END) AS industry_status,
+               MAX(CASE WHEN field_name='industry' AND status='CONFIRMED'
+                        THEN normalized_value END) AS confirmed_industry,
+               MAX(CASE WHEN field_name='enterprise_nature' THEN status END)
+                 AS enterprise_nature_status,
+               MAX(CASE WHEN field_name='enterprise_nature' AND status='CONFIRMED'
+                        THEN normalized_value END) AS confirmed_enterprise_nature,
+               MAX(CASE WHEN field_name='hq_location' THEN status END) AS hq_location_status,
+               MAX(CASE WHEN field_name='hq_location' AND status='CONFIRMED'
+                        THEN normalized_value END) AS confirmed_hq_location
+          FROM governance_facts
+         WHERE subject_type='company'
+           AND field_name IN ('industry','enterprise_nature','hq_location')
+         GROUP BY subject_id
+    )"""
+
+
 def _employer_catalog_cte(hybrid=False, location_terms=(), location_indexed=False):
     base = _company_catalog_cte(hybrid=hybrid, active_only=False) + """,
     company_job_aggregates AS (
@@ -8185,16 +8212,21 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
     def fact_value(field, status=None):
         if not facts_available:
             return "NULL"
-        condition = " AND gf.status='" + str(status) + "'" if status else ""
-        return ("(SELECT gf.normalized_value FROM governance_facts gf WHERE gf.subject_type='company' "
-                "AND gf.subject_id=e.employer_id AND gf.field_name='" + field + "'" + condition +
-                " ORDER BY gf.version DESC LIMIT 1)")
+        if status not in (None, "CONFIRMED"):
+            raise ValueError("unsupported company governance fact status")
+        return {
+            "industry": "governance.confirmed_industry",
+            "enterprise_nature": "governance.confirmed_enterprise_nature",
+            "hq_location": "governance.confirmed_hq_location",
+        }[field]
     def fact_status(field):
         if not facts_available:
             return "NULL"
-        return ("(SELECT gf.status FROM governance_facts gf WHERE gf.subject_type='company' "
-                "AND gf.subject_id=e.employer_id AND gf.field_name='" + field +
-                "' ORDER BY gf.version DESC LIMIT 1)")
+        return {
+            "industry": "governance.industry_status",
+            "enterprise_nature": "governance.enterprise_nature_status",
+            "hq_location": "governance.hq_location_status",
+        }[field]
     # Placeholder copy is a structured state, never a free-text company search.
     if keyword and str(keyword).strip().casefold() in {
         "企业未公开", "公司名称待确认", "主体待确认", "未公开", "待确认",
@@ -8293,6 +8325,8 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
     where_sql = " WHERE " + " AND ".join(where)
     from_sql = """ FROM employer_entities e
         LEFT JOIN company_job_aggregates jobs ON jobs.employer_id=e.employer_id
+        """ + ("LEFT JOIN company_governance_projection governance "
+               "ON governance.employer_id=e.employer_id\n        " if facts_available else "") + """
         LEFT JOIN company_watches w ON w.user_id=? AND w.company_key=e.employer_id
         LEFT JOIN company_public_summaries s ON s.company_key=e.employer_id
         LEFT JOIN company_brand_priorities bp ON bp.company_key=e.employer_id"""
@@ -8306,6 +8340,8 @@ def _list_companies_uncached(uid, keyword="", industry="", company_nature="", wa
         hybrid=hybrid,
         location_terms=requested_recruitment_terms,
         location_indexed=recruitment_region_indexed)
+    if facts_available:
+        cte += _company_governance_projection_cte()
     last_verified_sql = (
         "COALESCE(CAST(s.last_verified_at AS TEXT),"
         "CAST(e.company_location_verified_at AS TEXT),"

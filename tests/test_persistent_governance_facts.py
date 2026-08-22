@@ -439,11 +439,21 @@ class PersistentGovernanceFactTests(unittest.TestCase):
             "governance-filter-user", enterprise_nature="央企", page=1, page_size=20)
         self.assertEqual(total, 1)
         self.assertEqual(rows[0]["industry_status"], self.facts.STATUS_PENDING)
+
         self.assertEqual(rows[0]["enterprise_nature"], "央企")
 
         facets = self.store.get_company_filter_facets(hybrid=False)
         self.assertIn("待确认", facets["companyNatures"])
         self.assertNotIn("原始企业性质", facets["companyNatures"])
+
+    def test_company_governance_projection_is_set_based(self):
+        """Company filters must not execute a fact lookup per company row."""
+        projection = self.store._company_governance_projection_cte()
+        self.assertIn("GROUP BY subject_id", projection)
+        self.assertIn("confirmed_industry", projection)
+        self.assertIn("confirmed_enterprise_nature", projection)
+        self.assertIn("confirmed_hq_location", projection)
+        self.assertNotIn("e.employer_id", projection)
 
     def test_xlsx_export_is_valid_and_contains_headers(self):
         body = self.exports.unresolved_review_xlsx([{
