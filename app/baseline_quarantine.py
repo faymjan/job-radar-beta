@@ -13,6 +13,7 @@ from typing import Any, Iterable, Mapping
 
 
 CONTRACT_VERSION = 1
+ROOT_QUARANTINE_CONTRACT_VERSION = 1
 STATUS = "BASELINE_QUARANTINED"
 DESTRUCTIVE_ACTIONS = frozenset({
     "CLOSED", "EXPIRED_HIDE", "REOPENED", "EMPLOYER_REMAP", "PUBLIC_RENAME",
@@ -25,13 +26,274 @@ REQUIRED_PRESERVATION = {
 OBSERVED_OPENING_FIELDS = REQUIRED_PRESERVATION | {"public_job_id"}
 SOURCE_LINEAGE_FIELDS = {"source_id", "source_identity"}
 
+# A root-level sidecar is a stronger contract than the historical record
+# shape above.  It is intentionally explicit: an omitted flag is unsafe.
+ROOT_SAFE_STATUS = "KNOWN_SAFE_QUARANTINE"
+ROOT_BLOCKING_PREFIX = "BLOCKING_"
+ROOT_REQUIRED_BOOL_FIELDS = (
+    "lineage_stable",
+    "public_visible",
+    "search_enabled",
+    "recommendation_enabled",
+    "updated_allowed",
+    "closed_allowed",
+    "reopened_allowed",
+    "missing_streak_closure_allowed",
+    "fetch_failed_is_closed",
+    "automatic_production_apply",
+    "affects_public_company_active_counts",
+    "cross_root_isolated",
+    "recoverable_source_history",
+    "destructive_actions_blocked",
+)
+ROOT_OPENING_REQUIRED_BOOL_FIELDS = (
+    "public_visible", "search_enabled", "recommendation_enabled",
+)
+ROOT_REASON_CATEGORIES = {
+    "LINEAGE_UNRESOLVED": "BLOCKING_LINEAGE_UNRESOLVED",
+    "IDENTITY_CONFLICT": "BLOCKING_IDENTITY_CONFLICT",
+    "DIFF_CORRECTNESS": "BLOCKING_DIFF_CORRECTNESS",
+    "CLOSURE_RISK": "BLOCKING_CLOSURE_RISK",
+    "OTHER": "BLOCKING_OTHER",
+}
+
 
 class QuarantineContractError(ValueError):
     """Raised when a candidate does not prove the safe quarantine contract."""
 
 
+class RootQuarantineContractError(QuarantineContractError):
+    """Raised when a root sidecar cannot prove known-safe quarantine."""
+
+
 def _text(value: Any) -> str:
     return str(value or "").strip()
+
+
+def _root_value(value: Mapping[str, Any], *names: str) -> Any:
+    """Return the first present alias without treating false as missing."""
+    for name in names:
+        if name in value:
+            return value[name]
+    return None
+
+
+def _root_bool(value: Mapping[str, Any], *names: str) -> bool:
+    raw = _root_value(value, *names)
+    if not isinstance(raw, bool):
+        raise RootQuarantineContractError(
+            "ROOT_QUARANTINE_REQUIRED_BOOLEAN:" + "/".join(names))
+    return raw
+
+
+def _root_lineage(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list) or not value:
+        raise RootQuarantineContractError("ROOT_QUARANTINE_LINEAGE_REQUIRED")
+    result = []
+    seen = set()
+    for item in value:
+        if not isinstance(item, Mapping):
+            raise RootQuarantineContractError("ROOT_QUARANTINE_LINEAGE_ITEM_INVALID")
+        source_id = _text(item.get("source_id"))
+        identity = _text(item.get("source_identity") or item.get("source_record_key"))
+        if not source_id or not identity:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_LINEAGE_ITEM_INCOMPLETE")
+        pair = (source_id, identity)
+        if pair in seen:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_LINEAGE_DUPLICATE")
+        seen.add(pair)
+        result.append({"source_id": source_id, "source_identity": identity})
+    return sorted(result, key=lambda item: (item["source_id"], item["source_identity"]))
+
+
+def _root_openings(value: Any, root_job_id: str) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not value:
+        raise RootQuarantineContractError("ROOT_QUARANTINE_OBSERVED_OPENINGS_REQUIRED")
+    result = []
+    seen = set()
+    for item in value:
+        if not isinstance(item, Mapping):
+            raise RootQuarantineContractError("ROOT_QUARANTINE_OPENING_INVALID")
+        public_job_id = _text(item.get("public_job_id") or item.get("opening_id"))
+        if not public_job_id:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_PUBLIC_JOB_ID_REQUIRED")
+        if public_job_id in seen:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_PUBLIC_JOB_DUPLICATE")
+        seen.add(public_job_id)
+        item_root = _text(item.get("root_job_id") or item.get("stable_root_job_id"))
+        if item_root and item_root != root_job_id:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_OPENING_ROOT_MISMATCH")
+        flags = {}
+        for field in ROOT_OPENING_REQUIRED_BOOL_FIELDS:
+            raw = _root_value(item, field)
+            if not isinstance(raw, bool):
+                raise RootQuarantineContractError(
+                    "ROOT_QUARANTINE_OPENING_BOOLEAN:" + field)
+            flags[field] = raw
+        if any(flags.values()):
+            raise RootQuarantineContractError("ROOT_QUARANTINE_OPENING_PUBLIC_STATE_ENABLED")
+        result.append({
+            "public_job_id": public_job_id,
+            "root_job_id": root_job_id,
+            **flags,
+        })
+    return sorted(result, key=lambda item: item["public_job_id"])
+
+
+def _root_category(error: str) -> str:
+    text = _text(error)
+    if any(token in text for token in ("LINEAGE", "SOURCE_IDENTITY")):
+        return ROOT_REASON_CATEGORIES["LINEAGE_UNRESOLVED"]
+    if any(token in text for token in ("IDENTITY_CONFLICT", "CONFLICT")):
+        return ROOT_REASON_CATEGORIES["IDENTITY_CONFLICT"]
+    if any(token in text for token in ("DIFF", "ISOLATION", "PUBLIC_COMPANY")):
+        return ROOT_REASON_CATEGORIES["DIFF_CORRECTNESS"]
+    if any(token in text for token in ("CLOSURE", "CLOSED", "REOPEN", "MISSING_STREAK", "FETCH_FAILED")):
+        return ROOT_REASON_CATEGORIES["CLOSURE_RISK"]
+    return ROOT_REASON_CATEGORIES["OTHER"]
+
+
+def evaluate_root_quarantine(sidecar: Mapping[str, Any]) -> dict[str, Any]:
+    """Classify one root sidecar; missing proof is always blocking.
+
+    This evaluator is deliberately separate from ``validate_quarantine_record``
+    so existing daily release artifacts remain backwards compatible while a
+    production-equivalent baseline can require the stronger root contract.
+    """
+    if not isinstance(sidecar, Mapping):
+        return {"status": "BLOCKING_OTHER", "error": "ROOT_QUARANTINE_RECORD_INVALID"}
+    raw = deepcopy(dict(sidecar))
+    root_job_id = _text(
+        _root_value(raw, "root_job_id", "stable_root_job_id", "stable_job_id"))
+    if not root_job_id:
+        return {"status": "BLOCKING_LINEAGE_UNRESOLVED", "error": "ROOT_QUARANTINE_ROOT_REQUIRED"}
+    reasons = raw.get("reason_codes") or raw.get("reasons")
+    if not isinstance(reasons, list) or not reasons or any(not _text(item) for item in reasons):
+        return {"status": "BLOCKING_OTHER", "root_job_id": root_job_id,
+                "error": "ROOT_QUARANTINE_REASON_REQUIRED"}
+    try:
+        lineage = _root_lineage(raw.get("source_lineage"))
+        openings = _root_openings(
+            raw.get("observed_openings") or raw.get("openings"), root_job_id)
+        normalized = {
+            "contract_version": int(raw.get("contract_version") or ROOT_QUARANTINE_CONTRACT_VERSION),
+            "root_job_id": root_job_id,
+            "reason_codes": sorted({_text(item) for item in reasons}),
+            "source_lineage": lineage,
+            "observed_openings": openings,
+        }
+        if normalized["contract_version"] != ROOT_QUARANTINE_CONTRACT_VERSION:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_CONTRACT_VERSION_INVALID")
+        # Explicit aliases allow sidecars emitted by different pipeline stages,
+        # but all three public-surface controls must be present and false.
+        aliases = {
+            "public_visible": ("public_visible", "public_visibility"),
+            "search_enabled": ("search_enabled", "search"),
+            "recommendation_enabled": ("recommendation_enabled", "recommendation"),
+        }
+        for field in ROOT_REQUIRED_BOOL_FIELDS:
+            normalized[field] = _root_bool(raw, *(aliases.get(field, (field,))))
+        normalized["public_visible"] = _root_bool(raw, "public_visible", "public_visibility")
+        normalized["search_enabled"] = _root_bool(raw, "search_enabled", "search")
+        normalized["recommendation_enabled"] = _root_bool(
+            raw, "recommendation_enabled", "recommendation")
+        if normalized["public_visible"] or normalized["search_enabled"] or normalized["recommendation_enabled"]:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_PUBLIC_STATE_ENABLED")
+        if normalized["lineage_stable"] is not True:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_LINEAGE_NOT_STABLE")
+        if normalized["fetch_failed_is_closed"]:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_FETCH_FAILED_AS_CLOSED")
+        if any(normalized[field] for field in (
+                "updated_allowed", "closed_allowed", "reopened_allowed",
+                "missing_streak_closure_allowed", "automatic_production_apply",
+                "affects_public_company_active_counts")):
+            raise RootQuarantineContractError("ROOT_QUARANTINE_TRANSITION_OR_APPLY_RISK")
+        if normalized["cross_root_isolated"] is not True:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_CROSS_ROOT_NOT_ISOLATED")
+        if normalized["recoverable_source_history"] is not True:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_SOURCE_HISTORY_NOT_RECOVERABLE")
+        if normalized["destructive_actions_blocked"] is not True:
+            raise RootQuarantineContractError("ROOT_QUARANTINE_DESTRUCTIVE_ACTIONS_NOT_BLOCKED")
+        if "public_job_count" in raw and int(raw["public_job_count"]) != len(openings):
+            raise RootQuarantineContractError("ROOT_QUARANTINE_OPENING_COUNT_MISMATCH")
+        normalized["public_job_count"] = len(openings)
+        normalized["status"] = ROOT_SAFE_STATUS
+        return normalized
+    except (RootQuarantineContractError, TypeError, ValueError) as exc:
+        error = str(exc) or "ROOT_QUARANTINE_INVALID"
+        return {
+            "status": _root_category(error),
+            "root_job_id": root_job_id,
+            "reason_codes": sorted({_text(item) for item in reasons}),
+            "public_job_count": _safe_int(raw.get("public_job_count"), 0),
+            "error": error,
+        }
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def audit_root_quarantine_sidecars(
+        sidecars: Iterable[Mapping[str, Any]], *, expected_root_count: int | None = None,
+        expected_public_job_count: int | None = None) -> dict[str, Any]:
+    """Audit a root sidecar collection and aggregate safe/blocking counts."""
+    values = list(sidecars or [])
+    results = [evaluate_root_quarantine(item) for item in values]
+    roots = [item.get("root_job_id", "") for item in results]
+    failures = []
+    missing_roots = 0
+    if len(roots) != len(set(roots)):
+        failures.append("ROOT_QUARANTINE_DUPLICATE_ROOT")
+    if expected_root_count is not None and len(values) > int(expected_root_count):
+        failures.append("ROOT_QUARANTINE_ROOT_COUNT_MISMATCH")
+    if expected_root_count is not None:
+        missing_roots = max(int(expected_root_count) - len(values), 0)
+        if missing_roots:
+            failures.append("ROOT_QUARANTINE_ROOT_SIDECAR_MISSING")
+    safe = [item for item in results if item.get("status") == ROOT_SAFE_STATUS]
+    blocking = [item for item in results if item.get("status") != ROOT_SAFE_STATUS]
+    safe_jobs = sum(_safe_int(item.get("public_job_count")) for item in safe)
+    blocking_jobs = sum(_safe_int(item.get("public_job_count")) for item in blocking)
+    missing_jobs = 0
+    if expected_public_job_count is not None:
+        observed_jobs = safe_jobs + blocking_jobs
+        if observed_jobs > int(expected_public_job_count):
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_COUNT_MISMATCH")
+        missing_jobs = max(int(expected_public_job_count) - observed_jobs, 0)
+        if missing_jobs:
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_MISSING")
+    breakdown = {
+        # A missing sidecar cannot prove stable lineage, so it is explicitly
+        # counted as a lineage blocker instead of being silently omitted.
+        "lineage_unresolved": missing_roots + sum(item.get("status") == "BLOCKING_LINEAGE_UNRESOLVED" for item in blocking),
+        "identity_conflict": sum(item.get("status") == "BLOCKING_IDENTITY_CONFLICT" for item in blocking),
+        "diff_correctness": sum(item.get("status") == "BLOCKING_DIFF_CORRECTNESS" for item in blocking),
+        "closure_risk": sum(item.get("status") == "BLOCKING_CLOSURE_RISK" for item in blocking),
+        "other": sum(item.get("status") == "BLOCKING_OTHER" for item in blocking),
+    }
+    total_blocking_roots = len(blocking) + missing_roots
+    total_blocking_jobs = blocking_jobs + missing_jobs
+    return {
+        "contract_version": ROOT_QUARANTINE_CONTRACT_VERSION,
+        "status": "PASS" if not blocking and not failures else "FAIL_CLOSED",
+        "classification_complete": not failures,
+        "total_roots": len(values),
+        "total_public_jobs": safe_jobs + total_blocking_jobs,
+        "known_safe_quarantine_roots": len(safe),
+        "known_safe_quarantine_public_jobs": safe_jobs,
+        "blocking_unresolved_roots": total_blocking_roots,
+        "blocking_unresolved_public_jobs": total_blocking_jobs,
+        "missing_sidecar_roots": missing_roots,
+        "missing_sidecar_public_jobs": missing_jobs,
+        "blocking_breakdown": breakdown,
+        "failures": sorted(set(failures)),
+        "safe": safe,
+        "blocking": blocking,
+    }
 
 
 def _normalized_openings(value: Any) -> list[dict[str, Any]]:
@@ -231,7 +493,9 @@ def audit_quarantine_contract(records: Iterable[Mapping[str, Any]]) -> dict[str,
 
 __all__ = [
     "ALLOWED_ACTIONS", "CONTRACT_VERSION", "DESTRUCTIVE_ACTIONS", "STATUS",
-    "QuarantineContractError", "audit_quarantine_contract",
+    "ROOT_QUARANTINE_CONTRACT_VERSION", "ROOT_SAFE_STATUS",
+    "QuarantineContractError", "RootQuarantineContractError",
+    "audit_quarantine_contract", "audit_root_quarantine_sidecars",
     "destructive_action_allowed", "make_quarantine_record", "quarantine_index",
-    "validate_quarantine_record",
+    "evaluate_root_quarantine", "validate_quarantine_record",
 ]
