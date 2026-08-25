@@ -25,6 +25,7 @@ os.environ.update({
 })
 
 import config
+import baseline_quarantine
 import daily_data_pipeline as pipeline
 import store
 
@@ -619,6 +620,74 @@ class SQLiteApplyTests(unittest.TestCase):
         checked = pipeline.verify_release(result["release_dir"])
         self.assertEqual(checked["manifest"]["release_id"],
                          result["manifest"]["release_id"])
+
+    def test_sqlite_apply_excludes_known_safe_historical_quarantine(self):
+        safe = baseline_quarantine.make_quarantine_record(
+            root_job_id="root-safe-quarantine",
+            reason_codes=["EMPLOYER_UNRESOLVED_AFTER_V3"],
+            source_id="ats:test:acme",
+            source_identity="source_job_id:q-safe",
+            source_lineage=[{
+                "source_id": "ats:test:acme",
+                "source_identity": "source_job_id:q-safe",
+            }],
+            evidence_references=["sidecar_manifest_sha256:" + "a" * 64],
+            current_state={
+                "public_visible": False,
+                "public_status": "QUARANTINED",
+                "canonical_employer_id": "",
+                "display_name": "unresolved employer",
+            },
+            observed_openings=[{
+                "public_job_id": "opening-safe-q",
+                "public_visible": False,
+                "public_status": "QUARANTINED",
+                "canonical_employer_id": "",
+                "display_name": "unresolved employer",
+            }],
+        )
+        previous = {
+            **self.baseline,
+            "manifest": {
+                key: value for key, value in self.baseline["manifest"].items()
+                if key != "quarantine_control"
+            },
+            "snapshot": {
+                **self.baseline["snapshot"],
+                "baseline_quarantine": [safe],
+            },
+        }
+        scan = pipeline.build_scan_snapshot([
+            source([job("q-safe"), job("clean")], company=self.company)
+        ], "2026-08-14T00:00:00Z")
+        pending = pipeline.create_release(
+            scan, self.release_store,
+            {"public_jobs": 48447, "public_companies": 29361},
+            mode="MANUAL_APPROVAL", previous_release=previous,
+            gate_config=pipeline.GateConfig(
+                closure_absolute=5000, public_drop_absolute=5000,
+                new_absolute=5000, updated_absolute=5000,
+                failed_source_absolute=100))
+        self.assertEqual(pending["manifest"]["approval_status"],
+                         "PENDING_APPROVAL")
+        self.assertTrue(pending["quarantine_control"]["apply_allowed"])
+        approved = pipeline.approve_release(
+            pending["release_dir"], self.release_store,
+            approved_at="2026-08-14T01:00:00Z")
+        result = pipeline.apply_release(approved["release_dir"])
+        self.assertEqual(result["rows_inserted"], 1)
+        self.assertEqual(result["review_items"], 0)
+        connection = store.conn()
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM data_release_review_items WHERE release_id=?",
+            (approved["manifest"]["release_id"],)).fetchone()[0], 0)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id='job-clean'"
+        ).fetchone()[0], 1)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id='job-q-safe'"
+        ).fetchone()[0], 0)
+        connection.close()
 
     def test_out_of_order_chain_and_checksum_fail_closed(self):
         scan1 = pipeline.build_scan_snapshot([source([job()])], "2026-08-14T00:00:00Z")

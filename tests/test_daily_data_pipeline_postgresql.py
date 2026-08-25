@@ -30,6 +30,7 @@ os.environ.update({
 })
 
 import daily_data_pipeline as pipeline
+import baseline_quarantine
 from db.migrations.runner import apply_migrations, migration_status
 import store
 
@@ -116,7 +117,7 @@ def main():
     verify_connection(connection, TARGET)
     applied = apply_migrations(connection)
     status = migration_status(connection)
-    assert status[-1]["version"] == "0027" and status[-1]["state"] == "APPLIED"
+    assert status[-1]["version"] == "0030" and status[-1]["state"] == "APPLIED"
     assert "0027" in applied or connection.execute(
         "SELECT COUNT(*) FROM schema_migrations WHERE version='0027'"
     ).fetchone()[0] == 1
@@ -402,19 +403,92 @@ def main():
             {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
             previous_release=reopened_release, gate_config=gate)
         release_ids.append(review_release["manifest"]["release_id"])
-        review_result = pipeline.apply_release(review_release["release_dir"])
-        assert review_result["review_items"] >= 1
+        assert review_release["manifest"]["approval_status"] == "PENDING_REVIEW_ONLY"
+        assert review_release["quarantine_control"][
+            "release_scoped_needs_review_count"] == 1
+        try:
+            pipeline.apply_release(review_release["release_dir"])
+            raise AssertionError("release-scoped review must block atomic apply")
+        except pipeline.PipelineError as exc:
+            assert exc.code == "QUARANTINE_RELEASE_APPLY_FORBIDDEN"
         assert connection.execute(
             """SELECT COUNT(*) FROM data_release_review_items
                  WHERE release_id=? AND review_status='PENDING'
                    AND reason_code='UNSAFE_PUBLIC_COMPANY_NAME'""",
-            (review_release["manifest"]["release_id"],)).fetchone()[0] == 1
+            (review_release["manifest"]["release_id"],)).fetchone()[0] == 0
         assert connection.execute(
             "SELECT COUNT(*) FROM jobs WHERE job_id=?",
             (f"daily-pg-job-{token}-three",)).fetchone()[0] == 0
         assert connection.execute(
             "SELECT canonical_name FROM employer_entities WHERE employer_id=?",
             (company_id,)).fetchone()[0] == company
+
+        source_id = "daily:pg:" + company.lower()
+        safe = baseline_quarantine.make_quarantine_record(
+            root_job_id="daily-pg-safe-quarantine-" + token,
+            reason_codes=["EMPLOYER_UNRESOLVED_AFTER_V3"],
+            source_id=source_id,
+            source_identity="source_job_id:q-safe",
+            source_lineage=[{
+                "source_id": source_id,
+                "source_identity": "source_job_id:q-safe",
+            }],
+            evidence_references=["sidecar_manifest_sha256:" + "a" * 64],
+            current_state={
+                "public_visible": False,
+                "public_status": "QUARANTINED",
+                "canonical_employer_id": "",
+                "display_name": "unresolved employer",
+            },
+            observed_openings=[{
+                "public_job_id": "daily-pg-opening-safe-" + token,
+                "public_visible": False,
+                "public_status": "QUARANTINED",
+                "canonical_employer_id": "",
+                "display_name": "unresolved employer",
+            }],
+        )
+        previous_with_safe_quarantine = {
+            **reopened_release,
+            "manifest": {
+                key: value for key, value in reopened_release["manifest"].items()
+                if key != "quarantine_control"
+            },
+            "snapshot": {
+                **reopened_release["snapshot"],
+                "baseline_quarantine": [safe],
+            },
+        }
+        safe_scan = pipeline.build_scan_snapshot([
+            source(company, [reopened_one, job(token, "two"), job(token, "q-safe")])
+        ], "2026-08-19T02:00:00Z")
+        safe_pending = pipeline.create_release(
+            safe_scan, release_store,
+            {"public_jobs": 48447, "public_companies": 29361},
+            mode="MANUAL_APPROVAL",
+            previous_release=previous_with_safe_quarantine, gate_config=gate)
+        release_ids.append(safe_pending["manifest"]["release_id"])
+        assert safe_pending["manifest"]["approval_status"] == "PENDING_APPROVAL", (
+            safe_pending["manifest"]["approval_status"],
+            safe_pending["quarantine_control"],
+            safe_pending["manifest"]["quality_gate_status"],
+            [event for event in safe_pending["delta"]["events"]
+             if event.get("source_identity") == "source_job_id:q-safe"])
+        assert safe_pending["quarantine_control"]["apply_allowed"] is True
+        assert safe_pending["quarantine_control"][
+            "mutation_set_excludes_known_safe_quarantine"] is True
+        safe_approved = pipeline.approve_release(
+            safe_pending["release_dir"], release_store,
+            approved_at="2026-08-19T02:30:00Z")
+        release_ids.append(safe_approved["manifest"]["release_id"])
+        safe_result = pipeline.apply_release(safe_approved["release_dir"])
+        assert safe_result["review_items"] == 0
+        assert connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id=?",
+            (f"daily-pg-job-{token}-q-safe",)).fetchone()[0] == 0
+        assert connection.execute(
+            "SELECT COUNT(*) FROM data_release_review_items WHERE release_id=?",
+            (safe_approved["manifest"]["release_id"],)).fetchone()[0] == 0
 
         post_review_cursor = pipeline.applied_release_cursor()
         post_review_ledger = connection.execute(
@@ -428,11 +502,12 @@ def main():
         assert connection.execute(
             "SELECT COUNT(*) FROM data_release_ledger").fetchone()[0] == (
                 post_review_ledger)
-        print("daily data pipeline PostgreSQL: PASS migration=0027 "
+        print("daily data pipeline PostgreSQL: PASS migration=0030 "
               "dry_run=PASS advisory_lock=PASS rollback=PASS "
               "idempotency=PASS subject_assignment=PASS hybrid_count=2 "
               "close_reopen=PASS matches=2 human_governance=PASS "
-              "review_item=PASS checksum=PASS release_chain=PASS "
+              "release_scoped_review_block=PASS "
+              "known_safe_quarantine_excluded=PASS checksum=PASS release_chain=PASS "
               "affected_only=PASS")
         return 0
     finally:

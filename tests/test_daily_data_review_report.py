@@ -119,7 +119,7 @@ def verified_release_data():
         "previous_release_id": "dr_previous_fixture",
         "source_scan_id": "scan_review_fixture",
         "snapshot_id": "effective_review_fixture",
-        "approval_status": "PENDING_APPROVAL",
+        "approval_status": "PENDING_REVIEW_ONLY",
         "pipeline_mode": "MANUAL_APPROVAL",
         "created_at": "2026-08-17T10:00:00Z",
         "scan_started_at": "2026-08-17T09:55:00Z",
@@ -170,6 +170,8 @@ def verified_release_data():
     }
     delta_checksum = pipeline._json_file_sha256(delta)
     snapshot_checksum = pipeline._json_file_sha256(snapshot)
+    manifest["quarantine_control"] = pipeline._quarantine_control_manifest(
+        pipeline._baseline_quarantine_control([]), delta)
     manifest["artifacts"] = {
         "delta": {"path": "delta.json", "sha256": delta_checksum},
         "snapshot": {"path": "snapshot.json", "sha256": snapshot_checksum},
@@ -199,7 +201,7 @@ class DailyDataReviewReportTests(unittest.TestCase):
                           "j_1234567890abcdef", "source_job_id:example-1"):
             self.assertNotIn(forbidden, combined)
         self.assertIn("Atlas Systems", combined)
-        self.assertIn("PENDING_APPROVAL", markdown)
+        self.assertIn("PENDING_REVIEW_ONLY", markdown)
         self.assertIn("Workday / Herbert Smith Freehills", markdown)
         self.assertNotIn("ats:workday:herbertsmithfreehills", markdown)
         self.assertEqual(len(first["samples"]["EXPIRED"]), 1)
@@ -245,7 +247,36 @@ class DailyDataReviewReportTests(unittest.TestCase):
         self.assertFalse(summary["quarantine_control"]["apply_allowed"])
         self.assertEqual(summary["quarantine_control"]["root_count"], 7)
         self.assertIn("Cannot approve or apply", markdown)
-        self.assertIn("7 quarantined root(s)", markdown)
+        self.assertIn("7 blocking baseline root(s)", markdown)
+
+    def test_v2_known_safe_historical_quarantine_is_not_an_apply_blocker(self):
+        release = copy.deepcopy(self.release)
+        release["manifest"]["quarantine_control"] = {
+            "version": 2,
+            "classification": "KNOWN_SAFE_BASELINE_QUARANTINE_ISOLATION",
+            "atomic_release": True,
+            "root_count": 616,
+            "lineage_count": 616,
+            "known_safe_baseline_root_count": 616,
+            "blocking_baseline_root_count": 0,
+            "known_safe_historical_review_event_count": 358,
+            "nonblocking_lifecycle_guard_event_count": 0,
+            "release_scoped_needs_review_count": 0,
+            "release_scoped_invalid_count": 0,
+            "known_safe_mutation_violation_count": 0,
+            "mutation_set_excludes_known_safe_quarantine": True,
+            "contract_sha256": "b" * 64,
+            "apply_allowed": True,
+            "local_review_only": False,
+        }
+        summary = report.build_review_summary(release)
+        markdown = report.render_review_markdown(summary)
+        self.assertTrue(summary["quarantine_control"]["apply_allowed"])
+        self.assertFalse(summary["quarantine_control"]["local_review_only"])
+        self.assertEqual(
+            summary["quarantine_control"]["known_safe_baseline_root_count"],
+            616)
+        self.assertIn("known-safe historical quarantine is excluded", markdown)
 
     def test_write_is_reproducible_from_a_verified_release_directory(self):
         release_dir = Path(self.temp.name) / self.release["manifest"]["release_id"]

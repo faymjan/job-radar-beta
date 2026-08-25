@@ -522,12 +522,36 @@ def _quarantine_control(manifest: Mapping[str, Any]) -> Dict[str, Any]:
     """Render the release-level quarantine declaration without private IDs."""
 
     control = _mapping(manifest.get("quarantine_control"))
+    version = max(0, _as_int(control.get("version")))
     root_count = max(0, _as_int(control.get("root_count")))
-    local_review_only = control.get("local_review_only") is True or root_count > 0
+    if version >= 2:
+        local_review_only = control.get("local_review_only") is True
+        apply_allowed = bool(
+            control.get("apply_allowed") is True and not local_review_only)
+    else:
+        local_review_only = control.get("local_review_only") is True or root_count > 0
+        apply_allowed = bool(
+            control.get("apply_allowed") is True and not local_review_only)
     return {
+        "version": version,
         "root_count": root_count,
+        "known_safe_baseline_root_count": (
+            max(0, _as_int(control.get("known_safe_baseline_root_count")))
+            if version >= 2 else 0),
+        "blocking_baseline_root_count": (
+            max(0, _as_int(control.get("blocking_baseline_root_count")))
+            if version >= 2 else root_count),
+        "known_safe_historical_review_event_count": max(
+            0, _as_int(control.get(
+                "known_safe_historical_review_event_count"))),
+        "release_scoped_needs_review_count": max(
+            0, _as_int(control.get("release_scoped_needs_review_count"))),
+        "release_scoped_invalid_count": max(
+            0, _as_int(control.get("release_scoped_invalid_count"))),
+        "mutation_set_excludes_known_safe_quarantine": bool(
+            control.get("mutation_set_excludes_known_safe_quarantine") is True),
         "local_review_only": local_review_only,
-        "apply_allowed": bool(control.get("apply_allowed") is True and not local_review_only),
+        "apply_allowed": apply_allowed,
     }
 
 
@@ -544,12 +568,17 @@ def _risks(delta: Mapping[str, Any], health: Mapping[str, Any],
     duplicate_count = _as_int(_mapping(delta.get("diagnostics")).get("duplicate_identity_count"))
     if duplicate_count:
         result.append(f"{duplicate_count} duplicate source identity finding(s) require review.")
-    if _as_int(counts.get("needs_review")):
-        result.append(f"{_as_int(counts.get('needs_review'))} record(s) are pending manual review.")
+    scoped_review = (
+        _as_int(quarantine.get("release_scoped_needs_review_count"))
+        if _as_int(quarantine.get("version")) >= 2
+        else _as_int(counts.get("needs_review")))
+    if scoped_review:
+        result.append(f"{scoped_review} release-scoped record(s) are pending manual review.")
     if quarantine.get("local_review_only"):
         result.append(
-            f"{_as_int(quarantine.get('root_count'))} baseline root(s) are quarantined; "
-            "this release is local-review-only and cannot be approved or applied.")
+            f"{_as_int(quarantine.get('blocking_baseline_root_count'))} blocking baseline root(s) "
+            f"and {scoped_review} release-scoped review item(s) keep this release "
+            "local-review-only and prevent approval or apply.")
     for failure in gate.get("failures") or []:
         result.append("Quality-gate failure: " + _display(_mapping(failure).get("name")))
     for warning in gate.get("warnings") or []:
@@ -649,9 +678,12 @@ def render_review_markdown(summary: Mapping[str, Any]) -> str:
         "| Mode | " + _markdown_cell(release.get("mode")) + " |",
         "| Apply eligibility | " + (
             "Cannot approve or apply (local review only; "
-            + str(_as_int(quarantine.get("root_count"))) + " quarantined root(s))"
+            + str(_as_int(quarantine.get("blocking_baseline_root_count")))
+            + " blocking baseline root(s), "
+            + str(_as_int(quarantine.get("release_scoped_needs_review_count")))
+            + " release-scoped review item(s))"
             if quarantine.get("local_review_only")
-            else "Eligible after normal approval") + " |",
+            else "Eligible after normal approval; known-safe historical quarantine is excluded") + " |",
         "| Scan | `" + _markdown_cell(release.get("scan_id")) + "` |",
         "| Scan window | " + _markdown_cell(_duration(
             _text(release.get("scan_started_at")), _text(release.get("scan_finished_at")))) + " |",

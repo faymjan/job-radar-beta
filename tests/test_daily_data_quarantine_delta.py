@@ -70,6 +70,33 @@ def quarantine_record(identity="q-1", root="root-q"):
     )
 
 
+def known_safe_quarantine_record(identity="q-1", root="root-q"):
+    return baseline_quarantine.make_quarantine_record(
+        root_job_id=root,
+        reason_codes=["EMPLOYER_UNRESOLVED_AFTER_V3"],
+        source_id="ats:atlas",
+        source_identity="source_record_key:" + identity,
+        source_lineage=[{
+            "source_id": "ats:atlas",
+            "source_identity": "source_record_key:" + identity,
+        }],
+        evidence_references=["sidecar_manifest_sha256:" + "a" * 64],
+        current_state={
+            "public_visible": False,
+            "public_status": "QUARANTINED",
+            "canonical_employer_id": "",
+            "display_name": "unresolved employer",
+        },
+        observed_openings=[{
+            "public_job_id": "opening-q",
+            "public_visible": False,
+            "public_status": "QUARANTINED",
+            "canonical_employer_id": "",
+            "display_name": "unresolved employer",
+        }],
+    )
+
+
 def baseline_snapshot(*, q_record=None, normal_missing_successes=0):
     baseline_scan = pipeline.build_scan_snapshot(
         [source([raw_job("normal-1", title="Normal")])],
@@ -139,11 +166,120 @@ class QuarantinedDeltaTests(unittest.TestCase):
         self.assertEqual(
             q_events[0]["evidence"]["reasons"], ["BASELINE_QUARANTINED"])
         self.assertFalse(q_events[0]["evidence"]["destructive_action_eligible"])
+        self.assertEqual(
+            q_events[0]["evidence"]["review_scope"],
+            "KNOWN_SAFE_BASELINE_QUARANTINE")
+        self.assertFalse(q_events[0]["evidence"]["release_apply_blocker"])
         self.assertNotIn("root-q", {row.get("job_id") for row in effective["records"]})
         self.assertEqual(effective["baseline_quarantine"], [q])
         visibility = delta["aggregates"]["visibility"]
         self.assertEqual(visibility["previous_visible_jobs"], 2)
         self.assertEqual(visibility["effective_visible_jobs"], 1)
+
+    def test_known_safe_historical_quarantine_does_not_block_apply_contract(self):
+        q = known_safe_quarantine_record()
+        previous = approved_previous(baseline_snapshot(q_record=q))
+        current = pipeline.build_scan_snapshot(
+            [source([raw_job("q-1")])], created_at="2026-08-18T00:00:00Z",
+            public_projection=previous["snapshot"]["public_projection"])
+        gate = pipeline.GateConfig(
+            closure_absolute=100, public_drop_absolute=100,
+            new_absolute=100, updated_absolute=100, failed_source_absolute=100)
+        with tempfile.TemporaryDirectory(prefix="jobradar-safe-quarantine-") as root:
+            release = pipeline.create_release(
+                current, root, {"public_jobs": 2, "public_companies": 1},
+                mode="MANUAL_APPROVAL", previous_release=previous,
+                gate_config=gate)
+            control = release["quarantine_control"]
+            self.assertEqual(release["manifest"]["approval_status"],
+                             "PENDING_APPROVAL")
+            self.assertTrue(control["apply_allowed"])
+            self.assertEqual(control["known_safe_baseline_root_count"], 1)
+            self.assertEqual(control["blocking_baseline_root_count"], 0)
+            self.assertEqual(control["release_scoped_needs_review_count"], 0)
+            self.assertEqual(
+                control["known_safe_historical_review_event_count"], 1)
+            self.assertTrue(
+                control["mutation_set_excludes_known_safe_quarantine"])
+            with mock.patch.object(
+                    pipeline, "load_latest_approved", return_value=previous):
+                approved = pipeline.approve_release(
+                    release["release_dir"], root,
+                    approved_at="2026-08-18T01:00:00Z")
+            self.assertEqual(approved["manifest"]["approval_status"], "APPROVED")
+
+    def test_release_scoped_needs_review_still_blocks_atomic_apply(self):
+        q = known_safe_quarantine_record()
+        previous = approved_previous(baseline_snapshot(q_record=q))
+        unresolved = raw_job("new-review", company="opt123")
+        unresolved["canonical_employer_name"] = "opt123"
+        current = pipeline.build_scan_snapshot(
+            [source([raw_job("q-1"), unresolved])],
+            created_at="2026-08-18T00:00:00Z",
+            public_projection=previous["snapshot"]["public_projection"])
+        gate = pipeline.GateConfig(
+            closure_absolute=100, public_drop_absolute=100,
+            new_absolute=100, updated_absolute=100, failed_source_absolute=100)
+        with tempfile.TemporaryDirectory(prefix="jobradar-scoped-review-") as root:
+            release = pipeline.create_release(
+                current, root, {"public_jobs": 2, "public_companies": 1},
+                mode="MANUAL_APPROVAL", previous_release=previous,
+                gate_config=gate)
+            self.assertEqual(release["manifest"]["approval_status"],
+                             "PENDING_REVIEW_ONLY")
+            self.assertFalse(release["quarantine_control"]["apply_allowed"])
+            self.assertEqual(
+                release["quarantine_control"]["release_scoped_needs_review_count"],
+                1)
+            with mock.patch.object(
+                    pipeline.store, "conn",
+                    side_effect=AssertionError("blocked release must not connect")):
+                with self.assertRaisesRegex(
+                        pipeline.PipelineError,
+                        "QUARANTINE_RELEASE_APPROVAL_FORBIDDEN"):
+                    pipeline.approve_release(release["release_dir"], root)
+                with self.assertRaisesRegex(
+                        pipeline.PipelineError,
+                        "QUARANTINE_RELEASE_APPLY_FORBIDDEN"):
+                    pipeline.apply_release(release["release_dir"], dry_run=True)
+
+    def test_review_successor_preserves_immutable_predecessor_and_scan(self):
+        q = known_safe_quarantine_record()
+        previous = approved_previous(baseline_snapshot(q_record=q))
+        current = pipeline.build_scan_snapshot(
+            [source([raw_job("q-1")])], created_at="2026-08-18T00:00:00Z",
+            public_projection=previous["snapshot"]["public_projection"])
+        gate = pipeline.GateConfig(
+            closure_absolute=100, public_drop_absolute=100,
+            new_absolute=100, updated_absolute=100, failed_source_absolute=100)
+        with tempfile.TemporaryDirectory(prefix="jobradar-review-successor-") as root:
+            first = pipeline.create_release(
+                current, root, {"public_jobs": 2, "public_companies": 1},
+                mode="MANUAL_APPROVAL", previous_release=previous,
+                gate_config=gate)
+            first_manifest = Path(first["release_dir"], "manifest.json").read_bytes()
+            successor = pipeline.create_release(
+                current, root, {"public_jobs": 2, "public_companies": 1},
+                mode="MANUAL_APPROVAL", previous_release=previous,
+                gate_config=gate,
+                review_predecessor_release_id=first["manifest"]["release_id"])
+            self.assertNotEqual(
+                successor["manifest"]["release_id"],
+                first["manifest"]["release_id"])
+            self.assertEqual(
+                successor["manifest"]["review_predecessor_release_id"],
+                first["manifest"]["release_id"])
+            self.assertEqual(
+                successor["manifest"]["source_scan_id"],
+                first["manifest"]["source_scan_id"])
+            self.assertEqual(
+                Path(first["release_dir"], "manifest.json").read_bytes(),
+                first_manifest)
+            checked = pipeline.verify_release(
+                successor["release_dir"], require_approved=False)
+            self.assertEqual(
+                checked["manifest"]["release_id"],
+                successor["manifest"]["release_id"])
 
     def test_healthy_omission_never_closes_quarantined_lineage(self):
         q = quarantine_record()

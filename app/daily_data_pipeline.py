@@ -27,9 +27,9 @@ import store
 
 
 FORMAT_VERSION = 1
-SCHEMA_VERSION = "0027"
+SCHEMA_VERSION = "0030"
 PIPELINE_VERSION = "daily-data-pipeline-v1"
-QUARANTINE_CONTROL_VERSION = 1
+QUARANTINE_CONTROL_VERSION = 2
 TERMINAL_CLOSED = {"CLOSED", "EXPIRED", "OFFICIAL_CLOSED", "INACTIVE"}
 OPEN_STATUSES = {"OPEN", "ACTIVE", "REOPENED", "ROLLING", "UNKNOWN", ""}
 _STRICT_DEADLINE_RE = re.compile(
@@ -167,6 +167,29 @@ def _base_release_id(release_kind, previous_release_id, current_scan_id,
         "current_scan_id": current_scan_id,
         "delta_checksum": delta_checksum,
         "snapshot_checksum": snapshot_checksum,
+    })[:32]
+
+
+def _review_successor_release_id(review_predecessor_release_id, release_kind,
+                                 previous_release_id, current_scan_id,
+                                 delta_checksum, snapshot_checksum):
+    """Bind a review-closure successor without rewriting its predecessor.
+
+    A successor may intentionally reuse the same scan and approved baseline as
+    an immutable first-review release. Its separate identity records review
+    lineage even when deterministic closure leaves the business artifacts
+    otherwise unchanged.
+    """
+
+    return "dr_" + _sha256_json({
+        "format_version": FORMAT_VERSION,
+        "pipeline_version": PIPELINE_VERSION,
+        "release_kind": release_kind,
+        "previous_release_id": previous_release_id,
+        "current_scan_id": current_scan_id,
+        "delta_checksum": delta_checksum,
+        "snapshot_checksum": snapshot_checksum,
+        "review_predecessor_release_id": review_predecessor_release_id,
     })[:32]
 
 
@@ -565,17 +588,12 @@ def _baseline_quarantine_control(records):
     }
 
 
-def _quarantine_control_manifest(control):
-    """Return the immutable, release-level declaration of baseline quarantine.
-
-    A release with even one frozen root is deliberately review-only.  The
-    boolean is duplicated in the manifest so callers cannot mistake a passing
-    content-quality gate for permission to apply a partial baseline.
-    """
+def _legacy_quarantine_control_manifest(control):
+    """Reconstruct the frozen v1 declaration for old release verification."""
 
     records = list(control.get("records") or [])
     return {
-        "version": QUARANTINE_CONTROL_VERSION,
+        "version": 1,
         "root_count": len(control.get("by_root") or {}),
         "lineage_count": len(control.get("by_lineage") or {}),
         "contract_sha256": control.get("contract_sha256") or _sha256_json(records),
@@ -584,12 +602,134 @@ def _quarantine_control_manifest(control):
     }
 
 
-def _validate_quarantine_control_manifest(value, control):
+def _known_safe_baseline_quarantine_record(record):
+    """Require evidence that one historical quarantine is private and isolated.
+
+    The legacy record is accepted only after ``_baseline_quarantine_control``
+    has validated its destructive-action contract and exact source lineage.
+    This stronger release check also requires the recovered root-sidecar
+    manifest reference and proves every frozen opening is non-public.
+    """
+
+    state = dict(record.get("current_state") or {})
+    if (state.get("public_visible") is not False
+            or _text(state.get("public_status")).upper() != "QUARANTINED"):
+        return False
+    openings = list(record.get("observed_openings") or [])
+    if (not openings or any(not isinstance(item, dict) for item in openings)
+            or any(item.get("public_visible") is not False
+                   or _text(item.get("public_status")).upper() != "QUARANTINED"
+                   for item in openings)):
+        return False
+    sidecar_references = [
+        _text(value, compact=True)
+        for value in record.get("evidence_references") or []]
+    if not any(re.fullmatch(r"sidecar_manifest_sha256:[0-9a-f]{64}", value)
+               for value in sidecar_references):
+        return False
+    return bool(record.get("source_lineage"))
+
+
+def _quarantine_control_manifest(control, delta=None):
+    """Declare baseline safety separately from release-scoped blockers."""
+
+    records = list(control.get("records") or [])
+    by_root = dict(control.get("by_root") or {})
+    by_lineage = dict(control.get("by_lineage") or {})
+    safe_roots = {
+        root for root, record in by_root.items()
+        if _known_safe_baseline_quarantine_record(record)}
+    blocking_roots = set(by_root) - safe_roots
+    historical_review_events = 0
+    lifecycle_guard_events = 0
+    release_scoped_review_events = 0
+    release_scoped_invalid_events = 0
+    baseline_mutation_violations = 0
+    for event in (delta or {}).get("events", []):
+        action = _text(event.get("action"), compact=True).upper()
+        key = (
+            _text(event.get("source_id"), compact=True),
+            _text(event.get("source_identity"), compact=True),
+        )
+        frozen = by_lineage.get(key)
+        evidence = dict(event.get("evidence") or {})
+        reasons = set(evidence.get("reasons") or [])
+        safe_historical = bool(
+            frozen
+            and frozen.get("root_job_id") in safe_roots
+            and action == "NEEDS_REVIEW"
+            and evidence.get("quarantine_root_id") == frozen.get("root_job_id")
+            and evidence.get("destructive_action_eligible") is False
+            and evidence.get("review_scope") == "KNOWN_SAFE_BASELINE_QUARANTINE"
+            and evidence.get("release_apply_blocker") is False
+            and reasons
+            and reasons <= {
+                "BASELINE_QUARANTINED",
+                "BASELINE_QUARANTINED_MISSING_FROM_HEALTHY_SOURCE",
+            })
+        if safe_historical:
+            historical_review_events += 1
+        elif (action == "NEEDS_REVIEW"
+              and reasons == {"CONSECUTIVE_MISSING_PENDING"}
+              and bool(event.get("job_id"))
+              and 0 < int(evidence.get("missing_successes") or 0)
+              < int(evidence.get("threshold") or 0)):
+            # This pre-closure guard writes only the source absence streak; it
+            # is neither a new unresolved entity nor a public mutation.
+            lifecycle_guard_events += 1
+        elif action == "NEEDS_REVIEW":
+            release_scoped_review_events += 1
+        if action == "INVALID":
+            release_scoped_invalid_events += 1
+        if frozen and not safe_historical:
+            baseline_mutation_violations += 1
+        if action in {"NEW", "UPDATED", "CLOSED", "REOPENED"}:
+            record = event.get("record") if isinstance(event.get("record"), dict) else {}
+            previous = (event.get("previous_record")
+                        if isinstance(event.get("previous_record"), dict) else {})
+            if ({_text(event.get("job_id"), compact=True),
+                 _text(record.get("job_id"), compact=True),
+                 _text(previous.get("job_id"), compact=True)} & safe_roots):
+                baseline_mutation_violations += 1
+    apply_allowed = not any((
+        blocking_roots,
+        baseline_mutation_violations,
+        release_scoped_review_events,
+        release_scoped_invalid_events,
+    ))
+    return {
+        "version": QUARANTINE_CONTROL_VERSION,
+        "classification": "KNOWN_SAFE_BASELINE_QUARANTINE_ISOLATION",
+        "atomic_release": True,
+        "root_count": len(by_root),
+        "lineage_count": len(by_lineage),
+        "known_safe_baseline_root_count": len(safe_roots),
+        "blocking_baseline_root_count": len(blocking_roots),
+        "known_safe_historical_review_event_count": historical_review_events,
+        "nonblocking_lifecycle_guard_event_count": lifecycle_guard_events,
+        "release_scoped_needs_review_count": release_scoped_review_events,
+        "release_scoped_invalid_count": release_scoped_invalid_events,
+        "known_safe_mutation_violation_count": baseline_mutation_violations,
+        "mutation_set_excludes_known_safe_quarantine": (
+            baseline_mutation_violations == 0),
+        "contract_sha256": control.get("contract_sha256") or _sha256_json(records),
+        "apply_allowed": apply_allowed,
+        "local_review_only": not apply_allowed,
+    }
+
+
+def _validate_quarantine_control_manifest(value, control, delta=None):
     """Prove a manifest declares exactly the sidecar carried by its snapshot."""
 
     if not isinstance(value, dict):
         raise PipelineError("RELEASE_QUARANTINE_CONTROL_INVALID")
-    expected = _quarantine_control_manifest(control)
+    version = value.get("version")
+    if version == 1:
+        expected = _legacy_quarantine_control_manifest(control)
+    elif version == QUARANTINE_CONTROL_VERSION:
+        expected = _quarantine_control_manifest(control, delta)
+    else:
+        raise PipelineError("RELEASE_QUARANTINE_CONTROL_INVALID")
     if set(value) != set(expected):
         raise PipelineError("RELEASE_QUARANTINE_CONTROL_INVALID")
     if value != expected:
@@ -626,7 +766,8 @@ def _release_baseline_quarantine(previous_release):
     manifest = dict(previous_release.get("manifest") or {})
     declared = manifest.get("quarantine_control")
     if declared is not None:
-        _validate_quarantine_control_manifest(declared, control)
+        _validate_quarantine_control_manifest(
+            declared, control, previous_release.get("delta"))
     return control
 
 
@@ -1447,9 +1588,10 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
 
     for source in current_scan.get("sources", []):
         source_id = source["source_id"]
+        source_control_id = _text(source_id, compact=True)
         healthy = (source.get("health") == "HEALTHY"
                    and source.get("status") == "COMPLETE_SUCCESS")
-        source_state[source_id] = dict(source)
+        source_state[source_control_id] = dict(source)
         if not healthy:
             events.append({
                 "action": "FETCH_FAILED",
@@ -1466,9 +1608,10 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
         for source_record in source.get("records", []):
             record = dict(source_record)
             scanned_identity = _text(record.get("source_identity"), compact=True)
-            quarantined = quarantine["by_lineage"].get((source_id, scanned_identity))
+            quarantined = quarantine["by_lineage"].get(
+                (source_control_id, scanned_identity))
             if quarantined:
-                quarantined_seen.add((source_id, scanned_identity))
+                quarantined_seen.add((source_control_id, scanned_identity))
                 events.append({
                     "action": "NEEDS_REVIEW",
                     "source_id": source_id,
@@ -1479,6 +1622,8 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
                         "reasons": ["BASELINE_QUARANTINED"],
                         "quarantine_root_id": quarantined["root_job_id"],
                         "destructive_action_eligible": False,
+                        "review_scope": "KNOWN_SAFE_BASELINE_QUARANTINE",
+                        "release_apply_blocker": False,
                     },
                 })
                 continue
@@ -1610,7 +1755,7 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
             # Its exact lineage is never eligible for missing-streak progress
             # or a closure, even when the current scan omitted it.
             continue
-        source = source_state.get(source_id)
+        source = source_state.get(_text(source_id, compact=True))
         healthy = bool(source and source.get("health") == "HEALTHY"
                        and source.get("status") == "COMPLETE_SUCCESS")
         effective[key] = dict(before)
@@ -1651,7 +1796,7 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
     for (source_id, identity), quarantined in sorted(quarantine["by_lineage"].items()):
         if (source_id, identity) in quarantined_seen:
             continue
-        source = source_state.get(source_id)
+        source = source_state.get(_text(source_id, compact=True))
         healthy = bool(source and source.get("health") == "HEALTHY"
                        and source.get("status") == "COMPLETE_SUCCESS")
         if not healthy:
@@ -1665,6 +1810,8 @@ def build_delta(previous_snapshot, current_scan, missing_threshold=None,
                 "reasons": ["BASELINE_QUARANTINED_MISSING_FROM_HEALTHY_SOURCE"],
                 "quarantine_root_id": quarantined["root_job_id"],
                 "destructive_action_eligible": False,
+                "review_scope": "KNOWN_SAFE_BASELINE_QUARANTINE",
+                "release_apply_blocker": False,
             },
         })
 
@@ -1947,12 +2094,21 @@ def _publish_pointer(store_root, manifest_checksum, manifest):
 
 
 def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
-                   previous_release=None, gate_config=None, bootstrap=False):
+                   previous_release=None, gate_config=None, bootstrap=False,
+                   review_predecessor_release_id=None):
     mode = str(mode or "AUTO").upper()
     if mode not in {"AUTO", "MANUAL_APPROVAL", "PAUSED"}:
         raise PipelineError("INVALID_PIPELINE_MODE", mode)
     if mode == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
+    review_predecessor_release_id = _text(
+        review_predecessor_release_id, compact=True)
+    if (review_predecessor_release_id
+            and not re.fullmatch(r"dr_[0-9a-f]{32}",
+                                 review_predecessor_release_id)):
+        raise PipelineError("REVIEW_PREDECESSOR_RELEASE_INVALID")
+    if review_predecessor_release_id and mode != "MANUAL_APPROVAL":
+        raise PipelineError("REVIEW_SUCCESSOR_REQUIRES_MANUAL_APPROVAL")
     latest_approved = load_latest_approved(store_root)
     if (latest_approved
             and latest_approved["manifest"].get("source_scan_id")
@@ -2042,10 +2198,16 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
     snapshot_checksum = _json_file_sha256(effective_snapshot)
     previous_release_id = (
         (previous_release or {}).get("manifest", {}).get("release_id"))
-    release_id = _base_release_id(
-        release_kind, previous_release_id, current_scan["snapshot_id"],
-        delta_checksum, snapshot_checksum)
-    quarantine_control = _quarantine_control_manifest(baseline_quarantine)
+    if review_predecessor_release_id:
+        release_id = _review_successor_release_id(
+            review_predecessor_release_id, release_kind, previous_release_id,
+            current_scan["snapshot_id"], delta_checksum, snapshot_checksum)
+    else:
+        release_id = _base_release_id(
+            release_kind, previous_release_id, current_scan["snapshot_id"],
+            delta_checksum, snapshot_checksum)
+    quarantine_control = _quarantine_control_manifest(
+        baseline_quarantine, delta)
     approved = (gate["status"] == "PASS" and mode == "AUTO"
                 and quarantine_control["apply_allowed"])
     status = ("APPROVED" if approved else
@@ -2092,6 +2254,8 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         "scanner_version": current_scan.get("scanner_version") or PIPELINE_VERSION,
         "code_version": code_version(),
         "previous_release_id": previous_release_id,
+        "review_predecessor_release_id": (
+            review_predecessor_release_id or None),
         "snapshot_id": effective_snapshot["snapshot_id"],
         "source_scan_id": current_scan["snapshot_id"],
         "schema_compatibility": {"minimum": SCHEMA_VERSION, "maximum": SCHEMA_VERSION},
@@ -2204,10 +2368,10 @@ def verify_release(release_dir, require_approved=True):
     if declared_quarantine_control is None:
         if quarantine["records"]:
             raise PipelineError("RELEASE_QUARANTINE_CONTROL_REQUIRED")
-        quarantine_control = _quarantine_control_manifest(quarantine)
+        quarantine_control = _quarantine_control_manifest(quarantine, delta)
     else:
         quarantine_control = _validate_quarantine_control_manifest(
-            declared_quarantine_control, quarantine)
+            declared_quarantine_control, quarantine, delta)
     if manifest.get("approved_from"):
         if not quarantine_control["apply_allowed"]:
             raise PipelineError("QUARANTINE_RELEASE_APPROVAL_FORBIDDEN")
@@ -2219,13 +2383,20 @@ def verify_release(release_dir, require_approved=True):
                         and manifest.get("approval_status") == "APPROVED"
                         and bool(manifest.get("approved_by")))
     else:
-        expected_release_id = _base_release_id(
-            manifest["release_kind"], manifest.get("previous_release_id"),
-            manifest.get("source_scan_id"), delta_checksum, snapshot_checksum)
+        if manifest.get("review_predecessor_release_id"):
+            expected_release_id = _review_successor_release_id(
+                manifest["review_predecessor_release_id"],
+                manifest["release_kind"], manifest.get("previous_release_id"),
+                manifest.get("source_scan_id"), delta_checksum,
+                snapshot_checksum)
+        else:
+            expected_release_id = _base_release_id(
+                manifest["release_kind"], manifest.get("previous_release_id"),
+                manifest.get("source_scan_id"), delta_checksum,
+                snapshot_checksum)
         gate_pass = manifest.get("quality_gate_status") == "PASS"
         expected_status = (
             "PENDING_REVIEW_ONLY" if gate_pass and quarantine_control["local_review_only"]
-            and manifest.get("pipeline_mode") == "MANUAL_APPROVAL"
             else "APPROVED" if gate_pass and manifest.get("pipeline_mode") == "AUTO"
             else "PENDING_APPROVAL" if gate_pass
             and manifest.get("pipeline_mode") == "MANUAL_APPROVAL"
@@ -2960,6 +3131,15 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
         observed_at = manifest.get("scan_finished_at") or manifest["created_at"]
         for event in delta.get("events", []):
             action = event["action"]
+            evidence = dict(event.get("evidence") or {})
+            if (action == "NEEDS_REVIEW"
+                    and evidence.get("review_scope")
+                    == "KNOWN_SAFE_BASELINE_QUARANTINE"
+                    and evidence.get("release_apply_blocker") is False):
+                # The verifier proved exact frozen lineage and mutation-set
+                # exclusion. Historical known-safe quarantine is evidence in
+                # the artifact, never a production mutation or review insert.
+                continue
             if action in {"FETCH_FAILED", "INVALID", "NEEDS_REVIEW"}:
                 if action in {"INVALID", "NEEDS_REVIEW"}:
                     reasons = (event.get("evidence") or {}).get("reasons") or [action]
