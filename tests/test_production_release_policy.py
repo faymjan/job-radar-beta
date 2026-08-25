@@ -12,8 +12,9 @@ class ProductionReleasePolicyTests(unittest.TestCase):
     def test_sync_policy_protects_runtime_and_neighbor_services(self):
         rules = (ROOT / "deploy" / "production-sync-filter.rules").read_text()
         for name in (
-                ".git", ".pnpm-store", ".runtime", ".tmp", "backups", "data",
-                "logs", "reports", "uploads", "releases"):
+                ".git", ".pnpm-store", ".runtime", ".tmp", "archive",
+                "backups", "data", "logs", "migrations", "reports",
+                "uploads", "releases"):
             self.assertIn(f"P /{name}/***", rules)
             self.assertIn(f"- /{name}/***", rules)
         helper = (ROOT / "deploy" / "production-release-sync.sh").read_text()
@@ -48,8 +49,9 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             (stage / ".env.production.example").write_text(
                 "EXAMPLE=1\n", encoding="utf-8")
             protected = (
-                ".git", ".pnpm-store", ".runtime", ".tmp", "backups",
-                "data", "logs", "reports", "uploads", "releases",
+                ".git", ".pnpm-store", ".runtime", ".tmp", "archive",
+                "backups", "data", "logs", "migrations", "reports",
+                "uploads", "releases",
             )
             for directory in protected:
                 path = target / directory

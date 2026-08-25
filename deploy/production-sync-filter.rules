@@ -3,9 +3,11 @@ P /.git/***
 P /.pnpm-store/***
 P /.runtime/***
 P /.tmp/***
+P /archive/***
 P /backups/***
 P /data/***
 P /logs/***
+P /migrations/***
 P /reports/***
 P /uploads/***
 P /releases/***
@@ -18,9 +20,11 @@ P /deploy/.env.*
 - /.pnpm-store/***
 - /.runtime/***
 - /.tmp/***
+- /archive/***
 - /backups/***
 - /data/***
 - /logs/***
+- /migrations/***
 - /reports/***
 - /uploads/***
 - /releases/***
