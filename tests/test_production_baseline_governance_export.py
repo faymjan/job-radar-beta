@@ -145,6 +145,34 @@ class GovernanceExportTests(unittest.TestCase):
         })
         self.assertEqual(json.loads(embedded["raw_json"]), {"source": "official"})
 
+    def test_bounded_table_pages_use_a_unique_snapshot_order(self):
+        class PageConnection:
+            def __init__(self):
+                self.commands = []
+
+            def execute(self, sql, params=()):
+                self.commands.append((str(sql), tuple(params)))
+                if "FROM pg_index" in str(sql):
+                    return _Cursor([
+                        {"column_name": "source_id"},
+                        {"column_name": "job_id"},
+                    ])
+                offset = int(params[-1])
+                rows = ([{"source_id": "shared", "job_id": "root-1"},
+                         {"source_id": "shared", "job_id": "root-2"}]
+                        if offset == 0 else [])
+                return _Cursor(rows)
+
+        connection = PageConnection()
+        pages = list(exporter._table_batches(
+            connection, "job_source_occurrences", ["source_id", "job_id"],
+            batch_size=2))
+        self.assertEqual(len(pages), 1)
+        page_queries = [sql for sql, _ in connection.commands
+                        if 'FROM "job_source_occurrences"' in sql]
+        self.assertTrue(all('ORDER BY "source_id","job_id"' in sql
+                            for sql in page_queries))
+
     def test_file_output_is_private_and_stdout_requires_explicit_opt_in(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
             output = Path(temporary) / "nested" / "evidence.json"

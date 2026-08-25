@@ -178,15 +178,45 @@ def _evidence_rows(
     return rows
 
 
+def _primary_key_columns(connection: Any, table: str) -> list[str]:
+    """Return the PostgreSQL primary-key columns in index order."""
+    rows = _rows(connection.execute(
+        "SELECT attribute.attname AS column_name "
+        "FROM pg_index index_row "
+        "JOIN pg_class table_row ON table_row.oid=index_row.indrelid "
+        "JOIN pg_namespace namespace ON namespace.oid=table_row.relnamespace "
+        "JOIN unnest(index_row.indkey) WITH ORDINALITY AS key(attnum,position) ON TRUE "
+        "JOIN pg_attribute attribute ON attribute.attrelid=table_row.oid "
+        " AND attribute.attnum=key.attnum "
+        "WHERE namespace.nspname='public' AND table_row.relname=? "
+        " AND index_row.indisprimary ORDER BY key.position",
+        (table,),
+    ))
+    return [
+        _text(row.get("column_name")) for row in rows
+        if re.fullmatch(r"[a-z_][a-z0-9_]*", _text(row.get("column_name")))
+    ]
+
+
 def _table_batches(connection: Any, table: str, columns: list[str], *, where: str = "", where_params: tuple[Any, ...] = (), batch_size: int = 500) -> Iterable[list[dict[str, Any]]]:
     """Read a table in bounded pages so raw evidence never fills the cgroup."""
     quoted = ",".join('"' + column + '"' for column in columns)
+    primary_key = _primary_key_columns(connection, table)
+    order_by = (",".join('"' + column + '"' for column in primary_key)
+                if primary_key else ",".join(
+                    'COALESCE("' + column + '"::text,\'\')'
+                    for column in columns))
     offset = 0
     while True:
         try:
             predicate = f" WHERE {where}" if where else ""
+            # The first selected column is not necessarily unique (for
+            # example, thousands of occurrence rows share one source_id).
+            # OFFSET over ORDER BY 1 can therefore repeat/skip rows. A primary
+            # key is unique and index-backed. Views have neither a primary key
+            # nor ctid, so their complete selected row is the stable fallback.
             rows = _rows(connection.execute(
-                f'SELECT {quoted} FROM "{table}"{predicate} ORDER BY 1 LIMIT ? OFFSET ?',
+                f'SELECT {quoted} FROM "{table}"{predicate} ORDER BY {order_by} LIMIT ? OFFSET ?',
                 tuple(where_params) + (batch_size, offset),
             ))
         except Exception as exc:
