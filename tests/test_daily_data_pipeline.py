@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -596,6 +597,28 @@ class SQLiteApplyTests(unittest.TestCase):
             "SELECT COUNT(*) FROM user_job_matches WHERE job_id='job-one'"
         ).fetchone()[0], 1)
         connection.close()
+
+    def test_new_release_does_not_reparse_large_artifacts_before_return(self):
+        scan = pipeline.build_scan_snapshot([
+            source([job("memory-safe")], company=self.company)
+        ], "2026-08-14T00:00:00Z")
+        with mock.patch.object(
+                pipeline, "verify_release", wraps=pipeline.verify_release) as verifier:
+            result = pipeline.create_release(
+                scan, self.release_store,
+                {"public_jobs": 48447, "public_companies": 29361},
+                mode="AUTO",
+                gate_config=pipeline.GateConfig(
+                    closure_absolute=5000, public_drop_absolute=5000,
+                    new_absolute=5000, updated_absolute=5000,
+                    failed_source_absolute=100))
+        # Both calls load the current approved pointer.  A third call would be
+        # the former post-write reparse that doubled peak memory.
+        self.assertEqual(verifier.call_count, 2)
+        self.assertTrue(result["created"])
+        checked = pipeline.verify_release(result["release_dir"])
+        self.assertEqual(checked["manifest"]["release_id"],
+                         result["manifest"]["release_id"])
 
     def test_out_of_order_chain_and_checksum_fail_closed(self):
         scan1 = pipeline.build_scan_snapshot([source([job()])], "2026-08-14T00:00:00Z")

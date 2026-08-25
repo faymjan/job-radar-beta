@@ -2143,7 +2143,28 @@ def create_release(current_scan, store_root, baseline_metrics, mode="AUTO",
         except OSError:
             pass
         raise
-    verified = verify_release(release_dir, require_approved=False)
+    # The just-written values have already passed every structural check used
+    # to construct a release.  Re-reading both JSON artifacts here can double
+    # peak memory while ``delta`` and ``effective_snapshot`` are still live;
+    # a real first scan can exceed the app cgroup even though the immutable
+    # files were written successfully.  Verify the persisted bytes without
+    # deserializing a second copy.  Existing-directory/idempotency paths above
+    # still use the full independent verifier.
+    persisted = {
+        "manifest.json": manifest_checksum,
+        "delta.json": delta_checksum,
+        "snapshot.json": snapshot_checksum,
+    }
+    for filename, expected_checksum in persisted.items():
+        if _file_sha256(release_dir / filename) != expected_checksum:
+            raise PipelineError("CHECKSUM_MISMATCH", filename)
+    verified = {
+        "manifest": manifest,
+        "manifest_checksum": manifest_checksum,
+        "delta": delta,
+        "snapshot": effective_snapshot,
+        "quarantine_control": quarantine_control,
+    }
     if approved:
         _publish_pointer(root, verified["manifest_checksum"], manifest)
     return {**verified, "release_dir": str(release_dir), "created": True}
