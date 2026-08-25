@@ -635,6 +635,38 @@ class SQLiteApplyTests(unittest.TestCase):
         ).fetchone()[0], "job-bootstrap")
         connection.close()
 
+    def test_new_scanner_identity_reuses_unique_url_after_job_id_migration(self):
+        incoming = job("url-migration")
+        connection = store.conn()
+        connection.execute(
+            """INSERT INTO jobs(
+                 job_id,job_key,company,position,location,requirements,apply_url,
+                 canonical_url,recruit_status,first_seen_at,last_change_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            ("job-legacy-url", "job-legacy-url", self.company, "旧岗位标题", "上海",
+             "旧要求", incoming["apply_url"],
+             store.canonical_job_url(incoming["apply_url"]), "OPEN",
+             "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
+        connection.commit()
+        connection.close()
+
+        scan = pipeline.build_scan_snapshot(
+            [source([incoming], company=self.company)],
+            "2026-08-14T00:00:00Z")
+        release = self.release(scan)
+        result = pipeline.apply_release(release["release_dir"])
+        self.assertEqual(result["rows_inserted"], 0)
+        connection = store.conn()
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs"
+        ).fetchone()[0], 1)
+        self.assertEqual(connection.execute(
+            """SELECT canonical_job_id FROM source_record_current_identities
+                WHERE source_id='ats:test:acme'
+                  AND source_record_key='source_job_id:url-migration'"""
+        ).fetchone()[0], "job-legacy-url")
+        connection.close()
+
     def test_new_job_id_collision_without_exact_url_does_not_hijack(self):
         incoming = job("collision")
         connection = store.conn()
