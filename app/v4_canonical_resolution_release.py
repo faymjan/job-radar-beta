@@ -49,6 +49,7 @@ _REQUIRED_TABLES = (
     "company_organization_change_history",
     "job_subject_assignments",
     "source_record_current_identities",
+    "job_source_records",
     "job_source_occurrences",
     "raw_job_source_record",
     "fusion_source_job_record",
@@ -354,49 +355,106 @@ def _active_occurrence(value: Any) -> bool:
 
 def _lineage_for_decision(connection: Any, decision: Mapping[str, Any]) -> dict[str, Any]:
     """Recover all assignment lineage from production facts, never from GPT."""
-    rows = _fetchall(connection, """
-        SELECT i.source_id,i.source_record_key,i.canonical_job_id AS identity_canonical_job_id,
-               i.content_hash AS identity_content_hash,i.raw_json AS identity_raw_json,
-               s.source_record_id,s.raw_record_id,
-               s.canonical_job_id AS source_canonical_job_id,
-               s.content_hash AS source_content_hash,
-               r.raw_company_name,r.content_hash AS raw_content_hash,
-               f.canonical_job_id AS fusion_canonical_job_id,
-               f.production_job_id AS root_job_id
-          FROM source_record_current_identities i
-          JOIN fusion_source_job_record s
-            ON s.source_id=i.source_id
-           AND s.canonical_job_id=i.canonical_job_id
-           AND s.content_hash=i.content_hash
-          JOIN raw_job_source_record r
-            ON r.raw_record_id=s.raw_record_id
-           AND r.source_id=i.source_id
-           AND r.content_hash=s.content_hash
-          JOIN fusion_canonical_jobs f
-            ON f.canonical_job_id=s.canonical_job_id
-         WHERE i.source_id=? AND i.source_record_key=?
-           AND i.content_hash=? AND f.production_job_id=?
-         ORDER BY s.source_record_id
+    root = decision["stable_root_job_id"]
+    identities = _fetchall(connection, """
+        SELECT source_id,source_record_key,
+               canonical_job_id AS identity_canonical_job_id,
+               content_hash AS identity_content_hash,
+               raw_json AS identity_raw_json
+          FROM source_record_current_identities
+         WHERE source_id=? AND source_record_key=?
+         ORDER BY canonical_job_id,content_hash
+    """, (decision["source_id"], decision["source_record_key"]))
+    if len(identities) != 1:
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_IDENTITY_NOT_UNIQUE",
+            "rows": identities,
+        }
+    identity = identities[0]
+    if _text(identity.get("identity_canonical_job_id")) != root:
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_IDENTITY_ROOT_MISMATCH",
+            "rows": identities,
+        }
+
+    # ``source_record_current_identities.content_hash`` is the current mutable
+    # compatibility payload hash. The workbook is frozen against the imported
+    # source row, whose immutable hash lives in ``job_source_records``.
+    source_rows = _fetchall(connection, """
+        SELECT source_id,job_id AS source_root_job_id,source_record_key,
+               content_hash AS source_content_hash,raw_json AS source_raw_json,
+               company AS source_company,position AS source_position,
+               import_batch_id,source_row_number
+          FROM job_source_records
+         WHERE source_id=? AND source_record_key=?
+           AND job_id=? AND content_hash=?
+         ORDER BY job_id,content_hash
     """, (
-        decision["source_id"], decision["source_record_key"],
-        decision["content_hash"], decision["stable_root_job_id"],
+        decision["source_id"], decision["source_record_key"], root,
+        decision["content_hash"],
     ))
-    if len(rows) != 1:
-        return {"status": "BLOCKED", "blocker": "SOURCE_LINEAGE_NOT_UNIQUE", "rows": rows}
-    row = rows[0]
+    if len(source_rows) != 1:
+        return {
+            "status": "BLOCKED", "blocker": "FROZEN_SOURCE_RECORD_NOT_UNIQUE",
+            "rows": source_rows,
+        }
+    source = source_rows[0]
     required = (
         "source_id", "source_record_key", "identity_canonical_job_id",
-        "identity_content_hash", "source_record_id", "raw_record_id",
-        "source_canonical_job_id", "source_content_hash", "raw_content_hash",
-        "fusion_canonical_job_id", "root_job_id", "raw_company_name",
+        "identity_content_hash", "source_root_job_id", "source_content_hash",
+        "source_company", "import_batch_id", "source_row_number",
     )
-    if any(not _text(row.get(field)) for field in required):
-        return {"status": "BLOCKED", "blocker": "SOURCE_LINEAGE_FIELD_MISSING", "rows": rows}
-    if (row["identity_canonical_job_id"] != row["source_canonical_job_id"]
-            or row["source_canonical_job_id"] != row["fusion_canonical_job_id"]
-            or row["identity_content_hash"] != row["source_content_hash"]
-            or row["source_content_hash"] != row["raw_content_hash"]):
-        return {"status": "BLOCKED", "blocker": "SOURCE_LINEAGE_MISMATCH", "rows": rows}
+    combined = {**identity, **source}
+    if any(not _text(combined.get(field)) for field in required):
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_LINEAGE_FIELD_MISSING",
+            "rows": [combined],
+        }
+
+    raw_rows = _fetchall(connection, """
+        SELECT r.raw_record_id,r.raw_company_name,
+               s.source_record_id,s.canonical_job_id AS fusion_canonical_job_id,
+               f.production_job_id AS fusion_root_job_id
+          FROM raw_job_source_record r
+          LEFT JOIN fusion_source_job_record s ON s.raw_record_id=r.raw_record_id
+          LEFT JOIN fusion_canonical_jobs f ON f.canonical_job_id=s.canonical_job_id
+         WHERE r.source_id=? AND COALESCE(r.batch_id,'')=COALESCE(?,'')
+           AND r.row_number=?
+         ORDER BY r.raw_record_id,s.source_record_id
+    """, (
+        decision["source_id"], source["import_batch_id"],
+        source["source_row_number"],
+    ))
+    raw_ids = sorted({_text(row.get("raw_record_id")) for row in raw_rows
+                      if _text(row.get("raw_record_id"))})
+    if len(raw_ids) != 1:
+        return {
+            "status": "BLOCKED", "blocker": "RAW_SOURCE_LINEAGE_NOT_UNIQUE",
+            "rows": raw_rows,
+        }
+    raw_id = raw_ids[0]
+    raw_name = next(
+        (_text(row.get("raw_company_name")) for row in raw_rows
+         if _text(row.get("raw_record_id")) == raw_id
+         and _text(row.get("raw_company_name"))),
+        _text(source.get("source_company")),
+    )
+    fusion_rows = [
+        row for row in raw_rows
+        if _text(row.get("fusion_root_job_id")) == root
+        and _text(row.get("source_record_id"))
+        and _text(row.get("fusion_canonical_job_id"))
+    ]
+    fusion_keys = sorted({
+        (_text(row["source_record_id"]), _text(row["fusion_canonical_job_id"]))
+        for row in fusion_rows
+    })
+    if len(fusion_keys) > 1:
+        return {
+            "status": "BLOCKED", "blocker": "FUSION_SOURCE_LINEAGE_NOT_UNIQUE",
+            "rows": fusion_rows,
+        }
+    source_record_id, fusion_canonical_job_id = fusion_keys[0] if fusion_keys else ("", "")
 
     # The workbook's source_job_key is an occurrence key, not a string we may
     # reconstruct from a title or provider convention.  Require the exact
@@ -407,35 +465,62 @@ def _lineage_for_decision(connection: Any, decision: Mapping[str, Any]) -> dict[
           FROM job_source_occurrences
          WHERE source_id=? AND source_job_key=? AND job_id=?
          ORDER BY source_id,source_job_key
-    """, (decision["source_id"], decision["source_job_key"], row["root_job_id"]))
+    """, (decision["source_id"], decision["source_job_key"], root))
     if len(occurrences) != 1:
         return {
             "status": "BLOCKED", "blocker": "SOURCE_JOB_KEY_NOT_CURRENT",
-            "rows": rows, "occurrences": occurrences,
+            "rows": [combined], "occurrences": occurrences,
         }
     if not _active_occurrence(occurrences[0].get("active")):
         return {
             "status": "BLOCKED", "blocker": "SOURCE_JOB_KEY_NOT_ACTIVE",
-            "rows": rows, "occurrences": occurrences,
+            "rows": [combined], "occurrences": occurrences,
         }
-    raw_metadata = _json_mapping(row.get("identity_raw_json"))
+    raw_metadata = _json_mapping(identity.get("identity_raw_json"))
     if not raw_metadata:
-        return {"status": "BLOCKED", "blocker": "SOURCE_LINEAGE_RAW_METADATA_MISSING", "rows": rows}
-    raw_source_job_key = _text(raw_metadata.get("source_job_key"))
-    if raw_source_job_key and raw_source_job_key != _text(decision["source_job_key"]):
-        return {"status": "BLOCKED", "blocker": "SOURCE_JOB_KEY_METADATA_MISMATCH", "rows": rows}
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_LINEAGE_RAW_METADATA_MISSING",
+            "rows": identities,
+        }
+    metadata_job_id = _text(raw_metadata.get("job_id"))
+    if metadata_job_id and metadata_job_id != root:
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_METADATA_ROOT_MISMATCH",
+            "rows": identities,
+        }
     try:
-        persisted_key = store.stable_source_record_key(row["source_id"], raw_metadata)
+        persisted_key = store.stable_source_record_key(identity["source_id"], raw_metadata)
     except Exception:
-        return {"status": "BLOCKED", "blocker": "SOURCE_LINEAGE_RAW_METADATA_INVALID", "rows": rows}
-    if not persisted_key or persisted_key != _text(row["source_record_key"]):
-        return {"status": "BLOCKED", "blocker": "SOURCE_RECORD_KEY_METADATA_MISMATCH", "rows": rows}
-    return {"status": "READY", "lineage": row}
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_LINEAGE_RAW_METADATA_INVALID",
+            "rows": identities,
+        }
+    if not persisted_key or persisted_key != _text(identity["source_record_key"]):
+        return {
+            "status": "BLOCKED", "blocker": "SOURCE_RECORD_KEY_METADATA_MISMATCH",
+            "rows": identities,
+        }
+    return {
+        "status": "READY",
+        "lineage": {
+            **combined,
+            "decision_content_hash": decision["content_hash"],
+            "identity_metadata_source_job_key": _text(raw_metadata.get("source_job_key")),
+            "raw_record_id": raw_id,
+            "raw_company_name": raw_name,
+            "source_record_id": source_record_id or None,
+            "fusion_canonical_job_id": fusion_canonical_job_id or None,
+            "canonical_job_id": root,
+            "root_job_id": root,
+            "lineage_mode": "FUSION_LINKED" if fusion_keys else "COMPATIBILITY_SOURCE_RECORD",
+        },
+    }
 
 
-def _current_assignments(connection: Any, root: str, canonical_job_id: str) -> list[dict[str, Any]]:
-    return _fetchall(connection, """
-        SELECT a.assignment_id,a.canonical_employer_id,a.job_display_subject,
+def _current_assignments(connection: Any, root: str, fusion_canonical_job_id: str = "") -> list[dict[str, Any]]:
+    explicit = _fetchall(connection, """
+        SELECT 'JOB_SUBJECT_ASSIGNMENT' AS assignment_source,
+               a.assignment_id,a.canonical_employer_id,a.job_display_subject,
                a.raw_source_name,a.raw_record_id,a.source_record_id,
                a.fusion_canonical_job_id,a.canonical_job_id,a.root_job_id,
                a.review_id,a.review_batch_id,a.assignment_status,a.idempotency_key,
@@ -443,9 +528,29 @@ def _current_assignments(connection: Any, root: str, canonical_job_id: str) -> l
           FROM job_subject_assignments a
           LEFT JOIN employer_entities e ON e.employer_id=a.canonical_employer_id
          WHERE a.assignment_status='CONFIRMED'
-           AND (a.root_job_id=? OR a.canonical_job_id=?)
+           AND (a.root_job_id=? OR a.canonical_job_id=?
+                OR (?<>'' AND a.fusion_canonical_job_id=?))
          ORDER BY a.assignment_id
-    """, (root, canonical_job_id))
+    """, (root, root, _text(fusion_canonical_job_id), _text(fusion_canonical_job_id)))
+    if explicit:
+        return explicit
+    return _fetchall(connection, """
+        SELECT 'FUSION_FALLBACK' AS assignment_source,
+               ('fusion:' || f.canonical_job_id) AS assignment_id,
+               f.canonical_employer_id,e.canonical_name AS job_display_subject,
+               e.canonical_name AS raw_source_name,NULL AS raw_record_id,
+               NULL AS source_record_id,f.canonical_job_id AS fusion_canonical_job_id,
+               f.production_job_id AS canonical_job_id,
+               f.production_job_id AS root_job_id,'' AS review_id,
+               '' AS review_batch_id,'FALLBACK' AS assignment_status,
+               ('fusion-fallback:' || f.canonical_job_id) AS idempotency_key,
+               e.canonical_name,e.employer_status,e.mapping_status
+          FROM fusion_canonical_jobs f
+          LEFT JOIN employer_entities e ON e.employer_id=f.canonical_employer_id
+         WHERE f.production_job_id=?
+           AND TRIM(COALESCE(f.canonical_employer_id,''))<>''
+         ORDER BY f.canonical_job_id
+    """, (root,))
 
 
 def _governance_conflicts(
@@ -479,6 +584,7 @@ def _assignment_precedence(
     """Classify existing effective assignments without trusting opaque names."""
     valid_different = []
     valid_target = []
+    invalid_existing = []
     invalid_old = []
     unexpected_invalid = []
     for row in assignments:
@@ -488,10 +594,12 @@ def _assignment_precedence(
                 valid_target.append(dict(row))
             else:
                 valid_different.append(dict(row))
-        elif employer_id == old_id:
-            invalid_old.append(dict(row))
         else:
-            unexpected_invalid.append(dict(row))
+            invalid_existing.append(dict(row))
+            if old_id and employer_id == old_id:
+                invalid_old.append(dict(row))
+            elif old_id:
+                unexpected_invalid.append(dict(row))
     blockers = []
     if valid_different:
         blockers.append("VALID_EXISTING_CANONICAL_PRECEDENCE")
@@ -502,6 +610,7 @@ def _assignment_precedence(
     return {
         "valid_different": valid_different,
         "valid_target": valid_target,
+        "invalid_existing": invalid_existing,
         "invalid_old": invalid_old,
         "unexpected_invalid": unexpected_invalid,
         "blockers": blockers,
@@ -531,6 +640,8 @@ def _plan_entry(connection: Any, decision: Mapping[str, Any]) -> dict[str, Any]:
         return entry
     lineage = lineage_result["lineage"]
     entry["lineage"] = lineage
+    if lineage.get("lineage_mode") == "COMPATIBILITY_SOURCE_RECORD":
+        entry["warnings"].append("FUSION_LINK_ABSENT_COMPATIBILITY_LINEAGE_USED")
 
     lookup = _lookup_candidates(connection, decision["final_canonical_name"])
     entry["lookup"] = lookup
@@ -577,26 +688,29 @@ def _plan_entry(connection: Any, decision: Mapping[str, Any]) -> dict[str, Any]:
     entry["entity_action"] = entity_action
     if not target_id:
         entry["blockers"].append("TARGET_CANONICAL_UNRESOLVED")
-    assignments = _current_assignments(connection, root, lineage["fusion_canonical_job_id"])
+    assignments = _current_assignments(connection, root, lineage.get("fusion_canonical_job_id") or "")
     precedence = _assignment_precedence(assignments, target_id, old_id)
     entry["existing_assignments"] = assignments
     entry["precedence"] = precedence
     entry["blockers"].extend(precedence["blockers"])
     conflicts = _governance_conflicts(
-        connection, root, lineage["fusion_canonical_job_id"], decision["final_canonical_name"],
+        connection, root, lineage.get("fusion_canonical_job_id") or root,
+        decision["final_canonical_name"],
         target_id)
     entry["governance_conflicts"] = conflicts
     if conflicts:
         entry["blockers"].append("CONFIRMED_GOVERNANCE_FACT_CONFLICT")
 
+    entry["revoke_assignment_ids"] = [
+        row["assignment_id"] for row in precedence["invalid_existing"]
+        if row.get("assignment_source") == "JOB_SUBJECT_ASSIGNMENT"
+    ]
+    if any(row.get("assignment_source") == "FUSION_FALLBACK"
+           for row in precedence["invalid_existing"]):
+        entry["warnings"].append("INVALID_FUSION_FALLBACK_PRESERVED_AS_PROVENANCE")
     if action == REPOINT_INTERNAL_TOKEN:
         if not precedence["invalid_old"] and not precedence["valid_target"]:
             entry["blockers"].append("REPOINT_OLD_ASSIGNMENT_NOT_EFFECTIVE")
-        entry["revoke_assignment_ids"] = [
-            row["assignment_id"] for row in precedence["invalid_old"]
-        ]
-    else:
-        entry["revoke_assignment_ids"] = []
     if precedence["valid_target"] and not entry["revoke_assignment_ids"]:
         entry["resolution_action"] = "NOOP_ALREADY_RESOLVED"
     else:
@@ -815,8 +929,8 @@ def _insert_assignment(connection: Any, batch_id: str, entry: Mapping[str, Any])
         "raw_source_name": lineage["raw_company_name"],
         "raw_record_id": lineage["raw_record_id"],
         "source_record_id": lineage["source_record_id"],
-        "fusion_canonical_job_id": lineage["fusion_canonical_job_id"],
-        "canonical_job_id": lineage["fusion_canonical_job_id"],
+        "fusion_canonical_job_id": lineage.get("fusion_canonical_job_id"),
+        "canonical_job_id": lineage["canonical_job_id"],
         "root_job_id": root,
         "review_id": "v4:" + root,
         "review_batch_id": batch_id,
@@ -860,7 +974,8 @@ def _verify_postconditions(connection: Any, manifest: Mapping[str, Any], plan: M
         if not _valid_public_employer(target):
             raise V4CanonicalReleaseError("V4_TARGET_POSTCONDITION_FAILED")
         assignments = _current_assignments(
-            connection, entry["root_job_id"], entry["lineage"]["fusion_canonical_job_id"])
+            connection, entry["root_job_id"],
+            entry["lineage"].get("fusion_canonical_job_id") or "")
         ids = {row["canonical_employer_id"] for row in assignments}
         if ids != {entry["target_employer_id"]}:
             raise V4CanonicalReleaseError("V4_ROOT_ASSIGNMENT_POSTCONDITION_FAILED")

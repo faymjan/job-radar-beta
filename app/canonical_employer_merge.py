@@ -856,9 +856,54 @@ def apply_merge_plan_in_transaction(
 
     source_id = _text(payload.get("source_employer_id"))
     target_id = _text(payload.get("target_employer_id"))
+    evidence_id = "merge_" + hashlib.sha256(
+        (source_id + "\0" + target_id + "\0" + actual_sha).encode("utf-8")
+    ).hexdigest()[:24]
     writes = 0
     if acquire_advisory_lock:
         _advisory_lock(connection)
+    source_current = _employer_row(connection, source_id)
+    if (source_current
+            and _text(source_current.get("employer_status")).upper()
+            == RETIRED_EMPLOYER_STATUS):
+        target_current = _employer_row(connection, target_id)
+        existing_evidence = _fetchone(
+            connection,
+            "SELECT evidence_id,source_employer_id,target_employer_id "
+            "FROM employer_merge_evidence WHERE evidence_id=?",
+            (evidence_id,),
+        )
+        if (not target_current
+                or _text(target_current.get("employer_status")).upper() != "ACTIVE"
+                or not existing_evidence
+                or _text(existing_evidence.get("source_employer_id")) != source_id
+                or _text(existing_evidence.get("target_employer_id")) != target_id):
+            raise MergeContractError("merged source lacks matching target/evidence state")
+        for ref in payload.get("foreign_key_references", []):
+            if not bool(ref.get("repoint")):
+                continue
+            remaining = _fetchone(
+                connection,
+                f"SELECT COUNT(*) AS count FROM {quote_identifier(_text(ref['table']))} "
+                f"WHERE {quote_identifier(_text(ref['column']))}=?",
+                (source_id,),
+            )
+            if int((remaining or {}).get("count") or 0):
+                raise MergeContractError("merged source gained active foreign-key references")
+        return {
+            "contract_version": CONTRACT_VERSION,
+            "mode": "IDEMPOTENT_NOOP",
+            "status": "APPLIED",
+            "source_employer_id": source_id,
+            "target_employer_id": target_id,
+            "evidence_id": evidence_id,
+            "plan_sha256": actual_sha,
+            "planned_repoints": payload.get("planned_repoints", 0),
+            "actual_writes": 0,
+            "database_write_count": 0,
+            "source_retained": True,
+            "source_status": RETIRED_EMPLOYER_STATUS,
+        }
     # Rebuild against the current transaction snapshot.  This catches changed
     # identities, newly-created target rows, and new collisions.
     fresh = build_merge_plan(connection, source_id, target_id, evidence=evidence)
@@ -889,9 +934,6 @@ def apply_merge_plan_in_transaction(
         (RETIRED_EMPLOYER_STATUS, RETIRED_EMPLOYER_STATUS, now, source_id, RETIRED_EMPLOYER_STATUS),
     ))
 
-    evidence_id = "merge_" + hashlib.sha256(
-        (source_id + "\0" + target_id + "\0" + actual_sha).encode("utf-8")
-    ).hexdigest()[:24]
     evidence_payload = {
         "contract_version": CONTRACT_VERSION,
         "plan_sha256": actual_sha,

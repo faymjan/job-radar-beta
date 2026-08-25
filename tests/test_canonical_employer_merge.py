@@ -333,6 +333,39 @@ class CanonicalEmployerMergeTests(unittest.TestCase):
             0,
         )
 
+    def test_same_validated_plan_is_idempotent(self):
+        self.connection.execute(
+            "INSERT INTO jobs(job_id,employer_id,title) VALUES(?,?,?)",
+            ("job-idempotent", "co_source", "A"),
+        )
+        self.connection.commit()
+        plan = build_merge_plan(
+            self.connection, "co_source", "co_target", evidence=EVIDENCE
+        )
+
+        first = apply_merge_plan(
+            self.connection, plan, expected_plan_sha256=plan["plan_sha256"],
+            approved_by="merge-reviewer",
+        )
+        second = apply_merge_plan(
+            self.connection, plan, expected_plan_sha256=plan["plan_sha256"],
+            approved_by="merge-reviewer",
+        )
+
+        self.assertEqual(first["status"], "APPLIED")
+        self.assertEqual(second["mode"], "IDEMPOTENT_NOOP")
+        self.assertEqual(second["database_write_count"], 0)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT employer_id FROM jobs WHERE job_id='job-idempotent'"
+            ).fetchone()[0],
+            "co_target",
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM employer_merge_evidence").fetchone()[0],
+            1,
+        )
+
     def test_invalid_apply_inputs_and_plan_drift_do_not_write(self):
         self.connection.execute(
             "INSERT INTO jobs(job_id,employer_id,title) VALUES(?,?,?)",

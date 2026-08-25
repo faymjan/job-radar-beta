@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import json
 import sqlite3
 import sys
@@ -137,6 +138,8 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
             CREATE TABLE raw_job_source_record(
               raw_record_id TEXT PRIMARY KEY,
               source_id TEXT NOT NULL,
+              batch_id TEXT,
+              row_number INTEGER,
               raw_company_name TEXT,
               content_hash TEXT NOT NULL
             );
@@ -162,6 +165,18 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
               canonical_job_id TEXT NOT NULL,
               content_hash TEXT NOT NULL,
               raw_json TEXT NOT NULL DEFAULT '{}',
+              PRIMARY KEY(source_id,source_record_key)
+            );
+            CREATE TABLE job_source_records(
+              source_id TEXT NOT NULL,
+              job_id TEXT NOT NULL,
+              source_record_key TEXT NOT NULL,
+              content_hash TEXT NOT NULL,
+              raw_json TEXT NOT NULL DEFAULT '{}',
+              company TEXT NOT NULL,
+              position TEXT NOT NULL,
+              import_batch_id TEXT,
+              source_row_number INTEGER,
               PRIMARY KEY(source_id,source_record_key)
             );
             CREATE TABLE job_source_occurrences(
@@ -283,14 +298,18 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
             source_record = f"source_record_{index:02d}"
             canonical = f"canonical_job_{index:02d}"
             self.connection.execute(
-                "INSERT INTO raw_job_source_record VALUES(?,?,?,?)",
-                (raw, row["source_id"], f"optToken{index:06d}", row["content_hash"]),
+                "INSERT INTO raw_job_source_record VALUES(?,?,?,?,?,?)",
+                (raw, row["source_id"], f"batch_{index:02d}", index + 1,
+                 f"optToken{index:06d}", hashlib.sha256(
+                     f"raw:{row['content_hash']}".encode()).hexdigest()),
             )
             self.connection.execute(
                 """INSERT INTO fusion_canonical_jobs(
                      canonical_job_id,canonical_employer_id,production_job_id,canonical_title,
                      created_at,updated_at) VALUES(?,?,?,?,?,?)""",
-                (canonical, "co_unrelated", row["stable_root_job_id"], "Title", "now", "now"),
+                (canonical,
+                 row["old_internal_token_canonical_id"] or "co_old_one",
+                 row["stable_root_job_id"], "Title", "now", "now"),
             )
             self.connection.execute(
                 "INSERT INTO fusion_source_job_record VALUES(?,?,?,?,?)",
@@ -299,10 +318,18 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
             self.connection.execute(
                 "INSERT INTO source_record_current_identities VALUES(?,?,?,?,?,?)",
                 (row["source_id"], row["source_record_key"], f"incoming_{index}",
-                 canonical, row["content_hash"], json.dumps({
+                 row["stable_root_job_id"], hashlib.sha256(
+                     f"current:{row['content_hash']}".encode()).hexdigest(), json.dumps({
                      "source_record_key": row["source_record_key"],
-                     "source_job_key": row["source_job_key"],
+                     "source_job_key": f"{row['source_id']}:business:{index:02d}",
+                     "job_id": row["stable_root_job_id"],
                  }, sort_keys=True)),
+            )
+            self.connection.execute(
+                "INSERT INTO job_source_records VALUES(?,?,?,?,?,?,?,?,?)",
+                (row["source_id"], row["stable_root_job_id"], row["source_record_key"],
+                 row["content_hash"], "{}", f"optToken{index:06d}", "Title",
+                 f"batch_{index:02d}", index + 1),
             )
             self.connection.execute(
                 "INSERT INTO job_source_occurrences VALUES(?,?,?,1)",
@@ -375,6 +402,25 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
                          ["co_old_one"])
         self.assertEqual(entry["revoke_assignment_ids"], ["old_assignment_18"])
 
+    def test_invalid_fusion_fallback_is_overridden_without_deleting_history(self):
+        self.connection.execute(
+            "DELETE FROM job_subject_assignments WHERE root_job_id='j_repoint_one'"
+        )
+        self.connection.commit()
+
+        entry = self._entry("j_repoint_one")
+
+        self.assertEqual(entry["status"], "READY")
+        self.assertEqual(entry["revoke_assignment_ids"], [])
+        self.assertEqual(
+            [row["canonical_employer_id"] for row in entry["precedence"]["invalid_old"]],
+            ["co_old_one"],
+        )
+        self.assertEqual(
+            entry["precedence"]["invalid_old"][0]["assignment_source"],
+            "FUSION_FALLBACK",
+        )
+
     def test_valid_human_existing_canonical_still_has_precedence(self):
         self.connection.execute(
             """INSERT INTO employer_entities(
@@ -403,15 +449,35 @@ class V4CanonicalResolutionReleaseTests(unittest.TestCase):
 
     def test_source_lineage_content_hash_mismatch_fails_closed(self):
         self.connection.execute(
-            "UPDATE raw_job_source_record SET content_hash=? WHERE raw_record_id=?",
-            ("f" * 64, "raw_01"),
+            "UPDATE job_source_records SET content_hash=? WHERE source_id=?",
+            ("f" * 64, "source_01"),
         )
         self.connection.commit()
 
         entry = self._entry("j_create_01")
 
         self.assertEqual(entry["status"], "BLOCKED")
-        self.assertIn("SOURCE_LINEAGE_NOT_UNIQUE", entry["blockers"])
+        self.assertIn("FROZEN_SOURCE_RECORD_NOT_UNIQUE", entry["blockers"])
+
+    def test_current_identity_hash_drift_preserves_frozen_source_anchor(self):
+        entry = self._entry("j_create_03")
+
+        self.assertEqual(entry["status"], "READY")
+        self.assertNotEqual(
+            entry["lineage"]["identity_content_hash"],
+            entry["lineage"]["decision_content_hash"],
+        )
+        self.assertEqual(entry["lineage"]["source_content_hash"],
+                         entry["lineage"]["decision_content_hash"])
+
+    def test_metadata_business_key_does_not_replace_active_occurrence_key(self):
+        entry = self._entry("j_create_03")
+
+        self.assertEqual(entry["status"], "READY")
+        self.assertNotEqual(
+            entry["lineage"]["identity_metadata_source_job_key"],
+            entry["decision"]["source_job_key"],
+        )
 
     def test_source_job_key_must_match_current_production_occurrence(self):
         self.connection.execute(
