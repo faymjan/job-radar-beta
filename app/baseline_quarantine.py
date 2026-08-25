@@ -296,6 +296,373 @@ def audit_root_quarantine_sidecars(
     }
 
 
+def _sidecar_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Return a defensive copy of the public projection rows.
+
+    Sidecars are evidence artifacts, so this helper intentionally accepts only
+    the already-exported projection.  It never derives a member from a title,
+    URL, or a GPT decision.
+    """
+
+    projection = payload.get("public_projection") or {}
+    rows = projection.get("opportunities") if isinstance(projection, Mapping) else []
+    return [dict(row) for row in rows or [] if isinstance(row, Mapping)]
+
+
+def _sidecar_stable_job_id(row: Mapping[str, Any]) -> str:
+    return _text(
+        row.get("job_id") or row.get("public_job_id") or row.get("opening_id"))
+
+
+def _sidecar_active(value: Any) -> bool:
+    return value in (True, 1, "1", "true", "True")
+
+
+def _sidecar_source_lineage(
+        payload: Mapping[str, Any], root_job_id: str,
+        record: Mapping[str, Any],
+        source_resolution: Mapping[str, Any] | None = None,
+        ) -> tuple[list[dict[str, str]], bool, bool]:
+    """Recover exact source identities for one root.
+
+    The precedence mirrors the production recovery contract: an explicitly
+    resolved identity is preferred, then a current-identity row, then a
+    unique source-native record identity.  A bare occurrence key is never
+    promoted unless the supplied resolution explicitly marked it resolved.
+    The two booleans report lineage stability and source-history recoverability.
+    """
+
+    lineage: set[tuple[str, str]] = set()
+
+    def add(source: Any, identity: Any) -> None:
+        source_text = _text(source)
+        identity_text = _text(identity)
+        if source_text and identity_text:
+            lineage.add((source_text, identity_text))
+
+    # Existing quarantine records are frozen evidence and therefore take
+    # precedence over a weaker reconstruction from a table snapshot.
+    for item in record.get("source_lineage") or []:
+        if isinstance(item, Mapping):
+            add(item.get("source_id"), item.get("source_identity")
+                or item.get("source_record_key"))
+
+    resolution_rows = (source_resolution or {}).get("occurrences", [])
+    for item in resolution_rows or []:
+        if not isinstance(item, Mapping):
+            continue
+        if (_text(item.get("canonical_job_id")) == root_job_id
+                and _text(item.get("decision")).upper() == "AUTO_RESOLVED"):
+            add(item.get("source_id"), item.get("resolved_identity"))
+            for identity in item.get("resolved_identities") or []:
+                add(item.get("source_id"), identity)
+
+    tables = payload.get("tables") or {}
+    occurrences = [
+        row for row in tables.get("job_source_occurrences", []) or []
+        if isinstance(row, Mapping)
+        and _text(row.get("job_id")) == root_job_id
+        and _sidecar_active(row.get("active"))
+    ]
+
+    current_rows = [
+        row for row in tables.get("source_record_current_identities", []) or []
+        if isinstance(row, Mapping)
+        and _text(row.get("canonical_job_id")) == root_job_id
+    ]
+    for item in current_rows:
+        source = _text(item.get("source_id"))
+        identity = _text(item.get("source_record_key")
+                         or item.get("source_identity"))
+        if source and identity:
+            add(source, identity)
+
+    records_by_source: dict[str, list[Mapping[str, Any]]] = {}
+    for item in tables.get("job_source_records", []) or []:
+        if not isinstance(item, Mapping):
+            continue
+        if _text(item.get("job_id")) != root_job_id:
+            continue
+        source = _text(item.get("source_id"))
+        if source:
+            records_by_source.setdefault(source, []).append(item)
+
+    # Source-native IDs are accepted only when unique within the source/root
+    # record set.  We retain the exact stored value; no synthetic key format is
+    # introduced here.
+    native_fields = (
+        "source_record_key", "external_job_id", "external_requisition_id",
+        "requisition_id", "source_job_id", "external_application_id",
+        "permanent_row_id", "provider_record_id",
+    )
+    for source, source_records in records_by_source.items():
+        candidates: set[str] = set()
+        for item in source_records:
+            for field in native_fields:
+                value = _text(item.get(field))
+                if value:
+                    candidates.add(value)
+        if len(candidates) == 1:
+            add(source, next(iter(candidates)))
+
+    expected_sources = {
+        _text(item.get("source_id")) for item in occurrences
+        if _text(item.get("source_id"))
+    }
+    observed_sources = {source for source, _ in lineage}
+    stable = bool(expected_sources) and expected_sources <= observed_sources
+    # A root with no active occurrence cannot prove recoverable history even if
+    # a stale lineage row happens to be present in the record.
+    recoverable = stable and bool(lineage) and len(observed_sources) >= len(expected_sources)
+    return ([
+        {"source_id": source, "source_identity": identity}
+        for source, identity in sorted(lineage)
+    ], stable, recoverable)
+
+
+def _audit_public_job_sidecars(
+        root_sidecars: Iterable[Mapping[str, Any]],
+        public_job_sidecars: Iterable[Mapping[str, Any]],
+        ) -> dict[str, Any]:
+    """Reconcile the per-job sidecar index with root membership exactly."""
+
+    expected: dict[str, str] = {}
+    failures: list[str] = []
+    for root in root_sidecars or []:
+        root_id = _text(root.get("stable_root_job_id") or root.get("root_job_id"))
+        for opening in root.get("observed_openings") or []:
+            if not isinstance(opening, Mapping):
+                failures.append("ROOT_QUARANTINE_OPENING_INVALID")
+                continue
+            job_id = _sidecar_stable_job_id(opening)
+            if not job_id or not root_id:
+                failures.append("ROOT_QUARANTINE_PUBLIC_JOB_ID_REQUIRED")
+                continue
+            prior = expected.get(job_id)
+            if prior and prior != root_id:
+                failures.append("ROOT_QUARANTINE_PUBLIC_JOB_CROSS_ROOT:" + job_id)
+            expected[job_id] = root_id
+
+    actual: dict[str, str] = {}
+    for sidecar in public_job_sidecars or []:
+        if not isinstance(sidecar, Mapping):
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_INVALID")
+            continue
+        job_id = _sidecar_stable_job_id(sidecar)
+        root_id = _text(sidecar.get("stable_root_job_id") or sidecar.get("root_job_id"))
+        if not job_id or not root_id:
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_KEY_REQUIRED")
+            continue
+        if job_id in actual:
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_DUPLICATE:" + job_id)
+        actual[job_id] = root_id
+        for field in ROOT_OPENING_REQUIRED_BOOL_FIELDS:
+            if sidecar.get(field) is not False:
+                failures.append("ROOT_QUARANTINE_PUBLIC_JOB_STATE_ENABLED:" + job_id)
+        if actual[job_id] != expected.get(job_id):
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_ROOT_MISMATCH:" + job_id)
+
+    missing = sorted(set(expected) - set(actual))
+    extra = sorted(set(actual) - set(expected))
+    failures.extend("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_MISSING:" + item for item in missing)
+    failures.extend("ROOT_QUARANTINE_PUBLIC_JOB_SIDECAR_EXTRA:" + item for item in extra)
+    return {
+        "status": "PASS" if not failures else "FAIL_CLOSED",
+        "expected_count": len(expected),
+        "actual_count": len(actual),
+        "missing": missing,
+        "extra": extra,
+        "failures": sorted(set(failures)),
+    }
+
+
+def build_root_quarantine_sidecars(
+        payload: Mapping[str, Any],
+        quarantine_records: Iterable[Mapping[str, Any]],
+        *, source_resolution: Mapping[str, Any] | None = None,
+        expected_root_count: int | None = None,
+        expected_public_job_count: int | None = None,
+        ) -> dict[str, Any]:
+    """Build root/public-job quarantine sidecars from frozen evidence.
+
+    This is deliberately a local, read-only transformation.  The public
+    projection is the sole source of member IDs; quarantine record lists are
+    checked against it and are never used to invent missing members.  Missing
+    lineage, membership mismatches, or cross-root identity reuse remain
+    fail-closed in the returned audit.
+    """
+
+    records = [dict(item) for item in (quarantine_records or [])
+               if isinstance(item, Mapping)]
+    projection_rows = _sidecar_rows(payload)
+    rows_by_root: dict[str, list[dict[str, Any]]] = {}
+    for row in projection_rows:
+        root = _text(row.get("root_job_id") or row.get("stable_root_job_id"))
+        job_id = _sidecar_stable_job_id(row)
+        if root and job_id:
+            rows_by_root.setdefault(root, []).append(row)
+    for rows in rows_by_root.values():
+        rows.sort(key=_sidecar_stable_job_id)
+
+    root_sidecars: list[dict[str, Any]] = []
+    public_job_sidecars: list[dict[str, Any]] = []
+    failures: list[str] = []
+    seen_roots: set[str] = set()
+    seen_jobs: dict[str, str] = {}
+
+    for record in sorted(records, key=lambda item: _text(
+            item.get("root_job_id") or item.get("stable_root_job_id"))):
+        root = _text(record.get("root_job_id") or record.get("stable_root_job_id"))
+        if not root:
+            failures.append("ROOT_QUARANTINE_ROOT_REQUIRED")
+            continue
+        if root in seen_roots:
+            failures.append("ROOT_QUARANTINE_DUPLICATE_ROOT")
+        seen_roots.add(root)
+
+        source_lineage, lineage_stable, recoverable = _sidecar_source_lineage(
+            payload, root, record, source_resolution)
+        rows = rows_by_root.get(root, [])
+        actual_ids = [_sidecar_stable_job_id(row) for row in rows]
+        record_ids = [
+            _sidecar_stable_job_id(item) for item in record.get("observed_openings", []) or []
+            if isinstance(item, Mapping)
+        ]
+        if not rows:
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_MEMBERSHIP_MISSING:" + root)
+        if sorted(actual_ids) != sorted(record_ids):
+            failures.append("ROOT_QUARANTINE_PUBLIC_JOB_MEMBERSHIP_MISMATCH:" + root)
+        if not source_lineage:
+            failures.append("ROOT_QUARANTINE_LINEAGE_MISSING:" + root)
+
+        reason_codes = sorted({_text(item) for item in (
+            record.get("reason_codes") or record.get("reasons") or []) if _text(item)})
+        active_occurrences = [
+            item for item in (payload.get("tables") or {}).get(
+                "job_source_occurrences", []) or []
+            if isinstance(item, Mapping)
+            and _text(item.get("job_id")) == root
+            and _sidecar_active(item.get("active"))
+        ]
+        source_ids = sorted({_text(item.get("source_id")) for item in source_lineage
+                             if _text(item.get("source_id"))})
+        source_job_keys = sorted({_text(item.get("source_job_key"))
+                                  for item in active_occurrences
+                                  if _text(item.get("source_job_key"))})
+        source_lineage_keys = sorted({_text(item.get("source_identity"))
+                                      for item in source_lineage
+                                      if _text(item.get("source_identity"))})
+        resolution_status = _text(
+            record.get("current_employer_resolution_status")
+            or record.get("v3_residual_status")
+            or record.get("employer_resolution_status"))
+        sidecar: dict[str, Any] = {
+            "contract_version": ROOT_QUARANTINE_CONTRACT_VERSION,
+            "stable_root_job_id": root,
+            "source_id": source_ids[0] if len(source_ids) == 1 else "",
+            "source_ids": source_ids,
+            "source_job_key": source_job_keys[0] if len(source_job_keys) == 1 else "",
+            "source_job_keys": source_job_keys,
+            "source_record_key": (
+                source_lineage_keys[0]
+                if len(source_lineage_keys) == 1
+                and source_lineage_keys[0].startswith("source_record_key:")
+                else ""),
+            "source_record_keys_or_equivalent": source_lineage_keys,
+            "quarantine_reason": ";".join(reason_codes),
+            "reason_codes": reason_codes,
+            "lineage_stable": lineage_stable,
+            "lineage_status": "STABLE" if lineage_stable else "UNRESOLVED",
+            "current_employer_resolution_status": resolution_status,
+            "public_visible": False,
+            "search_enabled": False,
+            "recommendation_enabled": False,
+            "updated_allowed": False,
+            "closed_allowed": False,
+            "reopened_allowed": False,
+            "missing_streak_closure_allowed": False,
+            "fetch_failed_is_closed": False,
+            "automatic_production_apply": False,
+            "affects_public_company_active_counts": False,
+            "cross_root_isolated": True,
+            "recoverable_source_history": recoverable,
+            "destructive_actions_blocked": True,
+            "source_lineage": source_lineage,
+            "observed_openings": [],
+            "member_public_jobs": sorted(actual_ids),
+            "public_job_count": len(rows),
+        }
+        for row in rows:
+            job_id = _sidecar_stable_job_id(row)
+            opening = {
+                "root_job_id": root,
+                "public_job_id": job_id,
+                "public_visible": False,
+                "search_enabled": False,
+                "recommendation_enabled": False,
+            }
+            sidecar["observed_openings"].append(opening)
+            prior_root = seen_jobs.get(job_id)
+            if prior_root and prior_root != root:
+                failures.append("ROOT_QUARANTINE_PUBLIC_JOB_CROSS_ROOT:" + job_id)
+                sidecar["cross_root_isolated"] = False
+            seen_jobs[job_id] = root
+            public_job_sidecars.append({
+                "contract_version": ROOT_QUARANTINE_CONTRACT_VERSION,
+                "stable_job_id": job_id,
+                "public_job_id": job_id,
+                "stable_root_job_id": root,
+                "public_visible": False,
+                "public_visibility": False,
+                "search_enabled": False,
+                "search_eligibility": False,
+                "recommendation_enabled": False,
+                "recommendation_eligibility": False,
+                "closure_eligible": False,
+                "closure_eligibility": False,
+                "reopen_eligible": False,
+                "reopen_eligibility": False,
+                "missing_streak_closure_allowed": False,
+                "missing_streak_behavior": "CLOSURE_BLOCKED_WHILE_QUARANTINED",
+                "fetch_failed_is_closed": False,
+                "automatic_production_apply": False,
+            })
+        root_sidecars.append(sidecar)
+
+    root_sidecars.sort(key=lambda item: item["stable_root_job_id"])
+    public_job_sidecars.sort(key=lambda item: item["public_job_id"])
+    membership_audit = _audit_public_job_sidecars(
+        root_sidecars, public_job_sidecars)
+    failures.extend(membership_audit["failures"])
+    audit = audit_root_quarantine_sidecars(
+        root_sidecars,
+        expected_root_count=expected_root_count,
+        expected_public_job_count=expected_public_job_count,
+    )
+    if expected_root_count is not None and len(root_sidecars) != int(expected_root_count):
+        failures.append("ROOT_QUARANTINE_ROOT_COUNT_MISMATCH")
+    if expected_public_job_count is not None and len(public_job_sidecars) != int(expected_public_job_count):
+        failures.append("ROOT_QUARANTINE_PUBLIC_JOB_COUNT_MISMATCH")
+    failures = sorted(set(failures))
+    status = "PASS" if audit["status"] == "PASS" and not failures else "FAIL_CLOSED"
+    return {
+        "contract_version": ROOT_QUARANTINE_CONTRACT_VERSION,
+        "status": status,
+        "root_sidecars": root_sidecars,
+        "public_job_sidecars": public_job_sidecars,
+        "root_count": len(root_sidecars),
+        "public_job_count": len(public_job_sidecars),
+        "root_coverage": len(root_sidecars) == int(expected_root_count)
+        if expected_root_count is not None else True,
+        "public_job_coverage": len(public_job_sidecars) == int(expected_public_job_count)
+        if expected_public_job_count is not None else True,
+        "root_member_reconciliation": membership_audit["status"],
+        "public_job_membership_reconciliation": membership_audit,
+        "audit": audit,
+        "failures": failures,
+    }
+
+
 def _normalized_openings(value: Any) -> list[dict[str, Any]]:
     if value is None:
         return []
@@ -496,6 +863,7 @@ __all__ = [
     "ROOT_QUARANTINE_CONTRACT_VERSION", "ROOT_SAFE_STATUS",
     "QuarantineContractError", "RootQuarantineContractError",
     "audit_quarantine_contract", "audit_root_quarantine_sidecars",
+    "build_root_quarantine_sidecars",
     "destructive_action_allowed", "make_quarantine_record", "quarantine_index",
     "evaluate_root_quarantine", "validate_quarantine_record",
 ]
