@@ -11,6 +11,8 @@ P /uploads/***
 P /releases/***
 P /.env
 P /.env.*
+P /deploy/.env
+P /deploy/.env.*
 + /.env*.example
 - /.git/***
 - /.pnpm-store/***
@@ -24,6 +26,8 @@ P /.env.*
 - /releases/***
 - /.env
 - /.env.*
+- /deploy/.env
+- /deploy/.env.*
 - **/__pycache__/***
 - **/*.pyc
 - **/node_modules/***

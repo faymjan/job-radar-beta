@@ -17,6 +17,9 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             self.assertIn(f"P /{name}/***", rules)
             self.assertIn(f"- /{name}/***", rules)
         helper = (ROOT / "deploy" / "production-release-sync.sh").read_text()
+        for name in ("/deploy/.env", "/deploy/.env.*"):
+            self.assertIn(f"P {name}", rules)
+            self.assertIn(f"- {name}", rules)
         self.assertIn("--no-owner --no-group --omit-dir-times", helper)
         self.assertIn("JOBRADAR_SYNC_DRY_RUN_REVIEWED", helper)
         self.assertNotIn("docker ", helper)
@@ -54,6 +57,9 @@ class ProductionReleasePolicyTests(unittest.TestCase):
                 (path / "marker").write_text(directory, encoding="utf-8")
             for name in (".env", ".env.production", ".env.pre-cutover-bak"):
                 (target / name).write_text(name, encoding="utf-8")
+            (target / "deploy").mkdir()
+            for name in (".env", ".env.pre-credential-rotation"):
+                (target / "deploy" / name).write_text(name, encoding="utf-8")
             (target / "obsolete.txt").write_text("delete me", encoding="utf-8")
             command = [
                 "rsync", "-a", "--delete", "--no-owner", "--no-group",
@@ -68,7 +74,8 @@ class ProductionReleasePolicyTests(unittest.TestCase):
                 for line in dry_run.stdout.splitlines() if " " in line
             ]
             for name in protected + (
-                    ".env", ".env.production", ".env.pre-cutover-bak"):
+                    ".env", ".env.production", ".env.pre-cutover-bak",
+                    "deploy/.env", "deploy/.env.pre-credential-rotation"):
                 self.assertFalse(any(
                     path == name or path.startswith(name.rstrip("/") + "/")
                     for path in changed_paths), (name, changed_paths))
@@ -87,6 +94,10 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             for name in (".env", ".env.production", ".env.pre-cutover-bak"):
                 self.assertEqual(
                     (target / name).read_text(encoding="utf-8"), name)
+            for name in (".env", ".env.pre-credential-rotation"):
+                self.assertEqual(
+                    (target / "deploy" / name).read_text(encoding="utf-8"),
+                    name)
 
 
 if __name__ == "__main__":
