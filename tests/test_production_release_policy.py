@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             self.assertIn(f"P {name}", rules)
             self.assertIn(f"- {name}", rules)
         self.assertIn("--no-owner --no-group --omit-dir-times", helper)
+        self.assertIn("--checksum", helper)
         self.assertIn("JOBRADAR_SYNC_DRY_RUN_REVIEWED", helper)
         self.assertNotIn("docker ", helper)
 
@@ -44,8 +46,8 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             stage.mkdir()
             target.mkdir()
             (stage / "app").mkdir()
-            (stage / "app" / "formal.py").write_text(
-                "new release\n", encoding="utf-8")
+            staged_formal = stage / "app" / "formal.py"
+            staged_formal.write_text("new release\n", encoding="utf-8")
             (stage / ".env.production.example").write_text(
                 "EXAMPLE=1\n", encoding="utf-8")
             protected = (
@@ -62,9 +64,16 @@ class ProductionReleasePolicyTests(unittest.TestCase):
             (target / "deploy").mkdir()
             for name in (".env", ".env.pre-credential-rotation"):
                 (target / "deploy" / name).write_text(name, encoding="utf-8")
+            target_app = target / "app"
+            target_app.mkdir()
+            target_formal = target_app / "formal.py"
+            target_formal.write_text("old release\n", encoding="utf-8")
+            staged_stat = staged_formal.stat()
+            os.utime(target_formal, ns=(staged_stat.st_atime_ns,
+                                        staged_stat.st_mtime_ns))
             (target / "obsolete.txt").write_text("delete me", encoding="utf-8")
             command = [
-                "rsync", "-a", "--delete", "--no-owner", "--no-group",
+                "rsync", "-a", "--checksum", "--delete", "--no-owner", "--no-group",
                 "--omit-dir-times", f"--filter=merge {rules}",
             ]
             dry_run = subprocess.run(

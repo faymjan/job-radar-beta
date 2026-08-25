@@ -26,7 +26,7 @@ ACTUAL="$(python3 "$STAGE/scripts/release_tree_digest.py" --root "$STAGE" | pyth
   echo "refused: staging release digest mismatch" >&2; exit 2;
 }
 
-COMMON=(-a --delete --no-owner --no-group --omit-dir-times --filter="merge $FILTER")
+COMMON=(-a --checksum --delete --no-owner --no-group --omit-dir-times --filter="merge $FILTER")
 if [[ "$MODE" == "dry-run" ]]; then
   exec rsync "${COMMON[@]}" --dry-run --itemize-changes "$STAGE/" "$TARGET/"
 fi
