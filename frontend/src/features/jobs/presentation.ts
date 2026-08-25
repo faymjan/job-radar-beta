@@ -35,6 +35,55 @@ export const displayPublicSubject = (value?: string | null, fallback = '') => {
   return text && !unsafe ? text : fallback
 }
 
+type PublicCoreFields = {
+  location?: string | null
+  job_work_location_status?: string | null
+  industry?: string | null
+  industry_status?: string | null
+  enterprise_nature?: string | null
+  enterprise_nature_status?: string | null
+  enterprise_nature_display?: string | null
+  company_nature?: string | null
+  ownership_type?: string | null
+}
+
+const DISPLAY_PENDING = {
+  location: '工作地点待确认',
+  industry: '所属行业待确认',
+  enterpriseNature: '企业性质待确认',
+} as const
+
+const safeCoreValue = (value?: string | null) => displayPublicSubject(value, '')
+
+export const displayJobLocation = (record: PublicCoreFields) => {
+  const value = safeCoreValue(record.location)
+  const status = (record.job_work_location_status || '').trim().toUpperCase()
+  if (status && status !== 'CONFIRMED') return DISPLAY_PENDING.location
+  return value || DISPLAY_PENDING.location
+}
+
+export const displayIndustry = (record: PublicCoreFields) => {
+  const value = safeCoreValue(record.industry)
+  const status = (record.industry_status || '').trim().toUpperCase()
+  if (status && status !== 'CONFIRMED') return DISPLAY_PENDING.industry
+  return value || DISPLAY_PENDING.industry
+}
+
+export const displayEnterpriseNature = (record: PublicCoreFields) => {
+  const projected = safeCoreValue(record.enterprise_nature_display)
+  if (projected) return projected
+  const status = (record.enterprise_nature_status || '').trim().toUpperCase()
+  const explicit = new Set([
+    'CONFIRMED', 'MANUAL_CONFIRMED', 'SAFE_NORMALIZED',
+    'CONDITIONAL_NORMALIZED',
+  ])
+  const value = safeCoreValue(
+    record.enterprise_nature || record.company_nature || record.ownership_type)
+  return explicit.has(status) && value
+    ? value
+    : DISPLAY_PENDING.enterpriseNature
+}
+
 // Beta 公共契约：user_display_status 是唯一主显示状态；旧布尔字段仅作兼容回退。
 export type DisplayStatusInfo = { text: string; tone: string }
 const USER_DISPLAY_STATUS_TEXT: Record<UserDisplayStatus, DisplayStatusInfo | null> = {

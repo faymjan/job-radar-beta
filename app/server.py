@@ -151,7 +151,9 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
     for key in ("company", "company_zh", "position", "position_zh",
                 "location", "location_zh", "batch", "employment_type"):
         if key in out:
-            out[key] = public_contracts.sanitize_public_text(out.get(key))
+            value = public_contracts.sanitize_public_text(out.get(key))
+            out[key] = ("" if public_contracts.is_internal_identifier_like(value)
+                        else value)
     # A raw legacy or Hybrid fallback that sanitizes to nothing is not a
     # confirmed public location.  Treat it exactly as a pending governance
     # field so it neither renders blank nor claims a concrete city status.
@@ -194,13 +196,23 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         ).strip().upper()
     out.pop("governance_industry", None)
     out.pop("governance_industry_status", None)
-    out["industry"] = store.clean_industry_label(out.get("industry") or "")
+    out["industry"] = public_contracts.sanitize_public_text(
+        store.clean_industry_label(out.get("industry") or ""))
+    if public_contracts.is_internal_identifier_like(out["industry"]):
+        out["industry"] = ""
+    if out["industry_status"] != "CONFIRMED" or not out["industry"]:
+        if out["industry_status"] == "CONFIRMED":
+            out["industry_status"] = "PENDING_REVIEW"
+        out["industry"] = governance_facts.INDUSTRY_PENDING_LABEL
     if governance_projection_present:
         out["job_work_location_status"] = str(
             out.get("job_work_location_status") or "PENDING_REVIEW").strip().upper()
         if location_missing_after_sanitization:
             out["job_work_location_status"] = "PENDING_REVIEW"
-        if out["job_work_location_status"] != "CONFIRMED":
+        if (out["job_work_location_status"] != "CONFIRMED"
+                or not str(out.get("location") or "").strip()):
+            if out["job_work_location_status"] == "CONFIRMED":
+                out["job_work_location_status"] = "PENDING_REVIEW"
             out["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
     else:
         out["job_work_location_status"] = str(
@@ -209,7 +221,10 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         ).strip().upper()
         if location_missing_after_sanitization:
             out["job_work_location_status"] = "PENDING_REVIEW"
-        if out["job_work_location_status"] != "CONFIRMED":
+        if (out["job_work_location_status"] != "CONFIRMED"
+                or not str(out.get("location") or "").strip()):
+            if out["job_work_location_status"] == "CONFIRMED":
+                out["job_work_location_status"] = "PENDING_REVIEW"
             out["location"] = governance_facts.JOB_LOCATION_PENDING_LABEL
     out["facts_verified"] = bool(
         out["industry_status"] == "CONFIRMED"
@@ -259,6 +274,13 @@ def _job_public(job, include_internal=False, full_content_access=False, list_vie
         out, entitled=bool(full_content_access or include_internal))
     out["enterprise_nature_display"] = store.company_org.display_enterprise_nature(
         out.get("enterprise_nature"), out.get("enterprise_nature_status"))
+    # ``enterprise_nature`` remains the nullable governance value.  The legacy
+    # public alias is display-only and must never be blank, so older clients do
+    # not need to guess whether null means pending or a serializer omission.
+    out["company_nature"] = out["enterprise_nature_display"]
+    # Raw location is retained only to keep legacy filtering/search semantics
+    # during the additive governance rollout; it is never a public fallback.
+    out.pop("_governance_raw_location", None)
     if pending_subject:
         out["apply_url"] = None
         out["apply_urls"] = []
@@ -319,10 +341,9 @@ def _company_public(company):
                 "mapping_status", "canonical_name", "original_name", "source_names",
                 "employer_status"):
         out.pop(key, None)
-    # Keep the historical fields for existing clients, while exposing one
-    # backend-owned vocabulary for the public Vue/API contract.  Empty facts
-    # are represented as null (or an empty collection), never as governance
-    # copy such as "未公开" or "待补充".
+    # Keep nullable governance values separate from their display aliases.
+    # Every public route receives an explicit pending label for unresolved core
+    # fields; no evidence row or confirmed status is synthesized.
     def _text_or_none(value):
         value = str(value or "").strip()
         return value or None
@@ -345,7 +366,19 @@ def _company_public(company):
     if out.get("company") == "公司名称待确认":
         out["company_name_status"] = "NAME_PENDING"
         out["company_name_review_label"] = "主体待确认"
-    out["industry"] = _text_or_none(out.get("industry"))
+    industry = public_contracts.sanitize_public_text(out.get("industry"))
+    if public_contracts.is_internal_identifier_like(industry):
+        industry = ""
+    industry_status = str(
+        out.get("industry_status")
+        or ("CONFIRMED" if industry else "PENDING_REVIEW")
+    ).strip().upper()
+    if industry_status != "CONFIRMED" or not industry:
+        if industry_status == "CONFIRMED":
+            industry_status = "PENDING_REVIEW"
+        industry = governance_facts.INDUSTRY_PENDING_LABEL
+    out["industry_status"] = industry_status
+    out["industry"] = industry
     out["canonical_employer_id"] = _text_or_none(
         out.get("canonical_employer_id") or out.get("company_key"))
     out["canonical_employer_name"] = _text_or_none(
@@ -353,14 +386,20 @@ def _company_public(company):
         or out.get("company"))
     out["entity_type"] = _text_or_none(out.get("entity_type")) or "OTHER"
     status = _text_or_none(out.get("enterprise_nature_status")) or "PENDING_REVIEW"
+    subject_gate_status = status
     out["enterprise_nature_status"] = status
     explicit = status in store.company_org.EXPLICIT_STATUSES
-    out["enterprise_nature"] = (_text_or_none(out.get("enterprise_nature"))
-                                if explicit else None)
+    nature = (_text_or_none(out.get("enterprise_nature")) if explicit else None)
+    if nature not in store.company_org.ENTERPRISE_NATURES:
+        nature = None
+        if explicit:
+            status = "PENDING_REVIEW"
+            out["enterprise_nature_status"] = status
+    out["enterprise_nature"] = nature
     out["enterprise_nature_display"] = store.company_org.display_enterprise_nature(
         out["enterprise_nature"], status)
-    out["company_nature"] = out["enterprise_nature"]
-    out["ownership_type"] = out["enterprise_nature"]
+    out["company_nature"] = out["enterprise_nature_display"]
+    out["ownership_type"] = out["enterprise_nature_display"]
     out.setdefault("recruiting_organization_id", None)
     out.setdefault("recruiting_organization_name", None)
     out.setdefault("recruiting_organization_type", None)
@@ -410,7 +449,7 @@ def _company_public(company):
     out = public_contracts.sanitize_public_subject_fields(out)
     pending_canonical_subject = bool(
         out.get("canonical_employer_id")
-        and out.get("enterprise_nature_status") in store.company_org.PENDING_STATUSES
+        and subject_gate_status in store.company_org.PENDING_STATUSES
     )
     if pending_canonical_subject:
         out["company"] = "公司名称待确认"
@@ -1683,6 +1722,8 @@ class Handler(BaseHTTPRequestHandler):
                         job = hybrid_jobs.overlay_rows([job])[0][0]
                         job = store.with_company_organization_contract(
                             job, formal_hybrid=True)
+                    job = store.project_public_core_fields(
+                        job, hybrid=hybrid_enabled)
                     profile = store.profile_to_scoring(uid) if is_vip else None
                     preferences = store.get_recommendation_preferences(uid).get("structured") or {}
                     target_match = scoring.score_vip_target(
@@ -1698,9 +1739,11 @@ class Handler(BaseHTTPRequestHandler):
                     if (not is_opening
                             and public_job["content_access"]["fullContent"]):
                         verified_openings = [
-                            _job_public({**dict(opening),
-                                         "job_id": opening.get("opening_id")
-                                         or opening.get("job_id")},
+                            _job_public(store.project_public_core_fields(
+                                         {**dict(opening),
+                                          "job_id": opening.get("opening_id")
+                                          or opening.get("job_id")},
+                                         hybrid=hybrid_enabled),
                                         include_internal=False,
                                         full_content_access=is_vip)
                             for opening in store.get_verified_openings(job_id)
@@ -1823,6 +1866,8 @@ class Handler(BaseHTTPRequestHandler):
                         j = hybrid_jobs.overlay_rows([j])[0][0]
                         j = store.with_company_organization_contract(
                             j, formal_hybrid=True)
+                    j = store.project_public_core_fields(
+                        j, hybrid=config.ENABLE_HYBRID_JOB_READ)
                     return _send_json(self, 200, {"job": _job_public(
                         j, include_internal=False,
                         full_content_access=is_vip)})
@@ -1963,6 +2008,8 @@ class Handler(BaseHTTPRequestHandler):
                 if config.ENABLE_HYBRID_JOB_READ:
                     import hybrid_jobs
                     j = hybrid_jobs.overlay_rows([j])[0][0]
+                j = store.project_public_core_fields(
+                    j, hybrid=config.ENABLE_HYBRID_JOB_READ)
                 app = store.get_applications(
                     s["user_id"], hybrid=config.ENABLE_HYBRID_JOB_READ)
                 app_map = {a["job_id"]: a for a in app}

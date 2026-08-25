@@ -416,6 +416,56 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(pending["industry"], self.facts.INDUSTRY_PENDING_LABEL)
         self.assertIsNone(pending["enterprise_nature"])
         self.assertEqual(pending["enterprise_nature_display"], "企业性质待确认")
+        self.assertEqual(pending["company_nature"], "企业性质待确认")
+
+    def test_public_serialization_never_blanks_pending_core_fields(self):
+        import server
+        job = server._job_public({
+            "job_id": "pending-core-job",
+            "company": "待确认字段公司",
+            "position": "工程师",
+            "location": None,
+            "job_work_location_status": "PENDING_REVIEW",
+            "industry": "",
+            "industry_status": "UNRESOLVED",
+            "enterprise_nature": None,
+            "enterprise_nature_status": "PENDING_REVIEW",
+        }, list_view=True)
+        self.assertEqual(job["location"], self.facts.JOB_LOCATION_PENDING_LABEL)
+        self.assertEqual(job["industry"], self.facts.INDUSTRY_PENDING_LABEL)
+        self.assertEqual(job["enterprise_nature_display"], "企业性质待确认")
+        self.assertEqual(job["company_nature"], "企业性质待确认")
+
+        company = server._company_public({
+            "company_key": "pending-core-company",
+            "company": "待确认字段公司",
+            "industry": None,
+            "industry_status": "PENDING_REVIEW",
+            "enterprise_nature": None,
+            "enterprise_nature_status": "PENDING_REVIEW",
+            "public_job_count": 1,
+        })
+        self.assertEqual(company["industry"], self.facts.INDUSTRY_PENDING_LABEL)
+        self.assertEqual(company["enterprise_nature_display"], "企业性质待确认")
+        self.assertEqual(company["company_nature"], "企业性质待确认")
+        self.assertEqual(company["ownership_type"], "企业性质待确认")
+
+    def test_internal_identifiers_never_become_core_field_fallbacks(self):
+        import server
+        public = server._job_public({
+            "job_id": "unsafe-core-job",
+            "company": "安全公司",
+            "position": "工程师",
+            "location": "optLocation123",
+            "job_work_location_status": "CONFIRMED",
+            "industry": "org_internal_industry",
+            "industry_status": "CONFIRMED",
+            "enterprise_nature": "co_internal_nature",
+            "enterprise_nature_status": "MANUAL_CONFIRMED",
+        })
+        self.assertEqual(public["location"], self.facts.JOB_LOCATION_PENDING_LABEL)
+        self.assertEqual(public["industry"], self.facts.INDUSTRY_PENDING_LABEL)
+        self.assertEqual(public["enterprise_nature_display"], "企业性质待确认")
 
     def test_legacy_projection_preserves_values_without_fact_aliases(self):
         # During additive migration, a 0029 query has no governance alias
@@ -463,6 +513,21 @@ class PersistentGovernanceFactTests(unittest.TestCase):
         self.assertEqual(total, 1)
         self.assertEqual(rows[0]["industry"], "人工智能")
         self.assertEqual(rows[0]["industry_status"], self.facts.STATUS_CONFIRMED)
+        detail = self.store.get_company_catalog(
+            "governance-filter-user", self.store.company_key("治理筛选甲"))
+        self.assertEqual(detail["company"]["industry"], "人工智能")
+        self.assertEqual(
+            detail["company"]["industry_status"], self.facts.STATUS_CONFIRMED)
+        self.assertEqual(detail["company"]["enterprise_nature"], "民营企业")
+
+        pending_detail = self.store.get_company_catalog(
+            "governance-filter-user", self.store.company_key("治理筛选乙"))
+        self.assertEqual(
+            pending_detail["company"]["industry"],
+            self.facts.INDUSTRY_PENDING_LABEL)
+        self.assertEqual(
+            pending_detail["company"]["industry_status"],
+            self.facts.STATUS_PENDING)
 
         rows, total, _, _ = self.store.list_companies(
             "governance-filter-user", enterprise_nature="民营企业", page=1, page_size=20)

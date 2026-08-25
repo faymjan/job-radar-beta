@@ -26,6 +26,7 @@ def main():
     import beta_readiness_backfill
     import graduate_eligibility
     import public_contracts
+    import public_references
     import server
     import store
 
@@ -89,10 +90,13 @@ def main():
         items, total, _, _ = store.list_companies("beta-user", page=1, page_size=10)
         assert total == 1 and items[0]["company_location"] == "上海市"
         public = server._company_public(items[0])
-        assert public["company_name"] == name
+        # Pending enterprise-nature subjects keep the pre-existing public
+        # subject gate; this display-only regression fix does not widen it.
+        assert public["company_name"] == "公司名称待确认"
         # A job's industry is not silently promoted to a company-level fact.
-        assert public["industry"] is None
-        assert public["ownership_type"] is None
+        assert public["industry"] == "所属行业待确认"
+        assert public["industry_status"] == "PENDING_REVIEW"
+        assert public["ownership_type"] == "企业性质待确认"
         assert public["company_location"] == "上海市"
         assert public["company_location_type"] == "HEADQUARTERS"
         assert public["company_location_verified"] is True
@@ -114,7 +118,9 @@ def main():
             "apply_url": "https://example.test/apply",
             "deadline_status": "ROLLING", "industry": "科技",
         })
-        assert token_job["location"] == ""
+        assert token_job["location"] == "工作地点待确认"
+        assert token_job["industry"] == "科技"
+        assert token_job["company_nature"] == "企业性质待确认"
         assert token_job["location_zh"] == ""
         assert token_job["batch"] == ""
         assert token_job["employment_type"] == ""
@@ -129,7 +135,8 @@ def main():
             "deadline_status": "OPEN", "opening_quality": "verified_record",
             "direct_apply_available": 1,
         }, list_view=True)
-        assert compact_job["job_id"] == "compact-list-job"
+        assert public_references.is_public_reference(compact_job["job_id"], "job")
+        assert compact_job["job_id"] != "compact-list-job"
         assert compact_job["direct_apply_available"] == 1
         assert "requirements" not in compact_job
         assert "eligibility_evidence" not in compact_job

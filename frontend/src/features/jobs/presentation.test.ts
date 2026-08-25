@@ -1,7 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { descriptionBlocks, displayCompanyName, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
+import { descriptionBlocks, displayCompanyName, displayEnterpriseNature, displayIndustry, displayJobLocation, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, evidenceItems, positionFragments, recommendationGroupInfo } from './presentation'
 
 describe('job presentation', () => {
+  it('never returns a blank public core field', () => {
+    const pending = {
+      location: '', job_work_location_status: 'PENDING_REVIEW',
+      industry: null, industry_status: 'UNRESOLVED',
+      enterprise_nature: null, enterprise_nature_status: 'PENDING_REVIEW',
+    }
+    expect(displayJobLocation(pending)).toBe('工作地点待确认')
+    expect(displayIndustry(pending)).toBe('所属行业待确认')
+    expect(displayEnterpriseNature(pending)).toBe('企业性质待确认')
+  })
+
+  it('preserves confirmed public core values and rejects internal IDs', () => {
+    const confirmed = {
+      location: '上海', job_work_location_status: 'CONFIRMED',
+      industry: '人工智能', industry_status: 'CONFIRMED',
+      enterprise_nature: '民营企业', enterprise_nature_status: 'MANUAL_CONFIRMED',
+    }
+    expect(displayJobLocation(confirmed)).toBe('上海')
+    expect(displayIndustry(confirmed)).toBe('人工智能')
+    expect(displayEnterpriseNature(confirmed)).toBe('民营企业')
+    expect(displayJobLocation({ ...confirmed, location: 'optLocation123' }))
+      .toBe('工作地点待确认')
+    expect(displayIndustry({ ...confirmed, industry: 'org_internal_industry' }))
+      .toBe('所属行业待确认')
+    expect(displayEnterpriseNature({
+      enterprise_nature: 'co_internal_nature',
+      enterprise_nature_status: 'MANUAL_CONFIRMED',
+    })).toBe('企业性质待确认')
+  })
+
   it('labels a collection without presenting the whole source row as one job title', () => {
     expect(displayPositionTitle({ job_id: '1', company: 'A', position: '产品经理，算法工程师', record_kind: 'collection' })).toBe('招聘岗位范围（待细分）')
     expect(positionFragments('产品经理，算法工程师；运营实习生')).toEqual(['产品经理', '算法工程师', '运营实习生'])

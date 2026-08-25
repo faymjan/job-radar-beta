@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, BriefcaseBusiness, GraduationCap, MapPin, UsersRound } from 'lucide-vue-next'
 import type { ApplicationStatus, Job } from '../../types'
-import { displayCompanyName, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget } from './presentation'
+import { displayCompanyName, displayEnterpriseNature, displayIndustry, displayJobLocation, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget } from './presentation'
 import { splitLocations } from './locations'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import { isForeignEnterpriseLocked } from './access'
@@ -20,7 +20,7 @@ const deadline = (job: Job) => ({
 }[job.deadline_status || ''] || job.deadline_status || '待确认')
 const score = (job: Job) => typeof job.match?.overall_score === 'number' ? Math.round(job.match.overall_score) : null
 const companyMark = (job: Job) => displayCompanyName(job).trim().slice(0, 2)
-const enterpriseNature = (job: Job) => job.enterprise_nature_display || job.enterprise_nature || '企业性质待确认'
+const enterpriseNature = (job: Job) => displayEnterpriseNature(job)
 const canonicalEmployer = (job: Job) => displayPublicSubject(job.canonical_employer_name, '规范主体待确认')
 const statusLabel = (job: Job) => {
   if (score(job) !== null) return `AI 匹配 ${score(job)}`
@@ -32,7 +32,7 @@ const updatedAt = (job: Job) => (job.last_change_at || job.date_posted || '').sl
 const coreTags = (job: Job) => [displayPositionSummary(job), job.employment_type, ...(job.skills || [])].filter(Boolean) as string[]
 const sourceLabel = (job: Job) => job.source_reliability === 'verified_source' ? '官方来源' : job.sources?.length ? '来源可追溯' : ''
 const aiReason = (job: Job) => job.match?.reasons?.[0] || ''
-const locations = (job: Job) => splitLocations(job.location)
+const locations = (job: Job) => splitLocations(displayJobLocation(job))
 const locationLabel = (job: Job) => {
   const values = locations(job)
   return `${values.slice(0, 3).join(' · ')}${values.length > 3 ? ` · 等 ${values.length - 3} 地` : ''}`
@@ -64,9 +64,9 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
           </div>
         </div>
         <div class="facts" aria-label="岗位关键条件">
-          <span v-if="job.location">
+          <span>
             <MapPin :size="15" aria-hidden="true" />
-            <span class="location-copy">{{ locationLabel(job) }}<small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small></span>
+            <span class="location-copy">{{ locationLabel(job) }}<small v-if="job.location_zh && job.location_zh !== displayJobLocation(job)">{{ job.location_zh }}</small></span>
           </span>
           <span v-if="job.experience_text"><BriefcaseBusiness :size="15" aria-hidden="true" />{{ job.experience_text }}</span>
           <span v-if="job.education_text"><GraduationCap :size="15" aria-hidden="true" />{{ job.education_text }}</span>
@@ -78,7 +78,7 @@ const detailLabel = (job: Job) => isForeignEnterpriseLocked(job)
             <strong>{{ displayCompanyName(job) }}</strong>
             <small v-if="job.company_zh && job.company_zh !== job.company" class="company-translation">{{ job.company_zh }}</small>
           </span>
-          <span v-if="job.industry" class="company-meta">{{ job.industry }}</span>
+          <span class="company-meta">{{ displayIndustry(job) }}</span>
         </div>
         <div class="subject-facts" aria-label="岗位主体信息">
           <span><b>企业性质</b>{{ enterpriseNature(job) }}</span>

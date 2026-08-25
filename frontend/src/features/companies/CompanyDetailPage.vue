@@ -10,7 +10,7 @@ import SkeletonList from '../jobs/SkeletonList.vue'
 import Pagination from '../jobs/Pagination.vue'
 import CompanyJobCard from './CompanyJobCard.vue'
 import { splitLocations } from '../jobs/locations'
-import { displayPublicSubject } from '../jobs/presentation'
+import { displayEnterpriseNature, displayIndustry, displayPublicSubject } from '../jobs/presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,7 +36,8 @@ const companyName = computed(() => displayPublicSubject(
   company.value?.canonical_employer_name || company.value?.company_name || company.value?.company,
   '公司名称待确认',
 ))
-const ownershipType = computed(() => company.value?.enterprise_nature_display || '企业性质待确认')
+const industry = computed(() => company.value ? displayIndustry(company.value) : '所属行业待确认')
+const ownershipType = computed(() => company.value ? displayEnterpriseNature(company.value) : '企业性质待确认')
 const recruitingOrganizations = computed(() => query.data.value?.recruitingOrganizations || [])
 const organizationName = (value?: string | null) => displayPublicSubject(
   value, '招聘组织待确认',
@@ -49,7 +50,7 @@ const companyLocationType = computed(() => company.value?.company_location_type 
 const companyLocationLabel = computed(() => companyLocationType.value === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地')
 const locationVerified = computed(() => !!company.value?.company_location_verified)
 const profileNeedsReview = computed(() => !!company.value && (
-  !company.value.industry || !company.value.company_location
+  company.value.industry_status !== 'CONFIRMED' || !company.value.company_location
 ))
 const watchMutation = useMutation({
   mutationFn: (enabled: boolean) => setCompanyWatch(key.value, enabled),
@@ -83,10 +84,10 @@ const goBack = () => {
         <div class="company-heading">
           <span class="section-label">用人单位</span>
           <h1>{{ companyName }}</h1>
-          <div v-if="company.company_name_review_label || company.industry || ownershipType || company.company_location" class="company-tags">
+          <div class="company-tags">
             <span v-if="company.company_name_review_label">{{ company.company_name_review_label }}</span>
-            <span v-if="company.industry">{{ company.industry }}</span>
-            <span v-if="ownershipType">{{ ownershipType }}</span>
+            <span>{{ industry }}</span>
+            <span>{{ ownershipType }}</span>
             <span v-if="company.company_location"><MapPin :size="13" />{{ companyLocationLabel }}：{{ company.company_location }}<em v-if="locationVerified" class="location-verified">已核验</em></span>
           </div>
         </div>
@@ -113,9 +114,9 @@ const goBack = () => {
           <span class="section-label">公司资料</span>
           <h2 id="company-information-title">公司信息</h2>
         </header>
-        <dl v-if="company.industry || ownershipType || company.company_location || company.official_sources?.length || company.last_verified_at">
-          <div v-if="company.industry"><dt>行业</dt><dd>{{ company.industry }}</dd></div>
-          <div v-if="ownershipType"><dt>企业性质</dt><dd>{{ ownershipType }}</dd></div>
+        <dl>
+          <div><dt>行业</dt><dd>{{ industry }}</dd></div>
+          <div><dt>企业性质</dt><dd>{{ ownershipType }}</dd></div>
           <div v-if="company.company_location"><dt>{{ companyLocationLabel }}</dt><dd>{{ company.company_location }}<em v-if="locationVerified" class="location-verified">已核验</em></dd></div>
           <div v-if="company.official_sources?.length" class="source-row">
             <dt>官方招聘来源</dt>

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarClock, CircleAlert, Database, GraduationCap, Layers3, Link2, MapPin } from 'lucide-vue-next'
 import type { Job } from '../../types'
-import { displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, displayStatusInfo } from '../jobs/presentation'
+import { displayEnterpriseNature, displayIndustry, displayJobLocation, displayPositionSummary, displayPositionTitle, displayPublicSubject, displayRecruitmentTarget, displayStatusInfo } from '../jobs/presentation'
 import JobVisibilityBadges from '../jobs/JobVisibilityBadges.vue'
 
 const props = defineProps<{ job: Job }>()
@@ -52,7 +52,9 @@ const displaySubject = computed(() => displayPublicSubject(
   props.job.job_display_subject || props.job.recruiting_organization_name || props.job.company,
   '岗位展示主体待确认',
 ))
-const enterpriseNature = computed(() => props.job.enterprise_nature_display || props.job.enterprise_nature || '企业性质待确认')
+const jobLocation = computed(() => displayJobLocation(props.job))
+const jobIndustry = computed(() => displayIndustry(props.job))
+const enterpriseNature = computed(() => displayEnterpriseNature(props.job))
 </script>
 
 <template>
@@ -75,7 +77,8 @@ const enterpriseNature = computed(() => props.job.enterprise_nature_display || p
     </div>
 
     <div class="job-facts" aria-label="岗位信息">
-      <span v-if="job.location"><MapPin :size="15" /><b>工作地点</b>{{ job.location }}</span>
+      <span><MapPin :size="15" /><b>工作地点</b>{{ jobLocation }}</span>
+      <span><Building2 :size="15" /><b>所属行业</b>{{ jobIndustry }}</span>
       <span v-if="recruitmentType"><BriefcaseBusiness :size="15" /><b>招聘类型</b>{{ recruitmentType }}</span>
       <span><GraduationCap :size="15" /><b>招聘对象</b>{{ recruitmentAudience }}</span>
       <span><Building2 :size="15" /><b>企业性质</b>{{ enterpriseNature }}</span>

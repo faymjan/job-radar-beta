@@ -10,10 +10,12 @@ describe('job components', () => {
     const wrapper = mount(JobCard, { props: { job: { job_id: 'j1', company: '3M', position: 'Engineer' }, selected: false } })
     expect(wrapper.text()).not.toContain('undefined')
     expect(wrapper.text()).not.toContain('null')
-    // 缺失字段必须直接隐藏，不允许出现“未公开/未注明/待补充”占位。
+    // 公开核心字段使用明确 pending 文案，其他可选字段仍保持隐藏。
     expect(wrapper.text()).not.toContain('未公开')
     expect(wrapper.text()).not.toContain('未注明')
-    expect(wrapper.find('.location-cell').text()).toBe('')
+    expect(wrapper.find('.location-cell').text()).toContain('工作地点待确认')
+    expect(wrapper.find('.company-facts').text()).toContain('所属行业待确认')
+    expect(wrapper.find('.company-facts').text()).toContain('企业性质待确认')
     expect(wrapper.text()).toContain('岗位详情')
     expect(wrapper.find('.match').exists()).toBe(false)
   })

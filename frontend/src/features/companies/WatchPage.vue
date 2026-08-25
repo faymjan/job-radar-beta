@@ -8,7 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import SkeletonList from '../jobs/SkeletonList.vue'
 import { useUiStore } from '../../stores/ui'
-import { displayPublicSubject } from '../jobs/presentation'
+import { displayEnterpriseNature, displayIndustry, displayPublicSubject } from '../jobs/presentation'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -34,7 +34,9 @@ const unwatchMutation = useMutation({
 })
 const openDate = (value?: string | null) => value ? value.slice(0, 10) : '最近更新时间未知'
 // Beta 公共契约：ownership_type / company_location_type 为主显示来源，旧字段仅兼容回退
-const companyMeta = (company: CompanySummary) => [company.industry, company.ownership_type || company.company_nature].filter(Boolean)
+const companyMeta = (company: CompanySummary) => [
+  displayIndustry(company), displayEnterpriseNature(company),
+]
 const recruitmentRegions = (company: CompanySummary) => company.recruitment_regions || company.locations || []
 const companyLocationLabel = (company: CompanySummary) => (company.company_location_type || company.location_type) === 'REGISTERED_OFFICE' ? '注册地' : '公司所在地'
 </script>

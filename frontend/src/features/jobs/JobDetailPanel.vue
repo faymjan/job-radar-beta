@@ -6,7 +6,7 @@ import ApplyActionBar from './ApplyActionBar.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
 import ForeignEnterpriseAccessNotice from '../../components/ui/ForeignEnterpriseAccessNotice.vue'
 import { isForeignEnterpriseLocked } from './access'
-import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPublicSubject, displayRecruitmentTarget, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
+import { cohortLabelText, descriptionBlocks, displayAnalysisText, displayCompanyName, displayEnterpriseNature, displayIndustry, displayJobLocation, displayPositionSummary, displayPublicSubject, displayRecruitmentTarget, eligibilityReasonText, eligibilityResultText, graduationStatusText, hasEligibilityV2, isPlaceholderPosition as placeholderPosition, positionFragments } from './presentation'
 
 const props = defineProps<{ detail?: JobDetailResponse; loading: boolean; isVip?: boolean }>()
 defineEmits<{
@@ -97,7 +97,9 @@ const sourceSubject = computed(() => displayPublicSubject(
   props.detail?.job.source_display_subject || props.detail?.job.company,
   '来源主体待确认',
 ))
-const enterpriseNature = computed(() => props.detail?.job.enterprise_nature_display || props.detail?.job.enterprise_nature || '企业性质待确认')
+const jobLocation = computed(() => props.detail?.job ? displayJobLocation(props.detail.job) : '工作地点待确认')
+const jobIndustry = computed(() => props.detail?.job ? displayIndustry(props.detail.job) : '所属行业待确认')
+const enterpriseNature = computed(() => props.detail?.job ? displayEnterpriseNature(props.detail.job) : '企业性质待确认')
 </script>
 
 <template>
@@ -126,9 +128,9 @@ const enterpriseNature = computed(() => props.detail?.job.enterprise_nature_disp
         </div>
         <p v-if="detail.job.position_zh && detail.job.position_zh !== detail.job.position" class="position-zh">{{ detail.job.position_zh }}</p>
         <div class="headline-meta">
-          <span v-if="detail.job.location" class="location-meta">
-            {{ detail.job.location }}
-            <small v-if="detail.job.location_zh && detail.job.location_zh !== detail.job.location">{{ detail.job.location_zh }}</small>
+          <span class="location-meta">
+            {{ jobLocation }}
+            <small v-if="detail.job.location_zh && detail.job.location_zh !== jobLocation">{{ detail.job.location_zh }}</small>
           </span>
           <span v-if="detail.job.record_kind !== 'collection' && positionSummary">{{ positionSummary }}</span>
           <span v-if="target">{{ target }}</span>
@@ -203,9 +205,9 @@ const enterpriseNature = computed(() => props.detail?.job.enterprise_nature_disp
           <div><dt>岗位页面展示主体</dt><dd>{{ displaySubject }}</dd></div>
           <div><dt>企业性质</dt><dd>{{ enterpriseNature }}</dd></div>
           <div><dt>来源主体</dt><dd>{{ sourceSubject }}</dd></div>
-          <div v-if="detail.job.location"><dt>工作地点</dt><dd>{{ detail.job.location }}</dd></div>
+          <div><dt>工作地点</dt><dd>{{ jobLocation }}</dd></div>
           <div v-if="detail.job.direction || detail.job.position_scope"><dt>岗位方向</dt><dd>{{ detail.job.direction || detail.job.position_scope }}</dd></div>
-          <div v-if="detail.job.industry"><dt>所属行业</dt><dd>{{ detail.job.industry }}</dd></div>
+          <div><dt>所属行业</dt><dd>{{ jobIndustry }}</dd></div>
           <div v-if="detail.job.batch"><dt>招聘批次</dt><dd>{{ detail.job.batch }}</dd></div>
           <div><dt>招聘对象</dt><dd>{{ targetYears }}</dd></div>
           <div><dt>截止时间</dt><dd>{{ dateText(detail.job.deadline_at) || deadline(detail.job.deadline_status) }}</dd></div>

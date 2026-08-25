@@ -84,6 +84,8 @@ describe('public company detail experience', () => {
     expect(wrapper.text()).not.toContain('更新状态')
     expect(wrapper.text()).not.toContain('quality reason')
     expect(wrapper.text()).not.toContain('mapping_status')
+    expect(wrapper.find('.company-information').text()).toContain('所属行业待确认')
+    expect(wrapper.find('.company-information').text()).toContain('企业性质待确认')
   })
 
   it('labels job-derived locations as recruitment regions, never company location', async () => {

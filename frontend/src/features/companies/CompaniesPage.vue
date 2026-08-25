@@ -11,7 +11,7 @@ import { useUiStore } from '../../stores/ui'
 import type { CompaniesResponse, CompanySummary } from '../../types'
 import LocationMultiSelect from '../jobs/LocationMultiSelect.vue'
 import { splitLocations } from '../jobs/locations'
-import { displayPublicSubject } from '../jobs/presentation'
+import { displayEnterpriseNature, displayIndustry, displayPublicSubject } from '../jobs/presentation'
 
 const queryClient = useQueryClient()
 const ui = useUiStore()
@@ -185,7 +185,11 @@ const companyName = (company: CompanySummary) => displayPublicSubject(
   company.canonical_employer_name || company.company_name || company.company,
   '公司名称待确认',
 )
-const companyMeta = (company: CompanySummary) => [company.company_name_review_label, company.industry, company.enterprise_nature_display || '企业性质待确认'].filter(Boolean)
+const companyMeta = (company: CompanySummary) => [
+  company.company_name_review_label,
+  displayIndustry(company),
+  displayEnterpriseNature(company),
+].filter(Boolean)
 const publicJobCount = (company: CompanySummary) => Number.isInteger(company.public_job_count) && company.public_job_count >= 0
   ? company.public_job_count
   : null

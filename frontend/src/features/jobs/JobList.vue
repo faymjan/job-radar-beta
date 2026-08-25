@@ -3,7 +3,7 @@ import type { ApplicationStatus, Job } from '../../types'
 import ApplicationStatusMenu from './ApplicationStatusMenu.vue'
 import JobCard from './JobCard.vue'
 import JobVisibilityBadges from './JobVisibilityBadges.vue'
-import { canTrackApplication, displayAnalysisText, displayCompanyName, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
+import { canTrackApplication, displayAnalysisText, displayCompanyName, displayEnterpriseNature, displayIndustry, displayJobLocation, displayPositionSummary, displayPositionTitle, displayRecruitmentTarget } from './presentation'
 
 defineProps<{ jobs: Job[]; selected?: string; isVip?: boolean }>()
 const emit = defineEmits<{
@@ -30,6 +30,9 @@ const score = (job: Job) => typeof job.match?.overall_score === 'number'
   : null
 
 const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
+const location = (job: Job) => displayJobLocation(job)
+const industry = (job: Job) => displayIndustry(job)
+const nature = (job: Job) => displayEnterpriseNature(job)
 </script>
 
 <template>
@@ -101,12 +104,12 @@ const companyMark = (company?: string) => (company || '企').trim().slice(0, 2)
               </button>
             </td>
             <td class="location-cell">
-              <strong v-if="job.location" :title="job.location">{{ job.location }}</strong>
-              <small v-if="job.location_zh && job.location_zh !== job.location">{{ job.location_zh }}</small>
+              <strong :title="location(job)">{{ location(job) }}</strong>
+              <small v-if="job.location_zh && job.location_zh !== location(job)">{{ job.location_zh }}</small>
             </td>
             <td class="pay-cell"><strong v-if="job.salary_text" :title="job.salary_text">{{ job.salary_text }}</strong><small v-if="job.education_text">{{ job.education_text }}</small></td>
-            <td class="industry-cell"><strong v-if="job.industry" :title="job.industry">{{ job.industry }}</strong></td>
-            <td class="nature-cell"><span v-if="job.company_nature">{{ job.company_nature }}</span></td>
+            <td class="industry-cell"><strong :title="industry(job)">{{ industry(job) }}</strong></td>
+            <td class="nature-cell"><span>{{ nature(job) }}</span></td>
             <td><strong v-if="job.batch || job.employment_type">{{ job.batch || job.employment_type }}</strong><small v-if="targetYears(job)">{{ targetYears(job) }}</small></td>
             <td>
               <strong>{{ deadline(job.deadline_status) }}</strong>
