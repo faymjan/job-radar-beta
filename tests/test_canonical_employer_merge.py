@@ -13,7 +13,9 @@ sys.path.insert(0, ROOT + "/app")
 
 from canonical_employer_merge import (  # noqa: E402
     MergeContractError,
+    _execute,
     apply_merge_plan,
+    apply_merge_plan_in_transaction,
     build_merge_plan,
 )
 
@@ -23,6 +25,27 @@ EVIDENCE = {
     "canonical_equivalence_basis": "same legal entity; duplicate campaign label",
     "confidence": 1.0,
 }
+
+
+class _PostgresFacadeProbe:
+    """Minimal project-facade stand-in for qmark compilation regression tests."""
+
+    backend = "postgresql"
+
+    def __init__(self):
+        self.received_sql = ""
+        self.compiled_sql = ""
+        self.received_params = ()
+
+    def _compile(self, sql):
+        self.compiled_sql = str(sql).replace("?", "%s")
+        return self.compiled_sql
+
+    def execute(self, sql, params=()):
+        self.received_sql = str(sql)
+        self.received_params = tuple(params or ())
+        self._compile(sql)
+        return object()
 
 
 class CanonicalEmployerMergeTests(unittest.TestCase):
@@ -103,6 +126,25 @@ class CanonicalEmployerMergeTests(unittest.TestCase):
             ],
         )
         self.connection.commit()
+
+    def test_postgresql_facade_compiles_qmarks_exactly_once(self):
+        connection = _PostgresFacadeProbe()
+
+        _execute(
+            connection,
+            "SELECT employer_id FROM employer_entities WHERE employer_id=?",
+            ("co_source",),
+        )
+
+        self.assertEqual(
+            connection.received_sql,
+            "SELECT employer_id FROM employer_entities WHERE employer_id=?",
+        )
+        self.assertEqual(
+            connection.compiled_sql,
+            "SELECT employer_id FROM employer_entities WHERE employer_id=%s",
+        )
+        self.assertEqual(connection.received_params, ("co_source",))
 
     def test_missing_and_same_ids_fail_closed(self):
         missing = build_merge_plan(
@@ -252,6 +294,45 @@ class CanonicalEmployerMergeTests(unittest.TestCase):
         ))
         self.assertEqual(json.loads(evidence[4])["plan_sha256"], plan["plan_sha256"])
 
+    def test_in_transaction_apply_never_commits_or_rolls_back_caller_release(self):
+        self.connection.execute(
+            "INSERT INTO jobs(job_id,employer_id,title) VALUES(?,?,?)",
+            ("job-transaction", "co_source", "A"),
+        )
+        self.connection.commit()
+        plan = build_merge_plan(
+            self.connection, "co_source", "co_target", evidence=EVIDENCE
+        )
+        self.assertEqual(plan["status"], "READY")
+
+        self.connection.execute("BEGIN")
+        result = apply_merge_plan_in_transaction(
+            self.connection,
+            plan,
+            expected_plan_sha256=plan["plan_sha256"],
+            approved_by="release-coordinator",
+        )
+
+        self.assertEqual(result["status"], "APPLIED")
+        self.assertTrue(self.connection.in_transaction)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT employer_id FROM jobs WHERE job_id='job-transaction'"
+            ).fetchone()[0],
+            "co_target",
+        )
+        self.connection.rollback()
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT employer_id FROM jobs WHERE job_id='job-transaction'"
+            ).fetchone()[0],
+            "co_source",
+        )
+        self.assertEqual(
+            self.connection.execute("SELECT COUNT(*) FROM employer_merge_evidence").fetchone()[0],
+            0,
+        )
+
     def test_invalid_apply_inputs_and_plan_drift_do_not_write(self):
         self.connection.execute(
             "INSERT INTO jobs(job_id,employer_id,title) VALUES(?,?,?)",
@@ -297,6 +378,192 @@ class CanonicalEmployerMergeTests(unittest.TestCase):
             ).fetchone()[0],
             0,
         )
+
+    def test_derived_singleton_summary_collision_is_preserved_for_rebuild(self):
+        self.connection.executescript(
+            """
+            CREATE TABLE company_public_summaries(
+              company_key TEXT PRIMARY KEY,
+              summary_text TEXT NOT NULL,
+              confidence REAL NOT NULL,
+              FOREIGN KEY(company_key) REFERENCES employer_entities(employer_id)
+            );
+            """
+        )
+        self.connection.executemany(
+            "INSERT INTO company_public_summaries VALUES(?,?,?)",
+            [
+                ("co_source", "source-derived summary", 0.71),
+                ("co_target", "target-derived summary", 0.92),
+            ],
+        )
+        self.connection.commit()
+
+        plan = build_merge_plan(
+            self.connection,
+            "co_source",
+            "co_target",
+            evidence=dict(EVIDENCE, identity_equivalence_confirmed=True),
+        )
+        self.assertEqual(plan["status"], "READY")
+        self.assertNotIn("REFERENCES_REQUIRE_REPOINT", plan["blockers"])
+        self.assertEqual(len(plan["derived_summary_rebuilds"]), 1)
+        self.assertEqual(plan["reference_policy_coverage"]["all_reference_classes_covered"], True)
+        summary_ref = next(
+            ref for ref in plan["foreign_key_references"]
+            if ref["table"] == "company_public_summaries"
+        )
+        self.assertFalse(summary_ref["repoint"])
+        self.assertEqual(summary_ref["policy"]["class"], "DERIVED_SINGLETON")
+
+        result = apply_merge_plan(
+            self.connection,
+            plan,
+            expected_plan_sha256=plan["plan_sha256"],
+            approved_by="merge-reviewer",
+        )
+        self.assertEqual(result["status"], "APPLIED")
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT COUNT(*) FROM company_public_summaries"
+            ).fetchone()[0],
+            2,
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT summary_text FROM company_public_summaries WHERE company_key=?",
+                ("co_source",),
+            ).fetchone()[0],
+            "source-derived summary",
+        )
+
+    def test_immutable_audit_fk_is_preserved_not_repointed(self):
+        self.connection.executescript(
+            """
+            CREATE TABLE company_public_tier_audit(
+              audit_id TEXT PRIMARY KEY,
+              employer_id TEXT NOT NULL,
+              action TEXT NOT NULL,
+              FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+            );
+            """
+        )
+        self.connection.execute(
+            "INSERT INTO company_public_tier_audit VALUES(?,?,?)",
+            ("audit-1", "co_source", "QUALITY_REVIEW"),
+        )
+        self.connection.commit()
+
+        plan = build_merge_plan(
+            self.connection,
+            "co_source",
+            "co_target",
+            evidence=dict(EVIDENCE, identity_equivalence_confirmed=True),
+        )
+        self.assertEqual(plan["status"], "READY")
+        audit_ref = next(
+            ref for ref in plan["foreign_key_references"]
+            if ref["table"] == "company_public_tier_audit"
+        )
+        self.assertFalse(audit_ref["repoint"])
+        self.assertEqual(audit_ref["policy"]["class"], "IMMUTABLE_HISTORY")
+        self.assertEqual(len(plan["preserved_fk_references"]), 1)
+
+        apply_merge_plan(
+            self.connection,
+            plan,
+            expected_plan_sha256=plan["plan_sha256"],
+            approved_by="merge-reviewer",
+        )
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT employer_id FROM company_public_tier_audit WHERE audit_id=?",
+                ("audit-1",),
+            ).fetchone()[0],
+            "co_source",
+        )
+
+    def test_alias_repoint_preserves_normalized_source_keys(self):
+        self.connection.executescript(
+            """
+            CREATE TABLE employer_aliases(
+              alias_id TEXT PRIMARY KEY,
+              employer_id TEXT NOT NULL,
+              alias_name TEXT NOT NULL,
+              normalized_alias TEXT NOT NULL,
+              UNIQUE(employer_id, normalized_alias),
+              FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+            );
+            """
+        )
+        self.connection.executemany(
+            "INSERT INTO employer_aliases VALUES(?,?,?,?)",
+            [
+                ("alias-source", "co_source", "Source campaign", "co_source"),
+                ("alias-target", "co_target", "Target campaign", "co_target"),
+            ],
+        )
+        self.connection.commit()
+
+        plan = build_merge_plan(
+            self.connection,
+            "co_source",
+            "co_target",
+            evidence=dict(EVIDENCE, identity_equivalence_confirmed=True),
+        )
+        self.assertEqual(plan["status"], "READY")
+        alias_ref = next(
+            ref for ref in plan["foreign_key_references"]
+            if ref["table"] == "employer_aliases"
+        )
+        self.assertTrue(alias_ref["repoint"])
+        self.assertEqual(alias_ref["policy"]["class"], "ALIAS_REPOINT")
+        self.assertEqual(alias_ref["alias_normalization"]["status"], "PASS")
+
+        apply_merge_plan(
+            self.connection,
+            plan,
+            expected_plan_sha256=plan["plan_sha256"],
+            approved_by="merge-reviewer",
+        )
+        rows = self.connection.execute(
+            "SELECT alias_id,employer_id,normalized_alias FROM employer_aliases ORDER BY alias_id"
+        ).fetchall()
+        self.assertEqual(
+            [tuple(row) for row in rows],
+            [
+                ("alias-source", "co_target", "co_source"),
+                ("alias-target", "co_target", "co_target"),
+            ],
+        )
+
+    def test_alias_normalization_invariant_blocks_empty_key(self):
+        self.connection.executescript(
+            """
+            CREATE TABLE employer_aliases(
+              alias_id TEXT PRIMARY KEY,
+              employer_id TEXT NOT NULL,
+              alias_name TEXT NOT NULL,
+              normalized_alias TEXT NOT NULL,
+              UNIQUE(employer_id, normalized_alias),
+              FOREIGN KEY(employer_id) REFERENCES employer_entities(employer_id)
+            );
+            """
+        )
+        self.connection.execute(
+            "INSERT INTO employer_aliases VALUES(?,?,?,?)",
+            ("alias-source", "co_source", "Source campaign", ""),
+        )
+        self.connection.commit()
+
+        plan = build_merge_plan(
+            self.connection,
+            "co_source",
+            "co_target",
+            evidence=dict(EVIDENCE, identity_equivalence_confirmed=True),
+        )
+        self.assertEqual(plan["status"], "BLOCKED")
+        self.assertIn("ALIAS_NORMALIZATION_INVARIANT", plan["blockers"])
 
 
 if __name__ == "__main__":
