@@ -520,12 +520,19 @@ def _governed_employers(payload: Mapping[str, Any]) -> tuple[dict[str, dict[str,
     entities: dict[str, dict[str, Any]] = {}
     for employer_id, raw in raw_entities.items():
         canonical = _text(raw.get("canonical_name"))
-        safe_names = [] if unsafe_public_name(canonical) else [canonical]
+        canonical_name_valid = not unsafe_public_name(canonical)
+        safe_names = [canonical] if canonical_name_valid else []
         safe_names.extend(sorted(aliases_by_employer.get(employer_id, set())))
         safe_names.extend(sorted(recruiting_by_employer.get(employer_id, set())))
         if not safe_names:
             continue
         entity = dict(raw)
+        # Keep the persisted canonical value authoritative for precedence.
+        # A verified alias/recruiting display may help local evidence rendering,
+        # but it must never turn an opaque internal canonical into a governed
+        # employer assignment.
+        entity["raw_canonical_name"] = canonical
+        entity["canonical_name_valid"] = canonical_name_valid
         entity["canonical_name"] = sorted(set(safe_names),
                                            key=lambda value: (len(value), value))[0]
         entity["verified_aliases"] = sorted(aliases_by_employer.get(employer_id, set()))
@@ -546,7 +553,9 @@ def _governed_employers(payload: Mapping[str, Any]) -> tuple[dict[str, dict[str,
             continue
         employer_id = _text(row.get("employer_id"))
         normalized = normalize_employer_name(row.get("alias_name"))
-        if employer_id in entities and normalized:
+        if (employer_id in entities
+                and entities[employer_id].get("canonical_name_valid") is True
+                and normalized):
             names[normalized].add(employer_id)
     return entities, names
 
@@ -565,7 +574,9 @@ def _governed_employer_id(
         return ""
     if _text(row.get("mapping_status") or "MAPPED").upper() != "MAPPED":
         return ""
-    if unsafe_public_name(row.get("canonical_name")):
+    if row.get("canonical_name_valid") is not True:
+        return ""
+    if unsafe_public_name(row.get("raw_canonical_name") or row.get("canonical_name")):
         return ""
     return employer_id
 
@@ -873,7 +884,8 @@ def recover_internal_public_names(
         observed_employer_ids = set(observed_employer_values)
         observed_employer_ids.discard("")
         employer_id = next(iter(observed_employer_ids)) if len(observed_employer_ids) == 1 else ""
-        name = _text(entities.get(employer_id, {}).get("canonical_name"))
+        governed_id = _governed_employer_id(employer_id, entities)
+        name = _text(entities.get(governed_id, {}).get("canonical_name"))
         source = by_root.get(root) or {}
         if len(observed_employer_values) > 1:
             decision = "CONFLICT"

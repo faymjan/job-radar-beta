@@ -229,6 +229,57 @@ class EmployerGovernanceRecoveryTests(unittest.TestCase):
         self.assertEqual(row["decision"], "AUTO_RESOLVED")
         self.assertEqual(row["resolved_employer_id"], "emp-atlas")
 
+    def test_opaque_existing_canonical_does_not_block_verified_repoint(self):
+        root = "root-opaque-existing"
+        data = payload(
+            opportunities=[public_opportunity(
+                root, company="optb3AlZax", employer="emp-opaque")],
+            companies=[
+                governed_company("emp-opaque", "optb3AlZax"),
+                governed_company("emp-sf", "SF Logistics"),
+            ],
+            tables={
+                "employer_entities": [
+                    governed_entity("emp-opaque", "optb3AlZax"),
+                    governed_entity("emp-sf", "SF Logistics"),
+                ],
+                "job_source_occurrences": [
+                    occurrence("source-sf", root, "record-sf"),
+                ],
+                "job_source_records": [source_record(
+                    "source-sf", root, company_name="SF Logistics")],
+            },
+        )
+
+        result = recovery.resolve_employer_roots(data)
+
+        self.assertEqual(result["employer_roots_total"], 1)
+        self.assertEqual(result["employer_recovered_multi_evidence"], 1)
+        row = result["resolutions"][0]
+        self.assertEqual(row["previous_status"],
+                         "PUBLIC_PROJECTION_EMPLOYER_GOVERNANCE_INVALID")
+        self.assertEqual(row["decision"], "AUTO_RESOLVED")
+        self.assertEqual(row["resolved_employer_id"], "emp-sf")
+
+    def test_human_readable_existing_canonical_keeps_precedence(self):
+        root = "root-human-existing"
+        data = self._payload_with_governed_employers(
+            [public_opportunity(root, company="Atlas Systems",
+                                employer="emp-atlas")],
+            {"job_source_occurrences": [occurrence(
+                "source-atlas", root, "record-atlas")],
+             "job_source_records": [source_record(
+                 "source-atlas", root, company_name="Beacon Labs")]},
+        )
+
+        result = recovery.resolve_employer_roots(data)
+
+        self.assertEqual(result["employer_roots_total"], 0)
+        employers, _ = recovery._governed_employers(data)
+        self.assertEqual(
+            recovery._governed_employer_id("emp-atlas", employers),
+            "emp-atlas")
+
     def test_reuses_verified_source_registry_mapping(self):
         root = "root-registry"
         data = self._payload_with_governed_employers(
