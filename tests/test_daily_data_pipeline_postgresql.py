@@ -182,6 +182,18 @@ def main():
             "SELECT COUNT(*) FROM company_organization_review_batches WHERE review_batch_id=?",
             ("daily_" + baseline["manifest"]["release_id"],)).fetchone()[0] == 0
 
+        bootstrap_job = job(token, "one")
+        connection.execute(
+            """INSERT INTO jobs(
+                 job_id,job_key,company,position,location,requirements,apply_url,
+                 canonical_url,recruit_status,first_seen_at,last_change_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (bootstrap_job["job_id"], bootstrap_job["job_id"], company,
+             "旧岗位标题", "上海", "旧要求", bootstrap_job["apply_url"],
+             store.canonical_job_url(bootstrap_job["apply_url"]), "OPEN",
+             "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
+        connection.commit()
+
         previous_scan = pipeline.build_scan_snapshot([
             source(company, [job(token, "one")])], "2026-08-14T00:00:00Z")
         previous = pipeline.create_release(
@@ -189,7 +201,14 @@ def main():
             {"public_jobs": 48447, "public_companies": 29361}, mode="AUTO",
             previous_release=baseline, gate_config=gate)
         release_ids.append(previous["manifest"]["release_id"])
-        assert pipeline.apply_release(previous["release_dir"])["rows_inserted"] == 1
+        bootstrap_result = pipeline.apply_release(previous["release_dir"])
+        assert bootstrap_result["rows_inserted"] == 0
+        assert connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id LIKE ?",
+            (f"daily-pg-job-{token}-%",)).fetchone()[0] == 1
+        assert connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id LIKE 'j_daily_%'"
+        ).fetchone()[0] == 0
         assert connection.execute(
             """SELECT COUNT(*) FROM job_subject_assignments
                  WHERE canonical_job_id=? AND canonical_employer_id=?
@@ -506,6 +525,7 @@ def main():
               "dry_run=PASS advisory_lock=PASS rollback=PASS "
               "idempotency=PASS subject_assignment=PASS hybrid_count=2 "
               "close_reopen=PASS matches=2 human_governance=PASS "
+              "bootstrap_existing_job_reuse=PASS "
               "release_scoped_review_block=PASS "
               "known_safe_quarantine_excluded=PASS checksum=PASS release_chain=PASS "
               "affected_only=PASS")

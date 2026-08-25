@@ -2582,6 +2582,38 @@ def _cross_source_job_id(connection, source_id, record):
     return rows[0]["job_id"] if len(rows) == 1 else ""
 
 
+def _verified_existing_new_job_id(connection, record, employer):
+    """Reuse an exact public job during a scanner-history bootstrap.
+
+    ``NEW`` is defined against the previous scanner snapshot.  A first scan
+    may therefore encounter a job that is already present in the public pool
+    even though no daily source-identity row exists yet.  Reusing that row is
+    safe only when all three durable identities agree: the incoming stable job
+    ID, the canonical application URL, and the already-validated employer.
+    A partial match deliberately returns no candidate so the caller retains
+    the collision-safe ``j_daily_*`` fallback.
+    """
+
+    incoming_job_id = _text(record.get("job_id"), compact=True)
+    canonical_url = store.canonical_job_url(record.get("apply_url") or "")
+    employer_name = _text((employer or {}).get("canonical_name"))
+    if not incoming_job_id or not canonical_url or not employer_name:
+        return ""
+    row = connection.execute(
+        "SELECT job_id,company,canonical_url,apply_url FROM jobs WHERE job_id=?",
+        (incoming_job_id,),
+    ).fetchone()
+    if not row:
+        return ""
+    existing_url = store.canonical_job_url(
+        row["canonical_url"] or row["apply_url"] or "")
+    if existing_url != canonical_url:
+        return ""
+    if _name_key(row["company"]) != _name_key(employer_name):
+        return ""
+    return row["job_id"]
+
+
 def _validated_employer(connection, record, source_id):
     company_id = record.get("company_id") or ""
     expected = record.get("expected_company") or ""
@@ -3240,15 +3272,21 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
             if action == "NEW":
                 cross_source_id = _cross_source_job_id(
                     connection, source_id, record)
-                if cross_source_id:
+                verified_existing_id = (
+                    cross_source_id
+                    or _verified_existing_new_job_id(
+                        connection, record, employer))
+                if verified_existing_id:
                     row = connection.execute(
-                        "SELECT * FROM jobs WHERE job_id=?", (cross_source_id,)
+                        "SELECT * FROM jobs WHERE job_id=?",
+                        (verified_existing_id,),
                     ).fetchone()
-                    existing_id = cross_source_id
+                    existing_id = verified_existing_id
                     existing_row = dict(row)
-            if action == "NEW" and incoming_job_id and connection.execute(
+            if (action == "NEW" and not existing_id and incoming_job_id
+                    and connection.execute(
                     "SELECT 1 FROM jobs WHERE job_id=?", (incoming_job_id,)
-            ).fetchone():
+                    ).fetchone()):
                 record["job_id"] = (_cross_source_job_id(
                                         connection, source_id, record)
                                     or "j_daily_" + _sha256_bytes(

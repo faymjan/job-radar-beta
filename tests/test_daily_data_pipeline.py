@@ -599,6 +599,72 @@ class SQLiteApplyTests(unittest.TestCase):
         ).fetchone()[0], 1)
         connection.close()
 
+    def test_new_scanner_identity_reuses_exact_existing_public_job(self):
+        existing = job("bootstrap")
+        connection = store.conn()
+        connection.execute(
+            """INSERT INTO jobs(
+                 job_id,job_key,company,position,location,requirements,apply_url,
+                 canonical_url,recruit_status,first_seen_at,last_change_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            ("job-bootstrap", "job-bootstrap", self.company, "旧岗位标题", "上海",
+             "旧要求", existing["apply_url"],
+             store.canonical_job_url(existing["apply_url"]), "OPEN",
+             "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
+        connection.commit()
+        connection.close()
+
+        scan = pipeline.build_scan_snapshot(
+            [source([existing], company=self.company)],
+            "2026-08-14T00:00:00Z")
+        release = self.release(scan)
+        self.assertEqual(release["manifest"]["new_count"], 1)
+        result = pipeline.apply_release(release["release_dir"])
+        self.assertEqual(result["rows_inserted"], 0)
+        connection = store.conn()
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id='job-bootstrap'"
+        ).fetchone()[0], 1)
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id LIKE 'j_daily_%'"
+        ).fetchone()[0], 0)
+        self.assertEqual(connection.execute(
+            """SELECT canonical_job_id FROM source_record_current_identities
+                WHERE source_id='ats:test:acme'
+                  AND source_record_key='source_job_id:bootstrap'"""
+        ).fetchone()[0], "job-bootstrap")
+        connection.close()
+
+    def test_new_job_id_collision_without_exact_url_does_not_hijack(self):
+        incoming = job("collision")
+        connection = store.conn()
+        connection.execute(
+            """INSERT INTO jobs(
+                 job_id,job_key,company,position,location,requirements,apply_url,
+                 canonical_url,recruit_status,first_seen_at,last_change_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            ("job-collision", "job-collision", self.company, "已有岗位", "上海",
+             "已有要求", "https://jobs.example.test/opening/different",
+             "https://jobs.example.test/opening/different", "OPEN",
+             "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
+        connection.commit()
+        connection.close()
+
+        scan = pipeline.build_scan_snapshot(
+            [source([incoming], company=self.company)],
+            "2026-08-14T00:00:00Z")
+        release = self.release(scan)
+        result = pipeline.apply_release(release["release_dir"])
+        self.assertEqual(result["rows_inserted"], 1)
+        connection = store.conn()
+        self.assertEqual(connection.execute(
+            "SELECT canonical_url FROM jobs WHERE job_id='job-collision'"
+        ).fetchone()[0], "https://jobs.example.test/opening/different")
+        self.assertEqual(connection.execute(
+            "SELECT COUNT(*) FROM jobs WHERE job_id LIKE 'j_daily_%'"
+        ).fetchone()[0], 1)
+        connection.close()
+
     def test_new_release_does_not_reparse_large_artifacts_before_return(self):
         scan = pipeline.build_scan_snapshot([
             source([job("memory-safe")], company=self.company)
