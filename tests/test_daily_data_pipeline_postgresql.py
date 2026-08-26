@@ -194,6 +194,14 @@ def main():
              "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
         connection.commit()
 
+        large_generation = 761052609018914791
+        connection.execute(
+            """INSERT INTO system_meta(key,value)
+                 VALUES('catalog_data_generation',?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+            (str(large_generation),))
+        connection.commit()
+
         previous_scan = pipeline.build_scan_snapshot([
             source(company, [job(token, "one")])], "2026-08-14T00:00:00Z")
         previous = pipeline.create_release(
@@ -203,6 +211,9 @@ def main():
         release_ids.append(previous["manifest"]["release_id"])
         bootstrap_result = pipeline.apply_release(previous["release_dir"])
         assert bootstrap_result["rows_inserted"] == 0
+        assert int(connection.execute(
+            "SELECT value FROM system_meta WHERE key='catalog_data_generation'"
+        ).fetchone()[0]) == large_generation + 1
         assert connection.execute(
             "SELECT COUNT(*) FROM jobs WHERE job_id LIKE ?",
             (f"daily-pg-job-{token}-%",)).fetchone()[0] == 1
@@ -525,7 +536,7 @@ def main():
               "dry_run=PASS advisory_lock=PASS rollback=PASS "
               "idempotency=PASS subject_assignment=PASS hybrid_count=2 "
               "close_reopen=PASS matches=2 human_governance=PASS "
-              "bootstrap_existing_job_reuse=PASS "
+              "bootstrap_existing_job_reuse=PASS bigint_generation=PASS "
               "release_scoped_review_block=PASS "
               "known_safe_quarantine_excluded=PASS checksum=PASS release_chain=PASS "
               "affected_only=PASS")

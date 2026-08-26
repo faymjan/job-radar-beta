@@ -2582,8 +2582,47 @@ def _cross_source_job_id(connection, source_id, record):
     return rows[0]["job_id"] if len(rows) == 1 else ""
 
 
+def _existing_new_url_candidates(connection, events, page_size=2000):
+    """Index only pre-apply jobs whose canonical URL occurs in ``NEW`` events.
+
+    PostgreSQL production intentionally has no broad URL index on ``jobs``.
+    Repeating a URL predicate for every bootstrap event would therefore scan
+    the table thousands of times.  Walk the primary key once in bounded pages,
+    canonicalize legacy ``apply_url`` values in Python, and retain only exact
+    release URLs.  Loading this before mutations also proves every candidate
+    predates the current apply.
+    """
+
+    requested = {
+        store.canonical_job_url(
+            ((event.get("record") or {}).get("apply_url") or ""))
+        for event in events
+        if event.get("action") == "NEW" and event.get("record")
+    }
+    requested.discard("")
+    if not requested:
+        return {}
+    candidates = {}
+    last_job_id = ""
+    while True:
+        rows = connection.execute(
+            """SELECT job_id,company,canonical_url,apply_url FROM jobs
+                WHERE job_id>? ORDER BY job_id LIMIT ?""",
+            (last_job_id, int(page_size)),
+        ).fetchall()
+        if not rows:
+            break
+        for row in rows:
+            canonical_url = store.canonical_job_url(
+                row["canonical_url"] or row["apply_url"] or "")
+            if canonical_url in requested:
+                candidates.setdefault(canonical_url, {})[row["job_id"]] = dict(row)
+        last_job_id = rows[-1]["job_id"]
+    return {key: tuple(value.values()) for key, value in candidates.items()}
+
+
 def _verified_existing_new_job_id(connection, record, employer,
-                                  exclude_job_ids=None):
+                                  exclude_job_ids=None, candidate_rows=None):
     """Reuse an exact public job during a scanner-history bootstrap.
 
     ``NEW`` is defined against the previous scanner snapshot.  A first scan
@@ -2605,12 +2644,14 @@ def _verified_existing_new_job_id(connection, record, employer,
     if not canonical_url or not employer_name:
         return ""
     excluded = set(exclude_job_ids or ())
-    rows = connection.execute(
-        """SELECT job_id,company,canonical_url,apply_url FROM jobs
-            WHERE job_id=? OR canonical_url=? OR apply_url=?
-            ORDER BY job_id""",
-        (incoming_job_id, canonical_url, record.get("apply_url") or ""),
-    ).fetchall()
+    rows = candidate_rows
+    if rows is None:
+        rows = connection.execute(
+            """SELECT job_id,company,canonical_url,apply_url FROM jobs
+                WHERE job_id=? OR canonical_url=? OR apply_url=?
+                ORDER BY job_id""",
+            (incoming_job_id, canonical_url, record.get("apply_url") or ""),
+        ).fetchall()
     candidates = {}
     for row in rows:
         existing_url = store.canonical_job_url(
@@ -3174,6 +3215,8 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
         applied_events = 0
         subject_batch_id = None
         observed_at = manifest.get("scan_finished_at") or manifest["created_at"]
+        existing_new_url_candidates = _existing_new_url_candidates(
+            connection, delta.get("events", []))
         for event in delta.get("events", []):
             action = event["action"]
             evidence = dict(event.get("evidence") or {})
@@ -3288,7 +3331,10 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                 verified_existing_id = (
                     cross_source_id
                     or _verified_existing_new_job_id(
-                        connection, record, employer, inserted_job_ids))
+                        connection, record, employer, inserted_job_ids,
+                        existing_new_url_candidates.get(
+                            store.canonical_job_url(
+                                record.get("apply_url") or ""), ())))
                 if verified_existing_id:
                     row = connection.execute(
                         "SELECT * FROM jobs WHERE job_id=?",

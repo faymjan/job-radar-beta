@@ -649,7 +649,6 @@ class SQLiteApplyTests(unittest.TestCase):
              "2026-08-12T00:00:00Z", "2026-08-12T00:00:00Z"))
         connection.commit()
         connection.close()
-
         scan = pipeline.build_scan_snapshot(
             [source([incoming], company=self.company)],
             "2026-08-14T00:00:00Z")
@@ -665,6 +664,20 @@ class SQLiteApplyTests(unittest.TestCase):
                 WHERE source_id='ats:test:acme'
                   AND source_record_key='source_job_id:url-migration'"""
         ).fetchone()[0], "job-legacy-url")
+        connection.close()
+
+    def test_catalog_generation_bump_supports_large_production_value(self):
+        connection = store.conn()
+        connection.execute(
+            """INSERT INTO system_meta(key,value)
+                 VALUES('catalog_data_generation',?)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+            ("761052609018914791",))
+        store.bump_catalog_data_generation(connection)
+        self.assertEqual(connection.execute(
+            "SELECT value FROM system_meta WHERE key='catalog_data_generation'"
+        ).fetchone()[0], "761052609018914792")
+        connection.rollback()
         connection.close()
 
     def test_new_job_id_collision_without_exact_url_does_not_hijack(self):

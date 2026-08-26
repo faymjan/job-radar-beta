@@ -1220,7 +1220,7 @@ def bump_catalog_data_generation(connection=None):
     c.execute("""INSERT INTO system_meta(key,value)
         VALUES('catalog_data_generation','1')
         ON CONFLICT(key) DO UPDATE SET
-          value=CAST(CAST(system_meta.value AS INTEGER)+1 AS TEXT)""")
+          value=CAST(CAST(system_meta.value AS BIGINT)+1 AS TEXT)""")
     if own:
         c.commit()
         c.close()
