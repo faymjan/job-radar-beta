@@ -31,7 +31,10 @@ class ProductionReleasePolicyTests(unittest.TestCase):
         compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
         dockerfile = (ROOT / "deploy" / "Dockerfile").read_text()
         self.assertIn("127.0.0.1:38080:38080", compose)
-        self.assertIn("host.docker.internal:host-gateway", compose)
+        self.assertEqual(
+            compose.count("host.docker.internal:host-gateway"), 2,
+            "app and profile-worker must both resolve the scoped database host alias",
+        )
         self.assertIn("INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-0}", compose)
         self.assertIn("FROM python:3.10-slim", dockerfile)
         self.assertIn("ARG INSTALL_PLAYWRIGHT=0", dockerfile)

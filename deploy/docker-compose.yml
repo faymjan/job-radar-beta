@@ -116,6 +116,11 @@ services:
       JOBRADAR_DATA_DIR: /app/data
       PROFILE_SCORE_BATCH_SIZE: ${PROFILE_SCORE_BATCH_SIZE:-500}
       PROFILE_WORKER_POLL_SECONDS: ${PROFILE_WORKER_POLL_SECONDS:-1}
+    # The production PostgreSQL endpoint is reached through the same scoped
+    # host-gateway alias as the app.  Keep this service-local; do not use
+    # host networking or alter Docker's global configuration.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ../data:/app/data
     depends_on:
