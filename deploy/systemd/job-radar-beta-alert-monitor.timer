@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll JobRadar scoped runtime health for operational alerts
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+Persistent=true
+Unit=job-radar-beta-alert-monitor.service
+
+[Install]
+WantedBy=timers.target

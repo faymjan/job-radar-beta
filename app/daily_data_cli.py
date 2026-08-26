@@ -5,6 +5,7 @@ import json
 import os
 
 import config
+import daily_data_alerting as alerting
 import daily_data_pipeline as pipeline
 import production_baseline as baseline
 
@@ -17,6 +18,52 @@ def _store(value=None):
 
 def _print(value):
     print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+
+
+def _emit_alerts(payloads):
+    """Best-effort sidecar notification; never changes the command outcome."""
+    if str(os.environ.get(alerting.ALERT_ENABLED_ENV) or "").lower() not in {
+            "1", "true", "yes", "on"}:
+        return []
+    results = []
+    for payload in payloads:
+        try:
+            result = alerting.dispatch_operational_alert(payload)
+        except Exception as exc:
+            result = {"status": "ALERTING_INTERNAL_FAILURE", "accepted": False,
+                      "error_type": type(exc).__name__}
+        results.append({
+            "event_type": payload["event_type"],
+            "status": result.get("status") or "UNKNOWN",
+            "accepted": bool(result.get("accepted")),
+            "primary_operation_state": "PRESERVED",
+        })
+    return results
+
+
+def _emit_from(builder, *args, **kwargs):
+    try:
+        return _emit_alerts(builder(*args, **kwargs))
+    except Exception as exc:
+        return [{"event_type": "ALERT_BUILD_FAILURE",
+                 "status": "ALERTING_INTERNAL_FAILURE", "accepted": False,
+                 "error_type": type(exc).__name__,
+                 "primary_operation_state": "PRESERVED"}]
+
+
+def _result_alert(result, event_type):
+    counts = dict(result.get("delta_counts") or {})
+    return alerting.build_daily_pipeline_alert(
+        severity=alerting.default_severity(event_type), event_type=event_type,
+        scan_id=result.get("scan_id") or "", release_id=result.get("release_id") or "",
+        affected_job_count=sum(int(counts.get(name) or 0)
+                               for name in ("new", "updated", "closed", "reopened")),
+        fail_closed=False, production_changed=event_type == "RELEASE_APPLIED",
+        recommended_action=("Review the dry-run audit before manual apply."
+                            if event_type == "RELEASE_DRY_RUN_COMPLETE"
+                            else "Review the committed apply and invariant audit."),
+        component_health=result.get("source_health") or {},
+        audit_reference="release:" + event_type.lower())
 
 
 def main():
@@ -65,7 +112,9 @@ def main():
             "--manual-approval-file",
             help="external immutable manual-approval attestation JSON")
     args = parser.parse_args()
-    root = _store(args.store)
+    root = _store(getattr(args, "store", None))
+    active_scan_id = ""
+    active_release_id = ""
     try:
         baseline_context = None
         baseline_path = getattr(args, "baseline", None) or os.environ.get(
@@ -101,6 +150,8 @@ def main():
                     max_workers=args.workers, due_only=args.due_only,
                     governance_index=(baseline_context or {}).get("governance_index"))
             path = pipeline.write_scan_snapshot(snapshot, root)
+            active_scan_id = snapshot["snapshot_id"]
+            alert_results = _emit_from(alerting.alerts_for_scan, snapshot)
             _print({
                 "status": "SCAN_COMPLETE", "snapshot_id": snapshot["snapshot_id"],
                 "path": path,
@@ -116,6 +167,7 @@ def main():
                     "error_code": source.get("error_code") or "",
                 } for source in snapshot["sources"]
                     if source["health"] != "HEALTHY"],
+                "alert_delivery": alert_results,
             })
             return 0
         if args.command == "release-once":
@@ -129,6 +181,9 @@ def main():
                 bootstrap=args.bootstrap_baseline,
                 previous_release=baseline_context)
             manifest = result["manifest"]
+            active_scan_id = manifest.get("source_scan_id") or ""
+            active_release_id = manifest.get("release_id") or ""
+            alert_results = _emit_from(alerting.alerts_for_release, manifest)
             _print({
                 "status": manifest["approval_status"],
                 "release_id": manifest["release_id"],
@@ -139,6 +194,7 @@ def main():
                 "failed_sources": [item for item in manifest["source_runs"]
                                    if item["health"] != "HEALTHY"],
                 "release_dir": result["release_dir"],
+                "alert_delivery": alert_results,
             })
             return 0 if manifest["quality_gate_status"] == "PASS" else 2
         if args.command == "approve":
@@ -160,19 +216,48 @@ def main():
             release_dir = next_release["release_dir"]
         elif not os.path.isabs(release_dir):
             release_dir = os.path.join(root, release_dir)
+        active_release_id = os.path.basename(os.path.normpath(release_dir))
         manual_approval = (
             pipeline._read_json(args.manual_approval_file)
             if getattr(args, "manual_approval_file", None) else None)
         result = pipeline.apply_release(
             release_dir, dry_run=args.command == "apply-dry-run",
             applied_by=args.applied_by, manual_approval=manual_approval)
+        active_release_id = result.get("release_id") or ""
+        event_type = ("RELEASE_DRY_RUN_COMPLETE" if args.command == "apply-dry-run"
+                      else "RELEASE_APPLIED")
+        result["alert_delivery"] = _emit_from(
+            lambda: [_result_alert(result, event_type)])
         _print(result)
         return 0
     except pipeline.PipelineError as exc:
+        if args.command in {"apply-dry-run", "apply-once"}:
+            _emit_from(lambda: [alerting.alert_for_apply_failure(
+                exc, scan_id=active_scan_id, release_id=active_release_id,
+                production_changed=False, rollback_status="COMPLETE")])
+        else:
+            _emit_from(lambda: [alerting.build_daily_pipeline_alert(
+                severity="WARNING", event_type="BASELINE_BLOCKED"
+                if args.command == "baseline-import" else "RELEASE_BLOCKED",
+                scan_id=active_scan_id, release_id=active_release_id,
+                fail_closed=True, production_changed=False,
+                recommended_action="Inspect the fail-closed command audit before retry.",
+                audit_reference="pipeline_error:" + exc.code)])
         _print({"status": "FAIL_CLOSED", "error_code": exc.code,
                 "error_detail": exc.detail})
         return 2
     except Exception as exc:
+        _emit_from(lambda: [(alerting.alert_for_apply_failure(
+            exc, scan_id=active_scan_id, release_id=active_release_id,
+            production_changed=False, rollback_status="UNKNOWN")
+            if args.command in {"apply-dry-run", "apply-once"}
+            else alerting.build_daily_pipeline_alert(
+                severity="WARNING", event_type="BASELINE_BLOCKED"
+                if args.command == "baseline-import" else "RELEASE_BLOCKED",
+                scan_id=active_scan_id, release_id=active_release_id,
+                fail_closed=True, production_changed=False,
+                recommended_action="Inspect the fail-closed command audit before retry.",
+                audit_reference="pipeline_exception:" + type(exc).__name__))])
         _print({"status": "FAIL_CLOSED", "error_code": type(exc).__name__,
                 "error_detail": str(exc)[:500]})
         return 2

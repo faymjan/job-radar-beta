@@ -1,0 +1,18 @@
+[Unit]
+Description=JobRadar Level-1 Daily scan and manual-release creation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/job-radar-beta
+EnvironmentFile=/opt/job-radar-beta/deploy/.env
+Environment=JOBRADAR_DATA_UPDATE_MODE=MANUAL_APPROVAL
+ExecStart=/usr/bin/python3 /opt/job-radar-beta/app/daily_data_automation.py run
+StateDirectory=job-radar-beta-alerting
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+# Deliberately disabled: enablement requires closure lifecycle validation.

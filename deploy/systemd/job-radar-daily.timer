@@ -1,0 +1,11 @@
+[Unit]
+Description=Future JobRadar Level-1 Daily scheduler (disabled)
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=120
+Unit=job-radar-daily.service
+
+[Install]
+# Deliberately no WantedBy. This task audits readiness but never enables it.

@@ -1,0 +1,23 @@
+[Unit]
+Description=JobRadar scoped OOM, restart, health and 502 alert monitor
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/job-radar-beta
+EnvironmentFile=/opt/job-radar-beta/deploy/.env
+Environment=JOBRADAR_RUNTIME_MONITOR_STATE=/var/lib/job-radar-beta-alerting/runtime-monitor.json
+Environment=JOBRADAR_ALERT_AUDIT_DIR=/opt/job-radar-beta/data/operational-alerts
+ExecStart=/usr/bin/python3 /opt/job-radar-beta/app/daily_data_monitor.py check
+StateDirectory=job-radar-beta-alerting
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/job-radar-beta-alerting /opt/job-radar-beta/data
+
+[Install]
+# Alert monitor enablement is performed only after the real provider test passes.
+WantedBy=multi-user.target
