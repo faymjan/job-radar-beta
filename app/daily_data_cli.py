@@ -61,6 +61,9 @@ def main():
         command.add_argument("--store")
         command.add_argument("--release")
         command.add_argument("--applied-by", default="production-data-updater")
+        command.add_argument(
+            "--manual-approval-file",
+            help="external immutable manual-approval attestation JSON")
     args = parser.parse_args()
     root = _store(args.store)
     try:
@@ -157,9 +160,12 @@ def main():
             release_dir = next_release["release_dir"]
         elif not os.path.isabs(release_dir):
             release_dir = os.path.join(root, release_dir)
+        manual_approval = (
+            pipeline._read_json(args.manual_approval_file)
+            if getattr(args, "manual_approval_file", None) else None)
         result = pipeline.apply_release(
             release_dir, dry_run=args.command == "apply-dry-run",
-            applied_by=args.applied_by)
+            applied_by=args.applied_by, manual_approval=manual_approval)
         _print(result)
         return 0
     except pipeline.PipelineError as exc:

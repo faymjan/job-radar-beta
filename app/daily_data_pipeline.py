@@ -3142,8 +3142,56 @@ def _record_failed_apply(run_id, manifest, mode, error, started_at, duration_ms)
         connection.close()
 
 
+def _external_manual_approval_contract(verified, approval):
+    """Validate an operator approval without mutating an immutable release.
+
+    A pending manual release is the reviewed artifact the operator names.  The
+    approval is a separate control-plane attestation pinned to every identity
+    that matters; it never rewrites the manifest or substitutes a new release
+    ID.  The canonical contract is stored transactionally with the apply
+    ledger so approval and data mutation cannot diverge.
+    """
+
+    if not isinstance(approval, dict):
+        raise PipelineError("MANUAL_APPROVAL_ATTESTATION_INVALID", "object required")
+    manifest = verified["manifest"]
+    if (manifest.get("pipeline_mode") != "MANUAL_APPROVAL"
+            or manifest.get("approval_status") != "PENDING_APPROVAL"
+            or manifest.get("quality_gate_status") != "PASS"):
+        raise PipelineError(
+            "MANUAL_APPROVAL_RELEASE_STATE_INVALID", manifest.get("release_id"))
+    contract = {
+        "format_version": "external-manual-approval-v1",
+        "decision": _text(approval.get("decision"), compact=True).upper(),
+        "release_id": _text(approval.get("release_id"), compact=True),
+        "manifest_sha256": _text(
+            approval.get("manifest_sha256"), compact=True).lower(),
+        "scan_id": _text(approval.get("scan_id"), compact=True),
+        "parent_release_id": _text(
+            approval.get("parent_release_id"), compact=True),
+        "approved_by": _text(approval.get("approved_by")),
+        "approved_at": _text(approval.get("approved_at"), compact=True),
+    }
+    expected = {
+        "decision": "APPROVED",
+        "release_id": manifest["release_id"],
+        "manifest_sha256": verified["manifest_checksum"],
+        "scan_id": manifest.get("source_scan_id") or "",
+        "parent_release_id": manifest.get("review_predecessor_release_id") or "",
+    }
+    mismatches = [
+        name for name, value in expected.items() if contract.get(name) != value]
+    if mismatches or not contract["approved_by"] or not contract["approved_at"]:
+        detail = ",".join(mismatches or ["approved_by_or_at"])
+        raise PipelineError("MANUAL_APPROVAL_ATTESTATION_INVALID", detail)
+    return {
+        **contract,
+        "contract_sha256": _sha256_json(contract),
+    }
+
+
 def apply_release(release_dir, dry_run=False, applied_by="production-data-updater",
-                  fail_after_events=None):
+                  fail_after_events=None, manual_approval=None):
     if os.environ.get("JOBRADAR_DATA_UPDATE_MODE", "").upper() == "PAUSED":
         raise PipelineError("PIPELINE_PAUSED")
     # Verify the immutable artifacts first, then reject quarantined releases
@@ -3151,6 +3199,9 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
     # both dry-run and real apply without ever opening a database connection.
     verified = verify_release(release_dir, require_approved=False)
     manifest, delta = verified["manifest"], verified["delta"]
+    approval_contract = (
+        _external_manual_approval_contract(verified, manual_approval)
+        if manual_approval is not None else None)
     if not verified["quarantine_control"]["apply_allowed"]:
         # This check intentionally precedes ``store.conn()`` below.  A local
         # quarantine review must never create an apply-run row or even open a
@@ -3158,7 +3209,8 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
         raise PipelineError("QUARANTINE_RELEASE_APPLY_FORBIDDEN")
     # Pending releases may be inspected by the explicit dry-run path. A real
     # apply remains restricted to an immutable APPROVED release.
-    if not dry_run and (manifest.get("approval_status") != "APPROVED"
+    if not dry_run and ((manifest.get("approval_status") != "APPROVED"
+                         and approval_contract is None)
                         or manifest.get("quality_gate_status") != "PASS"):
         raise PipelineError("RELEASE_NOT_APPROVED", manifest.get("release_id"))
     release_id = manifest["release_id"]
@@ -3179,6 +3231,16 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
             (release_id,),
         ).fetchone()
         if duplicate:
+            if approval_contract is not None:
+                approval_row = connection.execute(
+                    "SELECT value FROM system_meta WHERE key=?",
+                    ("data_release_manual_approval:" + release_id,),
+                ).fetchone()
+                if (not approval_row
+                        or str(approval_row["value"] or "")
+                        != _canonical_json(approval_contract)):
+                    raise PipelineError(
+                        "MANUAL_APPROVAL_ATTESTATION_MISMATCH", release_id)
             connection.rollback()
             return {
                 "status": "NOOP_ALREADY_APPLIED", "release_id": release_id,
@@ -3194,9 +3256,11 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
             }
         expected = str(manifest.get("previous_release_id") or "")
         baseline_root = expected.startswith("bl_")
-        if current != expected and not (dry_run and not current and baseline_root):
+        first_baseline_anchor = bool(not current and baseline_root)
+        if current != expected and not first_baseline_anchor:
             raise PipelineError(
                 "RELEASE_CHAIN_MISMATCH", f"current={current or '<root>'} expected={expected or '<root>'}")
+        ledger_previous_id = None if first_baseline_anchor else (expected or None)
         if manifest.get("schema_compatibility") != {
                 "minimum": SCHEMA_VERSION, "maximum": SCHEMA_VERSION}:
             raise PipelineError("SCHEMA_COMPATIBILITY_MISMATCH")
@@ -3505,6 +3569,11 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
             "release_kind": manifest["release_kind"],
             "quality_gate": manifest["quality_gate_status"],
             "source_health": manifest["source_health"],
+            "approval_contract": (
+                "EXTERNAL_IMMUTABLE_MANUAL_APPROVAL"
+                if approval_contract is not None else "ARTIFACT_APPROVED"),
+            "ledger_previous_release_id": ledger_previous_id,
+            "baseline_anchor_release_id": expected if first_baseline_anchor else "",
             "delta_counts": {
                 name: manifest[name + "_count"] for name in (
                     "new", "updated", "unchanged", "closed", "reopened",
@@ -3535,13 +3604,47 @@ def apply_release(release_dir, dry_run=False, applied_by="production-data-update
                  rows_updated,rows_closed,rows_reopened,matches_updated,affected_jobs,
                  affected_companies,duration_ms,manifest_json)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (release_id, manifest.get("previous_release_id"), manifest["snapshot_id"],
+            (release_id, ledger_previous_id, manifest["snapshot_id"],
              verified["manifest_checksum"], manifest["artifacts"]["delta"]["sha256"],
              SCHEMA_VERSION, store.now_iso(), applied_by, counters["inserted"],
              counters["updated"], counters["closed"], counters["reopened"], matches,
              len(affected_jobs), len(affected_companies), duration_ms,
              _canonical_json(manifest)),
         )
+        if approval_contract is not None:
+            approval_key = "data_release_manual_approval:" + release_id
+            approval_value = _canonical_json(approval_contract)
+            existing_approval = connection.execute(
+                "SELECT value FROM system_meta WHERE key=?", (approval_key,)
+            ).fetchone()
+            if (existing_approval
+                    and str(existing_approval["value"] or "") != approval_value):
+                raise PipelineError(
+                    "MANUAL_APPROVAL_ATTESTATION_MISMATCH", release_id)
+            connection.execute(
+                """INSERT INTO system_meta(key,value) VALUES(?,?)
+                   ON CONFLICT(key) DO NOTHING""",
+                (approval_key, approval_value),
+            )
+        if first_baseline_anchor:
+            anchor = {
+                "format_version": "external-baseline-anchor-v1",
+                "baseline_release_id": expected,
+                "first_release_id": release_id,
+                "manifest_sha256": verified["manifest_checksum"],
+            }
+            anchor_value = _canonical_json(anchor)
+            existing_anchor = connection.execute(
+                "SELECT value FROM system_meta WHERE key='data_release_baseline_anchor'"
+            ).fetchone()
+            if (existing_anchor
+                    and str(existing_anchor["value"] or "") != anchor_value):
+                raise PipelineError("BASELINE_ANCHOR_MISMATCH", expected)
+            connection.execute(
+                """INSERT INTO system_meta(key,value) VALUES(?,?)
+                   ON CONFLICT(key) DO NOTHING""",
+                ("data_release_baseline_anchor", anchor_value),
+            )
         connection.execute(
             """INSERT INTO system_meta(key,value) VALUES('data_release_cursor',?)
                ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (release_id,))

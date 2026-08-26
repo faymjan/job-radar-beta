@@ -1122,6 +1122,60 @@ class SQLiteApplyTests(unittest.TestCase):
             self.release_store, approved1["manifest"]["release_id"]
         )["manifest"]["release_id"], release2["manifest"]["release_id"])
 
+    def test_external_manual_approval_applies_exact_pending_release(self):
+        scan = pipeline.build_scan_snapshot([
+            source([job("external-approval")], company=self.company)
+        ], "2026-08-14T00:00:00Z")
+        pending = pipeline.create_release(
+            scan, self.release_store,
+            {"public_jobs": 48447, "public_companies": 29361},
+            mode="MANUAL_APPROVAL", previous_release=self.baseline,
+            gate_config=pipeline.GateConfig(
+                closure_absolute=5000, public_drop_absolute=5000,
+                new_absolute=5000, updated_absolute=5000,
+                failed_source_absolute=100))
+        release_id = pending["manifest"]["release_id"]
+        manifest_path = os.path.join(pending["release_dir"], "manifest.json")
+        immutable_manifest = Path(manifest_path).read_bytes()
+        approval = {
+            "decision": "APPROVED",
+            "release_id": release_id,
+            "manifest_sha256": pending["manifest_checksum"],
+            "scan_id": pending["manifest"]["source_scan_id"],
+            "parent_release_id": "",
+            "approved_by": "test-operator",
+            "approved_at": "2026-08-14T01:00:00Z",
+        }
+        with self.assertRaisesRegex(
+                pipeline.PipelineError, "MANUAL_APPROVAL_ATTESTATION_INVALID"):
+            pipeline.apply_release(
+                pending["release_dir"], manual_approval={
+                    **approval, "manifest_sha256": "0" * 64})
+        result = pipeline.apply_release(
+            pending["release_dir"], manual_approval=approval,
+            applied_by="test-operator")
+        self.assertEqual(result["status"], "APPLIED")
+        self.assertEqual(result["release_id"], release_id)
+        self.assertEqual(
+            result["approval_contract"],
+            "EXTERNAL_IMMUTABLE_MANUAL_APPROVAL")
+        self.assertEqual(Path(manifest_path).read_bytes(), immutable_manifest)
+        connection = store.conn()
+        ledger = connection.execute(
+            "SELECT release_id,manifest_checksum FROM data_release_ledger WHERE release_id=?",
+            (release_id,)).fetchone()
+        self.assertEqual(ledger["release_id"], release_id)
+        self.assertEqual(ledger["manifest_checksum"], pending["manifest_checksum"])
+        approval_row = connection.execute(
+            "SELECT value FROM system_meta WHERE key=?",
+            ("data_release_manual_approval:" + release_id,)).fetchone()
+        self.assertIn("external-manual-approval-v1", approval_row["value"])
+        connection.close()
+        second = pipeline.apply_release(
+            pending["release_dir"], manual_approval=approval,
+            applied_by="test-operator")
+        self.assertEqual(second["status"], "NOOP_ALREADY_APPLIED")
+
     def test_first_release_requires_explicit_manual_baseline(self):
         isolated = os.path.join(self.temp, "isolated-releases")
         scan = pipeline.build_scan_snapshot([

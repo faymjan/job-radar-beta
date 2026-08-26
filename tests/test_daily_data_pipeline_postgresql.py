@@ -166,18 +166,59 @@ def main():
             closure_absolute=5000, public_drop_absolute=5000,
             new_absolute=5000, updated_absolute=5000,
             failed_source_absolute=100)
+        external_baseline_id = "bl_" + uuid.uuid4().hex
+        external_baseline = {
+            "manifest": {
+                "release_id": external_baseline_id,
+                "scan_finished_at": "2026-08-12T00:00:00Z",
+                "quality_gate": {"metrics": {
+                    "public_jobs": 48447, "public_companies": 29361,
+                    "projected_public_jobs": 48447,
+                    "projected_public_companies": 29361,
+                }},
+            },
+            "snapshot": {
+                "format_version": pipeline.FORMAT_VERSION,
+                "snapshot_id": "production-baseline-" + token,
+                "records": [],
+            },
+        }
         baseline_scan = pipeline.build_scan_snapshot([
             source(company, [])], "2026-08-13T00:00:00Z")
         pending_baseline = pipeline.create_release(
             baseline_scan, release_store,
             {"public_jobs": 48447, "public_companies": 29361},
-            mode="MANUAL_APPROVAL", bootstrap=True, gate_config=gate)
-        baseline = pipeline.approve_release(
-            pending_baseline["release_dir"], release_store,
-            approved_at="2026-08-13T01:00:00Z")
+            mode="MANUAL_APPROVAL", previous_release=external_baseline,
+            gate_config=gate)
+        baseline = pending_baseline
         release_ids.append(baseline["manifest"]["release_id"])
-        baseline_result = pipeline.apply_release(baseline["release_dir"])
+        baseline_approval = {
+            "decision": "APPROVED",
+            "release_id": baseline["manifest"]["release_id"],
+            "manifest_sha256": baseline["manifest_checksum"],
+            "scan_id": baseline["manifest"]["source_scan_id"],
+            "parent_release_id": "",
+            "approved_by": "postgres-test-operator",
+            "approved_at": "2026-08-13T01:00:00Z",
+        }
+        baseline_result = pipeline.apply_release(
+            baseline["release_dir"], manual_approval=baseline_approval,
+            applied_by="postgres-test-operator")
         assert baseline_result["affected_jobs"] == 0
+        assert baseline_result["release_id"] == baseline["manifest"]["release_id"]
+        assert baseline_result["ledger_previous_release_id"] is None
+        assert baseline_result["baseline_anchor_release_id"] == external_baseline_id
+        ledger_root = connection.execute(
+            "SELECT previous_release_id FROM data_release_ledger WHERE release_id=?",
+            (baseline["manifest"]["release_id"],)).fetchone()
+        assert ledger_root["previous_release_id"] is None
+        anchor = json.loads(connection.execute(
+            "SELECT value FROM system_meta WHERE key='data_release_baseline_anchor'"
+        ).fetchone()[0])
+        assert anchor["baseline_release_id"] == external_baseline_id
+        assert pipeline.apply_release(
+            baseline["release_dir"], manual_approval=baseline_approval,
+            applied_by="postgres-test-operator")["status"] == "NOOP_ALREADY_APPLIED"
         assert connection.execute(
             "SELECT COUNT(*) FROM company_organization_review_batches WHERE review_batch_id=?",
             ("daily_" + baseline["manifest"]["release_id"],)).fetchone()[0] == 0
@@ -536,6 +577,7 @@ def main():
               "dry_run=PASS advisory_lock=PASS rollback=PASS "
               "idempotency=PASS subject_assignment=PASS hybrid_count=2 "
               "close_reopen=PASS matches=2 human_governance=PASS "
+              "external_manual_approval=PASS baseline_anchor=PASS "
               "bootstrap_existing_job_reuse=PASS bigint_generation=PASS "
               "release_scoped_review_block=PASS "
               "known_safe_quarantine_excluded=PASS checksum=PASS release_chain=PASS "
